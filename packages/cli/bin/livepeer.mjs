@@ -166,6 +166,7 @@ function compose(dir, args, { network = false, identity = false, capture = false
   const base = ["compose", "-f", path.join(ROOT, "deploy/compose.yaml"), "--env-file", path.join(dir, ".env")];
   if (network) base.push("--profile", "network");
   if (identity) base.push("--profile", "identity");
+  if (takesCards(dir)) base.push("--profile", "cards");
   return spawnSync("docker", [...base, ...args], {
     cwd: dir,
     encoding: "utf8",
@@ -314,8 +315,12 @@ const signUpOf = (config) => config?.auth?.signUp ?? "open";
 /** The mode an instance runs in, where a config that names none is read as packages/config/src/mode.ts reads it. */
 const modeOf = (config) => config?.payments?.mode ?? (config?.surfaces?.app || signUpOf(config) === "open" ? "merchant" : "owner");
 
-/** Why an instance that isn't selling can't start yet. */
-const CANT_SELL = "Charging people isn't available yet with a live engine: it needs a payment provider that can collect money";
+/** The Stripe keys of an instance that sells, beside its .env and never in it: the app has no use for them. */
+const CARDS_FILE = ".env.card-payments";
+/** Where the app finds the bundle's own card payments. */
+const BUNDLE_CARDS = "http://card-payments:8095";
+const takesCards = (dir) => existsSync(path.join(dir, CARDS_FILE));
+const TAKE_CARDS = `To take their cards, put your Stripe keys in ${CARDS_FILE} (docs/card-payments.md)`;
 
 const sells = (config) => modeOf(config) === "merchant";
 
@@ -442,7 +447,7 @@ async function setup(given) {
 
   if (options.domain !== undefined && !DOMAIN.test(options.domain)) fail(EXIT.usage, `--domain is a name such as video.example.com, with no https:// (got "${options.domain}")`, json);
 
-  // Whether this instance sells is asked first, since one that does can't run real jobs yet. A new instance doesn't
+  // Whether this instance sells is asked first, since it decides who may join. A new instance doesn't
   // unless someone says so: a person is asked once, and a script passes --mode. The preset isn't asked, because an
   // instance with no config file runs on it as it is, and those must not change.
   const isNew = configAction === "written" && !options.config;
@@ -450,7 +455,7 @@ async function setup(given) {
   const mode = options.mode ?? (isNew && atTerminal(json) && !options.network && (await askSelling()) ? "merchant" : isNew ? "owner" : undefined);
   // A person setting up gets an instance that runs real jobs, or finishes one they began. Anything a script starts, and
   // anything asked to be on sample data, is on sample data.
-  const real = asks && (existsSync(envFile) ? unfinished(current) : !current.ENGINE_URL) && (mode ?? modeOf(config)) !== "merchant";
+  const real = asks && (existsSync(envFile) ? unfinished(current) : !current.ENGINE_URL);
   if (real || (paysHere(current) && !options["mock-only"])) options = { ...options, network: true };
   // Its own sign-in, unless it has another: the test one works only on sample data.
   if (real && !(config.auth?.provider === "oidc" && config.auth.oidc)) options = { ...options, identity: true };
@@ -495,7 +500,7 @@ async function setup(given) {
   mkdirSync(dir, { recursive: true });
   if (configAction !== "kept") writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   say(`instance.config.json ${configAction}`);
-  say(sells(config) ? "selling: on. Customers pay for what they run, at your prices. Change it in the console, under Settings." : `selling: off. You pay for everything that runs here. ${mockOnly ? "Turn it on in the console, under Settings" : CANT_SELL}.`);
+  say(sells(config) ? `selling: on. Customers pay for what they run, at your prices. Change it in the console, under Settings.${mockOnly || takesCards(dir) ? "" : ` ${TAKE_CARDS}.`}` : `selling: off. You pay for everything that runs here. Turn it on in the console, under Settings.`);
   say(`sign-up: ${signUpOf(config)}`);
   if (!mockOnly && !(config.auth?.provider === "oidc" && config.auth.oidc)) say(`sign-in: ${NO_SIGN_IN}. ${SIGN_IN_FIX}`);
 
@@ -508,6 +513,7 @@ async function setup(given) {
     ...storageSecrets(),
     APP_PORT: String(options.port || current.APP_PORT || 3000),
     MOCK_ONLY: mockOnly ? "1" : "",
+    ...(takesCards(dir) ? { CUSTOMER_PAYMENTS_URL: BUNDLE_CARDS } : {}),
     // What the bundle's own sign-in is made with the first time it starts. Each is kept once set.
     ...(identity
       ? {
@@ -528,7 +534,7 @@ async function setup(given) {
   const merged = mergeEnv(template, updates, { overwrite: [...pins, ...look, "MOCK_ONLY", ...(options.port ? ["APP_PORT"] : [])] });
   writeFileSync(envFile, merged.text, { mode: 0o600 });
   say(`.env ${merged.changed.length > 0 ? `updated (${merged.changed.join(", ")})` : "unchanged"}`);
-  if (mockOnly) say(`data: samples. ${sells(config) ? CANT_SELL : "To run real jobs, run in a terminal: ./livepeer clearinghouse"}.`);
+  if (mockOnly) say(`data: samples. To run real jobs, run in a terminal: ./livepeer clearinghouse.`);
 
   const port = parseEnv(merged.text).APP_PORT;
   const result = { ok: true, dir, preset: options.config ? null : presetName, config: configAction, env: merged.changed, mode: mockOnly ? "mock-only" : "live", payments_mode: modeOf(config), sign_up: signUpOf(config), url: `http://localhost:${port}`, started: false };
@@ -1016,11 +1022,9 @@ async function connectEngine(options) {
   // Kept either way: in .env, where the console can top up the grant with it, or beside it, where only the host can.
   if (options["host-top-up"] && !env.ENGINE_CLEARINGHOUSE_TOKEN) writeFileSync(keptFile, admin, { mode: 0o600 });
 
-  // 6. People's jobs are paid through the engine only once the config says so. An instance that sells isn't moved:
-  // nothing here can collect its customers' money yet.
+  // 6. People's jobs are paid through the engine only once the config says so.
   const config = existsSync(configFile) ? readJson(configFile) : null;
-  const pays = config !== null && !sells(config);
-  const setProvider = pays && config.payments?.provider !== "batteries";
+  const setProvider = config !== null && config.payments?.provider !== "batteries";
   if (setProvider) writeFileSync(configFile, `${JSON.stringify({ ...config, payments: { ...config.payments, provider: "batteries" } }, null, 2)}\n`);
 
   const result = { ok: true, connected: "now", config: setProvider ? "updated (payments)" : "kept", tenant_id: tenant, grant: { name, total: { amount, currency: "USD" } }, env: merged.changed, top_up: options["host-top-up"] ? "host" : "console" };
@@ -1028,7 +1032,7 @@ async function connectEngine(options) {
   else {
     process.stdout.write(`connected: grant "${name}" with ${amount} USD; .env updated (${merged.changed.join(", ") || "nothing new"})\n`);
     if (setProvider) process.stdout.write(`instance.config.json updated (payments.provider is "batteries")\n`);
-    process.stdout.write(pays ? "next: run livepeer setup --network, so the app starts with them\n" : `next: ${CANT_SELL}. Turn selling off with livepeer setup --network --mode owner, then set payments.provider to "batteries"\n`);
+    process.stdout.write("next: run livepeer setup --network, so the app starts with them\n");
     if (options["host-top-up"]) process.stdout.write(`the clearinghouse admin token is in ${ADMIN_TOKEN_FILE}, which the app does not read, so the grant can't be topped up in the console. Back that file up with .env\n`);
   }
 }
@@ -1093,8 +1097,6 @@ async function clearinghouseCommand(options, action) {
 
   if (!env.ENGINE_ADMIN_TOKEN) {
     if (action !== undefined) fail(EXIT.usage, "payments aren't set up here, so there is nothing to take back", json);
-    const config = readJson(configFile);
-    if (sells(config)) fail(EXIT.config, `${CANT_SELL}. Turn selling off with livepeer setup --mode owner, then run this again`, json);
     await goReal(dir, options, json);
     printOwnerLink(dir, readJson(configFile));
     return;

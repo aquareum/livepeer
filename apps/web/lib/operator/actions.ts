@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES, PROPOSALS, readClearinghouseFunds } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
@@ -23,6 +23,7 @@ import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
 import { addMoney, explain, setAccountStatus } from "./carry-out";
+import { readCardPayment, startCardPayment } from "./cards";
 import { change, finishPausedChange, type AskAgain } from "./change";
 import { arbitrum, chooseFirstLimit, chooseTopUp, ownClearinghouse, readTakingBack, readTopUp, startPayments, takeEthBack } from "./clearinghouse";
 import { buildOperatorClient, operatorApi, requireOperator } from "./client";
@@ -181,7 +182,7 @@ export const fundGrantAction = change("fundGrant", { doing: (_id, amountUsd) => 
 export const chooseFirstLimitAction = change("chooseFirstLimit", { doing: "Choosing the amount", done: (amountUsd) => `${dollars(amountUsd)} chosen to start with.` }, async (amountUsd: number): Promise<{ ok: true; setup: ClearinghouseSetup } | { ok: false; error: string }> => {
   await requireOperator("manage_grants");
   try {
-    return { ok: true, setup: await chooseFirstLimit(await instance(), amountUsd) };
+    return { ok: true, setup: await chooseFirstLimit(amountUsd) };
   } catch (error) {
     return { ok: false, error: explain(error) };
   }
@@ -203,6 +204,20 @@ export async function readTopUpAction(): Promise<EthTopUp | null> {
   const topUp = await readTopUp();
   if (topUp?.step === "done" || topUp?.step === "reserve") fundingChanged();
   return topUp;
+}
+
+/** Opens Stripe's page to pay on, for an amount to add to the funding. Nothing is charged by asking. */
+export const startCardPaymentAction = change("startCardPayment", { doing: (amountUsd) => `Opening the page to pay ${dollars(amountUsd)}`, done: "Press Add money again to go to the payment page.", record: (amountUsd) => `Went to pay ${dollars(amountUsd)} by card.` }, async (amountUsd: number, requestRef: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> => {
+  await requireOperator("manage_grants");
+  return startCardPayment(amountUsd, requestRef);
+});
+
+/** What became of a card payment, asked every few seconds by whoever has just come back from paying. */
+export async function readCardPaymentAction(id: string): Promise<CardPayment | null> {
+  await requireOperator("manage_grants");
+  const payment = await readCardPayment(id);
+  if (payment?.state === "added") fundingChanged();
+  return payment;
 }
 
 /** Stops jobs and takes back all the ETH that is set aside. It comes to the instance's own wallet, and nowhere else can be named. */
@@ -239,7 +254,7 @@ export async function readTakingBackAction(): Promise<ClearinghouseTakingBack | 
 /** What the clearinghouse's wallet has set aside, read when someone opens Manage. The address is the instance's own, never the browser's. */
 export async function readClearinghouseFundsAction(): Promise<ClearinghouseFunds> {
   await requireOperator("manage_grants");
-  const { address } = await ownClearinghouse(await instance());
+  const { address } = await ownClearinghouse();
   if (!address) throw new Error("This instance has no clearinghouse of its own.");
   return readClearinghouseFunds(address, arbitrum());
 }

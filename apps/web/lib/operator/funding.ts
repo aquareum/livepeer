@@ -17,7 +17,7 @@ let kept: { at: number; standing: Promise<SpendStanding> } | null = null;
  */
 export async function readStanding(client: Pick<OperatorClient, "provider" | "getOverview">): Promise<{ standing: SpendStanding; sure: boolean }> {
   const [wallet, grants, spent, config] = await Promise.all([payingWallet(), client.provider.budgets.listGrants(), client.getOverview().catch(() => null), instance()]);
-  const standing = backed(spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd, walletUsd: wallet?.usd }), await ownClearinghouse(config));
+  const standing = backed(spendStanding(grants, { perDay: spent?.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd, walletUsd: wallet?.usd }), await ownClearinghouse());
   return { standing, sure: spent !== null || standing.state !== "active" };
 }
 

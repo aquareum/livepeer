@@ -259,6 +259,14 @@ class Api(private val transport: ApiTransport) {
     suspend fun buyCredits(amount: String, currency: String, operationRef: String): CreditBalance =
         transport.send(CreditBalance.serializer(), "POST", "/account/credits", query = emptyMap(), body = mapOf("amount" to JsonPrimitive(amount), "currency" to JsonPrimitive(currency), "operation_ref" to JsonPrimitive(operationRef)))
 
+    /** Buy credits by card, where get_account says by_card. Answers with the address of a page of Stripe's to pay on. The person comes back to return_path with card_payment, the purchase's id, in it. */
+    suspend fun startPurchase(amount: String, currency: String, returnPath: String, operationRef: String): PurchasePage =
+        transport.send(PurchasePage.serializer(), "POST", "/account/purchases", query = emptyMap(), body = mapOf("amount" to JsonPrimitive(amount), "currency" to JsonPrimitive(currency), "return_path" to JsonPrimitive(returnPath), "operation_ref" to JsonPrimitive(operationRef)))
+
+    /** Where one of the person's own purchases by card has got to. Its credits are there once it is added. */
+    suspend fun getPurchase(id: String): CreditPurchase =
+        transport.send(CreditPurchase.serializer(), "GET", "/account/purchases/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
+
     /** Choose or switch the plan of the account the person is working in, or cancel it with null. Answers with the account as it then stands. */
     suspend fun changePlan(planId: String? = null): PlanAndCredits =
         transport.send(PlanAndCredits.serializer(), "PUT", "/account/plan", query = emptyMap(), body = mapOf("plan_id" to planId?.let { JsonPrimitive(it) }))

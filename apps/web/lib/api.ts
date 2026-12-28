@@ -3,7 +3,7 @@ import "server-only";
 import { createApiClient, isSharedAccount, mockProvider, type AccountSummary, type Accounts, type ApiClient } from "@livepeer/api-client";
 import { after } from "next/server";
 import { cache } from "react";
-import { isCapabilityEnabled, pricingOf, sharedKeyLimits } from "@livepeer/config";
+import { isCapabilityEnabled, sharedKeyLimits } from "@livepeer/config";
 
 import { apiKeys, suspended } from "./api-keys";
 import { getSession } from "./auth/session";
@@ -11,6 +11,8 @@ import { lateBuilderKey } from "./builder-keys";
 import { characters } from "./characters";
 import { origin } from "./origin";
 import { preferences } from "./preferences";
+import { pricingFor } from "./pricing";
+import { cardSales } from "./sales";
 import { conversationStore } from "./conversations";
 import { env } from "./env";
 import { keyNoticeStore } from "./key-notices";
@@ -72,6 +74,7 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
   const keys = apiKeys();
   const kept = characters();
   const keptPreferences = preferences();
+  const sales = cardSales(config);
   return createApiClient({
     ...(url ? { engine: { url } } : {}),
     // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
@@ -103,7 +106,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     // Files are kept for real whatever else is mocked: in object storage, or on this instance's disk.
     media: instanceMedia,
     // On an owner's instance this is the network's price, whatever markup the config holds.
-    pricing: pricingOf(config),
+    pricing: pricingFor(config),
+    ...(sales ? { sales } : {}),
   });
 }
 

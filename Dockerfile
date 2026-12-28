@@ -15,6 +15,8 @@ RUN pnpm --filter @livepeer/studio build
 RUN pnpm embeddings:fetch
 # The migration runner as one file, so the image needs none of the build's node_modules to run it.
 RUN pnpm --filter @livepeer/db bundle
+# Taking customers' cards (docs/card-payments.md), as one file: a service of its own that runs from this image.
+RUN pnpm --filter @livepeer/card-payments build
 
 FROM node:22-alpine AS run
 WORKDIR /app
@@ -31,6 +33,8 @@ COPY --chown=app:app packages/config/presets ./presets
 COPY --from=build --chown=app:app /app/apps/web/models ./apps/web/models
 COPY --from=build --chown=app:app /app/packages/db/dist/migrate.cjs ./migrate.cjs
 COPY --chown=app:app packages/db/migrations ./migrations
+COPY --from=build --chown=app:app /app/apps/card-payments/dist/card-payments.cjs ./card-payments.cjs
+COPY --chown=app:app apps/card-payments/migrations ./card-payments-migrations
 USER app
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \

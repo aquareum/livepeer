@@ -9,6 +9,7 @@ import type {
   CreatedApiKey,
   SpendingLimits,
   CreditBalance,
+  CreditPurchase,
   Generation,
   GenerationRequest,
   Money,
@@ -216,6 +217,17 @@ export async function buyCreditPackAction(packId: string, operationRef: string):
 export async function buyCreditsAction(amount: Money, operationRef: string): Promise<CreditBalance> {
   await selling();
   return (await (await client()).buyCredits(amount, checkedRef(operationRef))).data;
+}
+
+/** Opens Stripe's page to buy credits on, or says why it can't. Nothing is charged by asking. */
+export async function startPurchaseAction(amount: Money, operationRef: string): Promise<Outcome<{ url: string }>> {
+  await selling();
+  const ref = checkedRef(operationRef);
+  return outcome(async (api) => ({ url: (await api.startPurchase({ amount, returnPath: `${settingsPath(await instance())}/plan`, operationRef: ref })).data.url }));
+}
+
+export async function readPurchaseAction(id: string): Promise<CreditPurchase | null> {
+  return (await (await client()).getPurchase(id)).data;
 }
 
 export async function changePlanAction(planId: string | null): Promise<Plan | null> {

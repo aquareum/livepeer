@@ -201,6 +201,8 @@ export interface ProviderFeatures {
   create_grants: boolean;
   /** This instance can add funding to a grant with the credentials it holds. */
   fund_grants: boolean;
+  /** The clearinghouse takes a card for what it adds, so nobody here needs ETH. Left out by an instance older than card payments. */
+  fund_by_card?: boolean;
   plans: boolean;
   allowances: boolean;
   credit_packs: boolean;
@@ -218,6 +220,47 @@ export class UnsupportedByProvider extends Error {
   constructor(provider: string, operation: string) {
     super(`${provider} does not support ${operation}`);
     this.name = "UnsupportedByProvider";
+  }
+}
+
+/** What the clearinghouse takes by card at once, and whether it is only trying it out. */
+export interface CardLimits {
+  min: Money;
+  max: Money;
+  /** Stripe's test mode: no card is charged. */
+  test: boolean;
+}
+
+/**
+ * Where a card payment has got to. `adding` is paid and on its way, with nothing to do but wait. `needs_person` is
+ * paid and refused by the clearinghouse, whose people have to look at it: nobody should pay again for it.
+ */
+export interface CardPayment {
+  id: string;
+  state: "unpaid" | "expired" | "adding" | "added" | "needs_person";
+  amount: Money;
+  /** Whose credit it is for, when a customer paid. Null or absent when it is for the instance's own funds. */
+  account_id?: string | null;
+}
+
+/** A customer paying the instance by card, and what they get for it. */
+export interface CardSale {
+  account_id: string;
+  /** What it adds to their balance at the engine, which is less than they pay where the instance keeps a markup. */
+  adds: Money;
+  /** What Stripe's page and the receipt call it. */
+  label: string;
+}
+
+/** The card payment service refused, or didn't answer (`status` null). */
+export class CardPaymentsError extends Error {
+  readonly status: number | null;
+  readonly code: string | null;
+  constructor(status: number | null, code: string | null) {
+    super(status === null ? "The card payment service didn't answer" : `The card payment service answered ${status}${code ? ` (${code})` : ""}`);
+    this.name = "CardPaymentsError";
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -256,6 +299,18 @@ export interface PaymentProvider {
     topUpAllocation(accountId: string, amount: Money, operationRef: string): Promise<Allocation>;
     /** Ends an account's allocation for good. What it hadn't spent goes back to the grant. */
     closeAllocation(accountId: string): Promise<void>;
+  };
+
+  /** Adding to this instance's funds by card, where `features.fund_by_card`, or to a customer's credit when one is named. The clearinghouse takes the payment, and adds it once. */
+  cards: {
+    limits(): Promise<CardLimits>;
+    /**
+     * Opens a page of Stripe's to pay on. The payer comes back to `returnUrl`, with `card_payment` and the payment's id
+     * in it once they have paid. `requestRef` names this one press of the button: repeating it gives the same page.
+     */
+    start(input: { amount: Money; returnUrl: string; requestRef: string; customer?: CardSale }): Promise<{ id: string; url: string }>;
+    /** Null when this instance has no such payment. Reading one that is paid also adds it, if that hasn't happened yet. */
+    read(id: string): Promise<CardPayment | null>;
   };
 
   plans: {
@@ -336,6 +391,12 @@ export interface MarkupRule {
   creditsPerUsd: number;
   default: number;
   perApp?: Record<string, number>;
+  /**
+   * The markup is kept back when credits are bought, since the engine takes only the network's price for a job: a credit
+   * stands for less of the network's work than was paid for it. It has to be one markup for every model, so there is no
+   * `perApp`.
+   */
+  keptBack?: boolean;
   /** Say amounts in dollars, not credits: the instance's owner pays, and nobody buys credits there. */
   inDollars?: boolean;
 }
@@ -372,8 +433,14 @@ export function creditsFor(wholesaleUsd: number, app: string, rule: MarkupRule):
   return Math.ceil(wholesaleUsd * markupFor(app, rule) * rule.creditsPerUsd - 1e-9);
 }
 
-/** What leaves the balance for a price the network asks. The engine debits that price, so no markup is added. */
-export const debitedCredits = (usd: number, rule: MarkupRule): number => (rule.inDollars ? exactCredits(usd, rule) : Math.max(0, Math.ceil(usd * rule.creditsPerUsd - 1e-9)));
+/** What a dollar of the network's work is worth to whoever pays with a balance: more than a dollar where the markup is kept back. */
+export const retailRate = (rule: Pick<MarkupRule, "default" | "keptBack">): number => (rule.keptBack ? rule.default : 1);
+
+/** What credits add to the balance the engine keeps, in dollars to six places. Rounded up, so that they are all there. */
+export const wholesaleOf = (credits: number, rule: MarkupRule): string => (Math.ceil((credits / rule.creditsPerUsd / retailRate(rule)) * 1e6 - 1e-6) / 1e6).toFixed(6);
+
+/** What leaves the balance for a price the network asks. The engine debits that price, and a markup is in it only where it was kept back. */
+export const debitedCredits = (usd: number, rule: MarkupRule): number => (rule.inDollars ? exactCredits(usd, rule) : Math.max(0, Math.ceil(usd * retailRate(rule) * rule.creditsPerUsd - 1e-9)));
 
 /**
  * A fee the engine has settled, as the price it was asked at. A fee is paid in ether and turned back into dollars, so a
@@ -399,7 +466,7 @@ export function topUpCredits(amountUsd: number, packs: ReadonlyArray<CreditPack>
 /** A user's credit balance is their allocation's available amount, at the instance's rate: whole credits, or exact where the owner pays. */
 export function balanceInCredits(allocation: Pick<Allocation, "available">, rule: MarkupRule): number {
   const usd = Number(allocation.available.amount);
-  return Math.max(0, rule.inDollars ? exactCredits(usd, rule) : Math.floor(usd * rule.creditsPerUsd + 1e-9));
+  return Math.max(0, rule.inDollars ? exactCredits(usd, rule) : Math.floor(usd * retailRate(rule) * rule.creditsPerUsd + 1e-9));
 }
 
 /** Whether a value can name one addition of money: 1 to 200 printable characters, as the engine takes them. */

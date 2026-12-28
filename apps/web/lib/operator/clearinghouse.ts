@@ -1,12 +1,11 @@
 import "server-only";
 
 import { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseWallet, readEthPrice, spendStanding, type ArbitrumRpc, type ClearinghouseSetup, type ClearinghouseTakingBack, type ClearinghouseWallet, type EthTopUp, type Grant, type PayingWallet, type PaymentProvider, type SpendStanding } from "@livepeer/api-client";
-import { modeOf, type InstanceConfig } from "@livepeer/config";
 import { and, eq, schema, sql, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
 import { env } from "../env";
-import { instance } from "../instance";
+import { paysByCard } from "./cards";
 import { paymentProvider } from "./client";
 
 /** What an owner chose when they set up payments, and whether that is done. The rest is read from the wallet each time. */
@@ -227,7 +226,7 @@ function takingBack(wallet: ClearinghouseWallet, asked: BackRecord["asked"] | nu
 }
 
 export interface OwnClearinghouse {
-  /** Whether payments can be set up from here: the bundle, on an instance that doesn't sell, until they are. */
+  /** Whether payments can be set up from here: the bundle, until they are. */
   open: boolean;
   /** Whether nothing pays for jobs until they are, so that there is no money to show. */
   unpaid: boolean;
@@ -244,8 +243,10 @@ export interface OwnClearinghouse {
 const NONE: OwnClearinghouse = { open: false, unpaid: false, sample: false, setup: null, address: null, taking_back: null };
 
 /** What there is to show of a clearinghouse of the instance's own. Callers must have checked the operator role first. */
-export async function ownClearinghouse(config: InstanceConfig, now = Date.now()): Promise<OwnClearinghouse> {
-  if (!bundled() || modeOf(config) === "merchant") return { ...NONE, taking_back: await readTakingBack(now) };
+export async function ownClearinghouse(now = Date.now()): Promise<OwnClearinghouse> {
+  // One that takes cards is somebody else's, with a wallet of its own that isn't this instance's to show.
+  if (paysByCard()) return NONE;
+  if (!bundled()) return { ...NONE, taking_back: await readTakingBack(now) };
   if (mockOnly()) return { ...NONE, open: true, unpaid: true, sample: true };
   const address = payer();
   if (!address) return NONE;
@@ -259,15 +260,15 @@ export async function ownClearinghouse(config: InstanceConfig, now = Date.now())
 }
 
 /** Keeps what jobs may spend to start with, and works out the ETH for it. It can be chosen again until payments are set up. */
-export async function chooseFirstLimit(config: InstanceConfig, limitUsd: number): Promise<ClearinghouseSetup> {
-  const { open, sample } = await ownClearinghouse(config);
+export async function chooseFirstLimit(limitUsd: number): Promise<ClearinghouseSetup> {
+  const { open, sample } = await ownClearinghouse();
   if (!open || sample) throw new Error("Payments can't be set up from here.");
   if (!Number.isInteger(limitUsd) || limitUsd < 1 || limitUsd > 100_000) throw new Error("Choose a whole number of dollars.");
   const price = await keptEthPrice();
   if (price === null) throw new Error("Arbitrum One didn't answer, so the amount to send couldn't be worked out. Try again.");
   const eth = Math.ceil(Math.max(limitUsd / price, LEAST_DEPOSIT_ETH) * 10_000) / 10_000;
   await store().save({ limit_usd: limitUsd, deposit_eth: eth.toFixed(4), done: false });
-  const { setup } = await ownClearinghouse(config);
+  const { setup } = await ownClearinghouse();
   if (!setup) throw new Error("That wasn't saved. Try again.");
   return setup;
 }
@@ -308,10 +309,10 @@ async function sampleWallet(): Promise<Pick<ClearinghouseWallet, "deposit" | "re
 const setsAside = () => bundled() || env("WALLET_SETS_ASIDE") === "1";
 
 /** Whether ETH can be added from the console: there is a wallet, and what is sent to it ends up paying for jobs. */
-export const canAddEth = (): boolean => mockOnly() || (payer() !== null && setsAside());
+export const canAddEth = (): boolean => !paysByCard() && (mockOnly() || (payer() !== null && setsAside()));
 
 /** Whether the instance knows which wallet pays for its jobs, so that what is left can be told from the money and not only from the limit. */
-export const knowsWallet = (): boolean => mockOnly() || payer() !== null;
+export const knowsWallet = (): boolean => !paysByCard() && (mockOnly() || payer() !== null);
 
 const dollarsOf = (wei: bigint, ethUsd: number) => Math.floor((Number(wei) / 1e18) * ethUsd * 100) / 100;
 
@@ -331,6 +332,7 @@ async function addingTo(now: number): Promise<{ added: TopUpRecord | null; chang
  * It only reads. Callers must have checked the operator role first.
  */
 export async function payingWallet(now = Date.now()): Promise<PayingWallet | null> {
+  if (!knowsWallet()) return null;
   if (mockOnly()) {
     const { deposit, reserve } = await sampleWallet();
     return toldOf({ balance: 0n, deposit, reserve, returns_at: (await readTakingBack(now)) ? "" : null }, SAMPLE_ETH_USD);
@@ -375,7 +377,7 @@ const unused = (usd: number, grants: Funds) => Math.max(0, Math.floor((usd - lef
 const LEAST_UNUSED_USD = 1;
 
 /** Whether what jobs may spend is still what an owner is choosing for the first time, which `finish` sets. */
-const settingUp = async () => bundled() && modeOf(await instance()) !== "merchant" && (await store().read())?.done !== true;
+const settingUp = async () => bundled() && (await store().read())?.done !== true;
 
 /** Whether the engine hasn't answered for a raise yet. A record from before `follows` kept its raise once it was counted. */
 const raising = (record: TopUpRecord) => record.raise_usd !== null && (record.follows === true || record.done_at === null);
@@ -392,7 +394,7 @@ async function raise(record: TopUpRecord, budgets: PaymentProvider["budgets"], g
 
 async function count(now: number): Promise<void> {
   const address = payer();
-  if (mockOnly() || !address) return;
+  if (mockOnly() || !address || paysByCard()) return;
   const { added, changing } = await addingTo(now);
   if (!added && (await settingUp())) return;
   const [wallet, ethUsd, before] = await Promise.all([keptWallet(address, !changing, now), keptEthPrice(now), store().readTopUp()]);
@@ -536,6 +538,7 @@ async function isThere(now: number): Promise<boolean> {
  * What was asked for here can always be called off here.
  */
 export async function canTakeBack(now = Date.now()): Promise<boolean> {
+  if (paysByCard()) return false;
   if (mockOnly()) return !bundled();
   if (payer() === null || !setsAside()) return false;
   if ((await store().readBack())?.asked === "back") return true;

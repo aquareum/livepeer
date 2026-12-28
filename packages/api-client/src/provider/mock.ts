@@ -2,6 +2,8 @@ import { mockSharedKeySpending } from "../mock/shared-keys";
 import { spentHere } from "../mock/store";
 import type {
   Allocation,
+  CardPayment,
+  CardSale,
   CreditPack,
   TopUpRange,
   Grant,
@@ -223,10 +225,21 @@ export function createMockProvider(): PaymentProvider {
     return value;
   };
 
+  /** Sample payments: there is no page to pay on, so each is paid as soon as it is started, and added at the second look. */
+  const cardPayments = new Map<string, CardPayment & { customer: CardSale | null; ref: string; looks: number }>();
+  const topUpAllocation = (userId: string, amount: Money, operationRef: string): Allocation => {
+    const allocation = must(allocationOf(userId), "allocation");
+    addOnce(operationRef, `allocation ${userId} ${num(amount)}`, () => {
+      allocation.granted = usd(num(allocation.granted) + num(amount));
+      allocation.available = usd(num(allocation.available) + num(amount));
+    });
+    return standing(allocation);
+  };
+
   return {
     id: "mock",
     name: "Built-in mock provider",
-    features: { users: true, grants: true, create_grants: true, fund_grants: true, plans: true, allowances: true, credit_packs: true, custom_top_up: true, invoices: true, oidc: true, workspaces: true, customers: true },
+    features: { users: true, grants: true, create_grants: true, fund_grants: true, fund_by_card: true, plans: true, allowances: true, credit_packs: true, custom_top_up: true, invoices: true, oidc: true, workspaces: true, customers: true },
 
     identity: {
       async listUsers() {
@@ -292,20 +305,44 @@ export function createMockProvider(): PaymentProvider {
         state.allocations = state.allocations.filter((entry) => entry.user_id !== userId).concat(allocation);
         return { ...allocation };
       },
-      async topUpAllocation(userId, amount, operationRef) {
-        const allocation = must(allocationOf(userId), "allocation");
-        addOnce(operationRef, `allocation ${userId} ${num(amount)}`, () => {
-          allocation.granted = usd(num(allocation.granted) + num(amount));
-          allocation.available = usd(num(allocation.available) + num(amount));
-        });
-        return standing(allocation);
-      },
+      topUpAllocation: async (userId, amount, operationRef) => topUpAllocation(userId, amount, operationRef),
       async closeAllocation(userId) {
         const allocation = must(allocationOf(userId), "allocation");
         if (allocation.status === "revoked") return;
         const grant = state.grants.find((entry) => entry.id === allocation.grant_id);
         if (grant) grant.allocated = usd(num(grant.allocated) - num(standing(allocation).available));
         Object.assign(allocation, { spent: standing(allocation).spent, status: "revoked", available: usd(0) });
+      },
+    },
+
+    cards: {
+      async limits() {
+        return { min: usd(5), max: usd(1000), test: true };
+      },
+      async start({ amount, returnUrl, requestRef, customer }) {
+        const known = [...cardPayments.values()].find((entry) => entry.ref === requestRef);
+        const payment = known ?? { id: `cs_sample_${(++state.sequence + 4096).toString(36)}`, state: "adding" as const, amount, customer: customer ?? null, ref: requestRef, looks: 0 };
+        cardPayments.set(payment.id, payment);
+        const back = new URL(returnUrl);
+        back.searchParams.set("card_payment", payment.id);
+        return { id: payment.id, url: back.href };
+      },
+      async read(paymentId) {
+        const payment = cardPayments.get(paymentId);
+        if (!payment) return null;
+        payment.looks += 1;
+        const { customer } = payment;
+        const grant = state.grants[0];
+        if (payment.looks > 1 && customer && payment.state !== "added") {
+          topUpAllocation(customer.account_id, customer.adds, `card ${payment.id}`);
+          payment.state = "added";
+        } else if (payment.looks > 1 && grant && !customer) {
+          addOnce(`card ${payment.id}`, `grant ${grant.id} ${num(payment.amount)}`, () => {
+            grant.funded = usd(num(grant.funded) + num(payment.amount));
+          });
+          payment.state = "added";
+        }
+        return { id: payment.id, state: payment.state, amount: payment.amount, account_id: customer?.account_id ?? null };
       },
     },
 

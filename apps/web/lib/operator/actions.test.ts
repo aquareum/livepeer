@@ -13,8 +13,8 @@ const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhone
 /** Reads a page asks for after it has loaded. Every operator may read, so they name no change, and make none. */
 const READS = { readJobDetailAction: "getJobDetail" } as const;
 
-/** A read that asks the engine nothing, so it takes no client: public figures on Arbitrum One. It names who may ask, as the wallet's address does. */
-const PUBLIC_READS = ["readClearinghouseFundsAction", "readTopUpAction", "readTakingBackAction"];
+/** Reads that take no operator client: public figures on Arbitrum One, and a card payment, asked of the clearinghouse with the reader token. Each names who may ask. */
+const PUBLIC_READS = ["readClearinghouseFundsAction", "readTopUpAction", "readTakingBackAction", "readCardPaymentAction"];
 
 const source = readFileSync(path.join(import.meta.dirname, "actions.ts"), "utf8");
 const actions = source.split(/\n(?=export async function |export const \w+ = change\()/).slice(1).map((body) => ({ name: /^export (?:async function|const) (\w+)/.exec(body)![1]!, body }));

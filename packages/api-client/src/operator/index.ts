@@ -16,7 +16,7 @@ import type { Sourced } from "../index";
 import { EngineError } from "../live/engine";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
-import type { Money, PaymentProvider, Workspace } from "../provider/types";
+import type { MarkupRule, Money, PaymentProvider, Workspace } from "../provider/types";
 import type { DataSource, NewPersonInvitation, Offering, PersonInvitation } from "../types";
 import { tellApart, type Customers } from "./costs";
 import { ranMs, wasCancelled } from "./jobs";
@@ -260,7 +260,7 @@ export interface OperatorClientOptions {
   engine?: OperatorEngine;
   provider: PaymentProvider;
   env?: Record<string, string | undefined>;
-  pricing: { creditsPerUsd: number; default: number };
+  pricing: Pick<MarkupRule, "creditsPerUsd" | "default" | "keptBack">;
   /** Defaults to memory. */
   capabilities?: CapabilityStore;
   /** What the instance kept of the jobs it started. Only what an operator may be told is asked of it. */
@@ -730,6 +730,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       return { data: { app, ...capabilities.read(app) }, source: "live" };
     },
     async updateCapabilitySetting(app, patch) {
+      if (patch.markup != null && options.pricing.keptBack) throw new Error("Every model has the same markup here, since it is kept when credits are bought. Change it in the config, under pricing.");
       await capabilities.write(app, patch);
       return { data: { app, ...capabilities.read(app) }, source: "live" };
     },

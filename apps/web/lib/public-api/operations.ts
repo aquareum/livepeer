@@ -520,6 +520,11 @@ const purchase = (input: Record<string, unknown>): string => {
   if (!ref) throw new ApiError(400, "Send operation_ref with a purchase, so that it is made once however often it is tried.", "missing_input");
   return ref;
 };
+const moneyIn = (input: Record<string, unknown>): Money => {
+  const amount = str(input, "amount");
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(amount)) throw new ApiError(400, "amount is a decimal, such as 25.00.");
+  return { amount, currency: str(input, "currency") };
+};
 /** Whether a character may be marked for adults only by this caller. */
 const matureIn = async (context: Context, input: Record<string, unknown>): Promise<{ mature?: boolean }> => {
   if (typeof input.mature !== "boolean") return {};
@@ -1196,7 +1201,7 @@ export const OPERATIONS: Operation[] = [
   { name: "end_call", description: "End a call with a character.", method: "DELETE", path: "/calls/{id}", output: "CharacterCall", mcp: false, input: object({ id: text("Call id, from start_call") }, ["id"]), run: async ({ client }, input) => found((await client.endCall(str(input, "id"))).data, "Call") },
   { name: "get_account", description: "The user's plan, the plans and credit packs on offer, and what the payment provider supports.", method: "GET", path: "/account", output: "PlanAndCredits", input: object({}), plans: "none", run: async ({ client, instance }) => {
     const { data } = await client.getAccount();
-    return instance.payments_mode === "owner" ? { ...data, plan: null, plans: [], packs: [], top_up: null } : data;
+    return instance.payments_mode === "owner" ? { ...data, plan: null, plans: [], packs: [], top_up: null, by_card: null } : data;
   } },
   {
     name: "buy_credit_pack",
@@ -1223,10 +1228,35 @@ export const OPERATIONS: Operation[] = [
     input: object({ amount: { type: "string", pattern: "^\\d{1,9}(\\.\\d{1,2})?$", description: "How much, as a decimal" }, currency: text("Its currency, such as USD"), operation_ref: purchaseRef }, ["amount", "currency", "operation_ref"]),
     run: async (context, input) => {
       signedIn(context);
-      const amount = str(input, "amount");
-      if (!/^\d{1,9}(\.\d{1,2})?$/.test(amount)) throw new ApiError(400, "amount is a decimal, such as 25.00.");
-      const money: Money = { amount, currency: str(input, "currency") };
-      return refusable(context.client.buyCredits(money, purchase(input)));
+      return refusable(context.client.buyCredits(moneyIn(input), purchase(input)));
+    },
+  },
+  {
+    name: "start_purchase",
+    description: "Buy credits by card, where get_account says by_card. Answers with the address of a page of Stripe's to pay on. The person comes back to return_path with card_payment, the purchase's id, in it.",
+    method: "POST",
+    path: "/account/purchases",
+    output: "PurchasePage",
+    mcp: false,
+    plans: "refused",
+    input: object({ amount: { type: "string", pattern: "^\\d{1,9}(\\.\\d{1,2})?$", description: "How much to pay, as a decimal" }, currency: text("Its currency, such as USD"), return_path: text("The page of this instance to come back to, such as /studio/settings/plan"), operation_ref: purchaseRef }, ["amount", "currency", "return_path", "operation_ref"]),
+    run: async (context, input) => {
+      signedIn(context);
+      return refusable(context.client.startPurchase({ amount: moneyIn(input), returnPath: str(input, "return_path"), operationRef: purchase(input) }));
+    },
+  },
+  {
+    name: "get_purchase",
+    description: "Where one of the person's own purchases by card has got to. Its credits are there once it is added.",
+    method: "GET",
+    path: "/account/purchases/{id}",
+    output: "CreditPurchase",
+    mcp: false,
+    plans: "refused",
+    input: object({ id: text("Purchase id, from start_purchase") }, ["id"]),
+    run: async (context, input) => {
+      signedIn(context);
+      return found((await context.client.getPurchase(str(input, "id"))).data, "Purchase");
     },
   },
   {

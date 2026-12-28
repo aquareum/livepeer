@@ -1,4 +1,4 @@
-import type { Embeddings, MemberUsageRow, MemoryDraft, MemoryWindowEntry, PlanAndCredits, Usage, WorkspaceDetail } from "@livepeer/api-client";
+import type { CreditPurchase, Embeddings, MemberUsageRow, MemoryDraft, MemoryWindowEntry, PlanAndCredits, Usage, WorkspaceDetail } from "@livepeer/api-client";
 import type { Money, Workspace, WorkspaceInvitation, WorkspaceMember } from "@livepeer/api-client/provider";
 import type { ReplyToReport } from "@livepeer/user-app";
 import type {
@@ -158,6 +158,9 @@ export const usage = (): Promise<Usage> => read("/usage");
 export const owners = (): Promise<InstanceOwner[]> => read("/owners");
 export const buyPack = (packId: string, operationRef: string): Promise<CreditBalance> => call("POST", "/account/packs", { body: { pack_id: packId, operation_ref: operationRef } });
 export const buyCredits = ({ amount, currency }: Money, operationRef: string): Promise<CreditBalance> => call("POST", "/account/credits", { body: { amount, currency, operation_ref: operationRef } });
+export const startPurchase = ({ amount, currency }: Money, operationRef: string): Promise<{ id: string; url: string }> =>
+  call("POST", "/account/purchases", { body: { amount, currency, return_path: "/studio/settings/plan", operation_ref: operationRef } });
+export const purchase = (id: string): Promise<CreditPurchase | null> => maybe(read<CreditPurchase>(`/account/purchases/${at(id)}`));
 export const changePlan = (planId: string | null): Promise<PlanAndCredits> => call("PUT", "/account/plan", { body: { plan_id: planId } });
 
 // The workspace the person is working in.

@@ -2,6 +2,7 @@ import type { EngineConfig } from "../live/engine";
 import { EngineError } from "../live/engine";
 import type { TenantGrant } from "../operator/types";
 import type { Allowance } from "../types";
+import { createCards } from "./cards";
 import {
   OutcomeUnknown,
   UnsupportedByProvider,
@@ -35,9 +36,10 @@ function refusalCode(body: unknown): string | null {
  * its allocations are live; it has no users, plans, credit packs or invoices, and says so.
  * `reader` is the auditor token, for reads. `admin` is the tenant admin token, which divides the grant
  * among people. `clearinghouse` is the clearinghouse admin token, the only kind that can enlarge the
- * grant; without it the grant is topped up on the host.
+ * grant; without it the grant is topped up on the host. `cardsUrl` is the clearinghouse's card payment service, where it
+ * has one.
  */
-export function createBatteriesProvider(engine: { url: string; reader?: string; admin?: string; clearinghouse?: string }): PaymentProvider {
+export function createBatteriesProvider(engine: { url: string; reader?: string; admin?: string; clearinghouse?: string; cardsUrl?: string }): PaymentProvider {
   const unsupported = (operation: string) => async (): Promise<never> => {
     throw new UnsupportedByProvider("Clearinghouse Batteries", operation);
   };
@@ -111,7 +113,7 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
   return {
     id: "batteries",
     name: "Clearinghouse Batteries",
-    features: { users: false, grants: true, create_grants: false, fund_grants: Boolean(engine.clearinghouse), plans: false, allowances: false, credit_packs: false, custom_top_up: false, invoices: false, oidc: false, workspaces: false, customers: false },
+    features: { users: false, grants: true, create_grants: false, fund_grants: Boolean(engine.clearinghouse), fund_by_card: Boolean(engine.cardsUrl && engine.reader), plans: false, allowances: false, credit_packs: false, custom_top_up: false, invoices: false, oidc: false, workspaces: false, customers: false },
 
     identity: {
       listUsers: unsupported("listing users"),
@@ -146,6 +148,10 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
         await call("POST", `${allocationPath(userId)}/revoke`, engine.admin);
       },
     },
+
+    cards: engine.cardsUrl && engine.reader
+      ? createCards({ url: engine.cardsUrl, token: engine.reader })
+      : { limits: unsupported("card payments"), start: unsupported("card payments"), read: unsupported("card payments") },
 
     plans: {
       async listPlans() {

@@ -125,6 +125,22 @@ describe("mock provider", () => {
   });
 });
 
+describe("paying by card on sample data", () => {
+  it("adds a payment to the funding once, however often it is looked at", async () => {
+    const { budgets, cards } = createMockProvider();
+    const funded = async () => Number((await budgets.listGrants())[0]!.funded.amount);
+    const before = await funded();
+    const press = { amount: usd("25.00"), returnUrl: "https://acme.test/console/funding", requestRef: "press-0001" };
+    const { id, url } = await cards.start(press);
+    expect(url).toBe(`https://acme.test/console/funding?card_payment=${id}`);
+    expect((await cards.start(press)).id).toBe(id);
+    expect((await cards.read(id))?.state).toBe("adding");
+    for (let look = 0; look < 3; look++) expect((await cards.read(id))?.state).toBe("added");
+    expect(await funded()).toBeCloseTo(before + 25, 6);
+    expect(await cards.read("cs_sample_none")).toBeNull();
+  });
+});
+
 describe("who the mock provider has seen before", () => {
   it("knows its users and nobody else", async () => {
     const { identity } = createMockProvider();
@@ -248,6 +264,44 @@ describe("workspaces in the mock provider", () => {
 
 describe("batteries provider", () => {
   const provider = () => createBatteriesProvider({ url: "http://engine.test", reader: "reader", admin: "admin" });
+
+  describe("paying by card", () => {
+    const cards = () => createBatteriesProvider({ url: "http://engine.test", reader: "reader", admin: "admin", clearinghouse: "clearinghouse", cardsUrl: "http://cards.test" });
+    const answering = (status: number, body: unknown) => {
+      const fetchMock = vi.fn(async (_url: URL | string, _init?: RequestInit) => new Response(JSON.stringify(body), { status }));
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    };
+
+    it("is offered only where the clearinghouse takes cards", async () => {
+      expect(cards().features.fund_by_card).toBe(true);
+      expect(provider().features.fund_by_card).toBe(false);
+      await expect(provider().cards.limits()).rejects.toBeInstanceOf(UnsupportedByProvider);
+    });
+
+    it("gives the card service the reader token, and never one that can change anything", async () => {
+      const fetchMock = answering(201, { id: "cs_test_1", url: "https://checkout.test/1" });
+      expect(await cards().cards.start({ amount: usd("50.00"), returnUrl: "https://acme.test/console/funding", requestRef: "press-0001" })).toEqual({ id: "cs_test_1", url: "https://checkout.test/1" });
+      const [url, init] = fetchMock.mock.calls[0]!;
+      expect(String(url)).toBe("http://cards.test/v1/card-payments");
+      expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer reader");
+      expect(JSON.parse(String(init?.body))).toEqual({ amount: usd("50.00"), return_url: "https://acme.test/console/funding", request_ref: "press-0001" });
+    });
+
+    it("knows no payment for an id nobody has, or one that isn't an id", async () => {
+      const fetchMock = answering(404, { code: "not_found" });
+      expect(await cards().cards.read("cs_test_1")).toBeNull();
+      expect(await cards().cards.read("../../healthz")).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("says why it was refused by a code, and that nothing answered by having none", async () => {
+      answering(422, { code: "amount_out_of_range", error: "words of its own" });
+      await expect(cards().cards.start({ amount: usd("1.00"), returnUrl: "https://acme.test", requestRef: "press-0001" })).rejects.toMatchObject({ status: 422, code: "amount_out_of_range" });
+      vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
+      await expect(cards().cards.read("cs_test_1")).rejects.toMatchObject({ status: null, code: null });
+    });
+  });
 
   it("says what it cannot do", async () => {
     expect(provider().features).toMatchObject({ grants: true, plans: false, users: false, workspaces: false });

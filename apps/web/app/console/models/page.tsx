@@ -19,11 +19,13 @@ export default async function ModelsPage() {
   const client = await operatorApi();
   const config = await instance();
   const { rows, source } = await capabilityRows(client);
-  const overrides = await capabilityOverrides();
+  const [overrides, rule] = await Promise.all([capabilityOverrides(), pricing()]);
+  const sells = modeOf(config) === "merchant";
   return (
     <ModelsView
       rows={rows}
-      defaultMarkup={modeOf(config) === "merchant" ? (await pricing()).default : null}
+      defaultMarkup={sells && !rule.keptBack ? rule.default : null}
+      oneMarkup={sells && rule.keptBack ? rule.default : null}
       Link={ConsoleLink}
       update={updateCapabilityAction}
       overridden={overrides.saved}

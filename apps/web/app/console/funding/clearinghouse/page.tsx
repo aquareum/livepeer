@@ -5,7 +5,6 @@ import { notFound, redirect } from "next/navigation";
 
 import { ClearinghouseSetupPage } from "@/components/clearinghouse-setup-page";
 import { ADMIN_PATHS, CLEARINGHOUSE_SETUP_PATH } from "@/lib/admin-paths";
-import { instance } from "@/lib/instance";
 import { chooseFirstLimitAction } from "@/lib/operator/actions";
 import { ownClearinghouse } from "@/lib/operator/clearinghouse";
 import { requireOperator } from "@/lib/operator/client";
@@ -14,8 +13,7 @@ export const metadata: Metadata = { title: "Set up payments" };
 
 export default async function Page() {
   const { role } = await requireOperator();
-  const config = await instance();
-  const { open, sample, setup, address } = await ownClearinghouse(config);
+  const { open, sample, setup, address } = await ownClearinghouse();
   if (address) redirect(ADMIN_PATHS.funding);
   if (!open || !operatorCan(role, "manage_grants")) notFound();
   if (sample) return <MakeWalletView back={ADMIN_PATHS.funding} />;

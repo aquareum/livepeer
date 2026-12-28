@@ -100,7 +100,7 @@ test("setup --network makes them, prints none of them, and stops before starting
   assert.doesNotMatch(stopped.stdout + stopped.stderr, /keystore\.json/);
 });
 
-test("connect-engine has people's jobs paid through the engine, and leaves an instance that sells as it is", async () => {
+test("connect-engine has people's jobs paid through the engine, whether or not it sells", async () => {
   const engine = createServer((request, response) => {
     const answer = { "/readyz": {}, "/v1/clearinghouse/tenants": { tenant_id: "t1", admin_key: { token: "tenant-admin" } }, "/v1/clearinghouse/keys": { token: "reader" } }[request.url];
     response.writeHead(answer ? 200 : 404, { "content-type": "application/json" }).end(JSON.stringify(answer ?? {}));
@@ -118,7 +118,7 @@ test("connect-engine has people's jobs paid through the engine, and leaves an in
   };
   try {
     assert.deepEqual(await connect("owner"), { said: "updated (payments)", provider: "batteries" });
-    assert.deepEqual(await connect("merchant"), { said: "kept", provider: "mock" });
+    assert.deepEqual(await connect("merchant"), { said: "updated (payments)", provider: "batteries" });
   } finally {
     engine.close();
   }

@@ -57,7 +57,11 @@ export const DATA_SOURCES = {
   leaveWorkspace: "mock",
   transferOwnership: "mock",
   getMemberUsage: "mock",
-  getAccount: "mock",
+  // On the network an instance sells credits by card, and nothing else (docs/card-payments.md). The mock's plans and packs
+  // are on sample data only.
+  getAccount: "live",
+  startPurchase: "live",
+  getPurchase: "live",
   buyCreditPack: "mock",
   buyCredits: "mock",
   changePlan: "mock",

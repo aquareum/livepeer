@@ -118,6 +118,38 @@ services:
     depends_on: { db: { condition: service_healthy } }
     restart: "no"
 
+  # Takes customers' cards, on an instance that sells (docs/card-payments.md). Its Stripe keys are in .env.card-payments,
+  # which the app never reads, and its records in a database of its own. No port: the app passes Stripe's messages on.
+  card-payments-db:
+    profiles: [cards]
+    image: postgres:17-alpine
+    environment:
+      PGHOST: db
+      PGUSER: livepeer
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+    command: [sh, -c, "psql -d livepeer -tAc \"SELECT 1 FROM pg_database WHERE datname = 'card_payments'\" | grep -q 1 || createdb card_payments"]
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+
+  card-payments:
+    profiles: [cards]
+    image: ${REGISTRY}/${ORG}/livepeer:${APP_VERSION:-local}
+    build: { context: .., dockerfile: Dockerfile }
+    command: [node, card-payments.cjs]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    env_file: [{ path: "${INSTANCE_DIR:-..}/.env.card-payments", required: false }]
+    environment:
+      CUSTOMERS_PAY: "1"
+      PORT: "8095"
+      MIGRATIONS_DIR: card-payments-migrations
+      DATABASE_URL: postgres://livepeer:${POSTGRES_PASSWORD:-}@db:5432/card_payments
+      ENGINE_URL: ${ENGINE_URL:-http://engine:8080}
+      ENGINE_CLEARINGHOUSE_TOKEN: ${ENGINE_CLEARINGHOUSE_TOKEN:-}
+    healthcheck: { test: [CMD, node, -e, "fetch('http://127.0.0.1:8095/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 15s, timeout: 3s, retries: 3 }
+    depends_on: { card-payments-db: { condition: service_completed_successfully } }
+    restart: unless-stopped
+
   # The instance's own sign-in: Keycloak, with its realm and sign-in pages (packages/identity) built in
   # (docs/sign-in-keycloak.md). It is served under /identity, at IDENTITY_URL. On a server that is
   # https://<domain>/identity, passed on by the same proxy as the app. On this machine it is

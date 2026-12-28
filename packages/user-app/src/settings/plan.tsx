@@ -1,13 +1,14 @@
 "use client";
 
-import type { CreditBalance, Money, Plan, PlanAndCredits } from "@livepeer/api-client";
+import type { CreditBalance, CreditPurchase, Money, Plan, PlanAndCredits } from "@livepeer/api-client";
 import { topUpCredits } from "@livepeer/api-client/provider";
-import { Badge, Button, Card, RollingNumber, Section, Sheet, cn, useOperationRefs } from "@livepeer/ui";
-import { Check, Coins } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Badge, Button, Card, PaymentReturn, RollingNumber, Section, Sheet, cn, useOperationRefs } from "@livepeer/ui";
+import { ArrowUpRight, Check, Coins } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { planLadder } from "../lib/plan-ladder";
 import { useCredits } from "../shell/credits";
+import type { Outcome } from "../workspace/shared";
 
 export interface PlanSettingsProps {
   account: PlanAndCredits;
@@ -15,6 +16,13 @@ export interface PlanSettingsProps {
   buyPack: (packId: string, operationRef: string) => Promise<CreditBalance>;
   /** A top-up of the user's own amount; offered when the account has a top-up range. */
   buyCredits: (amount: Money, operationRef: string) => Promise<CreditBalance>;
+  /** Paying by card on Stripe's page, which is how credits are bought where the account says `by_card`. */
+  card: {
+    start: (amount: Money, operationRef: string) => Promise<Outcome<{ url: string }>>;
+    read: (id: string) => Promise<CreditPurchase | null>;
+    /** The purchase someone has just come back from, as the page's address has it. */
+    returned: string | null;
+  };
   changePlan: (planId: string | null) => Promise<PlanAndCredits["plan"]>;
   /**
    * In a workspace where the reader isn't the owner: the workspace and its owner. The plan and balance are
@@ -166,7 +174,35 @@ function BudgetMeter({ allowance }: { allowance: CreditBalance["allowance"] }) {
   );
 }
 
-export function PlanSettings({ account, balance: initialBalance, buyPack, buyCredits, changePlan, readOnly = null }: PlanSettingsProps) {
+/** What became of a purchase someone has just come back from Stripe's page after. */
+function PurchaseReturn({ id, read }: { id: string; read: PlanSettingsProps["card"]["read"] }) {
+  const [open, setOpen] = useState(true);
+  const [credits, setCredits] = useState<number | null>(null);
+  const look = useCallback(async (purchase: string) => {
+    const found = await read(purchase);
+    if (found) setCredits(found.credits);
+    return found && { state: found.state, amount: `${count(found.credits)} credits` };
+  }, [read]);
+  // The balance everywhere on the page is the one the server read before the credits were there.
+  const close = () => (credits === null ? setOpen(false) : window.location.replace(window.location.pathname));
+  return (
+    <Sheet open={open} onOpenChange={(now) => !now && close()} title="Add credits">
+      <PaymentReturn
+        id={id}
+        read={look}
+        close={close}
+        words={{
+          adding: { status: "Adding your credits", note: "This takes a few seconds." },
+          added: { status: "Your credits were added", note: "You can use them now." },
+          needsPerson: { status: "Paid, but not added yet", note: <>Please don&rsquo;t pay again. We have your payment and couldn&rsquo;t add the credits. Contact support and give them this: <span className="break-all font-mono text-[12px]">{id}</span></> },
+          missing: { status: "That payment wasn\u2019t found", note: "Nothing was added to this account. If you were charged, contact support." },
+        }}
+      />
+    </Sheet>
+  );
+}
+
+export function PlanSettings({ account, balance: initialBalance, buyPack, buyCredits, card, changePlan, readOnly = null }: PlanSettingsProps) {
   const { credits, add } = useCredits();
   const [plan, setPlan] = useState(account.plan);
   const [allowance, setAllowance] = useState(initialBalance.allowance);
@@ -186,6 +222,32 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
   const inRange = range !== null && amount.trim() !== "" && Number.isFinite(value) && value >= Number(range.min.amount) && value <= Number(range.max.amount);
   const pack = custom ? null : account.packs.find((entry) => entry.id === packId) ?? null;
   const charge = custom ? (inRange && range ? money(value.toFixed(2), range.min.currency) : null) : pack ? money(pack.price.amount, pack.price.currency) : null;
+
+  const byCard = account.by_card ?? null;
+  // Someone who presses Back on Stripe's page can be shown this one as they left it.
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => event.persisted && setBusy(null);
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, []);
+
+  /** Off to Stripe's page. Nothing is charged until they pay there. */
+  const pay = async () => {
+    const amount: Money | null = custom && range && inRange ? { amount: value.toFixed(2), currency: range.min.currency } : (pack?.price ?? null);
+    if (!amount) return;
+    setBusy("pack");
+    setError(null);
+    const what = `card ${amount.amount}`;
+    const page = await card.start(amount, refs.of(what)).catch(() => ({ ok: false as const, error: "The payment page didn\u2019t open, and nothing was charged. Try again." }));
+    if (page.ok) {
+      // Another press after coming back is another purchase.
+      refs.done(what);
+      window.location.assign(page.data.url);
+      return;
+    }
+    setBusy(null);
+    setError(page.error);
+  };
 
   useEffect(() => {
     if (custom) amountRef.current?.focus();
@@ -291,7 +353,7 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
             })}
           </div>
         </section>
-      ) : (
+      ) : account.by_card !== undefined ? null : (
         <Section title="Plan">
           <div className="px-4 py-4 text-body text-muted-foreground">
             {account.provider.name} doesn't offer plans. You pay for what you use from your credit balance.
@@ -341,7 +403,7 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
                       value={amount}
                       onChange={(event) => setAmount(event.target.value.replace(/[^0-9.]/g, "").replace(/^(\d*\.\d{0,2}).*$/, "$1"))}
                       onKeyDown={(event) => {
-                        if (event.key === "Enter" && inRange) void purchase();
+                        if (event.key === "Enter" && inRange) void (byCard ? pay() : purchase());
                       }}
                       className="w-full min-w-0 bg-transparent text-lead font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-subtle-foreground"
                     />
@@ -361,10 +423,12 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
           ) : null}
         </div>
         {error ? <p role="alert" className="mt-3 text-caption text-destructive">{error}</p> : null}
-        <Button variant="primary" size="lg" className="mt-4 w-full" disabled={busy !== null || charge === null} onClick={purchase}>
-          {busy === "pack" ? "Adding…" : charge ? `Add ${charge}` : "Add credits"}
+        <Button variant="primary" size="lg" className="mt-4 w-full" disabled={busy !== null || charge === null} onClick={byCard ? pay : purchase}>
+          {byCard ? (busy === "pack" ? "Opening…" : <>Continue to payment<ArrowUpRight /></>) : busy === "pack" ? "Adding…" : charge ? `Add ${charge}` : "Add credits"}
         </Button>
+        {byCard?.test ? <p className="mt-3 flex items-center justify-center gap-2 text-caption text-muted-foreground"><Badge>Test</Badge>No card is charged.</p> : byCard ? <p className="mt-3 text-center text-caption text-muted-foreground">You&rsquo;ll pay on Stripe&rsquo;s page and come straight back here.</p> : null}
       </Sheet>
+      {card.returned ? <PurchaseReturn id={card.returned} read={card.read} /> : null}
     </>
   );
 }

@@ -67,7 +67,7 @@ export function BillingView({ settings: initial, update, payments, refund, sourc
 export function NoBilling() {
   return (
     <ConsolePage title="Billing">
-      <EmptyState icon={CreditCard} title="Card payments aren’t available yet" body="Once they are, you connect your card processor here and see what customers paid. Until then, add credit to a customer from their own page." />
+      <EmptyState icon={CreditCard} title="Payments aren’t listed here yet" body="When customers buy credits by card, the money goes to your Stripe account, and Stripe’s dashboard lists each payment. Pricing and plans says whether cards are on." />
     </ConsolePage>
   );
 }
