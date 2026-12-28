@@ -54,4 +54,32 @@ describe("the engine", () => {
     });
     expect((await engine(ask).addFunds("tenant_1", 1n, "ref")).kind).toBe("later");
   });
+
+  it("reads what an account has left, and never guesses", async () => {
+    const read = (body: unknown, status = 200) => engine(answering(status, body)).creditOf("tenant_1", "a/person");
+    const record = { allocation_id: "alloc_1", label: "Jo", status: "active", credential_custody: "secret_store" };
+    const allowance = (amount: string, status = "active") => ({ ...record, allowance: { status, available: { amount, currency: "USD" } } });
+    expect(await read(allowance("3.8461541234"))).toEqual({ allocationId: "alloc_1", label: "Jo", state: "open", leftUsdMicros: 3_846_154n, keptElsewhere: false });
+    expect(await read(allowance("-0.02", "exhausted"))).toMatchObject({ state: "open", leftUsdMicros: 0n });
+    expect(await read(allowance("1", "paused"))).toMatchObject({ state: "paused" });
+    expect(await read({ ...record, status: "revoked", allowance: null })).toMatchObject({ state: "revoked", leftUsdMicros: 0n });
+    expect(await read({}, 404)).toBeNull();
+    await expect(read({ ...record, allowance: null })).rejects.toBeInstanceOf(EngineUnreachable);
+    await expect(read({}, 500)).rejects.toBeInstanceOf(EngineUnreachable);
+  });
+
+  it("ends an account's credit and gives it anew, with a label and a reference", async () => {
+    const ask = answering(201, { status: "active" });
+    await engine(ask).endCredit("tenant_1", "a/person");
+    expect(await engine(ask).allotCredit("tenant_1", "a/person", 0n, "Jo", "ref")).toEqual({ kind: "added" });
+    const base = "http://engine:8081/v1/clearinghouse/tenants/tenant_1/actors/a%2Fperson/allocation";
+    expect(ask.mock.calls.map(([url]) => String(url))).toEqual([`${base}/revoke`, base]);
+    expect(JSON.parse(String(ask.mock.calls[1]![1]!.body))).toEqual({ amount: { amount: "0.000000", currency: "USD" }, label: "Jo", operation_ref: "ref" });
+    expect(await engine(answering(409, { code: "already_allotted" })).allotCredit("tenant_1", "a", 1n, "", "ref")).toEqual({ kind: "other" });
+  });
+
+  it("doesn't take a payment as added to credit that was ended", async () => {
+    expect((await engine(answering(200, { status: "revoked" })).addCredit("tenant_1", "a", 1n, "ref")).kind).toBe("refused");
+    expect((await engine(answering(200, { status: "active" })).addCredit("tenant_1", "a", 1n, "ref")).kind).toBe("added");
+  });
 });

@@ -99,8 +99,8 @@ adds a service, `wallet`, that sends it: the program the Compose bundle runs (`d
 `LIVEPEER_CARDS=1`, beside `LIVEPEER_NETWORK` and `LIVEPEER_APP_ENGINE`, adds a service, `cards`, that takes cards on Stripe's page
 (`docs/card-payments.md`). Applying it changes nothing a customer sees. Three things turn it on, in this order:
 
-1. **In Stripe**, a webhook to `https://<the app's address>/api/card-payments/webhook` for `checkout.session.completed` and
-   `checkout.session.async_payment_succeeded`. The app passes the messages on, so `cards` needs no address.
+1. **In Stripe**, a webhook to `https://<the app's address>/api/card-payments/webhook` for the seven events in
+   `docs/card-payments.md`, "Turning it on". The app passes the messages on, so `cards` needs no address.
 2. **In Railway, on `cards`, Variables:** `STRIPE_SECRET_KEY`, the webhook's `STRIPE_WEBHOOK_SECRET`, and `TEST_PAYMENTS_ADD_FUNDS=1`
    for a test key or `TAKE_REAL_PAYMENTS=1` for a live one. A person enters these. Add all three before deploying.
 3. **In the console, Settings,** an Owner turns selling on.

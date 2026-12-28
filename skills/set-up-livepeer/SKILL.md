@@ -195,11 +195,13 @@ check each step.
   their wallet. So nobody they don't trust should be able to sign in until they use live keys or turn selling off again.
 - Customers pay a markup over the network's price, 30% to begin with. It is `pricing.markup.default` in
   `instance.config.json`, and Stripe's fee comes out of it.
-- Refunding someone in Stripe doesn't take their credits back yet.
+- To refund someone, they do it in Stripe. Whatever credits that person hasn't spent are then taken back automatically.
 
 **1. Stripe (them).** In their Stripe account, in test mode, they add a webhook to
-`https://<their address>/api/card-payments/webhook` for `checkout.session.completed` and
-`checkout.session.async_payment_succeeded`. They need two values from Stripe: the webhook's signing secret, which starts with
+`https://<their address>/api/card-payments/webhook` for `checkout.session.completed`,
+`checkout.session.async_payment_succeeded`, `charge.refunded`, `refund.failed`, `charge.dispute.funds_withdrawn`,
+`charge.dispute.funds_reinstated` and `charge.dispute.closed`.
+They need two values from Stripe: the webhook's signing secret, which starts with
 `whsec_`, and the secret key, which starts with `sk_test_`. The publishable key, `pk_test_`, is the wrong one.
 
 **2. The keys (them).** They type these themselves, never in the chat. In the instance's folder on the server, they make

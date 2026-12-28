@@ -4,12 +4,12 @@
  * What makes a payment count once is the reference the clearinghouse is given, not the lease here: the lease only keeps
  * two workers from asking about one payment at the same moment.
  */
-import { and, asc, eq, inArray, isNull, lt, lte, ne, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, not, notInArray, or } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import * as schema from "./schema";
 
-const { cardPayments } = schema;
+const { cardPayments, cardReversals } = schema;
 
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 export type PaymentRow = typeof cardPayments.$inferSelect;
@@ -18,9 +18,18 @@ export type PaymentKey = Pick<PaymentRow, "livemode" | "paymentIntentId">;
 export type PaidPayment = Pick<PaymentRow, "livemode" | "paymentIntentId" | "checkoutId" | "tenantId" | "accountId" | "amountUsdMicros" | "addsUsdMicros">;
 export type PaymentPatch = Partial<Pick<PaymentRow, "state" | "attempts" | "lastError" | "nextAttemptAt" | "leaseExpiresAt" | "addedAt">>;
 
+export type ReversalRow = typeof cardReversals.$inferSelect;
+export type ReversalKey = PaymentKey & Pick<ReversalRow, "step">;
+export type NewReversal = Pick<ReversalRow, "livemode" | "paymentIntentId" | "step" | "tenantId" | "accountId" | "kind" | "owedUsdMicros">;
+export type ReversalPatch = Partial<Pick<ReversalRow, "state" | "movedUsdMicros" | "allocationId" | "leavesUsdMicros" | "label" | "paused" | "attempts" | "lastError" | "nextAttemptAt" | "leaseExpiresAt">>;
+export type Account = Pick<ReversalRow, "livemode" | "tenantId" | "accountId">;
+
 const OPEN = ["received", "retry_due"] as const;
+const UNDONE = ["due", "planned"] as const;
 
 const byKey = (key: PaymentKey) => and(eq(cardPayments.livemode, key.livemode), eq(cardPayments.paymentIntentId, key.paymentIntentId));
+const ofPayment = (key: PaymentKey) => and(eq(cardReversals.livemode, key.livemode), eq(cardReversals.paymentIntentId, key.paymentIntentId));
+const byStep = (key: ReversalKey) => and(ofPayment(key), eq(cardReversals.step, key.step));
 const free = (now: Date) => or(isNull(cardPayments.leaseExpiresAt), lt(cardPayments.leaseExpiresAt, now));
 
 export function createStore(db: Database) {
@@ -51,7 +60,43 @@ export function createStore(db: Database) {
     },
     /** Every payment taken and not added yet, the oldest first. */
     async notAdded(): Promise<PaymentRow[]> {
-      return db.select().from(cardPayments).where(ne(cardPayments.state, "added")).orderBy(asc(cardPayments.createdAt));
+      return db.select().from(cardPayments).where(notInArray(cardPayments.state, ["added", "refunded"])).orderBy(asc(cardPayments.createdAt));
+    },
+    /** Whether a payment for this account may still be on its way to being added. */
+    async adding({ livemode, tenantId, accountId }: Account): Promise<boolean> {
+      const [row] = await db.select({ id: cardPayments.paymentIntentId }).from(cardPayments).where(and(eq(cardPayments.livemode, livemode), eq(cardPayments.tenantId, tenantId), eq(cardPayments.accountId, accountId), inArray(cardPayments.state, [...OPEN]))).limit(1);
+      return Boolean(row);
+    },
+
+    /** What has come of a payment's refunds and disputes so far, in order. */
+    async reversals(key: PaymentKey): Promise<ReversalRow[]> {
+      return db.select().from(cardReversals).where(ofPayment(key)).orderBy(asc(cardReversals.step));
+    },
+    /** False when somebody else wrote that step first. */
+    async addReversal(row: NewReversal, now: Date): Promise<boolean> {
+      const written = await db.insert(cardReversals).values({ ...row, state: "due", nextAttemptAt: now, createdAt: now, updatedAt: now }).onConflictDoNothing().returning({ step: cardReversals.step });
+      return written.length > 0;
+    },
+    async takeReversal(key: ReversalKey, now: Date, until: Date): Promise<ReversalRow | null> {
+      const [row] = await db.update(cardReversals).set({ leaseExpiresAt: until, updatedAt: now }).where(and(byStep(key), inArray(cardReversals.state, [...UNDONE]), or(isNull(cardReversals.leaseExpiresAt), lt(cardReversals.leaseExpiresAt, now)))).returning();
+      return row ?? null;
+    },
+    async moveReversal(from: ReversalRow, patch: ReversalPatch, now: Date): Promise<ReversalRow | null> {
+      const lease = from.leaseExpiresAt ? eq(cardReversals.leaseExpiresAt, from.leaseExpiresAt) : isNull(cardReversals.leaseExpiresAt);
+      const [row] = await db.update(cardReversals).set({ ...patch, updatedAt: now }).where(and(byStep(from), eq(cardReversals.state, from.state), lease)).returning();
+      return row ?? null;
+    },
+    async reversalsDue(now: Date, limit: number): Promise<ReversalKey[]> {
+      return db.select({ livemode: cardReversals.livemode, paymentIntentId: cardReversals.paymentIntentId, step: cardReversals.step }).from(cardReversals).where(and(inArray(cardReversals.state, [...UNDONE]), lte(cardReversals.nextAttemptAt, now), or(isNull(cardReversals.leaseExpiresAt), lt(cardReversals.leaseExpiresAt, now)))).orderBy(asc(cardReversals.nextAttemptAt), asc(cardReversals.step)).limit(limit);
+    },
+    /** Whether credit is being taken from this account, or returned to it, by a step other than `except`. */
+    async reversing({ livemode, tenantId, accountId }: Account, now: Date, except?: ReversalKey): Promise<boolean> {
+      const [row] = await db.select({ step: cardReversals.step }).from(cardReversals).where(and(eq(cardReversals.livemode, livemode), eq(cardReversals.tenantId, tenantId), eq(cardReversals.accountId, accountId), or(eq(cardReversals.state, "planned"), and(eq(cardReversals.state, "due"), gte(cardReversals.leaseExpiresAt, now))), except ? not(byStep(except)!) : undefined)).limit(1);
+      return Boolean(row);
+    },
+    /** Every refund or dispute whose credit isn't settled yet, the oldest first. */
+    async notReversed(): Promise<ReversalRow[]> {
+      return db.select().from(cardReversals).where(ne(cardReversals.state, "done")).orderBy(asc(cardReversals.createdAt));
     },
   };
 }
