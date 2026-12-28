@@ -211,6 +211,8 @@ export default defineRailway(() => {
             PORT: "8095",
             MIGRATIONS_DIR: "card-payments-migrations",
             CUSTOMERS_PAY: "1",
+            // Where Stripe is to send its messages. The service gives Stripe the address itself.
+            WEBHOOK_URL: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}/api/card-payments/webhook",
             DATABASE_URL: "postgresql://${{db.PGUSER}}:${{db.PGPASSWORD}}@${{db.PGHOST}}:${{db.PGPORT}}/card_payments",
             ENGINE_URL: internal("engine", 8080),
             ENGINE_CLEARINGHOUSE_TOKEN: "${{app.ENGINE_CLEARINGHOUSE_TOKEN}}",

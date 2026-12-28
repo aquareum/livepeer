@@ -49,7 +49,7 @@ describe("taking a card payment", () => {
     credit = createCredit({ store: database.store, engine: clearinghouse.engine, log, now: () => clock });
     const payments = createPayments({ key: "sk_test_1", webhookSecret: WEBHOOK_SECRET, livemode: false, options: stripe.options });
     reversal = createReversal({ store: database.store, engine: clearinghouse.engine, payments, credit, livemode: false, log, now: () => clock });
-    server = createCardServer({ engine: clearinghouse.engine, payments, credit, reversal, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: true, livemode: false, log });
+    server = createCardServer({ engine: clearinghouse.engine, payments, credit, reversal, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: true, livemode: false, webhookKey: null, webhook: () => "by_hand", log });
     url = `http://127.0.0.1:${await listen(server)}`;
   });
   afterEach(async () => {
@@ -235,7 +235,7 @@ describe("taking a card payment", () => {
     });
 
     it("refuses where the Stripe account isn't the tenant's own", async () => {
-      const other = createCardServer({ engine: clearinghouse.engine, payments: createPayments({ key: "sk_test_x", webhookSecret: WEBHOOK_SECRET, livemode: false }), credit, reversal, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: false, livemode: false, log });
+      const other = createCardServer({ engine: clearinghouse.engine, payments: createPayments({ key: "sk_test_x", webhookSecret: WEBHOOK_SECRET, livemode: false }), credit, reversal, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: false, livemode: false, webhookKey: null, webhook: () => "by_hand", log });
       const address = await listen(other);
       const response = await fetch(`http://127.0.0.1:${address}/v1/card-payments`, { method: "POST", headers: { Authorization: `Bearer ${ADMIN}` }, body: JSON.stringify({ amount: { amount: "50", currency: "USD" }, return_url: "https://acme.test/", request_ref: "press-0001", ...customer() }) });
       expect([response.status, ((await response.json()) as { code: string }).code]).toEqual([403, "customers_cannot_pay"]);

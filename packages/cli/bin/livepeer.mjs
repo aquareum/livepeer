@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * livepeer setup | doctor | upgrade | clearinghouse | invite-operator | connect-engine | grant-names
+ * livepeer setup | doctor | upgrade | clearinghouse | cards | invite-operator | connect-engine | grant-names
  *
  * Non-interactive, safe to run twice, JSON on request. Exit codes:
  *   0 ok · 1 doctor found problems · 2 bad usage · 3 invalid config · 4 Docker unavailable
@@ -14,7 +14,8 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 
-import { FIRST_LIMIT_USD, clearinghouse, installPayments, run } from "../lib/clearinghouse-setup.mjs";
+import { askForKey, writeKey } from "../lib/cards.mjs";
+import { FIRST_LIMIT_USD, clearinghouse, installPayments, run, terminal } from "../lib/clearinghouse-setup.mjs";
 import { grantNames, keycloakIssuer, namesReadable } from "../lib/identity-names.mjs";
 import { networkFiles, networkUser } from "../lib/network-files.mjs";
 import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
@@ -38,6 +39,8 @@ Commands
   upgrade           Move the app and its pinned engine to this checkout's release, then restart
   clearinghouse     Say what the wallet that pays for jobs has, and start payments again after taking ETH back. On an instance that runs on sample data, make that wallet and move to real jobs
   clearinghouse withdraw  Take unspent ETH back to its wallet
+  cards             Take customers' cards: asks for your Stripe key, then sets up the rest and starts selling. Needs an instance that runs real jobs
+  cards status      Say whether cards are being taken, and what came of the latest payments
   invite-operator   Print a link that makes whoever opens it an owner of the instance, once
   connect-engine    Give the instance its place on the engine: its grant, and the keys it reads and writes with
   grant-names       Let the console read people's names and emails from Keycloak (setup and upgrade do this for the bundle's own)
@@ -320,7 +323,7 @@ const CARDS_FILE = ".env.card-payments";
 /** Where the app finds the bundle's own card payments. */
 const BUNDLE_CARDS = "http://card-payments:8095";
 const takesCards = (dir) => existsSync(path.join(dir, CARDS_FILE));
-const TAKE_CARDS = `To take their cards, put your Stripe keys in ${CARDS_FILE} (docs/card-payments.md)`;
+const TAKE_CARDS = "To take their cards, run in a terminal: ./livepeer cards";
 
 const sells = (config) => modeOf(config) === "merchant";
 
@@ -513,7 +516,7 @@ async function setup(given) {
     ...storageSecrets(),
     APP_PORT: String(options.port || current.APP_PORT || 3000),
     MOCK_ONLY: mockOnly ? "1" : "",
-    ...(takesCards(dir) ? { CUSTOMER_PAYMENTS_URL: BUNDLE_CARDS } : {}),
+    ...(takesCards(dir) ? { CUSTOMER_PAYMENTS_URL: BUNDLE_CARDS, CARD_PAYMENTS_WEBHOOK_URL: `${publicAddress(config, options.port || current.APP_PORT)}/api/card-payments/webhook` } : {}),
     // What the bundle's own sign-in is made with the first time it starts. Each is kept once set.
     ...(identity
       ? {
@@ -531,7 +534,7 @@ async function setup(given) {
   const pins = Object.keys(release());
   // How the sign-in pages look follows the config every time, unlike what the realm is made with.
   const look = identity ? Object.keys(identityLook(config, "")) : [];
-  const merged = mergeEnv(template, updates, { overwrite: [...pins, ...look, "MOCK_ONLY", ...(options.port ? ["APP_PORT"] : [])] });
+  const merged = mergeEnv(template, updates, { overwrite: [...pins, ...look, "MOCK_ONLY", "CARD_PAYMENTS_WEBHOOK_URL", ...(options.port ? ["APP_PORT"] : [])] });
   writeFileSync(envFile, merged.text, { mode: 0o600 });
   say(`.env ${merged.changed.length > 0 ? `updated (${merged.changed.join(", ")})` : "unchanged"}`);
   if (mockOnly) say(`data: samples. To run real jobs, run in a terminal: ./livepeer clearinghouse.`);
@@ -1084,6 +1087,67 @@ function networkTools(dir) {
   };
 }
 
+/** What the card payment service says of itself, or null while it isn't running. */
+function cardsStanding(dir) {
+  const asked = compose(dir, ["exec", "-T", "card-payments", "node", "card-payments.cjs", "status"], { capture: true });
+  try {
+    return asked.status === 0 ? JSON.parse(asked.stdout) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a person is told about it, one line for each thing. */
+function sayCards(standing) {
+  const webhook = { ready: "Stripe tells this instance about payments and refunds", by_hand: "Stripe uses the webhook you made", trying: "Stripe isn't telling this instance about payments yet. It is tried again every few minutes", off: "Stripe can't reach this instance, so payments arrive when the customer comes back, and refunds don't take credits back" }[standing.webhook];
+  const { added, waiting, needs_person: stuck, last_added_at: last } = standing.payments;
+  return [`Cards: on, with a ${standing.stripe === "live" ? "live key. Payments are real" : "test key. Nobody is charged"}`, `Webhook: ${webhook}`, `Payments added: ${added}${last ? `, the latest at ${last}` : ""}`, ...(waiting ? [`Still being added: ${waiting}`] : []), ...(stuck ? [`Need you: ${stuck}. docs/card-payments.md says how to see and retry them`] : [])].join("\n");
+}
+
+/** Takes customers' cards with the owner's Stripe account, or says how that is going (docs/card-payments.md). */
+async function cardsCommand(options, action) {
+  const { json } = options;
+  if (action !== undefined && action !== "status") fail(EXIT.usage, `unknown "cards ${action}". Run: livepeer cards, or livepeer cards status`, json);
+  const dir = path.resolve(options.dir ?? ROOT);
+  const [envFile, configFile, keyFile] = [".env", "instance.config.json", CARDS_FILE].map((name) => path.join(dir, name));
+  if (!existsSync(envFile) || !existsSync(configFile)) fail(EXIT.usage, "there is no instance here yet. Run: livepeer setup", json);
+
+  if (action === "status") {
+    if (!takesCards(dir)) fail(EXIT.problems, "cards aren't set up here. Run in a terminal: ./livepeer cards", json);
+    needDocker(json);
+    const standing = cardsStanding(dir);
+    if (!standing) fail(EXIT.problems, "the card payment service isn't answering. Its log says why: docker compose -f deploy/compose.yaml --env-file .env --profile cards logs card-payments", json);
+    process.stdout.write(json ? `${JSON.stringify({ ok: true, ...standing })}\n` : `${sayCards(standing)}\n`);
+    return;
+  }
+
+  if (!atTerminal(json)) fail(EXIT.usage, "this asks for your Stripe key, so it needs a person at a terminal", json);
+  if (!parseEnv(readFileSync(envFile, "utf8")).ENGINE_ADMIN_TOKEN) fail(EXIT.usage, "this instance runs on sample data, where nobody pays. Run ./livepeer clearinghouse first", json);
+  needDocker(json);
+  const config = readJson(configFile);
+  const lines = terminal();
+  let answer;
+  try {
+    answer = await askForKey({ terminal: lines, say: (message) => process.stdout.write(`${message}\n`), sells: sells(config), reachable: Boolean(config.domain) });
+  } finally {
+    lines.close();
+  }
+  if (!answer) return void process.stdout.write("Nothing was changed.\n");
+  writeKey(keyFile, answer.key);
+  await setup({ ...options, mode: "merchant" });
+
+  process.stdout.write("Connecting to Stripe...\n");
+  let standing = null;
+  for (let tries = 0; tries < 30 && (!standing || standing.webhook === "trying"); tries += 1) {
+    if (tries) await new Promise((resolve) => setTimeout(resolve, 2000));
+    standing = cardsStanding(dir);
+  }
+  if (!standing) fail(EXIT.health, "the card payment service didn't start. Its log says why: docker compose -f deploy/compose.yaml --env-file .env --profile cards logs card-payments", json);
+  const env = parseEnv(readFileSync(envFile, "utf8"));
+  const buy = `${publicAddress(config, env.APP_PORT)}/settings/plan`;
+  process.stdout.write(`\n${sayCards(standing)}\n\n${answer.kind === "test" ? `Try it: buy credits here, with card 4242 4242 4242 4242, any later date and any three digits.\n  ${buy}\nThen run: ./livepeer cards status` : `Your customers buy credits here:\n  ${buy}`}\n`);
+}
+
 /** What there is to do with the wallet that pays for jobs, asking what only a person can say (docs/clearinghouse-setup.md). */
 async function clearinghouseCommand(options, action) {
   const { json } = options;
@@ -1170,7 +1234,7 @@ try {
 }
 
 const [command, action] = parsed.positionals;
-const commands = { setup, doctor, upgrade, clearinghouse: clearinghouseCommand, "invite-operator": inviteOperator, "connect-engine": connectEngine, "grant-names": grantNamesCommand };
+const commands = { setup, doctor, upgrade, clearinghouse: clearinghouseCommand, cards: cardsCommand, "invite-operator": inviteOperator, "connect-engine": connectEngine, "grant-names": grantNamesCommand };
 if (parsed.values.help || !command) {
   process.stdout.write(`${USAGE}\n`);
   process.exit(command || parsed.values.help ? EXIT.ok : EXIT.usage);

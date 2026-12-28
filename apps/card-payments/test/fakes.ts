@@ -103,6 +103,8 @@ export async function fakeStripe() {
   const byKey = new Map<string, string>();
   const requests: URLSearchParams[] = [];
   const refunds: Array<{ amount: number; status: string; payment_intent: string }> = [];
+  const webhooks: Array<{ id: string; url: string; status: string; enabled_events: string[] }> = [];
+  const refuseWebhooks = { on: false };
   const disputes: Array<{ amount: number; status: string; payment_intent: string }> = [];
   const server = createServer(async (request, response) => {
     let body = "";
@@ -115,6 +117,16 @@ export async function fakeStripe() {
     if (request.method === "GET" && listed) {
       const all: Array<{ payment_intent?: unknown }> = listed[1] === "refunds" ? refunds : listed[1] === "disputes" ? disputes : [...sessions.values()];
       return answer(200, { object: "list", has_more: false, url: "/", data: all.filter(({ payment_intent }) => payment_intent === listed[2]) });
+    }
+    if (/^\/v1\/webhook_endpoints/.test(request.url ?? "")) {
+      if (refuseWebhooks.on) return answer(403, { error: { type: "invalid_request_error", message: "The key rk_test_*** does not have the required permissions" } });
+      if (request.method === "GET") return answer(200, { object: "list", has_more: false, url: "/", data: webhooks });
+      const form = new URLSearchParams(body);
+      const events = [...form].filter(([name]) => name.startsWith("enabled_events")).map(([, value]) => value);
+      const made = webhooks.find(({ id }) => request.url!.endsWith(`/${id}`)) ?? { id: `we_${webhooks.length + 1}`, url: "", status: "enabled", enabled_events: [] };
+      if (!webhooks.includes(made)) webhooks.push(made);
+      Object.assign(made, { url: form.get("url"), enabled_events: events, ...(form.get("disabled") === "false" ? { status: "enabled" } : {}) });
+      return answer(200, made);
     }
     const id = /^\/v1\/checkout\/sessions\/(\w+)$/.exec(request.url ?? "")?.[1];
     if (request.method === "GET" && id) {
@@ -151,6 +163,8 @@ export async function fakeStripe() {
     requests,
     refunds,
     disputes,
+    webhooks,
+    refuseWebhooks,
     options: { host: "127.0.0.1", port, protocol: "http", maxNetworkRetries: 0 } as const,
     pay(id: string, change: Record<string, unknown> = {}) {
       Object.assign(sessions.get(id)!, { status: "complete", payment_status: "paid", payment_intent: `pi_${id}` }, change);

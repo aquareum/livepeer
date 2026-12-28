@@ -18,6 +18,16 @@ describe("settings", () => {
 
   it("don't let a test key add funds unless that is allowed by name", () => {
     expect(() => readSettings({ ...env, TEST_PAYMENTS_ADD_FUNDS: "" })).toThrow(/test key/);
+    // Where the wallet is the instance's own, its Stripe key is all it takes.
+    expect(readSettings({ ...env, TEST_PAYMENTS_ADD_FUNDS: "", STRIPE_WEBHOOK_SECRET: "", CUSTOMERS_PAY: "1" })).toMatchObject({ livemode: false, stripeWebhookSecret: null, webhookUrl: null });
+  });
+
+  it("know where Stripe can reach it, which is never this computer", () => {
+    const at = (WEBHOOK_URL: string) => readSettings({ ...env, WEBHOOK_URL }).webhookUrl;
+    expect(at("https://acme.test/api/card-payments/webhook")).toBe("https://acme.test/api/card-payments/webhook");
+    expect(at("http://localhost:3000/api/card-payments/webhook")).toBeNull();
+    expect(() => at("https://acme.test/webhook?key=1")).toThrow(/^WEBHOOK_URL/);
+    expect(() => at("acme.test")).toThrow(/^WEBHOOK_URL/);
   });
 
   it("don't let a live key take money unless that is allowed by name", () => {

@@ -35,22 +35,33 @@ A new customer needs a balance to add to, so choose a **Starting budget** on Fun
 
 ### Turning it on
 
-With the Compose bundle, put your Stripe keys in `.env.card-payments`, beside `.env`. The app is never given that file.
+**With the Compose bundle,** run this in a terminal, once the instance runs real jobs:
 
-```
-STRIPE_SECRET_KEY=
-STRIPE_WEBHOOK_SECRET=
-TEST_PAYMENTS_ADD_FUNDS=1
+```bash
+./livepeer cards
 ```
 
-Then run `./livepeer setup --mode merchant`. In Stripe, add a webhook to `https://<your site>/api/card-payments/webhook` for `checkout.session.completed`,
-`checkout.session.async_payment_succeeded`, `charge.refunded`, `refund.failed`, `charge.dispute.funds_withdrawn`,
-`charge.dispute.funds_reinstated` and `charge.dispute.closed`. The app passes it on, so the service needs no address of
-its own. Test payments cost nothing and what they add can pay for real jobs. For real payments, use a live key and
-`TAKE_REAL_PAYMENTS=1` in place of the last line.
+It asks for one thing, your Stripe secret key, and checks it with Stripe. Then it turns selling on, starts the service and gives you a link
+to buy credits. The key goes in `.env.card-payments`, beside `.env`, which only you can read and the app is never given. Run it again to
+change the key, such as from a test key to a live one. `./livepeer cards status` says whether Stripe is connected and what came of
+the payments so far; with `--json` it is for a script or an agent.
 
-Anywhere else, run the app's image with `node card-payments.cjs`, `MIGRATIONS_DIR=card-payments-migrations`, `CUSTOMERS_PAY=1` and the
-variables below, and set `CUSTOMER_PAYMENTS_URL` on the app. On Railway, `LIVEPEER_CARDS=1` does this (`docs/railway.md`, section 3).
+**On Railway,** `LIVEPEER_CARDS=1` adds the service, and the key is a variable on it (`docs/railway.md`, section 3).
+
+**Anywhere else,** run the app's image with `node card-payments.cjs`, `MIGRATIONS_DIR=card-payments-migrations`, `CUSTOMERS_PAY=1` and the
+variables below, and set `CUSTOMER_PAYMENTS_URL` on the app.
+
+**A test key** charges nobody, and what its payments add is spent on real jobs, from the owner's wallet. Use one only while everyone who can sign in is
+somebody you trust. **A live key** also needs `TAKE_REAL_PAYMENTS=1`, which the command writes once you have said yes.
+
+**The webhook makes itself.** The service has Stripe send its messages to `WEBHOOK_URL`, which on an instance is
+`https://<your site>/api/card-payments/webhook`: the app passes them on, so the service needs no address of its own. When a later version
+listens for more, it updates the webhook when it starts. An instance with no https address has no webhook: a payment is
+added when the customer comes back from Stripe's page, and a refund isn't noticed.
+
+A webhook made by hand works too, with its signing secret in `STRIPE_WEBHOOK_SECRET`. The service adds the events it needs to it:
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `refund.failed`,
+`charge.dispute.funds_withdrawn`, `charge.dispute.funds_reinstated` and `charge.dispute.closed`.
 
 `CUSTOMERS_PAY=1` is only for a service whose Stripe account belongs to the instance that sells. On a clearinghouse with several
 instances the money would go to the wrong people, which is what issue 183 is for.
@@ -89,6 +100,9 @@ console ──reader token──▶ card-payments ──▶ Stripe's page
   `POST …/tenants/{id}/actors/{account}/allocation/top-up`, out of the instance's own funds.
 - **What is believed.** The amount and the tenant are read from Stripe each time, never from the browser or from the
   message itself.
+- **Whose messages are read** (`src/webhook.ts`). Stripe gives a webhook's signing secret once, and this service keeps no secrets, so the
+  address it gives Stripe has a key in it, made from the Stripe key. A message without that key is refused. Someone who
+  found it could make the service look a payment up again, and nothing more. Changing the Stripe key changes it.
 - **When the engine doesn't answer.** The payment is tried again after 30 seconds, then a minute, then two, up to an
   hour, until it is added. The engine holds a reference for two minutes after an answer was lost, so that case takes about four.
 - **A refund or a dispute** (`src/reversal.ts`). Stripe's message only says that something changed; how much has gone back is asked of
@@ -114,9 +128,10 @@ corepack pnpm --filter @livepeer/card-payments start     # reads apps/card-payme
 
 | Variable | |
 |---|---|
-| `STRIPE_SECRET_KEY` | A Stripe key, best a restricted one that may only write Checkout Sessions, and read Charges and Refunds, and Disputes. Without one the service starts, takes no payments and waits |
-| `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook below |
-| `TEST_PAYMENTS_ADD_FUNDS` | `1` to start with a Stripe test key. Test payments cost nothing, and what they add can pay for real jobs |
+| `STRIPE_SECRET_KEY` | A Stripe key, best a restricted one that may only write Checkout Sessions and Webhook Endpoints, and read Charges and Refunds, and Disputes. Without one the service starts, takes no payments and waits |
+| `WEBHOOK_URL` | Where Stripe can reach this from the internet, over https. The service makes the webhook for it |
+| `STRIPE_WEBHOOK_SECRET` | Only for a webhook made by hand: its signing secret |
+| `TEST_PAYMENTS_ADD_FUNDS` | `1` to start with a Stripe test key where the Stripe account is a clearinghouse's. Test payments cost nothing, and what they add can pay for real jobs |
 | `TAKE_REAL_PAYMENTS` | `1` to start with a live key |
 | `CUSTOMERS_PAY` | `1` where the Stripe account is the instance's own and its customers pay here |
 | `ENGINE_URL`, `ENGINE_PRIVATE_URL` | The clearinghouse's engine, and its private address where it has one |
@@ -125,7 +140,7 @@ corepack pnpm --filter @livepeer/card-payments start     # reads apps/card-payme
 | `CARD_PAYMENT_MIN_USD`, `CARD_PAYMENT_MAX_USD` | The least and most at once. $5 and $1,000 |
 | `PORT`, `MIGRATIONS_DIR` | 8095, and `migrations` in the folder it starts from |
 
-In Stripe, add a webhook to `https://<its address>/stripe/webhook` for the same seven events as above. Only that path has to be reachable from outside, and `/v1/card-payments`
+`WEBHOOK_URL` is `https://<its address>/stripe/webhook`. Only that path has to be reachable from outside, and `/v1/card-payments`
 from the instances whose owners pay.
 
 On each instance, set `CARD_PAYMENTS_URL` to the service's address. Funding then adds money by card, and shows no ETH
@@ -172,5 +187,8 @@ customer's credits were added.
 itself (v0.0.4). A refund of part, the rest of it, one message delivered five times, a purchase after a refund, a dispute that
 took the money and was then won, and a service killed between ending the credit and giving it anew all left the right balance, to the
 millionth of a dollar, and the instance's funds added up. A refund that fails ran only in tests, and no job was running at the time.
+
+**`./livepeer cards`** ran in a terminal against Stripe in test mode, with a stand-in for Docker: it refused a publishable key, took a secret
+one, and the service made its own webhook at Stripe with all seven events. No message has come through such a webhook from Stripe yet.
 
 The Compose service hasn't been started, and the wallet check ran only in tests.

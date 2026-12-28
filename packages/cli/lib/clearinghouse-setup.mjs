@@ -48,7 +48,7 @@ export function run(command, args, { cwd, env } = {}) {
 }
 
 /** Questions in the terminal. What is typed for a hidden one is never shown. */
-function terminal() {
+export function terminal() {
   let hidden = false;
   const output = new Writable({
     write(chunk, _encoding, done) {
