@@ -24,7 +24,7 @@ export interface HomeProps {
   signedIn: boolean;
   /** How someone who isn't can be, on the gateway Studio is on. */
   signIn: { gateway: { url: string; name: string }; methods: SignInMethodName[]; any: boolean };
-  /** The page to open once they are, for someone who asked to sign in there. The box asks at once. */
+  /** The page to open once they are, for someone who asked to sign in there. They are asked at once. */
   signInFor: string | null;
   /** Whether agents can connect to the instance. */
   connect: boolean;
@@ -66,6 +66,7 @@ export function Home({ signedIn, signIn, signInFor, characters, deviceAccount, m
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const ask = door?.ask;
+  const behind = gateway ? STUDIO_SKY.image : (backdrop.image ?? backdrop.poster);
   useEffect(() => {
     if (signInFor === null) return;
     // Taken out of the address, so that opening the page again doesn't ask again.
@@ -77,7 +78,7 @@ export function Home({ signedIn, signIn, signInFor, characters, deviceAccount, m
       {...props}
       {...(signedIn
         ? { loadLibrary: listMediaAction, upload: uploadFile }
-        : { guest: { signIn: () => window.location.assign(signInHref("/studio")), characters, question: <SignInQuestion {...signIn} next={door?.asking === "send" ? "/studio" : (signInFor ?? "/studio")} /> } })}
+        : { guest: { signIn: () => window.location.assign(signInHref("/studio")), characters, question: <SignInQuestion {...signIn} next={door?.asking === "send" ? "/studio" : (signInFor ?? "/studio")} sky={behind ? { image: behind, tint: gateway?.color ?? null } : null} /> } })}
       backdrop={gateway ? { ...STUDIO_SKY, tint: gateway.color } : backdrop}
       keep={keepDraft}
       brought={brought}

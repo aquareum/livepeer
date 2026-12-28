@@ -3,7 +3,7 @@
 import type { AgentModel, Character, CharacterCast, MediaItem, Offering, PromptStarter } from "@livepeer/api-client/types";
 import { Chip, cn } from "@livepeer/ui";
 import { Film, ImagePlay, Radio, ScanSearch, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Composer, type ComposerValue } from "./composer";
 import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "./composer-defaults";
@@ -33,7 +33,7 @@ export interface HomeScreenProps {
   upload?: (file: File) => Promise<MediaItem>;
   /**
    * For someone not signed in: the way in, and whether characters are on, so the composer still offers both. With
-   * `question` the box they wrote in asks them itself.
+   * `question`, a window over this page, asks them here.
    */
   guest?: { signIn: () => void; characters: boolean; question?: ReactNode };
   /** Told what is in the box while it might be lost: someone is being asked to sign in, or the gateway is gone. */
@@ -92,10 +92,6 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
     if (!gone) return;
     return () => setFailed(false);
   }, [gone]);
-  const close = useCallback(() => {
-    door?.close();
-    textareaRef.current?.focus({ preventScroll: true });
-  }, [door]);
 
   const send = async (input: ComposerValue) => {
     // A guest is on the way to signing in, and has no conversation to open.
@@ -138,15 +134,10 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
   const sources = { ...(loadLibrary ? { loadLibrary } : {}), ...(loadCharacters ? { loadCharacters } : {}), ...(upload ? { upload } : {}) };
   if (sent) return <OpeningChat sent={sent} from={from} empty={empty} offerings={offerings} agentModels={agentModels} sources={sources} />;
 
-  // Touching anything but the box puts the question away.
-  const onClick = (event: MouseEvent) => {
-    if (asking && event.target instanceof Element && !event.target.closest("form")) close();
-  };
-
   return (
-    <div className="relative flex flex-1 flex-col overflow-y-auto" onClick={onClick}>
-      <HomeBackdrop video={backdrop?.video ?? null} poster={backdrop?.poster ?? null} image={backdrop?.image ?? null} aurora={backdrop?.aurora ?? false} tint={gone ? null : (backdrop?.tint ?? null)} lights={gone ? "out" : asking ? "low" : "up"} />
-      <HomeWords quiet={asking !== null} {...(gone ? { lines: { title: `${trouble.name} isn’t answering`, under: "Studio keeps trying. Your words are safe." } } : {})}>
+    <div className="relative flex flex-1 flex-col overflow-y-auto">
+      <HomeBackdrop video={backdrop?.video ?? null} poster={backdrop?.poster ?? null} image={backdrop?.image ?? null} aurora={backdrop?.aurora ?? false} tint={gone ? null : (backdrop?.tint ?? null)} lights={gone ? "out" : "up"} />
+      <HomeWords {...(gone ? { lines: { title: `${trouble.name} isn’t answering`, under: "Studio keeps trying. Your words are safe." } } : {})}>
         <div className={cn("relative mt-8 w-full rounded-sheet", trouble?.state === "back" && "animate-settle")}>
           <Composer
             value={value}
@@ -160,7 +151,6 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
             {...sources}
             held={gone ? "Trying again" : null}
             {...(guest ? { guest: { characters: guest.characters, signIn: question !== null && door ? () => door.ask("enter") : guest.signIn } } : {})}
-            {...(question !== null ? { question: { open: asking !== null, content: question, close } } : {})}
           />
           {gone ? <span aria-hidden className="pointer-events-none absolute inset-x-8 bottom-0 h-px animate-breathe bg-gradient-to-r from-transparent via-foreground to-transparent" /> : null}
         </div>
@@ -178,7 +168,7 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
           </p>
         ) : null}
 
-        <div inert={asking !== null || gone} className={cn("flex w-full flex-col items-center transition-opacity duration-300", (asking !== null || gone) && "opacity-0")}>
+        <div inert={gone} className={cn("flex w-full flex-col items-center transition-opacity duration-300", gone && "opacity-0")}>
         {/* One row, inside the composer's width; on a phone it swipes, running to the screen's edges. */}
         <div className="scrollbar-none -mx-4 mt-3 flex w-[calc(100%+2rem)] justify-center-safe gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:w-full md:px-0">
           {starters.map((entry) => {
@@ -200,6 +190,7 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
         ) : null}
         </div>
       </HomeWords>
+      {question}
     </div>
   );
 }

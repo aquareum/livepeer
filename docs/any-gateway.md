@@ -9,8 +9,8 @@ Studio calls it a **gateway**, "the service that makes your videos". The owner a
 ## What people do
 
 1. **Look around first.** Studio opens as a guest on a gateway it starts with. Pressing the arrow asks them to sign in,
-   inside the box they wrote in. Their words stay there, and are sent by themselves once they are in.
-2. **Change gateway.** The same box turns into a list: gateways open to anyone, then an address or an invitation.
+   in a window over the page. Their words stay there, and are sent by themselves once they are in.
+2. **Change gateway.** The same window shows a list: gateways open to anyone, then an address or an invitation.
 3. **Connect to an address.** Studio checks it, says whose it is, and signs them in there.
 4. **Use more than one.** Each has its own sign-in. One is used at a time, and nothing is shared between them.
 5. **Carry on when it stops answering.** The words are kept in the browser and Studio keeps asking.
@@ -46,12 +46,12 @@ No hosted Studio exists yet and its address isn't decided, so both are off by de
 
 | Address | What it is |
 |---|---|
-| `/studio` | Home. A guest is asked to sign in inside the box. `?sign-in=<page>` opens it asking, and goes on to that page |
+| `/studio` | Home. A guest is asked to sign in, in a window over it. `?sign-in=<page>` opens it asking, and goes on to that page |
 | `/studio/gateway` | An address or invitation, or the gateways this browser has used. `?new=1` goes straight to an address. `?to=&notice=` is where a sign-in that wasn't let in comes back to |
 | Any page while the gateway doesn't answer | "Acme isn't answering", from `app/error.tsx`. It asks again until it does, then opens the page |
 | `/connect/studio` on the gateway | Allow, for an owner |
 
-In a Studio with one gateway there is no list, no Gateway row and no `/studio/gateway`. Home still asks inside the box.
+In a Studio with one gateway there is no list, no Gateway row and no `/studio/gateway`. Home still asks in its window.
 
 To see all of it on sample data, start two instances with `MOCK_ONLY=1` and `HOSTED_STUDIO_URL=http://localhost:3400` on
 different ports, press Allow on each at `/connect/studio`, and start Studio on 3400 with `ANY_GATEWAY=1`, `LIVEPEER_URL`

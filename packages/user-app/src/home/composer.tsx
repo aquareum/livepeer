@@ -4,7 +4,7 @@ import type { AgentModel, Character, CharacterCast, MediaItem, Offering, SendMes
 import { Chip, EASE_OUT_EXPO, Sheet, cn } from "@livepeer/ui";
 import { ArrowUp, Check, Film, ImageIcon, Mic, Plus, Upload, UserRound, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
 
 import { CharacterPortrait } from "../characters/character-portrait";
 import { MediaStill } from "../media/media-still";
@@ -59,11 +59,6 @@ export interface ComposerProps {
   chatUnavailable?: boolean;
   /** One line tall until typed in, for the foot of a conversation. */
   compact?: boolean;
-  /**
-   * What the box asks before it can send, under the words, which shrink to make room. It is there before it is `open`,
-   * so opening it is only a change of shape.
-   */
-  question?: { open: boolean; content: ReactNode; close: () => void };
   /** Why nothing can be sent for now, in a few words. What is written stays. */
   held?: string | null;
   /** The person's preference. Off, Enter adds a line and ⌘ Enter or Ctrl Enter sends. */
@@ -120,10 +115,8 @@ export function Composer({
   loadCharacters,
   upload,
   guest,
-  question,
   held = null,
 }: ComposerProps) {
-  const asking = question?.open ?? false;
   const [picking, setPicking] = useState(false);
   const [library, setLibrary] = useState<MediaItem[] | null>(null);
   const [libraryFailed, setLibraryFailed] = useState(false);
@@ -197,16 +190,9 @@ export function Composer({
   useEffect(() => {
     const element = localRef.current;
     if (!element) return;
-    const before = element.offsetHeight;
-    // While something is asked the words have only the lines they need, and no more than four.
-    element.style.minHeight = asking ? "0px" : "";
-    element.style.height = asking ? "0px" : "auto";
-    const after = Math.min(element.scrollHeight, asking ? 112 : 220);
-    // Back to where it was, so the change of height can be drawn.
-    element.style.height = `${before}px`;
-    void element.offsetHeight;
-    element.style.height = `${after}px`;
-  }, [value.prompt, asking]);
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight, 220)}px`;
+  }, [value.prompt]);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -220,25 +206,15 @@ export function Composer({
     }
   };
 
-  // A box that asks something changes shape by its own transitions, which measuring it as well would fight.
-  const layout = question ? false : ("position" as const);
   return (
     <motion.form
-      layout={!question}
+      layout
       onSubmit={submit}
-      onKeyDown={(event) => {
-        if (!asking || event.key !== "Escape" || event.defaultPrevented) return;
-        event.preventDefault();
-        question?.close();
-      }}
       transition={{ layout: { duration: 0.32, ease: EASE_OUT_EXPO } }}
-      className={cn(
-        "relative w-full rounded-sheet border border-glass-edge p-2 transition-[border-color,background-color,box-shadow] focus-within:border-input",
-        asking ? "bg-popover shadow-float duration-500" : "glass duration-200",
-      )}
+      className="w-full glass rounded-sheet border border-glass-edge p-2 transition-[border-color] duration-200 focus-within:border-input"
     >
       {value.attachments.length > 0 || value.cast ? (
-        <motion.ul layout={layout} className="flex flex-wrap gap-1.5 px-2 pt-2">
+        <motion.ul layout="position" className="flex flex-wrap gap-1.5 px-2 pt-2">
           {value.cast ? (
             <li className="inline-flex h-8 items-center gap-1.5 rounded-full bg-secondary pl-1 pr-1 text-caption font-medium text-secondary-foreground">
               <span className="relative size-6 shrink-0 overflow-hidden rounded-full bg-muted">
@@ -267,7 +243,7 @@ export function Composer({
         </motion.ul>
       ) : null}
       <motion.textarea
-        layout={layout}
+        layout="position"
         ref={(element) => {
           localRef.current = element;
           if (typeof textareaRef === "function") textareaRef(element);
@@ -282,7 +258,6 @@ export function Composer({
         className={cn(
           "block max-h-[220px] w-full resize-none bg-transparent px-4 pb-1 pt-3 text-lead text-foreground outline-none placeholder:text-subtle-foreground",
           compact ? "min-h-[36px]" : "min-h-[56px]",
-          question && "pr-14 transition-[height,min-height] duration-500 ease-out-expo motion-reduce:duration-100",
         )}
       />
       {chatUnavailable && needsModel ? (
@@ -290,24 +265,7 @@ export function Composer({
           Chat isn’t available right now, because no language model is being offered. Reload the page to check again.
         </p>
       ) : null}
-      {question ? (
-        <button
-          type="button"
-          aria-label="Not now"
-          tabIndex={asking ? 0 : -1}
-          aria-hidden={!asking}
-          onClick={question.close}
-          className={cn(
-            "absolute right-2.5 top-2 inline-flex size-10 items-center justify-center rounded-full bg-active text-foreground transition-[opacity,rotate,scale,background-color] duration-300 ease-out-expo hover:bg-hover active:scale-[0.92]",
-            asking ? "opacity-100" : "pointer-events-none rotate-[-90deg] scale-50 opacity-0",
-          )}
-        >
-          <X className="size-[18px]" />
-        </button>
-      ) : null}
-      {/* What the words are sent with steps out while something is asked. */}
-      <div inert={asking} className={cn("grid", question && "transition-[grid-template-rows,opacity] duration-500 ease-out-expo motion-reduce:duration-100", asking ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
-      <motion.div layout={layout} className={cn("flex min-h-0 items-center gap-1 pl-1", asking && "overflow-hidden")}>
+      <motion.div layout="position" className="flex items-center gap-1 pl-1">
         {loadLibrary || guest ? (
         <button
           type="button"
@@ -379,12 +337,6 @@ export function Composer({
           </button>
         </div>
       </motion.div>
-      </div>
-      {question ? (
-        <div inert={!asking} className={cn("grid transition-[grid-template-rows] duration-500 ease-out-expo motion-reduce:duration-100", asking ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
-          <div className={cn("min-h-0 overflow-hidden transition-[visibility] duration-0", asking ? "visible" : "invisible delay-500")}>{question.content}</div>
-        </div>
-      ) : null}
       <Sheet open={picking} onOpenChange={setPicking} title="Attach a photo or video" description="The agent can watch a video and work from it, or start a shot from a picture.">
         {upload ? (
           <div className="mb-4">

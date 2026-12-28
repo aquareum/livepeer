@@ -16,8 +16,8 @@ export interface HomeBackdropProps {
   image?: string | null;
   /** A colour of the place itself, as #rrggbb, that the light takes on. One fades out before the next fades in: a blend of two is a third. */
   tint?: string | null;
-  /** The lights: lowered while something is asked, and out while nothing answers. */
-  lights?: "up" | "low" | "out";
+  /** Out while nothing answers. */
+  lights?: "up" | "out";
   /** Draw a live aurora over the photograph, in place of any coloured glow in it. */
   aurora?: boolean;
 }
@@ -45,56 +45,52 @@ function LightField() {
 export function HomeBackdrop({ video, poster, image, aurora = false, tint = null, lights = "up" }: HomeBackdropProps) {
   const media = Boolean(video || image);
   return (
-    <>
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-[min(86dvh,820px)] overflow-hidden md:rounded-t-card"
-        style={{ maskImage: "linear-gradient(to bottom, black 62%, transparent)", WebkitMaskImage: "linear-gradient(to bottom, black 62%, transparent)" }}
-      >
-        <div className={cn("absolute inset-0 transition-[filter] duration-900 ease-out-expo", lights === "out" && "brightness-[0.6] saturate-[0.1] light:brightness-[0.94]")}>
-        {video ? (
-          <>
-            <video
-              src={video}
-              {...(poster ? { poster } : {})}
-              autoPlay
-              muted
-              loop
-              playsInline
-              preload="metadata"
-              className="absolute inset-0 size-full object-cover motion-reduce:hidden"
-            />
-            {poster ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a still for visitors who prefer reduced motion
-              <img src={poster} alt="" className="absolute inset-0 hidden size-full object-cover motion-reduce:block" />
-            ) : null}
-          </>
-        ) : image && aurora ? (
-          <AuroraSky src={image} poster={poster ?? null} />
-        ) : image ? (
-          <LivingStill src={image} />
-        ) : (
-          <LightField />
-        )}
-        <AnimatePresence initial={false} mode="wait">
-          {tint ? <motion.div key={tint} initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }} className="absolute inset-0 mix-blend-color" style={{ backgroundColor: tint }} /> : null}
-        </AnimatePresence>
-        </div>
-        <div
-          className={cn(
-            "absolute inset-0",
-            // The drawn aurora paints its own pale sky in the light theme, so it needs only a light veil.
-            image && aurora && !video
-              ? "bg-[color-mix(in_oklch,var(--panel)_15%,transparent)] dark:bg-[color-mix(in_oklch,var(--panel)_22%,transparent)]"
-              : media
-              ? "bg-[color-mix(in_oklch,var(--panel)_66%,transparent)] dark:bg-[color-mix(in_oklch,var(--panel)_22%,transparent)]"
-              : "bg-[color-mix(in_oklch,var(--panel)_30%,transparent)]",
-          )}
-        />
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 top-0 h-[min(86dvh,820px)] overflow-hidden md:rounded-t-card"
+      style={{ maskImage: "linear-gradient(to bottom, black 62%, transparent)", WebkitMaskImage: "linear-gradient(to bottom, black 62%, transparent)" }}
+    >
+      <div className={cn("absolute inset-0 transition-[filter] duration-900 ease-out-expo", lights === "out" && "brightness-[0.6] saturate-[0.1] light:brightness-[0.94]")}>
+      {video ? (
+        <>
+          <video
+            src={video}
+            {...(poster ? { poster } : {})}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            className="absolute inset-0 size-full object-cover motion-reduce:hidden"
+          />
+          {poster ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a still for visitors who prefer reduced motion
+            <img src={poster} alt="" className="absolute inset-0 hidden size-full object-cover motion-reduce:block" />
+          ) : null}
+        </>
+      ) : image && aurora ? (
+        <AuroraSky src={image} poster={poster ?? null} />
+      ) : image ? (
+        <LivingStill src={image} />
+      ) : (
+        <LightField />
+      )}
+      <AnimatePresence initial={false} mode="wait">
+        {tint ? <motion.div key={tint} initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }} className="absolute inset-0 mix-blend-color" style={{ backgroundColor: tint }} /> : null}
+      </AnimatePresence>
       </div>
-      {/* Over the whole page rather than the light alone, which ends partway down it. */}
-      <div aria-hidden className={cn("pointer-events-none absolute inset-0 bg-background transition-opacity duration-600 md:rounded-card light:bg-panel", lights === "low" ? "opacity-70" : "opacity-0")} />
-    </>
+      <div
+        className={cn(
+          "absolute inset-0",
+          // The drawn aurora paints its own pale sky in the light theme, so it needs only a light veil.
+          image && aurora && !video
+            ? "bg-[color-mix(in_oklch,var(--panel)_15%,transparent)] dark:bg-[color-mix(in_oklch,var(--panel)_22%,transparent)]"
+            : media
+            ? "bg-[color-mix(in_oklch,var(--panel)_66%,transparent)] dark:bg-[color-mix(in_oklch,var(--panel)_22%,transparent)]"
+            : "bg-[color-mix(in_oklch,var(--panel)_30%,transparent)]",
+        )}
+      />
+    </div>
   );
 }
 

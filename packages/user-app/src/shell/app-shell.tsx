@@ -11,7 +11,6 @@ import type { MoneyShown } from "./money";
 import { isActive, navItems } from "./nav";
 import { AppProviders } from "./providers";
 import { SIDEBAR_COOKIE } from "./sidebar";
-import { useSignInDoor } from "./sign-in-door";
 
 export interface AppShellProps {
   /** The instance's name and marks, from its config. */
@@ -90,8 +89,6 @@ function CreateUnderway({ className }: { className: string }) {
 export function AppShell({ brand, badge, pathname, Link, availableRoutes, features, money, recents, account, switching, signOutAction, signInHref, consoleAvailable, gateway = null, initialOpen, children }: AppShellProps) {
   const current = switching?.accounts.accounts.find((entry) => entry.id === switching.accounts.current) ?? null;
   const menu = { account, switching, signOutAction, signInHref, consoleAvailable, gateway };
-  // While the page asks for something, everything around it steps back.
-  const quiet = (useSignInDoor()?.asking ?? null) !== null;
   const items = navItems(features);
   // With no app there is no Home: the mark leads to the API view.
   const home = features.app ? "/studio" : "/developers";
@@ -119,8 +116,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
       <nav
         aria-label="Primary"
         data-open={open || undefined}
-        inert={quiet}
-        className={cn(quiet && "opacity-35", "sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col overflow-hidden transition-[width,opacity] duration-300 ease-out-expo data-[open]:w-[240px] md:flex", "gap-1", SIDEBAR.inset)}
+        className={cn("sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-out-expo data-[open]:w-[240px] md:flex", "gap-1", SIDEBAR.inset)}
       >
         <div className={open ? cn(SIDEBAR.header, "justify-between") : "mb-3 flex h-10 items-center"}>
           {open ? (
@@ -198,7 +194,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         {/* Top bar (phone) */}
-        <header inert={quiet} className={cn("flex h-14 items-center justify-between px-4 transition-opacity duration-300 md:hidden", quiet && "opacity-35")}>
+        <header className="flex h-14 items-center justify-between px-4 md:hidden">
           <Link href={home} aria-label={homeLabel} className="inline-flex h-10 items-center gap-2.5 rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
             <BrandWordmark className="h-[15px] w-auto shrink-0" />
             {badge ? <BrandBadge label={badge} /> : null}
@@ -214,8 +210,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
         {/* Tab bar (phone) */}
         <nav
           aria-label="Primary"
-          inert={quiet}
-          className={cn("fixed inset-x-3 bottom-3 z-40 flex h-16 items-center justify-around rounded-sheet border border-hairline bg-popover/90 px-2 shadow-float backdrop-blur-xl transition-opacity duration-300 md:hidden", quiet && "opacity-0")}
+          className="fixed inset-x-3 bottom-3 z-40 flex h-16 items-center justify-around rounded-sheet border border-hairline bg-popover/90 px-2 shadow-float backdrop-blur-xl md:hidden"
         >
           {tabs.map((item) => {
             const active = isActive(pathname, item.href);
