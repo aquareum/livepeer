@@ -4,7 +4,7 @@
  * What makes a payment count once is the reference the clearinghouse is given, not the lease here: the lease only keeps
  * two workers from asking about one payment at the same moment.
  */
-import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, not, notInArray, or } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull, lt, lte, max, ne, not, notInArray, or } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 
 import * as schema from "./schema";
@@ -61,6 +61,12 @@ export function createStore(db: Database) {
     /** Every payment taken and not added yet, the oldest first. */
     async notAdded(): Promise<PaymentRow[]> {
       return db.select().from(cardPayments).where(notInArray(cardPayments.state, ["added", "refunded"])).orderBy(asc(cardPayments.createdAt));
+    },
+    /** How many payments there are of each standing, and when the last was added. */
+    async counts(livemode: boolean): Promise<{ added: number; waiting: number; needs_person: number; last_added_at: string | null }> {
+      const rows = await db.select({ state: cardPayments.state, many: count(), last: max(cardPayments.addedAt) }).from(cardPayments).where(eq(cardPayments.livemode, livemode)).groupBy(cardPayments.state);
+      const many = (...states: string[]) => rows.filter(({ state }) => states.includes(state)).reduce((sum, row) => sum + row.many, 0);
+      return { added: many("added"), waiting: many(...OPEN), needs_person: many("needs_person"), last_added_at: rows.find(({ state }) => state === "added")?.last?.toISOString() ?? null };
     },
     /** Whether a payment for this account may still be on its way to being added. */
     async adding({ livemode, tenantId, accountId }: Account): Promise<boolean> {

@@ -118,7 +118,7 @@ services:
     depends_on: { db: { condition: service_healthy } }
     restart: "no"
 
-  # Takes customers' cards, on an instance that sells (docs/card-payments.md). Its Stripe keys are in .env.card-payments,
+  # Takes customers' cards, on an instance that sells (docs/card-payments.md). Its Stripe key is in .env.card-payments,
   # which the app never reads, and its records in a database of its own. No port: the app passes Stripe's messages on.
   card-payments-db:
     profiles: [cards]
@@ -143,6 +143,8 @@ services:
       CUSTOMERS_PAY: "1"
       PORT: "8095"
       MIGRATIONS_DIR: card-payments-migrations
+      # Where Stripe is to send its messages: the app passes them on. The service gives Stripe the address itself.
+      WEBHOOK_URL: ${CARD_PAYMENTS_WEBHOOK_URL:-}
       DATABASE_URL: postgres://livepeer:${POSTGRES_PASSWORD:-}@db:5432/card_payments
       ENGINE_URL: ${ENGINE_URL:-http://engine:8080}
       ENGINE_CLEARINGHOUSE_TOKEN: ${ENGINE_CLEARINGHOUSE_TOKEN:-}

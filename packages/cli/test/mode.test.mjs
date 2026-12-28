@@ -58,7 +58,7 @@ test("with a live engine, one that sells is told how to take cards until its Str
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
   };
-  assert.match(setup(), /selling: on\..*\.env\.card-payments/);
+  assert.match(setup(), /selling: on\..*\.\/livepeer cards/);
   writeFileSync(path.join(dir, ".env.card-payments"), "STRIPE_SECRET_KEY=sk_test_example\n");
   assert.doesNotMatch(setup(), /To take their cards/);
   const env = readFileSync(path.join(dir, ".env"), "utf8");

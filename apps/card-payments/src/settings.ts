@@ -9,7 +9,10 @@ export interface Settings {
   enginePrivateUrl: string;
   clearinghouseToken: string;
   stripeKey: string;
-  stripeWebhookSecret: string;
+  /** The signing secret of a webhook made by hand. Null where the service makes its own. */
+  stripeWebhookSecret: string | null;
+  /** Where Stripe can reach this from the internet, or null where it can't. */
+  webhookUrl: string | null;
   /** Whether the Stripe key takes real money. */
   livemode: boolean;
   /** Whether a tenant's customers may pay here. The Stripe account is then that tenant's own: it is who they pay. */
@@ -33,6 +36,14 @@ function origin(name: string, value: string): string {
     throw new SettingsError(`${name} has to be an http or https address with nothing after the host, such as http://engine:8080`);
   }
   return url.origin;
+}
+
+/** Stripe sends its messages over https only, so an instance on somebody's own computer has nowhere to be told. */
+function webhookUrlOf(value: string | undefined): string | null {
+  if (!value || value.startsWith("http://")) return null;
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (url?.protocol !== "https:" || url.username || url.password || url.search || url.hash) throw new SettingsError("WEBHOOK_URL has to be an https address with nothing after its path, such as https://video.example.com/api/card-payments/webhook");
+  return url.href;
 }
 
 /** Whether it has no Stripe key yet. It then waits for one instead of failing, so a host can start it before its owner has the keys. */
@@ -69,11 +80,13 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
   if (livemode && !yes(env.TAKE_REAL_PAYMENTS)) {
     throw new SettingsError("STRIPE_SECRET_KEY takes real money. Set TAKE_REAL_PAYMENTS=1 to allow that, or use a test key");
   }
-  if (!livemode && !yes(env.TEST_PAYMENTS_ADD_FUNDS)) {
+  const customersPay = yes(env.CUSTOMERS_PAY);
+  // What an instance's own customers are given comes out of its own funds, and nobody is sold any until its owner turns selling on.
+  if (!livemode && !customersPay && !yes(env.TEST_PAYMENTS_ADD_FUNDS)) {
     throw new SettingsError("STRIPE_SECRET_KEY is a test key: its payments are free, and what they add can pay for real jobs. Set TEST_PAYMENTS_ADD_FUNDS=1 only on a clearinghouse whose wallet is empty or yours to spend");
   }
-  const stripeWebhookSecret = need("STRIPE_WEBHOOK_SECRET");
-  if (!stripeWebhookSecret.startsWith("whsec_")) throw new SettingsError("STRIPE_WEBHOOK_SECRET has to be the webhook's signing secret: it starts with whsec_");
+  const stripeWebhookSecret = env.STRIPE_WEBHOOK_SECRET?.trim() || null;
+  if (stripeWebhookSecret && !stripeWebhookSecret.startsWith("whsec_")) throw new SettingsError("STRIPE_WEBHOOK_SECRET has to be the webhook's signing secret: it starts with whsec_");
 
   const minCents = cents("CARD_PAYMENT_MIN_USD", 500);
   const maxCents = cents("CARD_PAYMENT_MAX_USD", 100_000);
@@ -88,8 +101,9 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
     clearinghouseToken: need("ENGINE_CLEARINGHOUSE_TOKEN"),
     stripeKey,
     stripeWebhookSecret,
+    webhookUrl: webhookUrlOf(env.WEBHOOK_URL?.trim()),
     livemode,
-    customersPay: yes(env.CUSTOMERS_PAY),
+    customersPay,
     minCents,
     maxCents,
   };

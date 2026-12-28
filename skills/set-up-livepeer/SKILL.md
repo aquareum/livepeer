@@ -186,55 +186,46 @@ Only when they ask for it, once step 9 works and the instance is online: Stripe 
 Stripe's page. The money goes to their own Stripe account, and jobs are still paid for from their wallet, so they keep adding ETH.
 Nothing turns one into the other. [docs/card-payments.md](../../docs/card-payments.md) has the detail.
 
-This has been done with Stripe on Railway. On a server of their own it hasn't been tried with Stripe yet, so tell them that, and
+Customers have paid this way on Railway. On a server of their own it hasn't been tried with Stripe yet, so tell them that, and
 check each step.
 
 **Before they start,** tell them:
 
-- Start in Stripe's test mode, where no real money moves. But credits bought with a test card are spent on real jobs, from
-  their wallet. So nobody they don't trust should be able to sign in until they use live keys or turn selling off again.
+- They need a Stripe account. Start with its test key, where no real money moves. But credits bought with a test card are
+  spent on real jobs, from their wallet. So nobody they don't trust should be able to sign in until they use a live key or turn
+  selling off again.
+- From then on, everyone who uses the instance needs credits. They need the **Starting budget** from step 9 too.
 - Customers pay a markup over the network's price, 30% to begin with. It is `pricing.markup.default` in
   `instance.config.json`, and Stripe's fee comes out of it.
 - To refund someone, they do it in Stripe. Whatever credits that person hasn't spent are then taken back automatically.
 
-**1. Stripe (them).** In their Stripe account, in test mode, they add a webhook to
-`https://<their address>/api/card-payments/webhook` for `checkout.session.completed`,
-`checkout.session.async_payment_succeeded`, `charge.refunded`, `refund.failed`, `charge.dispute.funds_withdrawn`,
-`charge.dispute.funds_reinstated` and `charge.dispute.closed`.
-They need two values from Stripe: the webhook's signing secret, which starts with
-`whsec_`, and the secret key, which starts with `sk_test_`. The publishable key, `pk_test_`, is the wrong one.
-
-**2. The keys (them).** They type these themselves, never in the chat. In the instance's folder on the server, they make
-`.env.card-payments` with an editor. Don't open that file afterwards.
-
-```
-STRIPE_SECRET_KEY=
-STRIPE_WEBHOOK_SECRET=
-TEST_PAYMENTS_ADD_FUNDS=1
-```
-
-On Railway there is no such file, and the keys go in the service's variables: "Taking customers' cards" in
-[docs/railway.md](../../docs/railway.md). Then go to 4.
-
-**3. Turn it on.** Ask first, because from then on everyone who uses the instance needs credits:
+**1. Their Stripe key (them).** In a terminal of their own, in the instance's folder, they run:
 
 ```bash
-./livepeer setup --mode merchant --json
-docker compose -f deploy/compose.yaml --env-file .env --profile cards ps card-payments
+./livepeer cards
 ```
 
-It should say `healthy` within a minute. If it keeps restarting, a key is missing or of the wrong kind: the same command with
-`logs card-payments` in place of `ps card-payments` says which, without showing it.
+It gives them the page the key is on, asks for the key and hides it as they paste. Then it asks for a yes, and does the rest: the webhook,
+the settings and selling. Never ask for the key, and never open `.env.card-payments`. The command refuses to run without a person at a
+terminal. Don't look for a way round that.
 
-**4. Selling (them).** In the console, **Settings**, check that **Charge people through this instance** is on, and turn it on if it
-isn't. New customers also need the **Starting budget** from step 9.
+On Railway there is no terminal: they put the key in the service's variables. Follow "Taking customers' cards" in
+[docs/railway.md](../../docs/railway.md).
 
-**5. A test purchase (them).** In the studio's settings, **Plan and credits**, then **Add credits**. On Stripe's page they pay with card
-4242 4242 4242 4242, any later date and any three digits. The credits should be there a few seconds after they come back.
-If they aren't, Stripe's page for the webhook shows whether its message arrived and what was answered.
+**2. A test purchase (them).** The command ends with a link. They choose an amount there, and pay on Stripe's page with card
+4242 4242 4242 4242, any later date and any three digits.
 
-**Real money** comes later, and only on their clear yes: a webhook and keys from Stripe's live mode, and `TAKE_REAL_PAYMENTS=1`
-in place of the last line. They enter those the same way.
+**3. Watch for it (you).** Every 15 seconds or so, for a few minutes:
+
+```bash
+./livepeer cards status --json
+```
+
+When `payments.added` goes up, tell them it worked. `webhook` should be `ready`; `trying` for more than a few minutes means
+that the instance can't reach Stripe, or that the key isn't allowed to make a webhook. If `payments.needs_person` isn't 0, stop and look at
+[docs/card-payments.md](../../docs/card-payments.md).
+
+**Real money** comes later, and only on their clear yes: they run `./livepeer cards` again with the live key.
 
 ## Before you say it's done
 

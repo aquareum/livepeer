@@ -97,13 +97,11 @@ adds a service, `wallet`, that sends it: the program the Compose bundle runs (`d
 ### Taking customers' cards
 
 `LIVEPEER_CARDS=1`, beside `LIVEPEER_NETWORK` and `LIVEPEER_APP_ENGINE`, adds a service, `cards`, that takes cards on Stripe's page
-(`docs/card-payments.md`). Applying it changes nothing a customer sees. Three things turn it on, in this order:
+(`docs/card-payments.md`). Applying it changes nothing a customer sees. Two things turn it on:
 
-1. **In Stripe**, a webhook to `https://<the app's address>/api/card-payments/webhook` for the seven events in
-   `docs/card-payments.md`, "Turning it on". The app passes the messages on, so `cards` needs no address.
-2. **In Railway, on `cards`, Variables:** `STRIPE_SECRET_KEY`, the webhook's `STRIPE_WEBHOOK_SECRET`, and `TEST_PAYMENTS_ADD_FUNDS=1`
-   for a test key or `TAKE_REAL_PAYMENTS=1` for a live one. A person enters these. Add all three before deploying.
-3. **In the console, Settings,** an Owner turns selling on.
+1. **In Railway, on `cards`, Variables:** `STRIPE_SECRET_KEY`, from your Stripe account. A live key also needs
+   `TAKE_REAL_PAYMENTS=1`. A person enters these, and deploys. The service then sets up Stripe's webhook by itself.
+2. **In the console, Settings,** an Owner turns selling on.
 
 - **A test key on an instance with ETH in its wallet** gives away real jobs: test payments are free, and what they add is spent like
   any other credit. Only try it where everyone who can sign in is somebody you trust.
@@ -111,7 +109,7 @@ adds a service, `wallet`, that sends it: the program the Compose bundle runs (`d
 - **It adds credit with the app's `ENGINE_CLEARINGHOUSE_TOKEN`**, by reference, so set that on `app`. It has to be a clearinghouse
   admin key.
 - **It is the app's image**, or built from `main` with it, so the two change together.
-- **To stop taking cards**, turn selling off in the console. To take the keys away, delete the three variables and deploy.
+- **To stop taking cards**, turn selling off in the console. To take the key away, delete `STRIPE_SECRET_KEY` and deploy.
 
 ## 4. Images
 

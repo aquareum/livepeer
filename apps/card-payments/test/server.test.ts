@@ -49,7 +49,7 @@ describe("taking a card payment", () => {
     credit = createCredit({ store: database.store, engine: clearinghouse.engine, log, now: () => clock });
     const payments = createPayments({ key: "sk_test_1", webhookSecret: WEBHOOK_SECRET, livemode: false, options: stripe.options });
     reversal = createReversal({ store: database.store, engine: clearinghouse.engine, payments, credit, livemode: false, log, now: () => clock });
-    server = createCardServer({ engine: clearinghouse.engine, payments, credit, reversal, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: true, livemode: false, log });
+    server = createCardServer({ engine: clearinghouse.engine, payments, credit, reversal, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: true, livemode: false, webhookKey: null, webhook: () => "by_hand", log });
     url = `http://127.0.0.1:${await listen(server)}`;
   });
   afterEach(async () => {
@@ -235,7 +235,7 @@ describe("taking a card payment", () => {
     });
 
     it("refuses where the Stripe account isn't the tenant's own", async () => {
-      const other = createCardServer({ engine: clearinghouse.engine, payments: createPayments({ key: "sk_test_x", webhookSecret: WEBHOOK_SECRET, livemode: false }), credit, reversal, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: false, livemode: false, log });
+      const other = createCardServer({ engine: clearinghouse.engine, payments: createPayments({ key: "sk_test_x", webhookSecret: WEBHOOK_SECRET, livemode: false }), credit, reversal, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: false, livemode: false, webhookKey: null, webhook: () => "by_hand", log });
       const address = await listen(other);
       const response = await fetch(`http://127.0.0.1:${address}/v1/card-payments`, { method: "POST", headers: { Authorization: `Bearer ${ADMIN}` }, body: JSON.stringify({ amount: { amount: "50", currency: "USD" }, return_url: "https://acme.test/", request_ref: "press-0001", ...customer() }) });
       expect([response.status, ((await response.json()) as { code: string }).code]).toEqual([403, "customers_cannot_pay"]);
@@ -407,6 +407,21 @@ describe("taking a card payment", () => {
         expect((await database.store.get({ livemode: false, paymentIntentId: `pi_${id}` }))?.state).toBe("refunded");
         expect([await database.store.notAdded(), await database.store.notReversed()]).toEqual([[], []]);
         expect(clearinghouse.funds(JO)).toBe(0n);
+      });
+
+      it("takes nothing from their other credit when a worker stopped halfway through closing one that was never added", async () => {
+        const { id } = (await (await start({ ...customer(), request_ref: "press-0002" }, ADMIN)).json()) as { id: string };
+        const key = { livemode: false, paymentIntentId: `pi_${id}` };
+        stripe.pay(id);
+        clearinghouse.next.push({ kind: "refused", detail: "no" });
+        await hear(stripe.message(id));
+        await bought();
+        const never = (await database.store.get(key))!;
+        await database.store.move(never, { state: "refunded" }, clock);
+        await database.store.addReversal({ ...key, step: 1, tenantId: never.tenantId, accountId: never.accountId!, kind: "take", owedUsdMicros: never.addsUsdMicros }, clock);
+        await pass(60_000);
+        expect(await steps(key.paymentIntentId)).toMatchObject([{ state: "done", movedUsdMicros: 0n }]);
+        expect(clearinghouse.funds(JO)).toBe(ADDS);
       });
 
       it("leaves one the clearinghouse refuses for a person, who can try it again", async () => {

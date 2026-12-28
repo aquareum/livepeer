@@ -72,7 +72,9 @@ extra defence.
 - Card payments are taken by a service of their own beside the clearinghouse (`docs/card-payments.md`), so an instance never
   holds a Stripe key and never sees a card. That service holds a Stripe key and a clearinghouse admin key: whoever takes it over
   can add money to any tenant's funds without paying, and end any customer's credit. A refund or a dispute is acted on only after
-  asking Stripe how much has gone back, so a forged or repeated message takes nothing. It has no way to spend or send any. An instance shows it the reader token,
+  asking Stripe how much has gone back, so a forged or repeated message takes nothing. Its webhook's address carries a key made from the
+  Stripe key by HMAC, in place of a signing secret that would have to be stored: a host's logs may hold it, and it lets
+  someone make the service ask Stripe again, and nothing else. It has no way to spend or send any. An instance shows it the reader token,
   which says whose funds they are, and can't add to anyone else's. The amount and the tenant are read from Stripe, so
   neither the browser nor a forged message can change them. Only an operator who may manage grants, and signed in lately, can start one.
 - Customers pay the same way, into the instance's own Stripe account. What a payment adds is less than was paid, by the markup, so

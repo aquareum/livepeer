@@ -8,8 +8,8 @@ vi.mock("server-only", () => ({}));
 
 import { POST } from "./route";
 
-const send = (body: string, headers: Record<string, string> = { "stripe-signature": "t=1,v1=abc" }) =>
-  POST(new NextRequest("https://acme.test/api/card-payments/webhook", { method: "POST", body, headers }));
+const send = (body: string, headers: Record<string, string> = { "stripe-signature": "t=1,v1=abc" }, search = "") =>
+  POST(new NextRequest(`https://acme.test/api/card-payments/webhook${search}`, { method: "POST", body, headers }));
 
 describe("Stripe's messages", () => {
   let service: Server;
@@ -33,6 +33,11 @@ describe("Stripe's messages", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     service.close();
+  });
+
+  it("carry the key of the address Stripe was given, and nothing else in it", async () => {
+    await send("{}", undefined, "?key=abc123&other=1");
+    expect(heard[0]!.url).toBe("/stripe/webhook?key=abc123");
   });
 
   it("reach the card payment service as they were sent, with nothing else of the request", async () => {

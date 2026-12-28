@@ -5,6 +5,7 @@ import { EngineUnreachable, type Engine, type Tenant } from "./engine";
 import { centsOfDecimal, decimalOfCents, microsOfDecimal } from "./money";
 import type { Reversal } from "./reversal";
 import type { PaymentRow } from "./store";
+import { sameKey, type WebhookState } from "./webhook";
 import { BadSignature, StripeRefused, type Checkout, type Payments, type Sale } from "./stripe";
 
 const LARGEST_REQUEST = 8 * 1024;
@@ -22,6 +23,9 @@ export interface ServerDeps {
   /** Whether a tenant's customers may pay here, into the tenant's own Stripe account. */
   customersPay: boolean;
   livemode: boolean;
+  /** What is in the address of the webhook this service made for itself. Null where one was made by hand, whose messages are checked by their signature. */
+  webhookKey: string | null;
+  webhook: () => WebhookState;
   log: Log;
 }
 
@@ -79,7 +83,7 @@ function returnUrlOf(value: unknown): URL {
 const standing = (checkout: Checkout, row: PaymentRow | null): "unpaid" | "expired" | "adding" | "added" | "needs_person" =>
   checkout.state !== "paid" ? checkout.state : row?.state === "added" ? "added" : row?.state === "needs_person" || row?.state === "refunded" ? "needs_person" : "adding";
 
-export function createCardServer({ engine, payments, credit, reversal, ready, limits, customersPay, livemode, log }: ServerDeps): Server {
+export function createCardServer({ engine, payments, credit, reversal, ready, limits, customersPay, livemode, webhookKey, webhook, log }: ServerDeps): Server {
   const keyOf = (request: IncomingMessage): string => /^Bearer (\S{1,500})$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
   const tenantFor = async (request: IncomingMessage): Promise<Tenant> => {
     const key = keyOf(request);
@@ -134,7 +138,9 @@ export function createCardServer({ engine, payments, credit, reversal, ready, li
 
   const hear = async (request: IncomingMessage) => {
     const signature = request.headers["stripe-signature"];
-    const message = payments.messageIn(await bodyOf(request, LARGEST_MESSAGE), typeof signature === "string" ? signature : "");
+    if (webhookKey && !sameKey(new URL(request.url ?? "/", "http://card-payments").searchParams.get("key"), webhookKey)) throw new BadSignature("This isn't the address Stripe was given");
+    const body = await bodyOf(request, LARGEST_MESSAGE);
+    const message = webhookKey ? payments.messageAt(body) : payments.messageIn(body, typeof signature === "string" ? signature : "");
     if (message?.about === "reversal") {
       await reversal.notice(message.paymentIntentId);
       return { received: true };
@@ -152,7 +158,7 @@ export function createCardServer({ engine, payments, credit, reversal, ready, li
     const asked = `${request.method} ${pathname}`;
     if (asked === "GET /healthz") {
       await ready();
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, stripe: livemode ? "live" : "test", webhook: webhook() } };
     }
     if (asked === "GET /v1/card-payments") {
       await tenantFor(request);

@@ -42,6 +42,10 @@ export interface Payments {
   read(id: string): Promise<Checkout | null>;
   /** What a signed message from Stripe is about, or null for a message of another kind. Throws `BadSignature`. */
   messageIn(body: Buffer, signature: string): Message | null;
+  /** The same of a message that came to an address only Stripe was given. */
+  messageAt(body: Buffer): Message | null;
+  /** Has Stripe send its messages to this address, with `key` in it where there is one, whether or not it already did. */
+  listenAt(address: string, key: string | null): Promise<"made" | "updated" | "unchanged" | "missing">;
   /** The payment of ours that this is, or null when it isn't one. */
   paidWith(paymentIntentId: string): Promise<PaidPayment | null>;
   /** How much of a payment Stripe has given back to the payer, or holds for a dispute, as it stands now. */
@@ -87,8 +91,14 @@ export function checkoutOf(session: Stripe.Checkout.Session, livemode: boolean):
   return { ...facts, state: "paid", payment: { livemode, paymentIntentId, checkoutId: session.id, tenantId, accountId, amountUsdMicros: microsOfCents(amountCents), addsUsdMicros } };
 }
 
-export function createPayments({ key, webhookSecret, livemode, options = {} }: { key: string; webhookSecret: string; livemode: boolean; options?: Stripe.StripeConfig }): Payments {
+export function createPayments({ key, webhookSecret, livemode, options = {} }: { key: string; webhookSecret: string | null; livemode: boolean; options?: Stripe.StripeConfig }): Payments {
   const stripe = new Stripe(key, { timeout: 20_000, maxNetworkRetries: 2, telemetry: false, ...options });
+  const aboutOf = (event: Stripe.Event): Message | null => {
+    if (event.livemode !== livemode) return null;
+    if (PAID_EVENTS.has(event.type)) return { about: "checkout", checkoutId: (event.data.object as Stripe.Checkout.Session).id };
+    const paymentIntentId = REVERSAL_EVENTS.has(event.type) ? idOf((event.data.object as Stripe.Charge | Stripe.Refund | Stripe.Dispute).payment_intent) : undefined;
+    return paymentIntentId ? { about: "reversal", paymentIntentId } : null;
+  };
   const asking = async <T>(ask: () => Promise<T>): Promise<T> => {
     try {
       return await ask();
@@ -137,17 +147,42 @@ export function createPayments({ key, webhookSecret, livemode, options = {} }: {
         throw error;
       }
     },
+    messageAt(body) {
+      try {
+        return aboutOf(JSON.parse(body.toString("utf8")) as Stripe.Event);
+      } catch {
+        throw new BadSignature("This isn't a message from Stripe");
+      }
+    },
+    async listenAt(address, key) {
+      const url = key ? `${address}?key=${key}` : address;
+      const events = [...PAID_EVENTS, ...REVERSAL_EVENTS] as Stripe.WebhookEndpointCreateParams.EnabledEvent[];
+      return asking(async () => {
+        const all = await stripe.webhookEndpoints.list({ limit: 100 }).autoPagingToArray({ limit: 1000 });
+        const ours = all.filter((endpoint) => endpoint.url.split("?")[0] === address);
+        const one = ours.find((endpoint) => endpoint.url === url) ?? ours[0];
+        if (!one) {
+          // One made by hand is somewhere else, and its secret says nothing of where.
+          if (!key) return "missing";
+          await stripe.webhookEndpoints.create({ url, enabled_events: events, description: "Livepeer card payments. Made and kept up to date by the instance." });
+          return "made";
+        }
+        const wanted = one.enabled_events.includes("*") ? one.enabled_events : [...new Set([...one.enabled_events, ...events])];
+        // Whoever made one by hand may have turned it off.
+        if (one.url === url && (!key || one.status === "enabled") && wanted.length === one.enabled_events.length) return "unchanged";
+        await stripe.webhookEndpoints.update(one.id, { url, enabled_events: wanted as typeof events, ...(key ? { disabled: false } : {}) });
+        return "updated";
+      });
+    },
     messageIn(body, signature) {
+      if (!webhookSecret) throw new BadSignature("There is no secret to check a signature with");
       let event: Stripe.Event;
       try {
         event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
       } catch {
         throw new BadSignature("This isn't signed with the webhook's secret");
       }
-      if (event.livemode !== livemode) return null;
-      if (PAID_EVENTS.has(event.type)) return { about: "checkout", checkoutId: (event.data.object as Stripe.Checkout.Session).id };
-      const paymentIntentId = REVERSAL_EVENTS.has(event.type) ? idOf((event.data.object as Stripe.Charge | Stripe.Refund | Stripe.Dispute).payment_intent) : undefined;
-      return paymentIntentId ? { about: "reversal", paymentIntentId } : null;
+      return aboutOf(event);
     },
     async paidWith(paymentIntentId) {
       const [session] = (await asking(() => stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 }))).data;
