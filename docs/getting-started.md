@@ -6,6 +6,30 @@ sample data for now.
 
 Setup itself costs nothing. You decide how much to put in at step 4, and can stop before it.
 
+## Have an agent do it
+
+The easiest way. Open Claude Code, Codex or another agent that can run commands on your computer. Paste this, with this
+repository's address (from the **Code** button on its page) at the end:
+
+```text
+Set up Livepeer for me. Follow skills/set-up-livepeer/SKILL.md in the repository at
+```
+
+It checks what your computer needs, starts everything on sample data and gives you a link to look around. Tell it when you
+want real video, or want it online, and it takes you there. It asks before it installs anything, puts anything online or
+does anything that costs money.
+
+A few things stay yours, and it stops and tells you when each one comes:
+
+| You do | Because |
+|---|---|
+| Run one command yourself and save the wallet it makes | Whoever has the wallet and its password can take what is in it, so it stays out of your chat with the agent |
+| Make your account | The password is yours |
+| Choose how much to spend, and send the ETH | It is your money |
+| Rent the server and buy the domain, if you put it online | They need your card, and your yes to their terms |
+
+The rest of this page is the same setup by hand. Use it to see what each of those looks like, or to do it all yourself.
+
 ## What you need
 
 - A computer or server with about 4 GB of memory and 30 GB of free disk.
@@ -83,8 +107,10 @@ Choose **Set up**, then how much jobs may spend. $25 is the least, and you can a
 
 <img alt="Set up payments, asking how much for jobs, with $25 chosen from $25, $50, $100 and $250, and what it takes to start." src="getting-started/amount.jpg" width="640">
 
-You send more than that amount, because the network needs a reserve in your wallet before anyone will run your jobs. It isn't
-spent on jobs in the normal run of things, and you can take it back on the console's Funding page. That takes about two days.
+You send more than that amount, because the network needs a reserve in your wallet before anyone will run your jobs. It is
+0.05 ETH, which can be several times what you put in for jobs, and it lets one job cost up to about $0.65. It isn't
+spent on jobs in the normal run of things, and you can take it back on the console's Funding page. That stops all
+jobs and takes about two days.
 
 Send the ETH it shows to the address it shows, **on Arbitrum One**. ETH sent on another network won't arrive.
 
