@@ -5,8 +5,9 @@ import { ensureDatabase, migrate } from "./migrate";
  * did. It runs as the Compose bundle's `migrate` service, as `pnpm db:migrate`, and in a serverless host's
  * build. The address is never printed: it holds the password.
  *
- * With `IDENTITY_DATABASE` set it first makes a database of that name on the same server if there is none,
- * for the instance's own sign-in on a host with nothing else to make it (docs/railway.md).
+ * With `IDENTITY_DATABASE` or `CARD_PAYMENTS_DATABASE` set it first makes a database of that name on the same
+ * server if there is none, for the instance's own sign-in and its card payments on a host with nothing else to
+ * make them (docs/railway.md).
  */
 async function main(): Promise<number> {
   const folder = process.argv[2];
@@ -20,8 +21,10 @@ async function main(): Promise<number> {
     return 1;
   }
   try {
-    const beside = process.env.IDENTITY_DATABASE;
-    const made = beside ? { identity_database: (await ensureDatabase({ url, name: beside })) ? "made" : "there" } : {};
+    const made: Record<string, string> = {};
+    for (const [said, name] of [["identity_database", process.env.IDENTITY_DATABASE], ["card_payments_database", process.env.CARD_PAYMENTS_DATABASE]] as const) {
+      if (name) made[said] = (await ensureDatabase({ url, name })) ? "made" : "there";
+    }
     process.stdout.write(`${JSON.stringify({ ...(await migrate({ url, folder })), ...made })}\n`);
     return 0;
   } catch (error) {

@@ -8,8 +8,8 @@ import { createCredit, type Log } from "./credit";
 import { createEngine } from "./engine";
 import { decimalOfCents } from "./money";
 import * as schema from "./schema";
-import { createCardServer } from "./server";
-import { readSettings, SettingsError } from "./settings";
+import { createCardServer, createWaitingServer } from "./server";
+import { portOf, readSettings, SettingsError, waitsForKey } from "./settings";
 import { createStore } from "./store";
 import { createPayments } from "./stripe";
 
@@ -26,6 +26,13 @@ async function main(): Promise<number | null> {
   if (!["serve", "stuck", "retry"].includes(command) || (command === "retry" && !/^pi_\w+$/.test(id ?? ""))) {
     process.stderr.write(USAGE);
     return 2;
+  }
+  if (command === "serve" && waitsForKey(process.env)) {
+    const port = portOf(process.env);
+    const waiting = createWaitingServer();
+    for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => waiting.close());
+    waiting.listen(port, () => log("info", "waiting for a Stripe key: set STRIPE_SECRET_KEY and start this again", { port }));
+    return null;
   }
   const settings = readSettings(process.env);
   const { livemode } = settings;
