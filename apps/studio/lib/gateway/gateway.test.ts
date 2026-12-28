@@ -150,6 +150,15 @@ describe("what a gateway says of itself", () => {
     expect(read({})).toEqual({ url: ACME.url, name: "Acme", symbol: `${ACME.url}/mark.svg`, tint: false, color: "#3b6fe0", methods: ["google", "email"], open: false });
     expect(read({ logo: { symbol: "javascript:alert(1)" }, theme: { dark: { brand: "red;background:url(x)" } } })).toMatchObject({ symbol: null, color: null });
     expect(read({ name: "" })).toBeNull();
+  });
+
+  it("has Livepeer's mark only if it is called Livepeer", () => {
+    const logo = { symbol: "/brand/livepeer-symbol.svg", wordmark: null, tint: true };
+    expect(read({ logo })).toMatchObject({ symbol: null });
+    expect(read({ name: "Livepeer", logo })).toMatchObject({ symbol: `${ACME.url}/brand/livepeer-symbol.svg` });
+  });
+
+  it("is nothing without a name or a way in", () => {
     expect(read({ sign_in: null })).toBeNull();
   });
 

@@ -1,7 +1,7 @@
 # Studio for any gateway
 
 One Studio, at an address of its own, that opens whichever instance a person uses. People never see the word instance:
-Studio calls it a **gateway**, "the service that makes your videos". The owner approved the design and the build on
+Studio calls it a **gateway**, which "connects you to the GPUs that make your videos". The owner approved the design and the build on
 28 December 2026. The Studio beside an instance is unchanged except for how it asks someone to sign in.
 
 `docs/studio-as-an-app.md` says what Studio is. This page is only about choosing where it connects.
@@ -10,7 +10,7 @@ Studio calls it a **gateway**, "the service that makes your videos". The owner a
 
 1. **Look around first.** Studio opens as a guest on a gateway it starts with. Pressing the arrow asks them to sign in,
    in a window over the page. Their words stay there, and are sent by themselves once they are in.
-2. **Change gateway.** The same window shows a list: gateways open to anyone, then an address or an invitation.
+2. **Gateway provider.** The same window shows a list: gateways open to anyone, then an address or an invitation.
 3. **Connect to an address.** Studio checks it, says whose it is, and signs them in there.
 4. **Use more than one.** Each has its own sign-in. One is used at a time, and nothing is shared between them.
 5. **Carry on when it stops answering.** The words are kept in the browser and Studio keeps asking.

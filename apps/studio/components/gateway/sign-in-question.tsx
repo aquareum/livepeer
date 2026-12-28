@@ -1,9 +1,9 @@
 "use client";
 
 import type { SignInMethodName } from "@livepeer/api-client/types";
-import { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, Popover, PopoverContent, PopoverTrigger, WalletConnectMark, Welcome, cn } from "@livepeer/ui";
+import { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark, Welcome, cn } from "@livepeer/ui";
 import { useSignInDoor } from "@livepeer/user-app";
-import { Check, Info, KeyRound, Link2, Mail } from "lucide-react";
+import { Check, ChevronDown, KeyRound, Link2, Mail } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
 
@@ -14,6 +14,8 @@ import { WAY_NAME, priceSentence, waysIn } from "@/lib/ways";
 import { GatewayMark } from "./mark";
 
 const MARKS: Record<SignInMethodName, ComponentType<SVGProps<SVGSVGElement>>> = { google: GoogleMark, apple: AppleMark, discord: DiscordMark, coinbase: CoinbaseMark, wallet: WalletConnectMark, email: Mail, passkey: KeyRound };
+
+const PROVIDER_ROW = "mt-2 flex h-11 w-full items-center gap-1.5 text-[13px] text-muted-foreground transition-colors duration-200 hover:text-foreground";
 
 /** Under a control that is waiting for an answer from somewhere else. */
 export function Breath() {
@@ -84,12 +86,20 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
     setTimeout(() => setListing(false), 260);
   };
 
+  const provider = (
+    <>
+      <span className="shrink-0">Gateway provider</span>
+      <span className="ml-auto truncate">{at.name}</span>
+      <ChevronDown aria-hidden className="-mr-0.5 size-4 shrink-0" strokeWidth={1.75} />
+    </>
+  );
+
   return (
     <Welcome
       open={asking !== null}
       onOpenChange={(open) => !open && door?.close()}
-      title={listing ? "Choose a gateway" : "Sign in"}
-      description={!listing && listed ? priceSentence(listed.price) : undefined}
+      title={listing ? "Gateway provider" : "Sign in"}
+      description={listing ? "Connects you to GPUs that make videos." : listed ? priceSentence(listed.price) : undefined}
       sky={sky && { image: sky.image, tint: chosen ? chosen.color : sky.tint }}
     >
       {listing ? (
@@ -120,7 +130,11 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
               </Link>
             </li>
           </ul>
-          <button type="button" onClick={() => setListing(false)} className="mt-1 flex h-11 items-center text-[13px] text-muted-foreground transition-colors hover:text-foreground">Back</button>
+          <div className="mt-1 flex h-11 items-center gap-4 text-[13px] text-muted-foreground">
+            <button type="button" onClick={() => setListing(false)} className="mr-auto h-11 transition-colors hover:text-foreground">Back</button>
+            {listed?.terms ? <a href={listed.terms} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center transition-colors hover:text-foreground">Terms</a> : null}
+            {listed?.privacy ? <a href={listed.privacy} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center transition-colors hover:text-foreground">Privacy</a> : null}
+          </div>
         </div>
       ) : (
         <div className={cn("animate-[fade-in_200ms_ease-out]", !any && "pb-4")}>
@@ -151,28 +165,11 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
           </div>
           {failed ? <p role="alert" className="mt-3 text-center text-caption text-destructive">{at.name} isn’t answering. Try again in a moment.</p> : null}
         {any ? (
-          <div className="mt-2.5 flex items-center justify-between gap-3 text-[13px] text-muted-foreground md:mt-1">
-            <Popover>
-              <PopoverTrigger className="flex h-11 min-w-0 items-center gap-1.5 transition-colors hover:text-foreground data-[state=open]:text-foreground">
-                <span className="truncate">Hosted by {at.name}</span>
-                <Info aria-label="What that means" className="size-[15px] shrink-0 opacity-80" strokeWidth={1.75} />
-              </PopoverTrigger>
-              <PopoverContent align="center" className="w-[232px] px-3.5 py-3 text-[13px] leading-[19px]">
-                <p>{at.name} runs the service that makes your videos.</p>
-                {listed?.terms || listed?.privacy ? (
-                  <p className="-mb-2 flex gap-4 text-muted-foreground">
-                    {listed.terms ? <a href={listed.terms} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center transition-colors hover:text-foreground">Terms</a> : null}
-                    {listed.privacy ? <a href={listed.privacy} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center transition-colors hover:text-foreground">Privacy</a> : null}
-                  </p>
-                ) : null}
-              </PopoverContent>
-            </Popover>
-            {offered?.length === 0 ? (
-              <Link href="/studio/gateway" className="inline-flex h-11 shrink-0 items-center transition-colors hover:text-foreground">Change gateway</Link>
-            ) : (
-              <button type="button" onClick={() => setListing(true)} className="h-11 shrink-0 transition-colors hover:text-foreground">Change gateway</button>
-            )}
-          </div>
+          offered?.length === 0 ? (
+            <Link href="/studio/gateway" className={PROVIDER_ROW}>{provider}</Link>
+          ) : (
+            <button type="button" onClick={() => setListing(true)} className={PROVIDER_ROW}>{provider}</button>
+          )
         ) : null}
         </div>
       )}
