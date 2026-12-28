@@ -1,7 +1,7 @@
 "use client";
 
 import type { SignInMethodName } from "@livepeer/api-client/types";
-import { AppleMark, BrandSymbol, CoinbaseMark, DiscordMark, GoogleMark, Popover, PopoverContent, PopoverTrigger, WalletConnectMark, Welcome, cn } from "@livepeer/ui";
+import { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, Popover, PopoverContent, PopoverTrigger, WalletConnectMark, Welcome, cn } from "@livepeer/ui";
 import { useSignInDoor } from "@livepeer/user-app";
 import { Check, Info, KeyRound, Link2, Mail } from "lucide-react";
 import Link from "next/link";
@@ -28,7 +28,7 @@ export interface SignInQuestionProps {
   any: boolean;
   /** The page to come back to. */
   next: string;
-  /** The picture behind Home, for the top of the window. */
+  /** The picture behind Home, for the window's colour. */
   sky: { image: string; tint: string | null } | null;
 }
 
@@ -39,8 +39,6 @@ export interface SignInQuestionProps {
 export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuestionProps) {
   const door = useSignInDoor();
   const asking = door?.asking ?? null;
-  // What it was opened for, while it closes too.
-  const [reason, setReason] = useState(asking);
   const [listing, setListing] = useState(false);
   const [offered, setOffered] = useState<Offered[] | null>(null);
   const [chosen, setChosen] = useState<Offered | null>(null);
@@ -51,7 +49,6 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
   // Read the first time it opens, so the list is there by the time it is wanted.
   useEffect(() => {
     if (asking === null) return;
-    setReason(asking);
     setListing(false);
     if (any && !asked.current) {
       asked.current = true;
@@ -91,9 +88,8 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
     <Welcome
       open={asking !== null}
       onOpenChange={(open) => !open && door?.close()}
-      title={listing ? "Choose a gateway" : reason === "enter" ? "Sign in or sign up" : "Sign in to make this"}
+      title={listing ? "Choose a gateway" : "Sign in"}
       description={!listing && listed ? priceSentence(listed.price) : undefined}
-      mark={<BrandSymbol className="h-8 w-auto" />}
       sky={sky && { image: sky.image, tint: chosen ? chosen.color : sky.tint }}
     >
       {listing ? (
@@ -124,7 +120,7 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
               </Link>
             </li>
           </ul>
-          <button type="button" onClick={() => setListing(false)} className="mx-auto mt-1 flex h-11 items-center px-4 text-[13px] text-muted-foreground transition-colors hover:text-foreground">Back</button>
+          <button type="button" onClick={() => setListing(false)} className="mt-1 flex h-11 items-center text-[13px] text-muted-foreground transition-colors hover:text-foreground">Back</button>
         </div>
       ) : (
         <div className={cn("animate-[fade-in_200ms_ease-out]", !any && "pb-4")}>
@@ -142,7 +138,7 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
                   onClick={() => void open(way)}
                   className={cn(
                     "relative inline-flex h-12 items-center justify-center gap-2.5 overflow-hidden whitespace-nowrap rounded-full text-[15px] font-medium transition-[background-color,opacity,scale] duration-200 ease-out-expo active:scale-[0.97]",
-                    index === 0 ? "bg-primary text-primary-foreground hover:bg-primary/88" : "border border-hairline bg-secondary/60 text-foreground hover:bg-hover",
+                    index === 0 ? "bg-primary text-primary-foreground hover:bg-primary/88" : "border border-hairline bg-foreground/[0.06] text-foreground hover:bg-foreground/[0.1]",
                     opening !== null && !mine && "opacity-30",
                   )}
                 >

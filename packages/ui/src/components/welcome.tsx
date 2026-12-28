@@ -11,15 +11,13 @@ export interface WelcomeProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string | undefined;
-  /** The mark over the title. */
-  mark: ReactNode;
-  /** A picture of the place, behind the mark, that fades into the window. */
+  /** A picture of the place. Out of focus, it gives the window its colour. */
   sky?: { image: string; /** A colour it takes on, as #rrggbb. */ tint?: string | null } | null;
   children: ReactNode;
 }
 
-/** The window that lets someone in: a glimpse of the place, its mark, one question. A tray on phones, as `Sheet` is. */
-export function Welcome({ open, onOpenChange, title, description, mark, sky = null, children }: WelcomeProps) {
+/** The window that lets someone in: the place's own light, one question. A tray on phones, as `Sheet` is. */
+export function Welcome({ open, onOpenChange, title, description, sky = null, children }: WelcomeProps) {
   const from = useRef<HTMLElement | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -47,23 +45,20 @@ export function Welcome({ open, onOpenChange, title, description, mark, sky = nu
           )}
         >
           {sky ? (
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[184px] overflow-hidden" style={{ maskImage: "linear-gradient(to bottom, black 34%, transparent 96%)", WebkitMaskImage: "linear-gradient(to bottom, black 34%, transparent 96%)" }}>
+            <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden opacity-90 brightness-[0.42] light:opacity-15 light:brightness-100">
               {/* eslint-disable-next-line @next/next/no-img-element -- already on the page behind, at this address */}
-              <img src={sky.image} alt="" className="size-full origin-[50%_62%] scale-[1.45] object-cover object-[50%_46%]" />
+              <img src={sky.image} alt="" className="size-full scale-[1.6] object-cover object-[60%_40%] blur-[44px]" />
               {sky.tint ? <div className="absolute inset-0 opacity-50 mix-blend-color" style={{ backgroundColor: sky.tint }} /> : null}
             </div>
           ) : null}
-          <div className="relative px-7 pb-3 pt-[60px]">
-            <div className="flex flex-col items-center text-center">
-              <div aria-hidden className={cn("mb-10 inline-flex", sky && "text-white")}>{mark}</div>
-              <Dialog.Title className="text-balance break-words text-[24px] font-semibold leading-[30px] tracking-[-0.02em]">{title}</Dialog.Title>
-              {description ? <Dialog.Description className="mt-1.5 text-[15px] leading-[22px] text-muted-foreground">{description}</Dialog.Description> : null}
-            </div>
+          <div className="relative px-7 pb-3 pt-7">
+            <Dialog.Title className="text-balance break-words pr-10 text-[26px] font-semibold leading-8 tracking-[-0.022em]">{title}</Dialog.Title>
+            {description ? <Dialog.Description className="mt-1 text-[15px] leading-[22px] text-muted-foreground">{description}</Dialog.Description> : null}
             <div className="mt-6">{children}</div>
           </div>
           <Dialog.Close
             aria-label="Close"
-            className={cn("absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-[0.92]", sky ? "text-white/75 hover:bg-white/10 hover:text-white" : "text-muted-foreground hover:bg-hover hover:text-foreground")}
+            className="absolute right-4 top-6 inline-flex size-10 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,scale] duration-200 hover:bg-hover hover:text-foreground active:scale-[0.92]"
           >
             <X className="size-[18px]" />
           </Dialog.Close>
