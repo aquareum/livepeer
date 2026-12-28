@@ -18,6 +18,7 @@ describe("role guard", () => {
     expect(checkAccess("/skill.md", null)).toBe("allow");
     expect(checkAccess("/skill.md", null, { guests: false })).toBe("allow");
     expect(checkAccess("/skill.md/more", null)).toBe("sign-in");
+    expect(checkAccess("/setup.md", null, { guests: false })).toBe("allow");
   });
 
   it("lets anyone read an invitation to the team, and nothing else under it", () => {

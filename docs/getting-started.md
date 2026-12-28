@@ -8,16 +8,15 @@ Setup itself costs nothing. You decide how much to put in at step 4, and can sto
 
 ## Have an agent do it
 
-The easiest way. Open Claude Code, Codex or another agent that can run commands on your computer. Paste this, with this
-repository's address (from the **Code** button on its page) at the end:
+The easiest way. Open Claude Code, Codex or another agent that can run commands on your computer. Paste this:
 
 ```text
-Set up Livepeer for me. Follow skills/set-up-livepeer/SKILL.md in the repository at
+Set up my own Livepeer: https://app-production-1a35bbd1.up.railway.app/setup.md
 ```
 
 It checks what your computer needs, starts everything on sample data and gives you a link to look around. Tell it when you
-want real video, or want it online, and it takes you there. It asks before it installs anything, puts anything online or
-does anything that costs money.
+want real video, or want it online, and it takes you there. It asks once if your computer is missing something, and before it puts
+anything online or does anything that costs money.
 
 A few things stay yours, and it stops and tells you when each one comes:
 

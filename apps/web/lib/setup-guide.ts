@@ -1,0 +1,18 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+import release from "../../../release.config.json";
+
+const FOLDER = "skills/set-up-livepeer";
+
+/**
+ * The repository's own set-up skill, for an agent that has only this address: it says where the repository is, and its
+ * links to other files lead there.
+ */
+export async function setupGuide(): Promise<string> {
+  const skill = await readFile(path.join(process.cwd(), "../..", FOLDER, "SKILL.md"), "utf8");
+  const files = `https://raw.githubusercontent.com/${release.org}/${release.repo}/main/`;
+  return skill
+    .replace(/\]\((\.\.?\/[^)]+)\)/g, (_, link: string) => `](${new URL(link, `${files}${FOLDER}/`)})`)
+    .replace(/^# .+$/m, (title) => `${title}\n\nThe repository is https://github.com/${release.org}/${release.repo}. Clone it from there in step 3.`);
+}
