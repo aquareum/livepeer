@@ -44,4 +44,4 @@ jobs:
           subjectPattern: ^[a-z].*[^.]$
           subjectPatternError: |
             "{subject}" should start lower-case and not end with a full stop, for example
-            "feat(studio): hide modes the instance doesn't offer". See CONTRIBUTING.md.
+            "feat(web): hide modes the instance doesn't offer". See CONTRIBUTING.md.
