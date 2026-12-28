@@ -12,8 +12,9 @@ type Props = { searchParams: Promise<Record<"to" | "notice" | "new", string | st
 
 /** Where someone says which gateway to use: an address, an invitation, or one they have used before (`docs/any-gateway.md`). */
 export default async function GatewayPage({ searchParams }: Props) {
-  if (!anyGateway()) notFound();
+  // Before the setting is looked at, so the page isn't settled when Studio is built, where nothing is set.
   const { to, notice, new: another } = await searchParams;
+  if (!anyGateway()) notFound();
   const kept = await keptGateways();
   const used = kept?.used ?? [];
   const signedIn = await signedInAt(used.map(({ url }) => url));
