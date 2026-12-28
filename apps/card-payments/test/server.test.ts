@@ -4,12 +4,25 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { createCredit } from "../src/credit";
 import { EngineUnreachable } from "../src/engine";
-import { createCardServer } from "../src/server";
+import { createCardServer, createWaitingServer } from "../src/server";
 import { createPayments } from "../src/stripe";
 import { WEBHOOK_SECRET, fakeEngine, fakeStripe, listen, testStore } from "./fakes";
 
 const TENANT = "tenant_acme";
 const KEY = `lpk_${TENANT}`;
+
+describe("before there is a Stripe key", () => {
+  it("is well, and takes nothing", async () => {
+    const waiting = createWaitingServer();
+    const url = `http://127.0.0.1:${await listen(waiting)}`;
+    expect((await fetch(`${url}/healthz`)).status).toBe(200);
+    for (const path of ["/v1/card-payments", "/stripe/webhook"]) {
+      const answer = await fetch(url + path, { method: "POST", body: "{}" });
+      expect([answer.status, await answer.json()]).toEqual([503, { error: "Card payments aren't set up yet.", code: "not_set_up" }]);
+    }
+    waiting.close();
+  });
+});
 
 describe("taking a card payment", () => {
   let stripe: Awaited<ReturnType<typeof fakeStripe>>;

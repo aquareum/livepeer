@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import { centsOfDecimal, decimalOfMicros, microsOfCents } from "../src/money";
-import { readSettings } from "../src/settings";
+import { readSettings, waitsForKey } from "../src/settings";
 
 const env = { STRIPE_SECRET_KEY: "sk_test_1", TEST_PAYMENTS_ADD_FUNDS: "1", STRIPE_WEBHOOK_SECRET: "whsec_1", ENGINE_URL: "http://engine:8080", ENGINE_CLEARINGHOUSE_TOKEN: "lpk_1", DATABASE_URL: "postgres://db/card_payments" };
 
 describe("settings", () => {
   it("are read, with the usual limits and one address for the engine", () => {
     expect(readSettings(env)).toMatchObject({ livemode: false, minCents: 500, maxCents: 100_000, enginePrivateUrl: "http://engine:8080", port: 8095 });
+  });
+
+  it("wait for a Stripe key only while there is none", () => {
+    expect(waitsForKey({ ...env, STRIPE_SECRET_KEY: " " })).toBe(true);
+    // A wrong one is said to be wrong.
+    expect(waitsForKey({ ...env, STRIPE_SECRET_KEY: "pk_test_1" })).toBe(false);
   });
 
   it("don't let a test key add funds unless that is allowed by name", () => {

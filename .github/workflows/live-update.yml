@@ -35,6 +35,8 @@ env:
   LIVEPEER_FOLLOW_MAIN: "1"
   # "off" stops moving the wallet's ETH to where jobs spend it, and keeps the service (docs/railway.md, section 3).
   LIVEPEER_SET_ASIDE: "on"
+  # Takes no cards until Stripe's keys are entered on the service, and none are offered until selling is turned on in the console.
+  LIVEPEER_CARDS: "1"
   ALLOW_REMOVALS: ${{ inputs.allow_removals }}
   RAILWAY_NO_AUTO_UPDATE: "1"
   RAILWAY_NO_TELEMETRY: "1"

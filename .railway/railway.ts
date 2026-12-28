@@ -8,6 +8,8 @@
 //   LIVEPEER_IDENTITY=1 railway config apply # with the instance's own sign-in (Keycloak), beside any of the above
 //   LIVEPEER_NETWORK=1 LIVEPEER_SET_ASIDE=on railway config apply
 //                                            # and sets aside the ETH that arrives in the wallet, so jobs can spend it
+//   LIVEPEER_NETWORK=1 LIVEPEER_APP_ENGINE=1 LIVEPEER_CARDS=1 railway config apply
+//                                            # and the service that takes customers' cards, which waits for Stripe's keys
 //   LIVEPEER_FOLLOW_MAIN=1 railway config apply # with the app built from main on every merge, beside any of the above
 //
 // Each flag adds services, and an apply without a flag that was used before plans to delete what it added,
@@ -54,6 +56,9 @@ const followMain = process.env.LIVEPEER_FOLLOW_MAIN === "1";
 // "off" keeps it and has it leave the ETH where it is, and unset is no such service.
 const setAside = network ? process.env.LIVEPEER_SET_ASIDE || undefined : undefined;
 if (setAside !== undefined && setAside !== "on" && setAside !== "off") throw new Error(`LIVEPEER_SET_ASIDE must be on or off, not "${setAside}"`);
+// The service that takes customers' cards on Stripe's page (docs/railway.md, section 3). It takes none until it has Stripe's
+// keys, and nobody is offered credits until an Owner turns selling on in the console.
+const cards = appOnEngine && process.env.LIVEPEER_CARDS === "1";
 // Where the sign-in page sends someone who has no account, the rule `./livepeer setup` follows for the bundle.
 // "app" (the default) is the app, for an instance that has one. "developers" is the developer pages, for an
 // instance without the user app while anyone may sign up. "none" is no link, for one where only the team or
@@ -73,10 +78,13 @@ export default defineRailway(() => {
   const db = postgres("db");
   const media = bucket("media", { region: "iad" });
 
+  // The app and the card payment service are one image, so the two always speak the same version.
+  const fromApp = followMain
+    ? { source: github(`${pins.org}/${pins.repo}`, { branch: "main", checkSuites: true }), build: { builder: "DOCKERFILE" as const, dockerfilePath: "Dockerfile" } }
+    : { source: image(`${registry}/livepeer:${pins.version}`) };
+
   const app = service("app", {
-    ...(followMain
-      ? { source: github(`${pins.org}/${pins.repo}`, { branch: "main", checkSuites: true }), build: { builder: "DOCKERFILE" as const, dockerfilePath: "Dockerfile" } }
-      : { source: image(`${registry}/livepeer:${pins.version}`) }),
+    ...fromApp,
     preDeploy: "node migrate.cjs migrations",
     healthcheck: "/api/health",
     env: {
@@ -90,6 +98,8 @@ export default defineRailway(() => {
       DATABASE_URL: db.env.DATABASE_URL,
       // The pre-deploy command also makes the database the instance's own sign-in keeps its records in.
       ...(identity ? { IDENTITY_DATABASE: "keycloak" } : {}),
+      // And the one the card payment service keeps its records in.
+      ...(cards ? { CARD_PAYMENTS_DATABASE: "card_payments" } : {}),
       // Railway's buckets are private, so files pass through the app's own address.
       S3_BUCKET: ref(media, "BUCKET"),
       S3_ACCESS_KEY_ID: ref(media, "ACCESS_KEY_ID"),
@@ -109,6 +119,7 @@ export default defineRailway(() => {
             PAYER_ADDRESS: preserve(),
             // Funding offers Add ETH only while something sets aside what arrives.
             ...(setAside ? { WALLET_SETS_ASIDE: setAside === "on" ? "1" : "0" } : {}),
+            ...(cards ? { CUSTOMER_PAYMENTS_URL: internal("cards", 8095) } : {}),
           }
         : { MOCK_ONLY: "1" }),
     },
@@ -188,6 +199,30 @@ export default defineRailway(() => {
       ]
     : [];
 
+  // Takes customers' cards (docs/card-payments.md). It has no address of its own: the app passes Stripe's messages on. Its keys
+  // are entered on this service, so the app never holds them. Which kind of key it may use is said there too.
+  const cardPayments = cards
+    ? [
+        service("cards", {
+          ...fromApp,
+          start: "node card-payments.cjs",
+          healthcheck: "/healthz",
+          env: {
+            PORT: "8095",
+            MIGRATIONS_DIR: "card-payments-migrations",
+            CUSTOMERS_PAY: "1",
+            DATABASE_URL: "postgresql://${{db.PGUSER}}:${{db.PGPASSWORD}}@${{db.PGHOST}}:${{db.PGPORT}}/card_payments",
+            ENGINE_URL: internal("engine", 8080),
+            ENGINE_CLEARINGHOUSE_TOKEN: "${{app.ENGINE_CLEARINGHOUSE_TOKEN}}",
+            STRIPE_SECRET_KEY: preserve(),
+            STRIPE_WEBHOOK_SECRET: preserve(),
+            TEST_PAYMENTS_ADD_FUNDS: preserve(),
+            TAKE_REAL_PAYMENTS: preserve(),
+          },
+        }),
+      ]
+    : [];
+
   // livepeer/node's discovery service, with the bundle's list of orchestrators built into the image.
   const discovery = service("discovery", {
     source: image(`${registry}/livepeer-discovery:${pins.signer.ref.slice(0, 12)}`),
@@ -220,6 +255,6 @@ export default defineRailway(() => {
   });
 
   return project("livepeer", {
-    resources: [db, media, app, ...own, paidState, paid, ...wallet, discovery, engineData, engine],
+    resources: [db, media, app, ...own, paidState, paid, ...wallet, ...cardPayments, discovery, engineData, engine],
   });
 });

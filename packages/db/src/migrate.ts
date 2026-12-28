@@ -49,7 +49,7 @@ export function isDatabaseName(name: string): boolean {
 
 /**
  * Makes another database on the same server when it isn't there, for a service beside the app that keeps
- * its own records (the instance's own sign-in). Nothing is put in it. Answers whether this run made it.
+ * its own records (the instance's own sign-in, its card payments). Nothing is put in it. Answers whether this run made it.
  */
 export async function ensureDatabase({ url, name }: { url: string; name: string }): Promise<boolean> {
   if (!isDatabaseName(name)) throw new Error(`"${name}" is not a database name this makes: use lower-case letters, digits and underscores`);

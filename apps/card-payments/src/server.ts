@@ -33,6 +33,21 @@ class Refusal extends Error {
   }
 }
 
+function answer(response: ServerResponse, status: number, body: unknown) {
+  response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  response.end(JSON.stringify(body));
+}
+
+/** What answers until there is a Stripe key: it is well, and takes no payments. */
+export function createWaitingServer(): Server {
+  return createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, (request, response) => {
+    if (request.method === "GET" && request.url === "/healthz") return answer(response, 200, { ok: true, waiting: "stripe_key" });
+    // Nothing sent here is read.
+    response.setHeader("connection", "close");
+    answer(response, 503, { error: "Card payments aren't set up yet.", code: "not_set_up" });
+  });
+}
+
 const usd = (cents: number) => ({ amount: decimalOfCents(cents), currency: "USD" });
 
 async function bodyOf(request: IncomingMessage, largest: number): Promise<Buffer> {
@@ -151,11 +166,6 @@ export function createCardServer({ engine, payments, credit, ready, limits, cust
     if (error instanceof StripeRefused) return new Refusal(502, "stripe_unavailable", "Stripe didn't take that. Try again.");
     if (error instanceof PaymentChanged) return new Refusal(409, "payment_changed", "This payment doesn't match what was recorded. Contact whoever runs the clearinghouse.");
     return new Refusal(500, "internal", "Something went wrong here. Try again.");
-  };
-
-  const answer = (response: ServerResponse, status: number, body: unknown) => {
-    response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-    response.end(JSON.stringify(body));
   };
 
   return createServer({ requestTimeout: 30_000, headersTimeout: 10_000 }, (request, response) => {

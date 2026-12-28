@@ -35,6 +35,15 @@ function origin(name: string, value: string): string {
   return url.origin;
 }
 
+/** Whether it has no Stripe key yet. It then waits for one instead of failing, so a host can start it before its owner has the keys. */
+export const waitsForKey = (env: Record<string, string | undefined>): boolean => !env.STRIPE_SECRET_KEY?.trim();
+
+export function portOf(env: Record<string, string | undefined>): number {
+  const port = Number(env.PORT?.trim() || "8095");
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new SettingsError("PORT has to be a port number");
+  return port;
+}
+
 /**
  * The service's settings, or why it won't start. A Stripe test key costs a payer nothing, and what it adds can
  * be spent on real jobs, so each kind of key has to be allowed by name.
@@ -70,11 +79,9 @@ export function readSettings(env: Record<string, string | undefined>): Settings 
   const maxCents = cents("CARD_PAYMENT_MAX_USD", 100_000);
   if (minCents > maxCents) throw new SettingsError("CARD_PAYMENT_MIN_USD is more than CARD_PAYMENT_MAX_USD");
 
-  const port = Number(env.PORT?.trim() || "8095");
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new SettingsError("PORT has to be a port number");
   const engineUrl = origin("ENGINE_URL", need("ENGINE_URL"));
   return {
-    port,
+    port: portOf(env),
     databaseUrl: need("DATABASE_URL"),
     engineUrl,
     enginePrivateUrl: env.ENGINE_PRIVATE_URL?.trim() ? origin("ENGINE_PRIVATE_URL", env.ENGINE_PRIVATE_URL.trim()) : engineUrl,
