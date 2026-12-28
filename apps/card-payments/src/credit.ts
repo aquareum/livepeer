@@ -5,6 +5,7 @@
  *   received → added          the clearinghouse took it
  *            → retry_due      no answer, or "not now": tried again by itself, waiting longer each time
  *            → needs_person   the clearinghouse refused it. The money is taken, so a person decides (`main.ts retry`)
+ *                             → refunded   they gave all of it back in Stripe instead
  *
  * However often a payment is reported or tried, the clearinghouse is given the same reference for it, and adds it once.
  */
@@ -13,9 +14,9 @@ import type { PaidPayment, PaymentKey, PaymentRow, Store } from "./store";
 
 /** Longer than the engine is waited for, so that nobody else takes a payment that is still being added. */
 export const LEASE_MS = ADD_TIMEOUT_MS + 25_000;
-const FIRST_WAIT_MS = 30_000;
+export const FIRST_WAIT_MS = 30_000;
 const LONGEST_WAIT_MS = 60 * 60_000;
-const BATCH = 20;
+export const BATCH = 20;
 
 export class PaymentChanged extends Error {}
 
@@ -47,6 +48,10 @@ export function createCredit({ store, engine, log, now = () => new Date() }: Cre
     const taken = await store.take(key, now(), later(LEASE_MS));
     if (!taken) return store.get(key);
     const about = { payment: taken.paymentIntentId, tenant: taken.tenantId };
+    // Credit that is being taken back is ended and given anew (`reversal.ts`), and what is added in between would be lost.
+    if (taken.accountId !== null && (await store.reversing({ ...taken, accountId: taken.accountId }, now()))) {
+      return (await store.move(taken, { nextAttemptAt: later(FIRST_WAIT_MS), leaseExpiresAt: null }, now())) ?? store.get(key);
+    }
     const result = await (taken.accountId === null ? engine.addFunds(taken.tenantId, taken.addsUsdMicros, operationRef(taken)) : engine.addCredit(taken.tenantId, taken.accountId, taken.addsUsdMicros, operationRef(taken)));
     if (result.kind === "added") {
       log("info", "payment added", about);
@@ -66,7 +71,7 @@ export function createCredit({ store, engine, log, now = () => new Date() }: Cre
     async credit(payment: PaidPayment): Promise<PaymentRow> {
       const kept = await store.open(payment, now(), later(FIRST_WAIT_MS));
       if (!same(kept, payment)) throw new PaymentChanged(`Stripe now says something else about ${payment.paymentIntentId} than when it was paid`);
-      if (kept.state === "added" || kept.state === "needs_person") return kept;
+      if (kept.state === "added" || kept.state === "needs_person" || kept.state === "refunded") return kept;
       // A page that keeps asking doesn't hurry it: every try that fails makes the next wait longer.
       if (kept.state === "retry_due" && kept.nextAttemptAt && kept.nextAttemptAt > now()) return kept;
       return (await advance(payment)) ?? kept;

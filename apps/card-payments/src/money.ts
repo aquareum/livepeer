@@ -24,5 +24,11 @@ export function microsOfDecimal(amount: unknown): bigint | null {
   return micros > 0n ? micros : null;
 }
 
+/** What is left of a balance, in whole millionths. One that was overdrawn has nothing left. Null for what isn't an amount. */
+export function microsLeft(amount: unknown): bigint | null {
+  if (typeof amount !== "string" || !/^-?\d{1,12}(?:\.\d+)?$/.test(amount)) return null;
+  return amount.startsWith("-") ? 0n : (microsOfDecimal(amount.replace(/(\.\d{6})\d+$/, "$1")) ?? 0n);
+}
+
 /** Millionths as the decimal the clearinghouse takes: "50.000000". */
 export const decimalOfMicros = (micros: bigint): string => `${micros / 1_000_000n}.${String(micros % 1_000_000n).padStart(6, "0")}`;

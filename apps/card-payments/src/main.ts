@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { createCredit, type Log } from "./credit";
 import { createEngine } from "./engine";
 import { decimalOfCents } from "./money";
+import { createReversal } from "./reversal";
 import * as schema from "./schema";
 import { createCardServer, createWaitingServer } from "./server";
 import { portOf, readSettings, SettingsError, waitsForKey } from "./settings";
@@ -40,31 +41,39 @@ async function main(): Promise<number | null> {
   const store = createStore(drizzle(pool, { schema }));
   const engine = createEngine({ url: settings.engineUrl, privateUrl: settings.enginePrivateUrl, token: settings.clearinghouseToken });
   const credit = createCredit({ store, engine, log });
+  const payments = createPayments({ key: settings.stripeKey, webhookSecret: settings.stripeWebhookSecret, livemode });
+  const reversal = createReversal({ store, engine, payments, credit, livemode, log });
 
   if (command === "stuck") {
     for (const row of await store.notAdded()) {
       const standing = row.state === "needs_person" ? "needs a person" : "being tried again";
       process.stdout.write(`${row.paymentIntentId}  $${decimalOfCents(Number(row.amountUsdMicros / 10_000n))}  ${row.tenantId}${row.accountId ? ` for ${row.accountId}` : ""}  ${row.createdAt.toISOString()}  ${standing}${row.lastError ? `: ${row.lastError}` : ""}\n`);
     }
+    for (const row of await store.notReversed()) {
+      const standing = row.state === "needs_person" ? "needs a person" : "being tried again";
+      process.stdout.write(`${row.paymentIntentId}  ${row.kind === "take" ? "refunded or disputed" : "refund or dispute undone"}  ${row.tenantId} for ${row.accountId}  ${row.createdAt.toISOString()}  ${standing}${row.lastError ? `: ${row.lastError}` : ""}\n`);
+    }
     await pool.end();
     return 0;
   }
   if (command === "retry") {
     const row = await credit.retry({ livemode, paymentIntentId: id ?? "" });
+    const undone = await reversal.retry({ livemode, paymentIntentId: id ?? "" });
+    if (undone) process.stdout.write(`Its refund or dispute is ${undone.state}${undone.lastError ? `: ${undone.lastError}` : ""}\n`);
     process.stdout.write(row ? `${row.paymentIntentId} is ${row.state}${row.lastError ? `: ${row.lastError}` : ""}\n` : "There is no such payment.\n");
     await pool.end();
-    return row?.state === "added" ? 0 : 1;
+    return row && ["added", "refunded"].includes(row.state) && (!undone || undone.state === "done") ? 0 : 1;
   }
 
   await migrate({ url: settings.databaseUrl, folder: process.env.MIGRATIONS_DIR ?? path.resolve("migrations") });
-  const payments = createPayments({ key: settings.stripeKey, webhookSecret: settings.stripeWebhookSecret, livemode });
   const ready = async () => void (await pool.query("select 1"));
-  const server = createCardServer({ engine, payments, credit, ready, limits: settings, customersPay: settings.customersPay, livemode, log });
+  const server = createCardServer({ engine, payments, credit, reversal, ready, limits: settings, customersPay: settings.customersPay, livemode, log });
 
   let stopping = false;
   let timer: NodeJS.Timeout | undefined;
   const look = async () => {
     await credit.retryDue().catch((error: unknown) => log("error", "couldn't look for payments to try again", { reason: error instanceof Error ? error.name : "unknown" }));
+    await reversal.retryDue().catch((error: unknown) => log("error", "couldn't look for refunds to try again", { reason: error instanceof Error ? error.name : "unknown" }));
     if (!stopping) timer = setTimeout(() => void look(), RETRY_EVERY_MS);
   };
   void look();

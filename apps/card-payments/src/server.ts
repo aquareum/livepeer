@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { PaymentChanged, type Credit, type Log } from "./credit";
 import { EngineUnreachable, type Engine, type Tenant } from "./engine";
 import { centsOfDecimal, decimalOfCents, microsOfDecimal } from "./money";
+import type { Reversal } from "./reversal";
 import type { PaymentRow } from "./store";
 import { BadSignature, StripeRefused, type Checkout, type Payments, type Sale } from "./stripe";
 
@@ -14,6 +15,7 @@ export interface ServerDeps {
   engine: Pick<Engine, "tenantOf" | "givesCredit">;
   payments: Payments;
   credit: Pick<Credit, "credit">;
+  reversal: Pick<Reversal, "notice">;
   /** Rejects when the database can't be asked. */
   ready: () => Promise<void>;
   limits: { minCents: number; maxCents: number };
@@ -73,11 +75,11 @@ function returnUrlOf(value: unknown): URL {
   throw new Refusal(422, "bad_return_url", "return_url has to be an https address, or http on localhost.");
 }
 
-/** What the payer is told of a checkout. `needs_person` is money taken and not added, which nobody should pay again for. */
+/** What the payer is told of a checkout. `needs_person` is money taken and not added, which nobody should pay again for, or was refunded after that. */
 const standing = (checkout: Checkout, row: PaymentRow | null): "unpaid" | "expired" | "adding" | "added" | "needs_person" =>
-  checkout.state !== "paid" ? checkout.state : row?.state === "added" || row?.state === "needs_person" ? row.state : "adding";
+  checkout.state !== "paid" ? checkout.state : row?.state === "added" ? "added" : row?.state === "needs_person" || row?.state === "refunded" ? "needs_person" : "adding";
 
-export function createCardServer({ engine, payments, credit, ready, limits, customersPay, livemode, log }: ServerDeps): Server {
+export function createCardServer({ engine, payments, credit, reversal, ready, limits, customersPay, livemode, log }: ServerDeps): Server {
   const keyOf = (request: IncomingMessage): string => /^Bearer (\S{1,500})$/.exec(request.headers.authorization ?? "")?.[1] ?? "";
   const tenantFor = async (request: IncomingMessage): Promise<Tenant> => {
     const key = keyOf(request);
@@ -132,8 +134,12 @@ export function createCardServer({ engine, payments, credit, ready, limits, cust
 
   const hear = async (request: IncomingMessage) => {
     const signature = request.headers["stripe-signature"];
-    const id = payments.checkoutIn(await bodyOf(request, LARGEST_MESSAGE), typeof signature === "string" ? signature : "");
-    const checkout = id ? await payments.read(id) : null;
+    const message = payments.messageIn(await bodyOf(request, LARGEST_MESSAGE), typeof signature === "string" ? signature : "");
+    if (message?.about === "reversal") {
+      await reversal.notice(message.paymentIntentId);
+      return { received: true };
+    }
+    const checkout = message ? await payments.read(message.checkoutId) : null;
     // Another kind of message, or something else sold on the same Stripe account.
     if (checkout?.state !== "paid") return { received: true };
     const { state } = await credit.credit(checkout.payment);

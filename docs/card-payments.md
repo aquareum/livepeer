@@ -27,6 +27,10 @@ the wallet. If two people buy the last of it at once, the second one's credits w
 shows what customers hold and what is free to sell. If the wallet later holds less than customers do, such as when the price of ETH falls,
 Funding says so.
 
+**Refunds and disputes are made in Stripe, and the credits follow.** Refund a payment there, all or part of it, and the same share of
+its credits is taken back within seconds. A dispute takes them when Stripe takes the money, and winning it returns them. Credits already spent
+can't be taken back: the balance stops at zero, and the owner bears the rest.
+
 A new customer needs a balance to add to, so choose a **Starting budget** on Funding first.
 
 ### Turning it on
@@ -39,8 +43,9 @@ STRIPE_WEBHOOK_SECRET=
 TEST_PAYMENTS_ADD_FUNDS=1
 ```
 
-Then run `./livepeer setup --mode merchant`. In Stripe, add a webhook to `https://<your site>/api/card-payments/webhook` for
-`checkout.session.completed` and `checkout.session.async_payment_succeeded`. The app passes it on, so the service needs no address of
+Then run `./livepeer setup --mode merchant`. In Stripe, add a webhook to `https://<your site>/api/card-payments/webhook` for `checkout.session.completed`,
+`checkout.session.async_payment_succeeded`, `charge.refunded`, `refund.failed`, `charge.dispute.funds_withdrawn`,
+`charge.dispute.funds_reinstated` and `charge.dispute.closed`. The app passes it on, so the service needs no address of
 its own. Test payments cost nothing and what they add can pay for real jobs. For real payments, use a live key and
 `TAKE_REAL_PAYMENTS=1` in place of the last line.
 
@@ -86,6 +91,12 @@ console ──reader token──▶ card-payments ──▶ Stripe's page
   message itself.
 - **When the engine doesn't answer.** The payment is tried again after 30 seconds, then a minute, then two, up to an
   hour, until it is added. The engine holds a reference for two minutes after an answer was lost, so that case takes about four.
+- **A refund or a dispute** (`src/reversal.ts`). Stripe's message only says that something changed; how much has gone back is asked of
+  Stripe. The clearinghouse can end an account's credit and has no way to take part of it (R16), so the credit is ended, which returns
+  what is left to the instance's funds, and the account is given what it should keep. That amount is written down before anything is
+  ended, so a service that stops halfway carries on where it was. Nobody is added to and taken from at the same moment. An account that
+  was paused stays paused. While it happens, usually under a second, a job that asks for payment is refused. The account's
+  spent figure starts again from zero; its jobs and their costs aren't touched.
 - **When the clearinghouse refuses.** The payment is left for a person. The payer is told not to pay again, and given
   the payment's id to pass on.
 
@@ -103,7 +114,7 @@ corepack pnpm --filter @livepeer/card-payments start     # reads apps/card-payme
 
 | Variable | |
 |---|---|
-| `STRIPE_SECRET_KEY` | A Stripe key, best a restricted one that may only write Checkout Sessions. Without one the service starts, takes no payments and waits |
+| `STRIPE_SECRET_KEY` | A Stripe key, best a restricted one that may only write Checkout Sessions, and read Charges and Refunds, and Disputes. Without one the service starts, takes no payments and waits |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook below |
 | `TEST_PAYMENTS_ADD_FUNDS` | `1` to start with a Stripe test key. Test payments cost nothing, and what they add can pay for real jobs |
 | `TAKE_REAL_PAYMENTS` | `1` to start with a live key |
@@ -114,15 +125,14 @@ corepack pnpm --filter @livepeer/card-payments start     # reads apps/card-payme
 | `CARD_PAYMENT_MIN_USD`, `CARD_PAYMENT_MAX_USD` | The least and most at once. $5 and $1,000 |
 | `PORT`, `MIGRATIONS_DIR` | 8095, and `migrations` in the folder it starts from |
 
-In Stripe, add a webhook to `https://<its address>/stripe/webhook` for `checkout.session.completed` and
-`checkout.session.async_payment_succeeded`. Only that path has to be reachable from outside, and `/v1/card-payments`
+In Stripe, add a webhook to `https://<its address>/stripe/webhook` for the same seven events as above. Only that path has to be reachable from outside, and `/v1/card-payments`
 from the instances whose owners pay.
 
 On each instance, set `CARD_PAYMENTS_URL` to the service's address. Funding then adds money by card, and shows no ETH
 and no wallet: those are the clearinghouse's own. The instance has to be at an https address, or on localhost.
 
-`node dist/card-payments.cjs stuck` lists what was paid and not added yet, and `retry <pi_…>` tries one that was
-refused again, once the reason is mended.
+`node dist/card-payments.cjs stuck` lists what was paid and not added yet, and refunds whose credit isn't settled. `retry <pi_…>` tries one
+that was refused again, once the reason is mended.
 
 ## Seeing it without Stripe
 
@@ -131,8 +141,10 @@ is no page to pay on: the payment is there straight away. `CUSTOMER_PAYMENTS_URL
 
 ## What it doesn't do yet
 
-- **Refunds and disputes.** Refunding in Stripe doesn't take the money back from the funds. The clearinghouse can't
-  take back part of a balance today: R16 in `docs/engine-requests.md`.
+- **Refunds of an owner's payment.** The clearinghouse can't take funds back from an instance (R16 in `docs/engine-requests.md`), so
+  the service only logs that somebody has to look at it.
+- **Showing refunds.** Customers see their balance fall and nothing that says why. Stripe emails them about the refund, if its settings
+  say so.
 - **Buy ETH.** Money paid by card doesn't become ETH. Whoever runs the clearinghouse has to keep enough in its wallet to pay for
   what has been added. For an owner's payment, unlike a customer's, nothing checks that.
 - **Workspaces.** Credits are bought for a person's own account.
@@ -154,4 +166,11 @@ one message added them once, and of two people who bought the last of the funds 
 more. **With Stripe itself, in test mode,** a customer bought credits in a browser, with the payment made through Stripe's API. Stripe's
 own message, delivered ten times, added them once, and declined cards and an expired page added nothing. Later that day a
 test purchase on a live instance on Railway went through Stripe's own page, its signed message and Clearinghouse Batteries, and the
-customer's credits were added. The Compose service hasn't been started, and the wallet check ran only in tests.
+customer's credits were added.
+
+**Refunds and disputes** were tried the same day with Stripe in test mode, the engine at the pinned commit and Clearinghouse Batteries
+itself (v0.0.4). A refund of part, the rest of it, one message delivered five times, a purchase after a refund, a dispute that
+took the money and was then won, and a service killed between ending the credit and giving it anew all left the right balance, to the
+millionth of a dollar, and the instance's funds added up. A refund that fails ran only in tests, and no job was running at the time.
+
+The Compose service hasn't been started, and the wallet check ran only in tests.

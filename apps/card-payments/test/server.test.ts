@@ -3,6 +3,7 @@ import type { Server } from "node:http";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createCredit } from "../src/credit";
+import { createReversal } from "../src/reversal";
 import { EngineUnreachable } from "../src/engine";
 import { createCardServer, createWaitingServer } from "../src/server";
 import { createPayments } from "../src/stripe";
@@ -32,6 +33,7 @@ describe("taking a card payment", () => {
   let url: string;
   let clock: Date;
   let credit: ReturnType<typeof createCredit>;
+  let reversal: ReturnType<typeof createReversal>;
   const log = vi.fn();
 
   beforeAll(async () => {
@@ -39,14 +41,15 @@ describe("taking a card payment", () => {
   });
   afterAll(() => database.client.close());
   beforeEach(async () => {
-    await database.client.exec("truncate card_payments");
+    await database.client.exec("truncate card_payments, card_reversals");
     log.mockClear();
     clock = new Date("2026-12-28T12:00:00Z");
     stripe = await fakeStripe();
     clearinghouse = fakeEngine();
     credit = createCredit({ store: database.store, engine: clearinghouse.engine, log, now: () => clock });
     const payments = createPayments({ key: "sk_test_1", webhookSecret: WEBHOOK_SECRET, livemode: false, options: stripe.options });
-    server = createCardServer({ engine: clearinghouse.engine, payments, credit, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: true, livemode: false, log });
+    reversal = createReversal({ store: database.store, engine: clearinghouse.engine, payments, credit, livemode: false, log, now: () => clock });
+    server = createCardServer({ engine: clearinghouse.engine, payments, credit, reversal, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: true, livemode: false, log });
     url = `http://127.0.0.1:${await listen(server)}`;
   });
   afterEach(async () => {
@@ -232,7 +235,7 @@ describe("taking a card payment", () => {
     });
 
     it("refuses where the Stripe account isn't the tenant's own", async () => {
-      const other = createCardServer({ engine: clearinghouse.engine, payments: createPayments({ key: "sk_test_x", webhookSecret: WEBHOOK_SECRET, livemode: false }), credit, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: false, livemode: false, log });
+      const other = createCardServer({ engine: clearinghouse.engine, payments: createPayments({ key: "sk_test_x", webhookSecret: WEBHOOK_SECRET, livemode: false }), credit, reversal, ready: async () => undefined, limits: { minCents: 500, maxCents: 100_000 }, customersPay: false, livemode: false, log });
       const address = await listen(other);
       const response = await fetch(`http://127.0.0.1:${address}/v1/card-payments`, { method: "POST", headers: { Authorization: `Bearer ${ADMIN}` }, body: JSON.stringify({ amount: { amount: "50", currency: "USD" }, return_url: "https://acme.test/", request_ref: "press-0001", ...customer() }) });
       expect([response.status, ((await response.json()) as { code: string }).code]).toEqual([403, "customers_cannot_pay"]);
@@ -253,6 +256,185 @@ describe("taking a card payment", () => {
       const ids = await Promise.all(["person-1", "person-2"].map(async (account_id) => ((await (await start(customer({ account_id }), ADMIN)).json()) as { id: string }).id));
       expect(new Set(ids).size).toBe(2);
     });
+
+    describe("given back in Stripe", () => {
+      const JO = `${TENANT}/person-1`;
+      const ADDS = 38_461_539n;
+      const bought = async () => {
+        const { id } = (await (await start(customer(), ADMIN)).json()) as { id: string };
+        stripe.pay(id);
+        await hear(stripe.message(id));
+        return `pi_${id}`;
+      };
+      const refund = (payment_intent: string, amount: number) => stripe.refunds.push({ payment_intent, amount, status: "succeeded" });
+      const pass = async (ms: number) => {
+        clock = new Date(clock.getTime() + ms);
+        await reversal.retryDue();
+        await credit.retryDue();
+      };
+      const steps = (paymentIntentId: string) => database.store.reversals({ livemode: false, paymentIntentId });
+
+      it("takes all of its credit back once, however often Stripe says so, and leaves what they had besides", async () => {
+        const paid = await bought();
+        clearinghouse.spend(JO, -5_000_000n);
+        refund(paid, 5000);
+        await Promise.all([1, 2, 3, 4].map(() => hear(stripe.reversal(paid))));
+        await pass(60_000);
+        expect(clearinghouse.funds(JO)).toBe(5_000_000n);
+        expect(clearinghouse.account(TENANT, "person-1")).toEqual({ id: 2, state: "open", label: "Jo" });
+        expect(await steps(paid)).toHaveLength(1);
+      });
+
+      it("takes back a share for each part that is refunded, and exactly all of it in the end", async () => {
+        const paid = await bought();
+        refund(paid, 1000);
+        await hear(stripe.reversal(paid));
+        expect(clearinghouse.funds(JO)).toBe(ADDS - 7_692_307n);
+        refund(paid, 4000);
+        await hear(stripe.reversal(paid));
+        expect(clearinghouse.funds(JO)).toBe(0n);
+        // They can still buy more.
+        const again = (await (await start({ ...customer(), request_ref: "press-0002" }, ADMIN)).json()) as { id: string };
+        stripe.pay(again.id);
+        await hear(stripe.message(again.id));
+        expect(clearinghouse.funds(JO)).toBe(ADDS);
+      });
+
+      it("takes what is left when some was spent, and nobody ends up owing", async () => {
+        const paid = await bought();
+        clearinghouse.spend(JO, 30_000_000n);
+        refund(paid, 5000);
+        await hear(stripe.reversal(paid));
+        expect(clearinghouse.funds(JO)).toBe(0n);
+        expect(await steps(paid)).toMatchObject([{ state: "done", owedUsdMicros: ADDS, movedUsdMicros: ADDS - 30_000_000n }]);
+      });
+
+      it("returns only what was taken when a dispute is won or a refund fails", async () => {
+        const paid = await bought();
+        clearinghouse.spend(JO, 30_000_000n);
+        stripe.disputes.push({ payment_intent: paid, amount: 5000, status: "needs_response" });
+        await hear(stripe.reversal(paid, "charge.dispute.funds_withdrawn"));
+        expect(clearinghouse.funds(JO)).toBe(0n);
+        stripe.disputes[0]!.status = "won";
+        await Promise.all([hear(stripe.reversal(paid, "charge.dispute.closed")), hear(stripe.reversal(paid, "charge.dispute.funds_reinstated"))]);
+        expect(clearinghouse.funds(JO)).toBe(ADDS - 30_000_000n);
+      });
+
+      it("takes nothing for a dispute that has taken no money", async () => {
+        const paid = await bought();
+        stripe.disputes.push({ payment_intent: paid, amount: 5000, status: "warning_needs_response" });
+        await hear(stripe.reversal(paid, "charge.dispute.closed"));
+        expect(clearinghouse.funds(JO)).toBe(ADDS);
+      });
+
+      it.each(["ended", "given anew"])("finishes by itself when the answer to its credit being %s is lost", async (when) => {
+        const paid = await bought();
+        refund(paid, 1000);
+        // Each asks the engine once, in this order.
+        clearinghouse.next.push(...(when === "ended" ? (["lost"] as const) : (["ok", "lost"] as const)));
+        await hear(stripe.reversal(paid));
+        expect(await steps(paid)).toMatchObject([{ state: "planned" }]);
+        await pass(31_000);
+        expect(await steps(paid)).toMatchObject([{ state: "done" }]);
+        expect(clearinghouse.funds(JO)).toBe(ADDS - 7_692_307n);
+      });
+
+      it("adds what they keep to a budget they were given in between", async () => {
+        const paid = await bought();
+        refund(paid, 1000);
+        clearinghouse.next.push("lost");
+        await hear(stripe.reversal(paid));
+        await clearinghouse.engine.allotCredit(TENANT, "person-1", 2_000_000n, "Jo", "by-hand");
+        await pass(31_000);
+        await pass(31_000);
+        expect(clearinghouse.funds(JO)).toBe(2_000_000n + ADDS - 7_692_307n);
+      });
+
+      it("waits for another payment of theirs that is still being added, so neither is lost", async () => {
+        const paid = await bought();
+        const other = (await (await start({ ...customer(), request_ref: "press-0002" }, ADMIN)).json()) as { id: string };
+        stripe.pay(other.id);
+        clearinghouse.next.push("lost");
+        await hear(stripe.message(other.id));
+        refund(paid, 5000);
+        await hear(stripe.reversal(paid));
+        expect(clearinghouse.account(TENANT, "person-1").id).toBe(1);
+        await pass(31_000);
+        await pass(31_000);
+        expect(clearinghouse.funds(JO)).toBe(ADDS);
+      });
+
+      it("holds a purchase back while credit is being taken", async () => {
+        const paid = await bought();
+        refund(paid, 5000);
+        clearinghouse.next.push("lost");
+        await hear(stripe.reversal(paid));
+        const other = (await (await start({ ...customer(), request_ref: "press-0002" }, ADMIN)).json()) as { id: string };
+        stripe.pay(other.id);
+        await hear(stripe.message(other.id));
+        expect(clearinghouse.funds(JO)).toBe(0n);
+        await pass(31_000);
+        await pass(31_000);
+        expect(clearinghouse.funds(JO)).toBe(ADDS);
+      });
+
+      it("keeps an account paused that was", async () => {
+        const paid = await bought();
+        clearinghouse.account(TENANT, "person-1").state = "paused";
+        refund(paid, 1000);
+        await hear(stripe.reversal(paid));
+        expect(clearinghouse.account(TENANT, "person-1").state).toBe("paused");
+      });
+
+      it("is told of a refund before the payment", async () => {
+        const { id } = (await (await start(customer(), ADMIN)).json()) as { id: string };
+        stripe.pay(id);
+        refund(`pi_${id}`, 5000);
+        await hear(stripe.reversal(`pi_${id}`));
+        await hear(stripe.message(id));
+        expect((await read(id)).body.state).toBe("added");
+        expect(clearinghouse.funds(JO)).toBe(0n);
+      });
+
+      it("closes a payment that was never added once it is refunded", async () => {
+        const { id } = (await (await start(customer(), ADMIN)).json()) as { id: string };
+        stripe.pay(id);
+        clearinghouse.next.push({ kind: "refused", detail: "no" });
+        await hear(stripe.message(id));
+        refund(`pi_${id}`, 5000);
+        await hear(stripe.reversal(`pi_${id}`));
+        expect((await read(id)).body.state).toBe("needs_person");
+        expect((await database.store.get({ livemode: false, paymentIntentId: `pi_${id}` }))?.state).toBe("refunded");
+        expect([await database.store.notAdded(), await database.store.notReversed()]).toEqual([[], []]);
+        expect(clearinghouse.funds(JO)).toBe(0n);
+      });
+
+      it("leaves one the clearinghouse refuses for a person, who can try it again", async () => {
+        const paid = await bought();
+        refund(paid, 5000);
+        clearinghouse.next.push({ kind: "refused", detail: "no" });
+        await hear(stripe.reversal(paid));
+        expect(await database.store.notReversed()).toMatchObject([{ state: "needs_person" }]);
+        expect(clearinghouse.funds(JO)).toBe(ADDS);
+        expect(await reversal.retry({ livemode: false, paymentIntentId: paid })).toMatchObject({ state: "done" });
+        expect(clearinghouse.funds(JO)).toBe(0n);
+      });
+
+      it("ignores a refund of something else sold on the same Stripe account", async () => {
+        expect((await hear(stripe.reversal("pi_other"))).status).toBe(200);
+        expect(await database.store.notReversed()).toEqual([]);
+      });
+    });
+  });
+
+  it("says a refund of a tenant's own funds needs a person, and takes nothing", async () => {
+    const id = await started();
+    stripe.pay(id);
+    await hear(stripe.message(id));
+    stripe.refunds.push({ payment_intent: `pi_${id}`, amount: 5000, status: "succeeded" });
+    await hear(stripe.reversal(`pi_${id}`));
+    expect(clearinghouse.funds(TENANT)).toBe(50_000_000n);
+    expect(log).toHaveBeenCalledWith("error", expect.stringContaining("REFUNDED OR DISPUTED"), { payment: `pi_${id}`, tenant: TENANT });
   });
 
   it("says when the engine or Stripe doesn't answer, and not in their words", async () => {
