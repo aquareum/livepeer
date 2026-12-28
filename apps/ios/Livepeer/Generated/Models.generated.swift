@@ -2246,8 +2246,8 @@ struct ProviderFeatures: Codable, Sendable, Hashable {
     var createGrants: Bool
     /// This instance can add funding to a grant with the credentials it holds.
     var fundGrants: Bool
-    /// The clearinghouse takes a card for what it adds, so nobody here needs ETH.
-    var fundByCard: Bool
+    /// The clearinghouse takes a card for what it adds, so nobody here needs ETH. Left out by an instance older than card payments.
+    var fundByCard: Bool?
     var plans: Bool
     var allowances: Bool
     var creditPacks: Bool

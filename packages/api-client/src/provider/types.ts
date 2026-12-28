@@ -201,8 +201,8 @@ export interface ProviderFeatures {
   create_grants: boolean;
   /** This instance can add funding to a grant with the credentials it holds. */
   fund_grants: boolean;
-  /** The clearinghouse takes a card for what it adds, so nobody here needs ETH. */
-  fund_by_card: boolean;
+  /** The clearinghouse takes a card for what it adds, so nobody here needs ETH. Left out by an instance older than card payments. */
+  fund_by_card?: boolean;
   plans: boolean;
   allowances: boolean;
   credit_packs: boolean;

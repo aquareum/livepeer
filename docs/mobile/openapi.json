@@ -9923,7 +9923,7 @@
           },
           "fund_by_card": {
             "type": "boolean",
-            "description": "The clearinghouse takes a card for what it adds, so nobody here needs ETH."
+            "description": "The clearinghouse takes a card for what it adds, so nobody here needs ETH. Left out by an instance older than card payments."
           },
           "plans": {
             "type": "boolean"
@@ -9958,7 +9958,6 @@
           "grants",
           "create_grants",
           "fund_grants",
-          "fund_by_card",
           "plans",
           "allowances",
           "credit_packs",

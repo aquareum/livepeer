@@ -1942,8 +1942,8 @@ data class ProviderFeatures(
     @SerialName("create_grants") val createGrants: Boolean,
     /** This instance can add funding to a grant with the credentials it holds. */
     @SerialName("fund_grants") val fundGrants: Boolean,
-    /** The clearinghouse takes a card for what it adds, so nobody here needs ETH. */
-    @SerialName("fund_by_card") val fundByCard: Boolean,
+    /** The clearinghouse takes a card for what it adds, so nobody here needs ETH. Left out by an instance older than card payments. */
+    @SerialName("fund_by_card") val fundByCard: Boolean? = null,
     @SerialName("plans") val plans: Boolean,
     @SerialName("allowances") val allowances: Boolean,
     @SerialName("credit_packs") val creditPacks: Boolean,
