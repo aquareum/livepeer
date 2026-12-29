@@ -33,6 +33,7 @@ words, and none of them may start a paid job.
 | A video or a picture | The person's own budget, as in Studio, after its price is shown and they press Make it |
 
 `apps/web/lib/console-chat/budget.ts` does this. The top-up is named after the day, so asking twice at once adds it once.
+Anyone with a role may ask, viewers included: reading is what a viewer is for, and the daily limit is shared by everyone.
 
 ## 3. What it may look up
 

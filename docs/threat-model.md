@@ -207,6 +207,7 @@ extra defence.
 - The GPU operator that runs the language model sees the question, people's names, what they spent and why jobs failed.
   It is never sent an email address, a prompt, a result, a key, or a GPU operator's own error text.
 - Answers are paid by an account of their own, given $5 out of Funding at a time and at most once a day.
+  Every role may use it, viewers included, so this is the one thing a viewer can spend.
 
 ## What we accept
 
