@@ -47,6 +47,7 @@ export function CostsView({ summary, totals, own, ranges, by, views, children, L
   const selling = revenue !== null && margin !== null;
   return (
     <ConsolePage
+      ask={["Who spent the most this week?", "Which models cost the most this month?"]}
       title="Costs"
       sources={sources}
       actions={ranges}

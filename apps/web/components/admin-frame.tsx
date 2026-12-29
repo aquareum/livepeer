@@ -50,7 +50,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
       <AccountBaseProvider base="/console/account">
       <ApiViewProvider base="/console">
       <AppScreens brand={brandOf(config)} account={account} app={surfaces.app} phones={surfaces.mobile === true} money={moneyShown(config)}>
-        <Console brand={brandOf(config)} nav={nav} elsewhere={elsewhere} marks={marks} balanceAt={role && nav.some(({ page }) => page === "funding") ? `${ADMIN_PATHS.funding}/left` : null} role={role} account={{ name: session.name, email: session.email }}>
+        <Console brand={brandOf(config)} nav={nav} elsewhere={elsewhere} marks={marks} balanceAt={role && nav.some(({ page }) => page === "funding") ? `${ADMIN_PATHS.funding}/left` : null} role={role} chat={role !== null} library={surfaces.app ? "/studio/library" : null} account={{ name: session.name, email: session.email }}>
           {role ? (
             // Nothing here says how old the sign-in is. A change asked for with one too old is kept while whoever
             // asked confirms it is them, here or at the sign-in page, and finished here (`lib/operator/change.ts`).

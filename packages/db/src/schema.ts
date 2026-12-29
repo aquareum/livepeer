@@ -727,6 +727,8 @@ export const conversations = pgTable(
     userId: text("user_id").notNull(),
     /** The workspace it was started in. Null: the person's own account. */
     workspaceId: text("workspace_id"),
+    /** Null: Studio's. `console`: about the instance, in the console alone. `both`: started there and only made things. */
+    place: text("place"),
     title: text("title").notNull(),
     updatedAt: time("updated_at").notNull(),
     record: jsonb("record").notNull(),

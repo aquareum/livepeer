@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { ConversationRecord, ConversationStore } from "@livepeer/api-client";
-import { and, count, desc, eq, isNull, lt, schema, type Database } from "@livepeer/db";
+import { and, count, desc, eq, isNotNull, isNull, lt, ne, or, schema, type Database } from "@livepeer/db";
 
 const { conversations } = schema;
 
@@ -11,7 +11,7 @@ const { conversations } = schema;
  * moment are taken one after the other.
  */
 export function postgresConversationStore(db: Database): ConversationStore {
-  const row = (record: ConversationRecord) => ({ userId: record.owner.userId, workspaceId: record.owner.workspace?.scope ?? null, title: record.title, updatedAt: new Date(record.updatedAt), record });
+  const row = (record: ConversationRecord) => ({ userId: record.owner.userId, workspaceId: record.owner.workspace?.scope ?? null, place: record.place ?? null, title: record.title, updatedAt: new Date(record.updatedAt), record });
   return {
     async get(id) {
       const [found] = await db.select({ record: conversations.record }).from(conversations).where(eq(conversations.id, id));
@@ -31,11 +31,11 @@ export function postgresConversationStore(db: Database): ConversationStore {
         return record;
       });
     },
-    async list({ userId, workspaceId }) {
+    async list({ userId, workspaceId, place = "studio" }) {
       const rows = await db
         .select({ id: conversations.id, title: conversations.title, updatedAt: conversations.updatedAt })
         .from(conversations)
-        .where(and(eq(conversations.userId, userId), workspaceId ? eq(conversations.workspaceId, workspaceId) : isNull(conversations.workspaceId)))
+        .where(and(eq(conversations.userId, userId), workspaceId ? eq(conversations.workspaceId, workspaceId) : isNull(conversations.workspaceId), place === "console" ? isNotNull(conversations.place) : or(isNull(conversations.place), ne(conversations.place, "console"))))
         .orderBy(desc(conversations.updatedAt));
       return rows.map((entry) => ({ id: entry.id, title: entry.title, updated_at: entry.updatedAt.toISOString() }));
     },

@@ -35,7 +35,7 @@ export function modeIssues(config: ModeInput): Array<{ path: string; message: st
 
 /** The admin's pages, by what they are and not by address. */
 export type AdminPage =
-  | "home" | "customers" | "workspaces" | "jobs" | "reports"
+  | "home" | "chat" | "customers" | "workspaces" | "jobs" | "reports"
   | "connect" | "api" | "playground"
   | "pricing" | "billing" | "costs" | "funding"
   | "models" | "compute"
@@ -65,7 +65,7 @@ export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">):
   const merchant = modeOf(config) === "merchant";
   const { app, api, mcp } = config.surfaces;
   return [
-    "home", "customers",
+    "home", "chat", "customers",
     ...(merchant && app ? (["workspaces"] as const) : []),
     "jobs",
     ...(takesReports(config) ? (["reports"] as const) : []),

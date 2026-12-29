@@ -18,7 +18,7 @@ const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models", "/developers/models/text-to-video",
-  "/console", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
+  "/console", "/console/chat", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/account/security", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
 ];
 const THEMES = ["dark", "light"];
@@ -145,6 +145,25 @@ async function screen(browser, { path, theme, size }) {
 }
 
 const FLOWS = [
+  {
+    name: "the console's chat answers beside Jobs, then prices a video and makes it on a yes",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/jobs`);
+      await settle(page);
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      const chat = page.getByRole("complementary", { name: "Chat" });
+      await chat.getByRole("button", { name: "Why did jobs fail this week?" }).click();
+      await chat.getByText(/jobs failed in the last 7 days/).waitFor({ timeout: 20_000 });
+      await chat.getByRole("button", { name: "Open as a page" }).click();
+      await page.waitForURL(/\/console\/chat\?chat=./, { timeout: 30_000 });
+      await page.getByText(/jobs failed in the last 7 days/).waitFor();
+      await page.getByRole("button", { name: "New chat" }).click();
+      await page.getByRole("button", { name: "Make a video of a sailboat at golden hour" }).click();
+      await page.getByRole("button", { name: /^Make it/ }).click({ timeout: 20_000 });
+      await page.getByText("Saved to your Library").waitFor({ timeout: 45_000 });
+    },
+  },
   {
     name: "chat answers a message",
     role: "user",
@@ -568,12 +587,18 @@ const FLOWS = [
     async run(page) {
       const model = "storyboard/fal-pixverse-ref2v";
       const offer = page.getByRole("switch", { name: `Offer ${model}` });
+      // The switch moves at once, so what it shows doesn't say that the change was saved.
+      const flip = async () => {
+        const saved = page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/console/models"));
+        await offer.click();
+        await (await saved).finished();
+      };
       await page.goto(`${base}/console/models`);
       await settle(page);
       await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse-ref2v");
       await page.getByRole("button", { name: /^Pixverse.*3 sizes/ }).click();
       await page.getByRole("link", { name: "720p, 5 seconds" }).waitFor();
-      await offer.click();
+      await flip();
       await page.getByRole("cell", { name: "Off", exact: true }).nth(2).waitFor();
       await page.waitForLoadState("networkidle");
       await page.goto(`${base}/developers/models`);
@@ -583,7 +608,7 @@ const FLOWS = [
       await page.goto(`${base}/console/models`);
       await settle(page);
       await page.getByRole("radio", { name: "Off", exact: true }).click();
-      await offer.click();
+      await flip();
       await offer.waitFor({ state: "detached" });
       await page.waitForLoadState("networkidle");
       // Both changes are in the console's record, the latest first. Other flows' changes can be among them.
@@ -693,6 +718,8 @@ const FLOWS = [
       await page.getByRole("list", { name: "Agents" }).getByRole("button", { name }).click();
       await page.getByRole("button", { name: "Remove from the team" }).click();
       await page.getByRole("button", { name: "Remove", exact: true }).click();
+      // While it is open the list behind it is hidden, which would pass for the agent being gone.
+      await page.getByRole("dialog").waitFor({ state: "detached" });
       await page.getByRole("list", { name: "Agents" }).getByRole("listitem").filter({ hasText: name }).waitFor({ state: "detached" });
       if ((await ask("status")) !== 401) throw new Error("its key worked after it was removed");
     },

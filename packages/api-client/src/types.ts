@@ -252,8 +252,35 @@ export interface AgentMessage {
   generation_ids: string[];
   /** Set when the turn analysed a video. */
   analysis: VideoAnalysis | null;
+  /** What the console's chat read for its answer. Never on a Studio reply. */
+  found?: Found;
+  /** Something priced and waiting for a yes, in the console's chat. */
+  offer?: Offer;
   elapsed_ms: number;
   created_at: string;
+}
+
+/** A line of what the console's chat found: a job, a person or a model, with its figure. */
+export interface FoundRow {
+  label: string;
+  note: string | null;
+  value: string;
+  /** The model it is about, for its mark. */
+  app?: string;
+}
+
+export interface Found {
+  rows: FoundRow[];
+  /** The jobs the answer is about, by id. */
+  jobs: string[];
+}
+
+/** What a picture or a video would be, and its price in words. */
+export interface Offer {
+  kind: "image" | "video";
+  prompt: string;
+  spec: string;
+  price: string;
 }
 
 export type Message = UserMessage | AgentMessage;

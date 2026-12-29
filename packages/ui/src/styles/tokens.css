@@ -223,6 +223,11 @@ html[data-theme="light"] {
 }
 
 /* A bar for work whose length isn't known: a short run that crosses the track. */
+@keyframes square-think {
+  0%, 60%, 100% { opacity: 0.18; }
+  25% { opacity: 1; }
+}
+
 @keyframes sweep {
   from {
     transform: translateX(-100%);

@@ -519,6 +519,10 @@ struct AgentMessage: Codable, Sendable, Hashable {
     var generationIds: [String]
     /// Set when the turn analysed a video.
     var analysis: VideoAnalysis?
+    /// What the console's chat read for its answer. Never on a Studio reply.
+    var found: Found?
+    /// Something priced and waiting for a yes, in the console's chat.
+    var offer: Offer?
     var elapsedMs: Double
     var createdAt: String
 
@@ -530,6 +534,8 @@ struct AgentMessage: Codable, Sendable, Hashable {
         case text
         case generationIds = "generation_ids"
         case analysis
+        case found
+        case offer
         case elapsedMs = "elapsed_ms"
         case createdAt = "created_at"
     }
@@ -585,6 +591,40 @@ struct VideoMoment: Codable, Sendable, Hashable {
         case atSeconds = "at_seconds"
         case label
     }
+}
+
+struct Found: Codable, Sendable, Hashable {
+    var rows: [FoundRow]
+    /// The jobs the answer is about, by id.
+    var jobs: [String]
+}
+
+/// A line of what the console's chat found: a job, a person or a model, with its figure.
+struct FoundRow: Codable, Sendable, Hashable {
+    var label: String
+    var note: String?
+    var value: String
+    /// The model it is about, for its mark.
+    var app: String?
+}
+
+enum OfferKind: String, Codable, Sendable, Hashable, CaseIterable {
+    case image = "image"
+    case video = "video"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// What a picture or a video would be, and its price in words.
+struct Offer: Codable, Sendable, Hashable {
+    var kind: OfferKind
+    var prompt: String
+    var spec: String
+    var price: String
 }
 
 struct ConversationSummary: Codable, Sendable, Hashable {

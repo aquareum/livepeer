@@ -38,8 +38,8 @@ export interface SystemViewProps {
 export function SystemView({ health, healthError, tally, provider, versions, checks, dataSources, sources, phones, phoneActivity, engineKeys, alerts }: SystemViewProps) {
   const passing = checks.filter((check) => check.ok).length;
   return (
-    <ConsolePage title="System" description="Whether the instance, the engine and the payment provider are connected and healthy." sources={sources}>
-      <div className="grid gap-6 lg:grid-cols-2">
+    <ConsolePage title="System" ask={["Is everything running well?", "Why did jobs fail this week?"]} description="Whether the instance, the engine and the payment provider are connected and healthy." sources={sources}>
+      <div className="grid gap-6 @min-[776px]/page:grid-cols-2">
         <Panel title="Connections">
           <dl className="divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px]">
             {[

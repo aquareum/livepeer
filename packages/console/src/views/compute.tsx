@@ -31,7 +31,7 @@ export function ComputeView({ operators: initial, setBlocked, sources }: Compute
   };
 
   return (
-    <ConsolePage title="Compute" description="The network operators that served this instance's recent jobs, and how they performed." sources={sources} note="Performance is derived from the engine's job attempts. Blocking is recorded here but not yet enforced: the engine doesn't accept an allow or block list for routing.">
+    <ConsolePage title="Compute" ask={["Which GPU operator fails the most?", "Why did jobs fail this week?"]} description="The network operators that served this instance's recent jobs, and how they performed." sources={sources} note="Performance is derived from the engine's job attempts. Blocking is recorded here but not yet enforced: the engine doesn't accept an allow or block list for routing.">
       <Panel title="Operators that served jobs">
         <Table
           caption="Compute operators"
