@@ -98,7 +98,7 @@ export function ModelsView({ rows: initial, defaultMarkup, oneMarkup, Link, upda
   };
 
   return (
-    <ConsolePage title="Models" description={`Everything the network offers right now. Choose what this instance offers${defaultMarkup === null ? "" : " and what it charges"}.${oneMarkup === null ? "" : ` Customers pay ${oneMarkup.toFixed(2)}× the network\u2019s price, for every model.`}`} sources={sources} actions={kept.saved && prices ? <Button variant="ghost" onClick={() => setResetting(true)}>Reset to deployed config</Button> : null} note="Discovery is live. What you set here is kept by this instance over the config it was deployed with, and is what people are served from; a change applies everywhere within 10 seconds. Allow and block rules come from the deployed config. Routing preferences need the engine to accept a routing constraint.">
+    <ConsolePage title="Models" ask={["Which models fail the most?", "Which models cost the most this month?"]} description={`Everything the network offers right now. Choose what this instance offers${defaultMarkup === null ? "" : " and what it charges"}.${oneMarkup === null ? "" : ` Customers pay ${oneMarkup.toFixed(2)}× the network\u2019s price, for every model.`}`} sources={sources} actions={kept.saved && prices ? <Button variant="ghost" onClick={() => setResetting(true)}>Reset to deployed config</Button> : null} note="Discovery is live. What you set here is kept by this instance over the config it was deployed with, and is what people are served from; a change applies everywhere within 10 seconds. Allow and block rules come from the deployed config. Routing preferences need the engine to accept a routing constraint.">
       {failed ? <p role="alert" className="mb-3 text-[13px] text-destructive">The change to {failed} didn't save.</p> : null}
       {kept.ignored ? (
         <div role="status" className="mb-3 flex items-start gap-3 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]">
@@ -112,12 +112,12 @@ export function ModelsView({ rows: initial, defaultMarkup, oneMarkup, Link, upda
         </div>
       ) : (
         <>
-          <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:px-0">
+          <div className="mb-3 flex flex-col gap-3 @min-[776px]/page:flex-row @min-[776px]/page:items-center @min-[776px]/page:justify-between">
+            <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] @min-[776px]/page:mx-0 @min-[776px]/page:px-0">
               <Segmented size="sm" label="Type" value={group} onValueChange={from(setGroup)} options={modelTabs(models, found)} />
             </div>
             <div className="flex items-center gap-2">
-              <div className="relative min-w-0 flex-1 lg:w-[220px]">
+              <div className="relative min-w-0 flex-1 @min-[776px]/page:w-[220px]">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-subtle-foreground" aria-hidden />
                 <Input type="search" aria-label="Search models" placeholder="Search models" value={query} onChange={(event) => from(setQuery)(event.target.value)} className="h-9 rounded-full pl-8 text-[13px]" />
               </div>

@@ -7126,6 +7126,14 @@
             ],
             "description": "Set when the turn analysed a video."
           },
+          "found": {
+            "$ref": "#/components/schemas/Found",
+            "description": "What the console's chat read for its answer. Never on a Studio reply."
+          },
+          "offer": {
+            "$ref": "#/components/schemas/Offer",
+            "description": "Something priced and waiting for a yes, in the console's chat."
+          },
           "elapsed_ms": {
             "type": "number"
           },
@@ -7238,6 +7246,86 @@
         ],
         "additionalProperties": false,
         "description": "A moment an understanding capability found in a video."
+      },
+      "Found": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundRow"
+            }
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The jobs the answer is about, by id."
+          }
+        },
+        "required": [
+          "rows",
+          "jobs"
+        ],
+        "additionalProperties": false
+      },
+      "FoundRow": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string",
+            "description": "The model it is about, for its mark."
+          }
+        },
+        "required": [
+          "label",
+          "note",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "A line of what the console's chat found: a job, a person or a model, with its figure."
+      },
+      "Offer": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "spec": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "prompt",
+          "spec",
+          "price"
+        ],
+        "additionalProperties": false,
+        "description": "What a picture or a video would be, and its price in words."
       },
       "ConversationSummary": {
         "type": "object",

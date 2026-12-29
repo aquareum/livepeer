@@ -18,7 +18,7 @@ const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models", "/developers/models/text-to-video",
-  "/console", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
+  "/console", "/console/chat", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/account/security", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
 ];
 const THEMES = ["dark", "light"];
@@ -145,6 +145,25 @@ async function screen(browser, { path, theme, size }) {
 }
 
 const FLOWS = [
+  {
+    name: "the console's chat answers beside Jobs, then prices a video and makes it on a yes",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/jobs`);
+      await settle(page);
+      await page.getByRole("button", { name: "Ask", exact: true }).click();
+      const chat = page.getByRole("complementary", { name: "Chat" });
+      await chat.getByRole("button", { name: "Why did jobs fail this week?" }).click();
+      await chat.getByText(/jobs failed in the last 7 days/).waitFor({ timeout: 20_000 });
+      await chat.getByRole("button", { name: "Open as a page" }).click();
+      await page.waitForURL(/\/console\/chat\?chat=./, { timeout: 30_000 });
+      await page.getByText(/jobs failed in the last 7 days/).waitFor();
+      await page.getByRole("button", { name: "New chat" }).click();
+      await page.getByRole("button", { name: "Make a video of a sailboat at golden hour" }).click();
+      await page.getByRole("button", { name: /^Make it/ }).click({ timeout: 20_000 });
+      await page.getByText("Saved to your Library").waitFor({ timeout: 45_000 });
+    },
+  },
   {
     name: "chat answers a message",
     role: "user",

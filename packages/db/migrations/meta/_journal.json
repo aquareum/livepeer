@@ -337,6 +337,13 @@
       "when": 1798387847871,
       "tag": "0047_passkeys",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798565376001,
+      "tag": "0048_console_chat",
+      "breakpoints": true
     }
   ]
 }

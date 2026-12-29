@@ -1,7 +1,8 @@
+import { DESK_MAX_TOKENS, LOOKS_MAX, deskMessages, parseDeskRoute, type Desk, type DeskFinding, type DeskRoute, type Looked } from "./agent/desk";
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
-import { chatLive, listOfferingsLive, networkOfferingsLive, readAllowance, shownOfferingsLive, type EngineConfig } from "./live/engine";
+import { chatLive, listOfferingsLive, networkOfferingsLive, readAllowance, shownOfferingsLive, type ChatRequest, type EngineConfig } from "./live/engine";
 import { EXTRACT_MAX_TOKENS, extractionMessages, memoriesFrom, packVector, parseDrafts } from "./memory";
 import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
 import { listOwnJobs, ownJob, readOwnUsage } from "./live/own-jobs";
@@ -42,7 +43,8 @@ import { MOCK_AGENT_MODELS } from "./mock/agent-models";
 import { listedOnce } from "./generation/sizes";
 import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
-import { memoryConversations, type AgentOptions, type ConversationScope, type ConversationStore, type JobApps } from "./mock/conversations";
+import { deskFromWords } from "./mock/desk";
+import { memoryConversations, step, type AgentOptions, type ConversationScope, type ConversationStore, type JobApps, type ScriptedStep, type Think } from "./mock/conversations";
 import { isSessionApp, sessionAppsServing } from "@livepeer/config/session-apps";
 import type { Owner } from "./mock/shared";
 import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, madeJobs, noteCapabilityRun, quoteCredits, readStoredGeneration } from "./mock/store";
@@ -129,12 +131,13 @@ export * from "./types";
 export * from "./provider";
 export { DATA_SOURCES, isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 export { recent } from "./recent";
+export { type Desk, type DeskFinding, type DeskLookup } from "./agent/desk";
 export { EngineError, type EngineConfig } from "./live/engine";
 export { quoteCredits } from "./mock/store";
 export { deleteStoredMedia, listStoredMedia } from "./mock/library";
 export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runner-model";
 export { EXTRACT_MAX_TOKENS, MEMORY_LIMITS, MemoryLimited, MemoryRefused, extractionMessages, isPrivate, keywordsOf, likeness, memoriesFrom, memoryWindow, packVector, parseDrafts, textsToEmbed, unpackVector } from "./memory";
-export { clockIn, hereZone, isTimeZone, lastDays, momentIn, stepsOf } from "./calendar";
+export { clockIn, dateIn, hereZone, isTimeZone, lastDays, momentIn, stepsOf } from "./calendar";
 export * from "./operator";
 export { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseFunds, readClearinghouseWallet, readEthPrice, type ArbitrumRpc, type ClearinghouseWallet } from "./operator/clearinghouse";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
@@ -164,7 +167,7 @@ export {
 } from "./person-invitations";
 export * from "./spending";
 export { storedKeySpending } from "./mock/account";
-export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, SHARED_ACCOUNT_PREFIX, isSharedAccount, type SharedApiKey } from "./api-keys";
+export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, CONSOLE_CHAT_ACCOUNT, SHARED_ACCOUNT_PREFIX, isSharedAccount, type SharedApiKey } from "./api-keys";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
@@ -419,6 +422,12 @@ export interface ApiClientOptions {
    * none. Without it no vectors are made, and a device finds its memories by keyword.
    */
   embedder?: () => Promise<Embedder | null>;
+  /**
+   * Makes this the client of the console's chat (`docs/console-chat.md`): its conversations are the console's, and
+   * the agent may look things up and pays for its answers with the instance's own key. What it makes is still paid
+   * for by the person. Only for someone who runs the instance: the caller must have checked.
+   */
+  desk?: Desk;
   /** Where generations are kept. The instance passes its database; without it nothing real is made. */
   generations?: GenerationStore;
   /** How an app's runners are spoken to, from their descriptions, which the user's own key can't read. */
@@ -510,6 +519,11 @@ export function processConversations(): ConversationStore {
   return shared("conversations.store", memoryConversations);
 }
 
+/** The apps that can make a picture and a video when they are asked for in words, the one to try first in front. */
+const JOB_CANDIDATES = { image: [...sessionAppsServing("text-to-image"), "text-to-image"], video: sessionAppsServing("text-to-video") } satisfies Record<keyof JobApps, string[]>;
+
+const jobApps = (image: string | undefined, video: string | undefined): JobApps => ({ ...(image ? { image } : {}), ...(video ? { video } : {}) });
+
 /** How long a conversation is kept after its last message where `keepConversations` is off. */
 export const CONVERSATION_IDLE_MS = 60 * 60_000;
 
@@ -579,6 +593,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     store: options.conversations ?? processConversations(),
     owner: { userId: user.id, workspace: owner },
     keepForMs: options.keepConversations ? null : CONVERSATION_IDLE_MS,
+    place: options.desk ? "console" : "studio",
   };
   /** The instance's own keys. Null in mock-only mode, where keys are the mock's and nothing is kept. */
   const keys = isMockOnly(env) ? null : (options.apiKeys ?? null);
@@ -751,41 +766,110 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const agentFor = async (input: SendMessageInput): Promise<AgentOptions> => {
     // A kept character is cast in words: its look goes in front of what the model is asked for.
     const cast = kept ? { cast: await castOf(input.character_slug) } : {};
-    return { ...(await agentWith(input)), ...cast, price: (credits) => amountWords(credits, pricing) };
+    return { ...(options.desk ? await deskAgent(options.desk) : await agentWith(input)), ...cast, price: (credits) => amountWords(credits, pricing) };
+  };
+  /** What a picture and a video are made with, among what this instance offers and a runner serves. */
+  const appsOnOffer = async (): Promise<JobApps> => {
+    // An instance on the network makes only what a runner offers, and says so about the rest. A picture is
+    // made with a session model that stands in for the capability or, failing that, the capability's own
+    // runners: the session model costs less and has answered each time it was asked. A video
+    // is made only with a session model: no other runner's way of being asked for one is known
+    // (docs/generation.md, section 17). One shot is made at a time, so nothing of several shots is offered.
+    const first = async (apps: string[]): Promise<string | undefined> => {
+      if (!live) return undefined;
+      for (const app of apps) if (offers(app) && (await onNetwork(app)) && (await options.describeProfile?.(app))) return app;
+      return undefined;
+    };
+    const [image, video] = await Promise.all([first(JOB_CANDIDATES.image), first(JOB_CANDIDATES.video)]);
+    return jobApps(image, video);
+  };
+  /** The model's answer to these messages, asked for with this key. */
+  const answerFrom = async (asking: EngineConfig, offerings: Offering[], messages: ChatRequest["messages"], max_tokens: number, ref: string, picked?: string): Promise<{ answer: string; app: string }> => {
+    const { app, model } = await languageModel(offerings, picked);
+    return { app, answer: await chatLive(asking, { app, model, messages, max_tokens, operation_ref: `${ref}-${crypto.randomUUID()}` }) };
+  };
+  /**
+   * The console's chat. It asks before making anything, a picture included, and a turn that has read something
+   * about the instance only ever answers: names and labels in what it read are other people's words, and none of
+   * them may start a paid job.
+   */
+  const deskAgent = async (desk: Desk): Promise<AgentOptions> => {
+    const sample = resolveSource("sendMessage", env) !== "live" || !engine;
+    const think: Think = async (history, say) => {
+      // Someone with no budget of their own still has answers. What they ask to have made is refused with the reason.
+      const asking = sample ? null : { url: engine.url, token: await desk.key() };
+      const apps = sample ? jobApps(["text-to-image"].find(offers), ["text-to-video"].find(offers)) : live ? await appsOnOffer() : jobApps(JOB_CANDIDATES.image[0], JOB_CANDIDATES.video[0]);
+      const can: RouteOptions = { image: !!apps.image, video: !!apps.video, film: false, animate: false, watch: false };
+      const offerings = asking ? (await listOfferingsLive(asking)).filter((offering) => offers(offering.app)) : [];
+      if (asking && !hasLanguageModel(offerings)) throw new NotAvailable("chat", NO_CHAT);
+      const last = history.findLast((turn) => turn.role === "user")?.content ?? "";
+      const looked: Looked[] = [];
+      const steps: ScriptedStep[] = [];
+      let found: DeskFinding | null = null;
+      let app: string | null = null;
+      for (;;) {
+        let route: DeskRoute | null;
+        if (asking) {
+          const answered = await answerFrom(asking, offerings, deskMessages(history, desk, can, looked), DESK_MAX_TOKENS, "console-chat");
+          app = answered.app;
+          route = parseDeskRoute(answered.answer, desk.lookups);
+        } else {
+          if (!found) await latency(400, 700);
+          route = deskFromWords(last, desk.lookups, found);
+        }
+        const lookup = route?.action === "look" ? desk.lookups.find(({ name }) => name === (route as { name: string }).name) : undefined;
+        if (route?.action === "look" && lookup && looked.length < LOOKS_MAX) {
+          await say(lookup.doing, "");
+          const finding: DeskFinding = await lookup.run(route.words).catch((cause: unknown) => {
+            console.error(`[console-chat] ${lookup.name} couldn't be read: ${cause instanceof Error ? cause.message : "unknown error"}`);
+            const said = "I couldn’t read that just now. Try again in a moment.";
+            return { title: `${lookup.doing} didn’t work`, detail: "Nothing was read.", text: "This couldn't be read just now.", said };
+          });
+          looked.push({ name: lookup.name, words: route.words, text: finding.text });
+          steps.push(step("tool", finding.title, finding.detail, null, 0));
+          // What the answer rests on is the last thing read that has something to show.
+          if (!found || finding.rows?.length || finding.jobs?.length) found = finding;
+          continue;
+        }
+        const spoken = route && route.action !== "look" && !(looked.length > 0 && (route.action === "image" || route.action === "video" || route.action === "film")) ? route : null;
+        if (!spoken && !found) throw new Error("The model answered with nothing.");
+        return {
+          route: spoken ?? { action: "reply", text: found?.said ?? "" },
+          app,
+          can,
+          apps,
+          ...(found ? { looked: steps, found: { rows: found.rows ?? [], jobs: found.jobs ?? [] } } : {}),
+        };
+      }
+    };
+    const making = sample
+      ? {
+          make: async (request: GenerationRequest) => priced(createStoredGeneration(request, 0, owner, undefined, user.id)),
+          quote: async (request: GenerationRequest) => ({ credits: quoteCredits(request, pricing), approximate: false, affordable: true }),
+        }
+      : live
+        ? { make: (request: GenerationRequest) => live.create(request, []), quote: (request: GenerationRequest) => live.quote(request) }
+        : { make: async () => mustBeAble("text-to-video"), quote: async () => mustBeAble("text-to-video") };
+    return { desk: true, confirm: true, can: { image: true, video: true, film: false, animate: false, watch: false }, think, ...making, ...(options.background ? { background: options.background } : {}) };
   };
   const agentWith = async (input: SendMessageInput): Promise<AgentOptions> => {
     const asking = agentEngine();
     // With no key to ask with on the network, nothing is made and nothing is made up: the turn says why.
     if (!asking && onTheNetwork) return { can: { image: false, video: false, film: false, animate: false, watch: false }, think: async () => mustBeAble("chat") };
     if (!asking) return { can: { image: offers("text-to-image"), video: offers("text-to-video"), film: offers("text-to-video"), animate: offers("image-to-video"), watch: true } };
-    // An instance on the network makes only what a runner offers, and says so about the rest. A picture is
-    // made with a session model that stands in for the capability or, failing that, the capability's own
-    // runners: the session model costs less and has answered each time it was asked. A video
-    // is made only with a session model: no other runner's way of being asked for one is known
-    // (docs/generation.md, section 17). One shot is made at a time, so nothing of several shots is offered.
-    const candidates = { image: [...sessionAppsServing("text-to-image"), "text-to-image"], video: sessionAppsServing("text-to-video") } satisfies Record<keyof JobApps, string[]>;
-    const first = async (apps: string[]): Promise<string | undefined> => {
-      if (!live) return undefined;
-      for (const app of apps) if (offers(app) && (await onNetwork(app)) && (await options.describeProfile?.(app))) return app;
-      return undefined;
-    };
     const canMake = (apps: JobApps): RouteOptions => ({ image: !!apps.image, video: !!apps.video, film: false, animate: false, watch: false });
-    const onOffer = async (): Promise<JobApps> => {
-      const [image, video] = await Promise.all([first(candidates.image), first(candidates.video)]);
-      return { ...(image ? { image } : {}), ...(video ? { video } : {}) };
-    };
     // What was attached or cast decides the turn before the model is asked, so the network is read first.
     // Otherwise it is read with the decision, and a slow engine doesn't hold up the message.
     const given = (input.attachment_ids?.length ?? 0) > 0 || !!input.character_slug || /https?:\/\/\S+/.test(input.text);
-    const chosen = given ? await onOffer() : null;
-    const before: RouteOptions = chosen ? canMake(chosen) : { image: !!live && candidates.image.some(offers), video: !!live && candidates.video.some(offers), film: false, animate: false, watch: false };
+    const chosen = given ? await appsOnOffer() : null;
+    const before: RouteOptions = chosen ? canMake(chosen) : { image: !!live && JOB_CANDIDATES.image.some(offers), video: !!live && JOB_CANDIDATES.video.some(offers), film: false, animate: false, watch: false };
     return {
       can: before,
       ...(chosen ? { apps: chosen } : {}),
       ...(options.background ? { background: options.background } : {}),
       ...(live ? { make: (request: GenerationRequest) => live.create(request, []), quote: (request: GenerationRequest) => live.quote(request), confirm: await asksBeforeSpending() } : {}),
       think: async (history) => {
-        const apps = chosen ?? (await onOffer());
+        const apps = chosen ?? (await appsOnOffer());
         const can = canMake(apps);
         // The model the person picked, or on Auto the first with a runner free.
         const offerings = (await listOfferingsLive(asking)).filter((offering) => offers(offering.app));
@@ -794,9 +878,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         if (input.agent_model && !offerings.some((offering) => offering.app === input.agent_model)) {
           throw new NotAvailable(input.agent_model, "That model isn't available right now, so nothing was made or charged. Pick another, or Auto.");
         }
-        const { app, model } = await languageModel(offerings, input.agent_model);
         // What the device remembers goes to the model with this message and nowhere else.
-        const answer = await chatLive(asking, { app, model, messages: routingMessages(history, can, memoriesFrom(input.memories)), max_tokens: ROUTE_MAX_TOKENS, operation_ref: `agent-${crypto.randomUUID()}` });
+        const { app, answer } = await answerFrom(asking, offerings, routingMessages(history, can, memoriesFrom(input.memories)), ROUTE_MAX_TOKENS, "agent", input.agent_model);
         const route = parseRoute(answer);
         if (!route) throw new Error("The model answered with nothing.");
         return { route, app, can, apps };

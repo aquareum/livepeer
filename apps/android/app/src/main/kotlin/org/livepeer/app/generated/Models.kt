@@ -485,6 +485,10 @@ data class AgentMessage(
     @SerialName("generation_ids") val generationIds: List<String>,
     /** Set when the turn analysed a video. */
     @SerialName("analysis") val analysis: VideoAnalysis? = null,
+    /** What the console's chat read for its answer. Never on a Studio reply. */
+    @SerialName("found") val found: Found? = null,
+    /** Something priced and waiting for a yes, in the console's chat. */
+    @SerialName("offer") val offer: Offer? = null,
     @SerialName("elapsed_ms") val elapsedMs: Double,
     @SerialName("created_at") val createdAt: String,
 )
@@ -545,6 +549,47 @@ data class VideoAnalysis(
 data class VideoMoment(
     @SerialName("at_seconds") val atSeconds: Double,
     @SerialName("label") val label: String,
+)
+
+@Serializable
+data class Found(
+    @SerialName("rows") val rows: List<FoundRow>,
+    /** The jobs the answer is about, by id. */
+    @SerialName("jobs") val jobs: List<String>,
+)
+
+/** A line of what the console's chat found: a job, a person or a model, with its figure. */
+@Serializable
+data class FoundRow(
+    @SerialName("label") val label: String,
+    @SerialName("note") val note: String? = null,
+    @SerialName("value") val value: String,
+    /** The model it is about, for its mark. */
+    @SerialName("app") val app: String? = null,
+)
+
+@Serializable(with = OfferKind.Serializer::class)
+enum class OfferKind(val value: String) {
+    Image("image"),
+    Video("video"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<OfferKind> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("OfferKind", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): OfferKind = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: OfferKind) = encoder.encodeString(value.value)
+    }
+}
+
+/** What a picture or a video would be, and its price in words. */
+@Serializable
+data class Offer(
+    @SerialName("kind") val kind: OfferKind,
+    @SerialName("prompt") val prompt: String,
+    @SerialName("spec") val spec: String,
+    @SerialName("price") val price: String,
 )
 
 @Serializable

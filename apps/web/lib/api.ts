@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createApiClient, isSharedAccount, mockProvider, type AccountSummary, type Accounts, type ApiClient } from "@livepeer/api-client";
+import { createApiClient, isSharedAccount, mockProvider, type AccountSummary, type Accounts, type ApiClient, type Desk } from "@livepeer/api-client";
 import { after } from "next/server";
 import { cache } from "react";
 import { isCapabilityEnabled, sharedKeyLimits } from "@livepeer/config";
@@ -63,9 +63,9 @@ export async function workspaceOf(session: { userId: string; workspaceId?: strin
  * `workspaceId` is the workspace the person is working in; callers must have checked they belong (`workspaceOf`).
  * `viaApiKey` is for a workspace's API key, which has no person behind it. `builderKey` is the person's own
  * engine key, from their session: it pays for what they run, and without it nothing paid is sent. `apiKeyId` is
- * the API key the caller is, when it is one.
+ * the API key the caller is, when it is one. `desk` makes it the console's chat, for someone who runs the instance.
  */
-export async function apiFor(user: { id: string; name: string } | null, scope: "offered" | "network" = "offered", workspaceId: string | null = null, viaApiKey = false, builderKey: string | null = null, apiKeyId: string | null = null): Promise<ApiClient> {
+export async function apiFor(user: { id: string; name: string } | null, scope: "offered" | "network" = "offered", workspaceId: string | null = null, viaApiKey = false, builderKey: string | null = null, apiKeyId: string | null = null, desk: Desk | null = null): Promise<ApiClient> {
   const config = await instance();
   const url = config.engine?.url ?? env("ENGINE_URL");
   const mockOnly = env("MOCK_ONLY");
@@ -79,6 +79,7 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     ...(url ? { engine: { url } } : {}),
     // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
     ...(builderKey && scope === "offered" ? { builderKey } : {}),
+    ...(desk ? { desk } : {}),
     background: keepAlive,
     // With no domain set and no request to go by, nobody knows it.
     origin: () => origin().catch(() => null),

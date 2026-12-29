@@ -198,6 +198,16 @@ extra defence.
 - The Privacy page says what each party sees. A change to what is kept, or sent to the network, changes that page in
   the same pull request (`packages/user-app/src/settings/privacy-tiers.ts`).
 
+**The console's chat** (`docs/console-chat.md`)
+
+- It reads and changes nothing. What it may read is a set list, and each read holds the reader token whatever the
+  person's role. It has no tool for keys, the wallet, the server or a command.
+- Names and labels in what it reads can be anyone's words, so once a turn has read something it can't start a
+  video or a picture. One is only ever made after a price is shown and the person says yes, from their own budget.
+- The GPU operator that runs the language model sees the question, people's names, what they spent and why jobs failed.
+  It is never sent an email address, a prompt, a result, a key, or a GPU operator's own error text.
+- Answers are paid by an account of their own, given $5 out of Funding at a time and at most once a day.
+
 ## What we accept
 
 - **Whoever runs an instance can read what is on it.** Conversations and libraries are kept until the person deletes

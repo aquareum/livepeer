@@ -1,5 +1,7 @@
 export { isCurrent, type AdminEntry, type AdminNavItem } from "./shell/admin-nav";
 export type { NoticesProps } from "./shell/notices";
+export { ChatView } from "./chat/chat";
+export type { ChatRead, ConsoleChatProps } from "./chat/chat-state";
 export { ConsoleShell, type ConsoleLinkProps } from "./shell/console-shell";
 export { ConsoleAccountMenu, type ConsoleAccount, type ConsoleAccountMenuProps } from "./shell/account-menu";
 export { OperatorRoleProvider, useOperatorCan, useOperatorRole } from "./shell/role";

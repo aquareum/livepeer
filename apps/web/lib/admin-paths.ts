@@ -4,6 +4,7 @@ import { MEDIUM_ORDER } from "@livepeer/user-app/studio-mediums";
 /** Where each admin page is. */
 export const ADMIN_PATHS: Record<AdminPage, string> = {
   home: "/console",
+  chat: "/console/chat",
   customers: "/console/customers",
   workspaces: "/console/workspaces",
   jobs: "/console/jobs",

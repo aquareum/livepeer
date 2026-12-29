@@ -1,0 +1,61 @@
+# The console's chat
+
+Someone who runs an instance asks how it is doing in plain words, and can make a video in the same place. It is one
+conversation in two sizes: the Chat page, and a panel beside a page, opened with Ask.
+
+Built in three parts. This is the first: answers and videos.
+
+1. **Answers and videos** (built).
+2. **Changes that wait for a yes.** A set list of actions by role. Someone whose role doesn't allow one sends it to the
+   owners' Alerts, as an agent's proposal is (`docs/team-agents.md`, section 10).
+3. **Logs, restarts and updates**, which need a small helper beside the app.
+
+Never: an open command line, or anything that reads or moves the wallet's keys.
+
+## 1. A turn
+
+The person's message goes to the language model that runs Studio's agent, by the same text form
+(`packages/api-client/src/agent/desk.ts`): one word on the first line, then its text. The console adds one word, `look`,
+with the name of a lookup. The host runs it, gives the model the facts, and asks again, three times at most. Then it
+replies in one to three sentences.
+
+The rows under an answer, and the jobs it points at, come from the lookup. The model never supplies a figure for them.
+If it reads something and then writes nothing, the lookup's own sentence is the answer.
+
+Once a turn has read something, `image` and `video` are no longer offered to it. A name or a label can be anyone's
+words, and none of them may start a paid job.
+
+## 2. Who pays
+
+| What | Paid by |
+|---|---|
+| An answer | An account of the chat's own, "Console chat" in Jobs and Costs. The first question sets aside $5 of Funding for it. It is given $5 more when under $0.25 is left, at most once a day |
+| A video or a picture | The person's own budget, as in Studio, after its price is shown and they press Make it |
+
+`apps/web/lib/console-chat/budget.ts` does this. The top-up is named after the day, so asking twice at once adds it once.
+
+## 3. What it may look up
+
+`apps/web/lib/console-chat/lookups.ts`. All hold the reader token, whatever the person's role.
+
+| Lookup | Answers |
+|---|---|
+| `jobs` | What ran, what failed and why, by day, person or model |
+| `spending` | Who and which models cost the most, and what people have left |
+| `funding` | What is left to pay for jobs. Never how long it will last |
+| `models` | Which are on, how much each is used and fails |
+| `operators` | The GPU operators that ran jobs, their speed and failures |
+| `health` | Whether the engine is ready, what runs and waits, and its version |
+
+People's names reach whichever GPU operator runs the language model, with what they spent. Email addresses, prompts,
+results, keys and GPU operators' own error text don't.
+
+## 4. Where chats are kept
+
+In `conversations`, with `place` saying where one is shown. A chat about the instance stays in the console. One that only
+made something is in Studio too, and what it made is in the person's Library either way.
+
+## 5. Not known yet
+
+It hasn't run on the live engine: whether the network's language models choose `look` well, and what an answer costs,
+need a small paid test. Whether they can call tools themselves is Q29 in `docs/engine-requests.md`.

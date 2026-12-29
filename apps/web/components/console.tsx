@@ -1,12 +1,14 @@
 "use client";
 
-import { ActivityView, ConsoleShell, JobsView, UsersView, type ActivityViewProps, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
+import { ActivityView, ConsoleShell, type ConsoleChatProps, JobsView, UsersView, type ActivityViewProps, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
+import { GenerationTile } from "@livepeer/user-app";
 import type { Brand } from "@livepeer/ui";
 import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 
+import { askChatAction, deleteChatAction } from "@/lib/console-chat/actions";
 import { activityHref, jobsHref } from "@/lib/operator/list-href";
 import { approveProposalAction, closeFindingAction, createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 
@@ -29,12 +31,38 @@ async function readNotices(): Promise<ConsoleAlert[]> {
   return (await response.json()) as ConsoleAlert[];
 }
 
+const CHAT = "/console/chat";
+
+/** Reads are asked for on their own address: an action would wait its turn behind whatever else the page is doing. */
+async function readChat<T>(address: string): Promise<T> {
+  const response = await fetch(address, { redirect: "error" });
+  if (!response.ok) throw new Error(`The chat couldn't be read (${response.status})`);
+  return (await response.json()) as T;
+}
+
 const NOTICES = { read: readNotices, answers: { close: closeFindingAction, approve: approveProposalAction } };
 
-export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account, children }: { brand: Brand; nav: AdminNavItem[]; elsewhere: { href: string; label: string } | null; marks: Readonly<Record<string, string>>; /** Where what is left is read. Null for someone who can't open Funding. */ balanceAt: string | null; role: OperatorRole | null; account: ConsoleAccount; children: ReactNode }) {
+export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account, chat, library, children }: { brand: Brand; nav: AdminNavItem[]; elsewhere: { href: string; label: string } | null; marks: Readonly<Record<string, string>>; /** Where what is left is read. Null for someone who can't open Funding. */ balanceAt: string | null; role: OperatorRole | null; account: ConsoleAccount; /** Whether they have the chat. */ chat: boolean; /** Where what is made in it is kept. Null with no Studio. */ library: string | null; children: ReactNode }) {
   const read = useMemo(() => (balanceAt ? () => readBalance(balanceAt) : null), [balanceAt]);
+  const router = useRouter();
+  const talk = useMemo<ConsoleChatProps | null>(
+    () =>
+      chat
+        ? {
+            ask: askChatAction,
+            remove: deleteChatAction,
+            read: (id) => readChat(`${CHAT}/read?id=${encodeURIComponent(id)}`),
+            earlier: () => readChat(`${CHAT}/earlier`),
+            href: CHAT,
+            go: (href) => router.push(href),
+            tile: (generation) => <GenerationTile generation={generation} />,
+            library,
+          }
+        : null,
+    [chat, library, router],
+  );
   return (
-    <ConsoleShell brand={brand} pathname={usePathname()} Link={ConsoleLink} nav={nav} elsewhere={elsewhere} marks={marks} readBalance={read} notices={role ? NOTICES : null} role={role} account={account} signOutAction="/auth/sign-out">
+    <ConsoleShell brand={brand} pathname={usePathname()} Link={ConsoleLink} nav={nav} elsewhere={elsewhere} marks={marks} readBalance={read} notices={role ? NOTICES : null} role={role} account={account} signOutAction="/auth/sign-out" chat={talk}>
       {children}
     </ConsoleShell>
   );

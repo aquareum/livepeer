@@ -14,10 +14,10 @@ const groups = (preview: PreviewCase) => Object.fromEntries(grouped(adminNav(as(
 describe("the admin's pages", () => {
   it("lists every page under the same groups on every instance, and leaves out selling where nothing is sold", () => {
     const same = { Network: ["models", "compute"], Instance: ["settings", "team", "activity", "alerts", "system"], Build: ["connect", "api", "playground"] };
-    expect(groups("owner")).toEqual({ ...same, Main: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
-    expect(groups("owner-app")).toEqual({ ...same, Main: ["home", "jobs", "reports"], Money: ["costs", "funding"] });
-    expect(groups("merchant")).toEqual({ ...same, Main: ["home", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
-    expect(groups("merchant-app")).toEqual({ ...same, Main: ["home", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
+    expect(groups("owner")).toEqual({ ...same, Main: ["home", "chat", "jobs", "reports"], Money: ["costs", "funding"] });
+    expect(groups("owner-app")).toEqual({ ...same, Main: ["home", "chat", "jobs", "reports"], Money: ["costs", "funding"] });
+    expect(groups("merchant")).toEqual({ ...same, Main: ["home", "chat", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
+    expect(groups("merchant-app")).toEqual({ ...same, Main: ["home", "chat", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
   });
 
   it("writes a heading above every group but the first", () => {
@@ -48,7 +48,7 @@ describe("the admin's pages", () => {
       const { near, menu } = phoneBar(adminNav(as(preview), runs));
       return [...near.map(({ page }) => page), ...(menu ? ["menu"] : [])];
     };
-    for (const preview of ["owner", "merchant-app"] as const) expect(bar(preview, true)).toEqual(["home", "jobs", "reports", "menu"]);
+    for (const preview of ["owner", "merchant-app"] as const) expect(bar(preview, true)).toEqual(["home", "chat", "jobs", "menu"]);
     // Someone with no role has no reports to decide.
     expect(bar("owner", false)).toEqual(["home", "jobs", "connect", "menu"]);
     const four = adminNav(as("owner"), true).slice(2, 6);

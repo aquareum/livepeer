@@ -3,7 +3,7 @@ import { listedApp, modelOf } from "@livepeer/config/session-apps";
 import { dateIn, hereZone, lastDays, rangeBefore, stepsOf } from "../calendar";
 import { isMockOnly } from "../data-sources";
 import { listOfferingsLive } from "../live/engine";
-import { ApiKeyRefused, type ApiKeys, type PersonApiKey, type SharedApiKey } from "../api-keys";
+import { ApiKeyRefused, CONSOLE_CHAT_ACCOUNT, type ApiKeys, type PersonApiKey, type SharedApiKey } from "../api-keys";
 import { createBuilderAccess, type BuilderKeyStore } from "../builder-access";
 import { createSharedKeys, type SharedKeys } from "../shared-keys";
 import type { NewPersonInvitationInput, PersonInvitations } from "../person-invitations";
@@ -390,7 +390,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     const [all, named] = await Promise.all([eachOf(windows, ([start, end]) => costsBetween(start, end)), options.customers?.() ?? null]);
     const source = all[0]?.source ?? "mock";
     if (!named) return { apart: all.map(({ data }) => ({ all: data, ...tellApart(data, { except: [] }, []) })), unread: 0, source, isCustomer: () => true };
-    const sharedAccounts = ((await sharedKeys?.list()) ?? []).map((key) => key.account_id);
+    const sharedAccounts = [...((await sharedKeys?.list()) ?? []).map((key) => key.account_id), ...(live ? [CONSOLE_CHAT_ACCOUNT] : [])];
     const customers: Customers = "only" in named ? named : { except: [...new Set([...named.except, ...sharedAccounts])] };
     const ids = ("only" in customers ? customers.only : customers.except).slice(0, ACCOUNT_COSTS_MAX);
     /** Each account's costs in each window. A few at a time in all, since a month of a few accounts is over a hundred reads. */
