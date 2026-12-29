@@ -587,12 +587,18 @@ const FLOWS = [
     async run(page) {
       const model = "storyboard/fal-pixverse-ref2v";
       const offer = page.getByRole("switch", { name: `Offer ${model}` });
+      // The switch moves at once, so what it shows doesn't say that the change was saved.
+      const flip = async () => {
+        const saved = page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/console/models"));
+        await offer.click();
+        await (await saved).finished();
+      };
       await page.goto(`${base}/console/models`);
       await settle(page);
       await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse-ref2v");
       await page.getByRole("button", { name: /^Pixverse.*3 sizes/ }).click();
       await page.getByRole("link", { name: "720p, 5 seconds" }).waitFor();
-      await offer.click();
+      await flip();
       await page.getByRole("cell", { name: "Off", exact: true }).nth(2).waitFor();
       await page.waitForLoadState("networkidle");
       await page.goto(`${base}/developers/models`);
@@ -602,7 +608,7 @@ const FLOWS = [
       await page.goto(`${base}/console/models`);
       await settle(page);
       await page.getByRole("radio", { name: "Off", exact: true }).click();
-      await offer.click();
+      await flip();
       await offer.waitFor({ state: "detached" });
       await page.waitForLoadState("networkidle");
       // Both changes are in the console's record, the latest first. Other flows' changes can be among them.

@@ -34,14 +34,27 @@ export interface Square {
   row: number;
 }
 
-/** Each job on top of the ones before it, in the column its time falls in. */
-export function stack(week: Pick<Week, "days" | "jobs">, columns: number): Square[] {
+/**
+ * Each job on top of the ones before it, in the column its time falls in. What would land `steep` or more above the
+ * column beside it slides off like sand, within the same day, and none slides past the latest job.
+ */
+export function stack(week: Pick<Week, "days" | "jobs">, columns: number, steep = Infinity): Square[] {
   const from = week.days[0] ?? 0;
   const to = week.days.at(-1) ?? 1;
   const heights = new Array<number>(columns).fill(0);
+  const columnOf = (at: number) => Math.min(columns - 1, Math.floor(((at - from) / (to - from)) * columns));
+  const dayOf = (column: number) => Math.floor(((column + 0.5) / columns) * (week.days.length - 1));
+  const latest = columnOf(Math.max(from, ...week.jobs.map(({ at }) => at).filter((at) => at < to)));
+  const settle = (column: number): number => {
+    const height = heights[column] ?? 0;
+    const lower = [column - 1, column + 1].filter((next) => next >= 0 && next <= latest && dayOf(next) === dayOf(column) && height - (heights[next] ?? 0) >= steep);
+    const [first, second] = lower;
+    if (first === undefined) return column;
+    return settle(second !== undefined && (heights[second] ?? 0) < (heights[first] ?? 0) ? second : first);
+  };
   return week.jobs.flatMap((job) => {
     if (job.at < from || job.at >= to) return [];
-    const column = Math.min(columns - 1, Math.floor(((job.at - from) / (to - from)) * columns));
+    const column = settle(columnOf(job.at));
     const row = heights[column] ?? 0;
     heights[column] = row + 1;
     return [{ job, column, row }];
@@ -51,15 +64,26 @@ export function stack(week: Pick<Week, "days" | "jobs">, columns: number): Squar
 /** From the largest square to the smallest: the first whose tallest column fits. A quiet week is drawn large, a busy one small. */
 const PITCHES = [36, 28, 22, 18, 15, 12, 10, 8, 6] as const;
 
+/** How steep a burst is once it has settled. */
+const SETTLED = 2;
+/** How many sizes larger settling has to make the squares to be worth moving any of them. */
+const WORTH = 2;
+
+/** The week at the size that fits. A busy hour is let settle beside itself when it would shrink all the rest. */
 export function fit(week: Pick<Week, "days" | "jobs">, width: number, height: number): { pitch: number; columns: number; squares: Square[] } {
-  let best = { pitch: PITCHES[0] as number, columns: 1, squares: [] as Square[] };
-  for (const pitch of PITCHES) {
+  const at = (index: number, steep?: number) => {
+    const pitch = PITCHES[index] ?? PITCHES[PITCHES.length - 1] ?? 6;
     const columns = Math.max(7, Math.floor(width / pitch));
-    const squares = stack(week, columns);
-    best = { pitch, columns, squares };
-    if (squares.every(({ row }) => (row + 1) * pitch <= height)) break;
-  }
-  return best;
+    return { pitch, columns, squares: stack(week, columns, steep) };
+  };
+  const first = (steep?: number) => {
+    const index = PITCHES.findIndex((pitch, size) => at(size, steep).squares.every(({ row }) => (row + 1) * pitch <= height));
+    return index < 0 ? PITCHES.length - 1 : index;
+  };
+  const plain = first();
+  if (plain < WORTH) return at(plain);
+  const settled = first(SETTLED);
+  return plain - settled >= WORTH ? at(settled, SETTLED) : at(plain);
 }
 
 /** Today in a line: "42 jobs today, 2 failed, 1 running". */

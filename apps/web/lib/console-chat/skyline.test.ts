@@ -12,6 +12,28 @@ describe("the week as a skyline", () => {
     expect(squares.map(({ job: { id }, column, row }) => [id, column, row])).toEqual([["a", 0, 0], ["b", 0, 1], ["c", 6, 0]]);
   });
 
+  it("lets a burst settle beside its hour, within its day and never past the latest job", () => {
+    const burst = Array.from({ length: 60 }, (_, index) => job(`b${index}`, 2.5 * DAY + index));
+    const squares = stack(week([...burst, job("last", 5 * DAY)]), 70, 2);
+    expect(squares).toHaveLength(61);
+    expect(Math.max(...squares.map(({ row }) => row))).toBeLessThan(15);
+    expect(squares.slice(0, 60).every(({ column }) => column >= 20 && column < 30)).toBe(true);
+    expect(new Set(squares.map(({ column, row }) => `${column} ${row}`)).size).toBe(61);
+    const today = stack(week(burst), 70, 2).map(({ column }) => column);
+    expect(Math.max(...today)).toBe(25);
+  });
+
+  it("lets one settle only when that keeps the rest of the week large", () => {
+    const even = Array.from({ length: 40 }, (_, index) => job(`e${index}`, (index / 40) * 7 * DAY));
+    const burst = Array.from({ length: 60 }, (_, index) => job(`b${index}`, 2.5 * DAY + index));
+    const columnOf = (at: number, columns: number) => Math.floor((at / (7 * DAY)) * columns);
+    const plain = fit(week(even), 1000, 160);
+    expect(plain.squares.every(({ job: { at }, column }) => column === columnOf(at, plain.columns))).toBe(true);
+    const settled = fit(week([...even, ...burst].sort((a, b) => a.at - b.at)), 1000, 160);
+    expect(settled.pitch).toBeGreaterThanOrEqual(12);
+    expect(settled.squares.every(({ row }) => (row + 1) * settled.pitch <= 160)).toBe(true);
+  });
+
   it("draws a quiet week large and a busy one small enough to fit", () => {
     const busy = Array.from({ length: 400 }, (_, index) => job(`j${index}`, (index / 400) * 7 * DAY));
     const quiet = fit(week([job("a", 0)]), 1000, 200);

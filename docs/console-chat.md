@@ -61,9 +61,10 @@ made something is in Studio too, and what it made is in the person's Library eit
 The opening screen is the last seven days, a square a job, stacked where its time falls and coloured by what it made
 (`packages/console/src/chat/skyline.tsx`). Pointing at a question lights the squares it is about: failures in red, the
 top spender's jobs, what is running now, videos. An answer about jobs carries the same week with those jobs lit. The
-squares fall into place once per visit. A quiet week is drawn with larger squares. The canvas is hidden from screen
-readers, since the line under the heading and the answer say the same in words. Asked for less motion, all of it is
-simply there.
+squares fall into place once per visit. A quiet week is drawn with larger squares, and a burst settles onto the
+columns beside its hour, within its day, so it doesn't shrink the rest. The canvas is hidden from screen readers,
+since the line under the heading and the answer say the same in words. Asked for less motion, all of it is simply
+there.
 
 A line under the squares says that each is a job and names the colours. While a question lights some, it says which:
 "32 jobs failed this week". Pointing at a square names its model, who asked and when, and pressing it opens that job.

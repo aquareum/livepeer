@@ -796,7 +796,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const deskAgent = async (desk: Desk): Promise<AgentOptions> => {
     const sample = resolveSource("sendMessage", env) !== "live" || !engine;
     const think: Think = async (history, say) => {
-      // Someone with no budget of their own still has answers. What they ask to have made is refused with the reason.
+      // The chat's own key, so someone with no budget of their own still has answers. With nothing left in the chat's, it says so.
       const asking = sample ? null : { url: engine.url, token: await desk.key() };
       const apps = sample ? jobApps(["text-to-image"].find(offers), ["text-to-video"].find(offers)) : live ? await appsOnOffer() : jobApps(JOB_CANDIDATES.image[0], JOB_CANDIDATES.video[0]);
       const can: RouteOptions = { image: !!apps.image, video: !!apps.video, film: false, animate: false, watch: false };
