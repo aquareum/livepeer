@@ -62,9 +62,9 @@ function instructions({ lookups, page, places }: Pick<Desk, "lookups" | "page" |
   return [
     "You help the people who run a video service look after it. You are in its console. Read the conversation and decide what the latest message needs.",
     `Answer with one word on the first line (${actions.join(", ")}), then your text on the lines under it. Write nothing before that word.`,
-    ...(looked < LOOKS_MAX ? [`look: you need facts about the service. Under it, write one of these names and any words it takes:\n${lookups.map(({ name, about }) => `${name}: ${about}`).join("\n")}`] : []),
+    ...(looked < LOOKS_MAX ? [`look: you need facts about the service. Under it, write one of these names, then only the words they used that it takes. With none it covers everyone, every model and the last 7 days, so look first and don't ask which. To "What failed today?" you answer:\nlook\njobs failed today\n\nThe names:\n${lookups.map(({ name, about }) => `${name}: ${about}`).join("\n")}`] : []),
     "reply: answer the person. Under it, write one to three short, plain sentences. Use only facts you were given here, and say so when you don't know.",
-    "ask: you can't tell what they want. Under it, write one short question.",
+    "ask: only when no name above fits and you can't tell what they want. Under it, write one short question.",
     ...(make && can.image ? ["image: they want a still picture made. Under it, write the prompt for it."] : []),
     ...(make && can.video ? ["video: they want a video made and said what it shows. Under it, write the prompt for one shot, with movement, lens and light."] : []),
     `You can't change anything about the service. When they want a change, say which page does it:\n${places.join("\n")}`,
@@ -94,13 +94,55 @@ export function deskMessages(history: ReadonlyArray<RouterTurn>, desk: Pick<Desk
 }
 
 const LOOK = /^\W*(?:action\W+)?look\b\W*/i;
+const SPOKEN = /^\W*(?:action\W+)?(?:reply|ask)\b\W*/i;
+/** The most words an answer can have and still be a lookup whose "look" was left out. */
+const BARE_WORDS = 8;
 
-/** Reads the model's answer. A lookup it made up is null, as an empty answer is: neither says anything. */
+const wordsIn = (text: string): string[] => text.trim().split(/\s+/).filter(Boolean);
+
+/** A lookup written as its name and what it takes, on one line or on two. */
+function lookIn(text: string, lookups: ReadonlyArray<DeskLookup>): DeskRoute | null {
+  const [line = "", next = ""] = text.split("\n").map((each) => each.trim()).filter(Boolean);
+  const [first = "", ...rest] = wordsIn(line);
+  const name = first.toLowerCase().replace(/\W/g, "");
+  if (!lookups.some((lookup) => lookup.name === name)) return null;
+  return { action: "look", name, words: (rest.length > 0 ? rest.join(" ") : next).slice(0, 120) };
+}
+
+/**
+ * Reads the model's answer. A lookup it made up is null, as an empty answer is: neither says anything. A small model
+ * can leave out "look" and write only what goes under it. That is still a lookup, and never something to show a
+ * person: a sentence ends in a full stop, and is longer.
+ */
 export function parseDeskRoute(answer: string, lookups: ReadonlyArray<DeskLookup>): DeskRoute | null {
   const text = answer.replace(/<think>[\s\S]*?(<\/think>|$)/gi, "").replace(/^```\w*\n?|```$/g, "").trim();
   const match = LOOK.exec(text);
-  if (!match) return parseRoute(text);
-  const [first = "", ...rest] = (text.slice(match[0].length).split("\n")[0] ?? "").trim().split(/\s+/);
-  const name = first.toLowerCase().replace(/\W/g, "");
-  return lookups.some((lookup) => lookup.name === name) ? { action: "look", name, words: rest.join(" ").slice(0, 120) } : null;
+  if (match) return lookIn(text.slice(match[0].length), lookups);
+  const bare = text.replace(SPOKEN, "").trim();
+  const looks = !/[.!?]$/.test(bare) && wordsIn(bare).length <= BARE_WORDS ? lookIn(bare, lookups) : null;
+  return looks ?? parseRoute(text);
+}
+
+/** To make something, to change something, or to be told where: none of these is a question a lookup answers. */
+const NOT_A_QUESTION = /^\W*(?:please\s+|can you\s+|could you\s+)?(?:make|create|generate|draw|film|shoot|animate|switch|turn|suspend|add|refund|invite|remove|restart|update|change|cancel|send|transfer|withdraw|delete)\b|\b(?:where|how) (?:do|can|would|should) (?:i|we)\b/i;
+
+const QUESTION = /\?\s*$|^\W*(?:why|who|what|which|how|is|are|did|does|do|has|have|was|were|show|list|tell)\b/i;
+
+/**
+ * The lookup that the person's own words ask for, for when the model asks them something, or answers, without having
+ * read anything. A short answer to a question it asked ("All") is read with what they asked before it.
+ * An answer (`replied`) is only doubted where they asked a question: "Ok, thanks" needs nothing read.
+ */
+export function lookFromWords(history: ReadonlyArray<RouterTurn>, lookups: ReadonlyArray<DeskLookup>, replied = false): DeskRoute | null {
+  const at = history.findLastIndex(({ role }) => role === "user");
+  const last = history[at]?.content ?? "";
+  const answers = wordsIn(last).length <= 4 && /^ask\b/i.test(history[at - 1]?.content ?? "");
+  const before = answers ? history.slice(0, at).findLast(({ role }) => role === "user")?.content : undefined;
+  for (const words of [last, ...(before ? [`${before} ${last}`] : [])]) {
+    if (NOT_A_QUESTION.test(words)) return null;
+    if (replied && !QUESTION.test(words)) continue;
+    const lookup = lookups.find(({ asked }) => asked.test(words));
+    if (lookup) return { action: "look", name: lookup.name, words };
+  }
+  return null;
 }

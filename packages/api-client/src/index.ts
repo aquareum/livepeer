@@ -1,4 +1,4 @@
-import { DESK_MAX_TOKENS, LOOKS_MAX, deskMessages, parseDeskRoute, type Desk, type DeskFinding, type DeskRoute, type Looked } from "./agent/desk";
+import { DESK_MAX_TOKENS, LOOKS_MAX, deskMessages, lookFromWords, parseDeskRoute, type Desk, type DeskFinding, type DeskRoute, type Looked } from "./agent/desk";
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
@@ -793,6 +793,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
    * about the instance only ever answers: names and labels in what it read are other people's words, and none of
    * them may start a paid job.
    */
+  const again = (route: { name: string; words: string }, looked: ReadonlyArray<Looked>): boolean => looked.some(({ name, words }) => name === route.name && words.toLowerCase() === route.words.toLowerCase());
   const deskAgent = async (desk: Desk): Promise<AgentOptions> => {
     const sample = resolveSource("sendMessage", env) !== "live" || !engine;
     const think: Think = async (history, say) => {
@@ -813,6 +814,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           const answered = await answerFrom(asking, offerings, deskMessages(history, desk, can, looked), DESK_MAX_TOKENS, "console-chat");
           app = answered.app;
           route = parseDeskRoute(answered.answer, desk.lookups);
+          // It answers from what was read. Before anything has been, a question a lookup covers is looked up, not asked back or guessed at.
+          if (looked.length === 0 && (!route || route.action === "ask" || route.action === "reply")) route = lookFromWords(history, desk.lookups, route?.action === "reply") ?? route;
+          // With the facts in hand it says them. Asking for more, or for the same again, falls back on the lookup's own words.
+          else if (looked.length > 0 && route && (route.action === "ask" || (route.action === "look" && again(route, looked)))) route = null;
         } else {
           if (!found) await latency(400, 700);
           route = deskFromWords(last, desk.lookups, found);
