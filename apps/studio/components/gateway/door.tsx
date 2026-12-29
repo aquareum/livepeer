@@ -5,7 +5,7 @@ import { ExternalLink, Plus } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { noteLeaving } from "@/lib/arrival";
 import { findGatewayAction, forgetGatewayAction, signInAtAction, switchGatewayAction } from "@/lib/gateway/actions";
@@ -16,7 +16,7 @@ import type { GatewayNotice } from "@/lib/paths";
 
 import { GatewayMark } from "./mark";
 import { UnderSky } from "./under-sky";
-import { Breath, WaysIn } from "./ways-in";
+import { Breath, ProviderRow, WaysIn } from "./ways-in";
 
 type Used = KeptGateway & { signedIn: boolean };
 type View =
@@ -36,13 +36,13 @@ const SWAP = {
 const hostOf = (url: string) => new URL(url).host;
 
 /** The words over it all. When they change, only they move. */
-function Words({ title, children }: { title: string; children: ReactNode }) {
+function Words({ title, children }: { title: string; children: string | null }) {
   return (
     <div className="grid w-full justify-items-center">
       <AnimatePresence initial={false}>
         <motion.div key={title} {...SWAP} className="col-start-1 row-start-1 flex flex-col items-center">
           <h1 className="text-balance text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] md:text-display">{title}</h1>
-          <p className="mt-3 max-w-[420px] text-balance text-lead text-muted-foreground">{children}</p>
+          {children ? <p className="mt-3 max-w-[420px] text-balance text-lead text-muted-foreground">{children}</p> : null}
         </motion.div>
       </AnimatePresence>
     </div>
@@ -72,7 +72,7 @@ export interface GatewayDoorProps {
   back: { why: GatewayNotice; found: FoundGateway } | null;
 }
 
-/** The way to a gateway: its address turns into the gateway itself, and signing in happens there. */
+/** The way to a gateway: an address, then the ways to sign in there. The page is Studio's, and names the gateway in small print. */
 export function GatewayDoor({ used, current, start, typed, adding, back }: GatewayDoorProps) {
   const router = useRouter();
   const [view, setView] = useState<View>(() => (back ? { at: back.why, found: back.found, invitation: null } : used.length > 0 && !adding ? { at: "used" } : { at: "address" }));
@@ -84,7 +84,6 @@ export function GatewayDoor({ used, current, start, typed, adding, back }: Gatew
   const ways = useRef<HTMLDivElement>(null);
   const found = "found" in view ? view.found : null;
   const on = used.find((one) => one.url === current && one.signedIn);
-  const field = view.at === "address" || view.at === "found";
 
   useEffect(() => {
     const again = (event: PageTransitionEvent) => event.persisted && setBusy(null);
@@ -145,20 +144,19 @@ export function GatewayDoor({ used, current, start, typed, adding, back }: Gatew
   const words =
     view.at === "used" ? { title: "Choose a gateway", under: "The ones you’ve used in this browser." }
     : view.at === "address" ? (used.length > 0 ? { title: "Connect another gateway", under: on ? `You stay on ${on.name} until you’ve signed in.` : "A gateway is the service your account is with." } : { title: "Connect to a gateway", under: "A gateway is the service your account is with." })
-    : view.at === "found" ? { title: `Make video with ${view.found.name}`, under: view.invitation ? `You’re invited. Sign in and you’ll come straight back here.` : "Sign in with your account there." }
-    : view.at === "invitation" ? { title: `You need an invite to ${view.found.name}`, under: `Ask whoever runs ${view.found.name} for an invite link.` }
-    : { title: `${view.found.name} hasn’t allowed this Studio yet`, under: `Send this link to whoever runs ${view.found.name}. They only need to allow it once.` };
+    : view.at === "found" ? { title: "Sign in to Livepeer Studio", under: view.invitation ? "You’re invited." : null }
+    : view.at === "invitation" ? { title: "You need an invite", under: `Ask whoever runs ${view.found.name} for an invite link.` }
+    : { title: "Studio isn’t allowed there yet", under: `Send this link to whoever runs ${view.found.name}. They only need to allow it once.` };
 
   return (
     <MotionConfig reducedMotion="user">
       <UnderSky tint={found?.color ?? null}>
         <main className="relative mx-auto flex w-full max-w-[520px] flex-1 flex-col items-center justify-center px-4 pb-[16vh] pt-6 text-center">
-          {view.at === "invitation" || view.at === "not-allowed" ? <GatewayMark gateway={view.found} className="mb-6 size-14 rounded-[18px] text-[22px]" /> : null}
           <Words title={words.title}>{words.under}</Words>
 
-          {field ? (
-            <div className="relative mt-8 grid h-[68px] w-full grid-cols-[minmax(0,1fr)] items-center overflow-hidden rounded-full border border-glass-edge glass text-left">
-              <form onSubmit={submit} inert={view.at === "found"} className={cn("col-start-1 row-start-1 flex items-center gap-2 pl-6 pr-3 transition-[opacity,filter] duration-300", view.at === "found" && "opacity-0 blur-[4px]")}>
+          {view.at === "address" ? (
+            <div className="relative mt-8 w-full overflow-hidden rounded-full border border-glass-edge glass text-left">
+              <form onSubmit={submit} className="flex h-[68px] items-center gap-2 pl-6 pr-3">
                 <input
                   ref={input}
                   value={address}
@@ -179,24 +177,14 @@ export function GatewayDoor({ used, current, start, typed, adding, back }: Gatew
                 />
                 <Button type="submit" variant="primary" className="h-11 px-5 text-[15px]" disabled={busy !== null}>{busy === "find" ? "Looking" : problem?.kind === "here" ? "Open" : "Connect"}</Button>
               </form>
-              <AnimatePresence initial={false}>
-                {view.at === "found" ? (
-                  <motion.div key="found" exit={{ opacity: 0, transition: { duration: 0.15 } }} className="col-start-1 row-start-1 flex min-w-0 items-center gap-3 pl-3.5 pr-3">
-                    <motion.span initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.55, ease: EASE_OUT_EXPO }} className="flex"><GatewayMark gateway={view.found} className="size-10 rounded-[13px]" /></motion.span>
-                    <motion.span initial={{ opacity: 0, x: -10, filter: "blur(4px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)" }} transition={{ duration: 0.55, delay: 0.06, ease: EASE_OUT_EXPO }} className="min-w-0 flex-1">
-                      <span className="block truncate text-lead font-medium">{view.found.name}</span>
-                      <span className="block truncate text-caption text-muted-foreground">{hostOf(view.found.url)}</span>
-                    </motion.span>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
               {busy ? <Breath /> : null}
             </div>
           ) : null}
 
           {view.at === "found" ? (
-            <motion.div ref={ways} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 0.12, ease: EASE_OUT_EXPO }} className="mt-4 w-full">
+            <motion.div ref={ways} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 0.12, ease: EASE_OUT_EXPO }} className="mt-8 w-full max-w-[360px]">
               <WaysIn gateway={view.found} any next="/studio" invitation={view.invitation} from="connect" />
+              <ProviderRow name={view.found.name} onPress={() => (used.length > 0 && !adding ? setView({ at: "used" }) : toAddress())} />
             </motion.div>
           ) : null}
 
@@ -237,9 +225,8 @@ export function GatewayDoor({ used, current, start, typed, adding, back }: Gatew
               : used.length > 0 ? <button type="button" className={QUIET} onClick={() => { setProblem(null); setView({ at: "used" }); }}>Back</button>
               : start ? <Link href="/studio?sign-in=%2Fstudio" className={QUIET}>I don’t have a gateway</Link>
               : <a href="https://livepeer.org" className={QUIET}>I don’t have a gateway</a>
-            ) : view.at === "found" ? (
-              <button type="button" className={QUIET} onClick={toAddress}>Use a different one</button>
-            ) : view.at === "used" ? (
+            ) : view.at === "found" ? null
+            : view.at === "used" ? (
               <button type="button" className={QUIET} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</button>
             ) : view.at === "invitation" ? (
               <>

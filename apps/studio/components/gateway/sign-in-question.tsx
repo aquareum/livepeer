@@ -3,7 +3,7 @@
 import type { SignInMethodName } from "@livepeer/api-client/types";
 import { Welcome, cn, useCopied } from "@livepeer/ui";
 import { useSignInDoor } from "@livepeer/user-app";
-import { ArrowUpRight, Check, ChevronDown, Copy, Link2, Server } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Link2, Server } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { listGatewaysAction, type Offered } from "@/lib/gateway/actions";
@@ -13,13 +13,12 @@ import { priceSentence } from "@/lib/ways";
 
 import { GatewayMark } from "./mark";
 import { TypedAddress } from "./typed-address";
-import { WaysIn } from "./ways-in";
+import { ProviderRow, WaysIn } from "./ways-in";
 
 
 
 const OTHER_ROW = "flex min-h-14 w-full items-center gap-3 rounded-field px-2.5 py-2 text-body font-medium transition-colors duration-200 hover:bg-hover";
 const OTHER_MARK = "inline-flex size-9 items-center justify-center rounded-[11px] bg-active text-muted-foreground";
-const PROVIDER_ROW = "mt-2 flex h-11 w-full items-center gap-1.5 text-[13px] text-muted-foreground transition-colors duration-200 hover:text-foreground";
 
 type View = "ways" | "list" | "address" | "own";
 const TITLE: Record<View, string> = { ways: "Sign in", list: "Gateway provider", address: "Address or invite", own: "Run your own" };
@@ -97,14 +96,6 @@ export function SignInQuestion({ gateway, methods, any, setUpFrom, next, sky }: 
     setTimeout(() => setView("ways"), 260);
   };
 
-  const provider = (
-    <>
-      <span className="shrink-0">Gateway provider</span>
-      <span className="ml-auto truncate">{at.name}</span>
-      <ChevronDown aria-hidden className="-mr-0.5 size-4 shrink-0" strokeWidth={1.75} />
-    </>
-  );
-
   const about: Record<View, string | undefined> = {
     ways: invitation ? `You’re invited to ${at.name}.` : listed ? priceSentence(listed.price) : undefined,
     list: "Who your account is with.",
@@ -176,7 +167,7 @@ export function SignInQuestion({ gateway, methods, any, setUpFrom, next, sky }: 
       ) : (
         <div className={cn("animate-[fade-in_200ms_ease-out]", !any && "pb-4")}>
           <WaysIn key={at.url} gateway={at} any={any} next={next} invitation={invitation} from="box" />
-          {any ? <button type="button" onClick={() => setView("list")} className={PROVIDER_ROW}>{provider}</button> : null}
+          {any ? <ProviderRow name={at.name} onPress={() => setView("list")} /> : null}
         </div>
       )}
     </Welcome>

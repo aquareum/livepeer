@@ -2,7 +2,7 @@
 
 import type { SignInMethodName } from "@livepeer/api-client/types";
 import { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark, cn } from "@livepeer/ui";
-import { KeyRound, Mail } from "lucide-react";
+import { ChevronDown, KeyRound, Mail } from "lucide-react";
 import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 
 import { noteLeaving, type Arrival } from "@/lib/arrival";
@@ -14,6 +14,17 @@ const MARKS: Record<SignInMethodName, ComponentType<SVGProps<SVGSVGElement>>> = 
 /** Under a control that is waiting for an answer from somewhere else. */
 export function Breath() {
   return <span aria-hidden className="absolute inset-x-7 bottom-0 h-px animate-breathe bg-gradient-to-r from-transparent via-current to-transparent" />;
+}
+
+/** Who the account is with, in small print under the ways in. Pressing it chooses another. */
+export function ProviderRow({ name, onPress }: { name: string; onPress: () => void }) {
+  return (
+    <button type="button" onClick={onPress} className="mt-2 flex h-11 w-full items-center gap-1.5 text-[13px] text-muted-foreground transition-colors duration-200 hover:text-foreground">
+      <span className="shrink-0">Gateway provider</span>
+      <span className="ml-auto truncate">{name}</span>
+      <ChevronDown aria-hidden className="-mr-0.5 size-4 shrink-0" strokeWidth={1.75} />
+    </button>
+  );
 }
 
 export interface WaysInProps {
