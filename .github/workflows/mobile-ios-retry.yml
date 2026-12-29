@@ -1,7 +1,7 @@
-name: Mobile iOS, again without a Mac
+name: Again without a Mac
 
 # GitHub is often short of Macs, and cancels a job that gets none in 15 minutes. This starts such a job again, up to
-# four times, so that a red run of Mobile iOS nearly always means something is wrong with the app or its tests.
+# four times, so that a red run of Mobile iOS or Network nearly always means something is wrong with what it checks.
 #
 # Only that is retried. GitHub says on the job that no runner took it; a test that fails, a job that runs out of time
 # and a run that someone cancels don't say so, and are left as they are. If another job in the run failed for a reason
@@ -11,7 +11,7 @@ name: Mobile iOS, again without a Mac
 # reads nothing a pull request wrote, since it runs with permission to start workflows.
 on:
   workflow_run:
-    workflows: ["Mobile iOS"]
+    workflows: ["Mobile iOS", "Network"]
     types: [completed]
 
 permissions:

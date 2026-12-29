@@ -414,6 +414,12 @@ importers:
         specifier: 'catalog:'
         version: 5.9.2
 
+  packages/network:
+    dependencies:
+      '@livepeer/cli':
+        specifier: workspace:*
+        version: link:../cli
+
   packages/storage:
     devDependencies:
       '@types/node':

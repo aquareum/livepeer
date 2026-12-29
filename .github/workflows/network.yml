@@ -1,0 +1,50 @@
+name: Network
+
+# Builds the engine, discovery, clearinghouse and signer from their pins and starts them without Docker (packages/network),
+# on each kind of machine a desktop app would run them on. Not on Windows: the clearinghouse and signer don't run there
+# yet (R17 in docs/engine-requests.md). The wallet is made for the run and empty, and no job is run.
+# What is built is not kept or published: the clearinghouse has no licence that lets us hand it out (packages/network/README.md).
+on:
+  pull_request:
+    paths:
+      - packages/network/**
+      - packages/cli/lib/**
+      - deploy/config/**
+      - deploy/images/discovery/**
+      - release.config.json
+      - .github/workflows/network.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: network-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  start:
+    name: Build and start on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - run: pipx install uv
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --filter @livepeer/network...
+      - run: node packages/network/bin/livepeer-network.mjs build
+      - run: pnpm --filter @livepeer/network test
+        env:
+          # Without it a build that was found wanting would skip the test and pass.
+          LIVEPEER_NETWORK_REQUIRED: "1"
