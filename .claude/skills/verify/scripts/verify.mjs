@@ -165,6 +165,25 @@ const FLOWS = [
     },
   },
   {
+    name: "the console's chat switches a model off and on, each on a yes",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/chat`);
+      await settle(page);
+      const say = async (words) => {
+        await page.getByRole("textbox", { name: "Message" }).fill(words);
+        await page.keyboard.press("Enter");
+      };
+      await say("Switch off Image to video");
+      await page.getByRole("button", { name: "Switch off", exact: true }).click({ timeout: 20_000 });
+      await page.getByText("Switched off Image to video").waitFor({ timeout: 20_000 });
+      await say("Switch it back on");
+      await page.getByRole("button", { name: "Switch on", exact: true }).waitFor({ timeout: 20_000 });
+      await say("yes");
+      await page.getByText("Switched on Image to video").waitFor({ timeout: 20_000 });
+    },
+  },
+  {
     name: "chat answers a message",
     role: "user",
     async run(page) {

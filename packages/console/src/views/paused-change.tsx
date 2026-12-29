@@ -4,6 +4,7 @@ import { Button, Sheet } from "@livepeer/ui";
 import { Check, CircleAlert, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { useChat } from "../chat/chat-state";
 import { ConfirmInPlace, SetUpPasskey, type Confirming, type SettingUp } from "./confirm-in-place";
 
 /** What a change answered with that is shown once and kept nowhere. A `path` is shown as a link on this instance. */
@@ -60,6 +61,9 @@ export function PausedChange({ pending, finish, drop, confirming, setUp, childre
   const [shown, setShown] = useState<ChangeShown | null>(null);
   const [copied, setCopied] = useState(false);
   const begun = useRef(false);
+  const reread = useChat()?.reread;
+  const chat = useRef(reread);
+  chat.current = reread;
 
   const run = useCallback(async () => {
     setPhase({ kind: "running" });
@@ -74,6 +78,8 @@ export function PausedChange({ pending, finish, drop, confirming, setUp, childre
   useEffect(() => {
     if (phase.kind !== "settling") return;
     const show = () => {
+      // It may be one the chat offered, which then says that it was made.
+      chat.current?.();
       setPhase(phase.outcome ? { kind: "said", outcome: phase.outcome } : { kind: "idle" });
       if (phase.outcome?.ok) setMade(true);
       if (phase.outcome?.ok && phase.outcome.shown) setShown(phase.outcome.shown);
@@ -109,6 +115,7 @@ export function PausedChange({ pending, finish, drop, confirming, setUp, childre
   const again = first?.state === "confirmed" ? first.again : null;
   const decline = () => {
     setPhase({ kind: "idle" });
+    chat.current?.();
     void drop().catch(() => undefined);
   };
   const value = shown ? (shown.kind === "path" ? `${window.location.origin}${shown.value}` : shown.value) : "";
@@ -135,6 +142,7 @@ export function PausedChange({ pending, finish, drop, confirming, setUp, childre
           decline={() => {
             setDeclined(waiting.asked);
             setPhase({ kind: "said", outcome: { ok: false, message: NOT_MADE.cancelled } });
+            chat.current?.();
             void drop().catch(() => undefined);
           }}
         />

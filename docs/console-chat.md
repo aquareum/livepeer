@@ -3,11 +3,11 @@
 Someone who runs an instance asks how it is doing in plain words, and can make a video in the same place. It is one
 conversation in two sizes: the Chat page, and a panel beside a page, opened with Ask.
 
-Built in three parts. This is the first: answers and videos.
+Built in three parts. The first two are built.
 
 1. **Answers and videos** (built).
-2. **Changes that wait for a yes.** A set list of actions by role. Someone whose role doesn't allow one sends it to the
-   owners' Alerts, as an agent's proposal is (`docs/team-agents.md`, section 10).
+2. **Changes that wait for a yes** (built, section 6). A set list of actions by role. Someone whose role doesn't allow
+   one sends it to the owners' Alerts, as an agent's proposal is (`docs/team-agents.md`, section 10).
 3. **Logs, restarts and updates**, which need a small helper beside the app.
 
 Never: an open command line, or anything that reads or moves the wallet's keys.
@@ -62,6 +62,8 @@ results, keys and GPU operators' own error text don't.
 In `conversations`, with `place` saying where one is shown. A chat about the instance stays in the console. One that only
 made something is in Studio too, and what it made is in the person's Library either way.
 
+Where Studio is off there is no Library to open, so a video says "Kept in this chat" with a Download button under it.
+
 ## 5. How it looks
 
 The opening screen is the last seven days, a square a job, stacked where its time falls and coloured by what it made
@@ -82,7 +84,32 @@ The field says what can be asked about, and keeps still. In a conversation it sa
 job opens when pressed, and the last line leads to all of them on their own page, narrowed the same way. Earlier chats
 are behind the clock beside New chat, and deleting one asks first.
 
-## 6. Not known yet
+## 6. Changes
+
+"Switch off Text to video", "Give Priya $5". The chat answers with a card that says the change, what it means and two
+buttons: Not now, and one named for the change. Nothing happens until it is pressed, or the person types yes.
+
+- **What can be asked for** is the list agents on the team propose from (`PROPOSALS`): a model on or off, a model's
+  markup, suspending or resuming an account, credit, and cancelling a waiting job. Keys, the team, funding, settings and
+  the wallet aren't on it.
+- **Where it comes from.** The person's own words, read by us (`changeFromWords`), or the model's `change` where those
+  aren't plain enough. The console then finds the model, person or job, checks that the change would change something, and
+  writes the card. The model's words are never on it. A name that fits several asks which.
+- **Not after reading.** As with a video, `change` isn't offered once a turn has looked something up.
+- **Making it** (`makeChatChangeAction`). The browser sends which message, never the change: that is read from the stored
+  chat. The person's role has to allow it, and the changes that ask for a recent sign-in ask here too. It is made once, and
+  is on Activity under their name.
+- **It waits** for a day at most, and only as the newest thing said. After that the chat says to ask again.
+- **Where a role doesn't allow it**, the button is "Send to the owners". It goes on Alerts as "Ola wants to switch off Text to
+  video", and out by email as "Ola wants to switch off a model". An owner approves or declines it there, and the chat shows the answer. Ten a day each, and the
+  same one isn't sent twice while it waits.
+
+`apps/web/lib/console-chat/{changes,offered}.ts`, and `apps/web/lib/team-agents/findings.ts` for what is sent.
+
+## 7. Not known yet
+
+Changes have been made on sample data only. How often the network's models name one well isn't known; plain requests
+don't depend on it.
 
 What an answer costs on the live engine hasn't been measured, and only a few have been asked there. Whether the network's
 models can call tools themselves is Q29 in `docs/engine-requests.md`.

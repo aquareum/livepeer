@@ -1,4 +1,5 @@
 import { consoleChat } from "@/lib/console-chat";
+import { withAnswers } from "@/lib/console-chat/offered";
 import { requireOperator } from "@/lib/operator/client";
 
 export const dynamic = "force-dynamic";
@@ -16,5 +17,5 @@ export async function GET(request: Request): Promise<Response> {
   if (!conversation) return Response.json(null, { headers });
   const ids = conversation.messages.flatMap((message) => (message.role === "agent" ? message.generation_ids : []));
   const generations = (await Promise.all(ids.map((id) => client.getGeneration(id).then(({ data }) => data, () => null)))).filter((generation) => generation !== null);
-  return Response.json({ conversation, generations }, { headers });
+  return Response.json({ conversation: await withAnswers(conversation), generations }, { headers });
 }

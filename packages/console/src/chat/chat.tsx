@@ -1,14 +1,17 @@
 "use client";
 
-import type { AgentMessage, ConversationSummary, Found, FoundRow, Offer } from "@livepeer/api-client/types";
+import type { AgentMessage, ChangeOffer, ConversationSummary, Found, FoundRow, Offer } from "@livepeer/api-client/types";
 import { makes } from "@livepeer/api-client/makes";
+import { PROPOSALS } from "@livepeer/api-client/proposals";
 import { Button, EASE_OUT_EXPO, LAYOUT_SPRING, MakesIcon, Popover, PopoverContent, PopoverTrigger, cn } from "@livepeer/ui";
-import { ArrowRight, ArrowUp, Check, ChevronDown, Clapperboard, ExternalLink, HeartPulse, History, Maximize2, ReceiptText, SquarePen, Trash2, Activity, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, ChevronDown, Clapperboard, Download, ExternalLink, HeartPulse, History, Maximize2, ReceiptText, SquarePen, Trash2, Activity, Wallet, X, type LucideIcon } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { CHANGE, sentence } from "../components/alert-row";
 import { When } from "../components/when";
-import { useChat, type ChatState } from "./chat-state";
+import { useOperatorCan } from "../shell/role";
+import { useChat, type ChangeAnswer, type ChatState } from "./chat-state";
 import { Skyline, SkylineKey } from "./skyline";
 import { todayWords, type Lit } from "./week";
 
@@ -156,6 +159,56 @@ function OfferCard({ offer, onYes, onChange }: { offer: Offer; onYes: () => void
   );
 }
 
+/** A yes or a no written instead of pressed. Anything with more in it is a message of its own. */
+const SAID_YES = /^\W*(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|please do|confirm)(?:[\s,]+(?:please|go ahead|do it|thanks))?\W*$/i;
+const SAID_NO = /^\W*(?:no|nope|not now|never ?mind|don[’']?t|leave it)(?:[\s,]+(?:thanks|thank you))?\W*$/i;
+
+/** What became of a change, once it isn't waiting. */
+const ENDED: Record<Exclude<ChangeOffer["state"], "waiting" | "made">, (change: ChangeOffer) => string> = {
+  declined: () => "Nothing was changed.",
+  gone: () => "There was nothing left to change.",
+  sent: ({ answer }) => (answer === "approved" ? "Approved, and done." : answer === "declined" ? "Your team said no to this." : answer === "expired" ? "Nobody answered in 7 days, so nothing was changed." : "Sent to the owners. Their answer will show here."),
+};
+
+/**
+ * A change to the instance, which waits for a press. The words are the console's and what it is made to was found by
+ * the host. Someone whose role doesn't allow it can send it to someone who may.
+ */
+function ChangeCard({ id, change, open, chat }: { id: string; change: ChangeOffer; /** Whether it can still be answered. */ open: boolean; chat: ChatState }) {
+  const may = useOperatorCan()(PROPOSALS[change.change].needs);
+  const pressed = chat.pressed?.message === id ? chat.pressed : null;
+  const busy = pressed !== null && pressed.error === null;
+  const { icon: Icon, ask, doing } = CHANGE[change.change];
+  const waiting = change.state === "waiting" && open;
+  const made = change.state === "made" || change.answer === "approved";
+  const verb = change.change === "add_credit" ? `Add $${(change.amount ?? 0).toFixed(2)}` : change.change === "set_markup" ? `Set to ${change.amount}` : ask;
+  const main: ChangeAnswer = may ? "make" : "send";
+  const Mark = made ? Check : Icon;
+  return (
+    <motion.section {...RISE} layout aria-label={waiting ? "A change to make" : "A change"} className="rounded-card border border-hairline bg-card p-4">
+      <div className={cn("flex gap-3", change.state === "made" && "items-center")}>
+        <span aria-hidden className={cn("flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary transition-colors duration-300", made ? "text-foreground" : "text-muted-foreground")}>
+          <motion.span key={made ? "made" : "asked"} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}><Mark className="size-[18px]" strokeWidth={1.75} /></motion.span>
+        </span>
+        <div className="min-w-0 flex-1" aria-live="polite">
+          <p className={cn("text-[15px] font-semibold leading-[22px] [overflow-wrap:anywhere]", waiting || made ? "text-foreground" : "text-muted-foreground")}>{made ? sentence(change.did) : `${sentence(change.asks)}${waiting ? "?" : ""}`}</p>
+          {waiting ? <p className="mt-0.5 text-[13px] text-muted-foreground">{change.effect}</p> : change.state === "made" ? null : <p className="mt-0.5 text-[13px] text-muted-foreground">{change.state === "waiting" ? "Not answered, so nothing was changed." : ENDED[change.state](change)}</p>}
+        </div>
+      </div>
+      {waiting ? (
+        <>
+          {may ? null : <p className="mt-2 pl-12 text-[13px] text-muted-foreground">Your role can’t make this change. An owner can.</p>}
+          {pressed?.error ? <p role="alert" className="mt-3 text-[13px] text-destructive">{pressed.error}</p> : null}
+          <div className="mt-4 flex flex-wrap justify-end gap-2 max-md:[&>button]:flex-1">
+            <Button disabled={busy} onClick={() => chat.press(id, "decline")}>Not now</Button>
+            <Button variant="primary" disabled={busy} onClick={() => chat.press(id, main)}>{busy && pressed.answer !== "decline" ? (may ? doing : "Sending…") : may ? verb : "Send to the owners"}</Button>
+          </div>
+        </>
+      ) : null}
+    </motion.section>
+  );
+}
+
 function Answer({ message, last, chat, onChange }: { message: AgentMessage; last: boolean; chat: ChatState; onChange: () => void }) {
   // Only an answer that was waited for comes in with any motion.
   const arriving = useRef(message.state === "working").current;
@@ -166,6 +219,7 @@ function Answer({ message, last, chat, onChange }: { message: AgentMessage; last
   // "It shows here when it's made" is over once it is.
   const settled = made.length > 0 && made.length === message.generation_ids.length && made.every(({ state }) => state !== "queued" && state !== "running");
   const offer = last ? message.offer : undefined;
+  const file = kept && !chat.library ? made.map(chat.file).find((each) => each !== null) : null;
   return (
     <div className="flex flex-col gap-3">
       {message.state === "working" ? (
@@ -173,7 +227,9 @@ function Answer({ message, last, chat, onChange }: { message: AgentMessage; last
       ) : read.length > 0 ? (
         <div>{read.map((step) => <Read key={step.id} title={step.title} detail={step.detail} />)}</div>
       ) : null}
-      {offer ? (
+      {message.change ? (
+        <ChangeCard id={message.id} change={message.change} open={last} chat={chat} />
+      ) : offer ? (
         <OfferCard offer={offer} onYes={() => chat.send(YES)} onChange={onChange} />
       ) : message.text && !settled ? (
         <Words text={message.text} arriving={arriving} />
@@ -185,6 +241,15 @@ function Answer({ message, last, chat, onChange }: { message: AgentMessage; last
           <p className="mr-auto">Saved to your Library</p>
           <Button size="sm" asChild>
             <a href={chat.library}><ExternalLink aria-hidden className="size-3.5" />Open in Studio</a>
+          </Button>
+        </div>
+      ) : null}
+      {/* With no Studio there is no Library to find it in again, so it is theirs to keep from here. */}
+      {file ? (
+        <div className="flex max-w-[520px] flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+          <p className="mr-auto">Kept in this chat</p>
+          <Button size="sm" asChild>
+            <a href={file.href} download={file.name}><Download aria-hidden className="size-3.5" />Download</a>
           </Button>
         </div>
       ) : null}
@@ -276,12 +341,12 @@ function Earlier({ chat }: { chat: ChatState }) {
   );
 }
 
-function Composer({ chat, words, setWords, field, hint }: { chat: ChatState; words: string; setWords: (words: string) => void; field: React.RefObject<HTMLTextAreaElement | null>; hint: string }) {
+function Composer({ chat, say, words, setWords, field, hint }: { chat: ChatState; say: (words: string) => void; words: string; setWords: (words: string) => void; field: React.RefObject<HTMLTextAreaElement | null>; hint: string }) {
   const ready = words.trim() !== "" && !chat.busy;
   const [sent, setSent] = useState(0);
   const submit = () => {
     if (!ready) return;
-    chat.send(words);
+    say(words);
     setWords("");
     setSent((count) => count + 1);
   };
@@ -324,6 +389,7 @@ function Composer({ chat, words, setWords, field, hint }: { chat: ChatState; wor
 /** The chat, as a page or beside one. It is the same conversation in both. */
 export function Chat({ beside = false }: { beside?: boolean }) {
   const chat = useChat();
+  const can = useOperatorCan();
   const [words, setWords] = useState("");
   const [over, setOver] = useState<Idea | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -354,6 +420,13 @@ export function Chat({ beside = false }: { beside?: boolean }) {
   const start = (ask: string) => {
     setOver(null);
     chat.send(ask);
+  };
+  /** A yes or a no to a change that waits is the same as pressing it. */
+  const say = (text: string) => {
+    const waits = last?.role === "agent" && last.change?.state === "waiting" ? last.change : null;
+    if (last && waits && SAID_YES.test(text)) chat.press(last.id, can(PROPOSALS[waits.change].needs) ? "make" : "send");
+    else if (last && waits && SAID_NO.test(text)) chat.press(last.id, "decline");
+    else chat.send(text);
   };
   const about = (idea: Idea) => ({ onClick: () => start(idea.ask), onPointerEnter: (event: React.PointerEvent) => event.pointerType === "mouse" && setOver(idea), onPointerLeave: () => setOver(null), onFocus: () => setOver(idea), onBlur: () => setOver(null) });
   const pays = <p className="text-[12px] text-subtle-foreground">Answers are paid from Funding.</p>;
@@ -435,7 +508,7 @@ export function Chat({ beside = false }: { beside?: boolean }) {
           <motion.div layout="position" transition={{ layout: LAYOUT_SPRING }} className={cn("relative z-10 shrink-0", beside ? "px-3 pb-3" : "px-4 md:px-6", !beside && (empty ? "pb-0" : "pb-4 md:pb-5"))}>
             <div className="mx-auto w-full max-w-[720px]">
               {chat.error ? <p role="alert" className="mb-2 px-3 text-[13px] text-destructive">{chat.error}</p> : null}
-              <Composer chat={chat} words={words} setWords={setWords} field={field} hint={empty ? HINT : "Ask a follow-up"} />
+              <Composer chat={chat} say={say} words={words} setWords={setWords} field={field} hint={empty ? HINT : "Ask a follow-up"} />
               {empty && beside ? <div className="px-3 pt-3">{pays}</div> : null}
             </div>
           </motion.div>

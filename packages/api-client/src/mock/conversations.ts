@@ -2,6 +2,7 @@ import { completeRoute, routeAsText, type AgentRoute, type RouteOptions, type Ro
 import type {
   AgentMessage,
   AgentStep,
+  ChangeOffer,
   Character,
   CharacterCast,
   Conversation,
@@ -554,11 +555,12 @@ function resolveTurn(turn: StoredTurn): AgentMessage {
   const ended = turn.made.map((made) => readStoredGeneration(made.id));
   const nothingCame = ended.length > 0 && ended.every((made) => made?.state === "failed");
   const cancelled = nothingCame && ended.every((made) => made?.failure?.code === "cancelled");
-  const { found, offer, ...message } = turn.message;
+  const { found, offer, change, ...message } = turn.message;
   return {
     ...message,
     ...(done && found ? { found } : {}),
     ...(done && offer ? { offer } : {}),
+    ...(done && change ? { change } : {}),
     steps,
     state: done ? "done" : "working",
     text: done ? (cancelled ? CANCELLED_TURN : nothingCame ? NOTHING_CAME : turn.reply) : null,
@@ -640,6 +642,10 @@ export interface AgentThought {
   /** What was looked up on the way, in the console's chat, and what it found. */
   looked?: ScriptedStep[];
   found?: Found;
+  /** A change to the instance, waiting for a press, in the console's chat. */
+  change?: ChangeOffer;
+  /** Set when it is about the instance and read nothing, so that the conversation stays in the console. */
+  stays?: boolean;
 }
 
 /** Says on the turn what is being looked up, while the model works. */
@@ -746,7 +752,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
     });
   const work = agent
     .think(history, say)
-    .then(async ({ route: chosen, app, can = agent.can, apps = agent.apps, looked, found }) => {
+    .then(async ({ route: chosen, app, can = agent.can, apps = agent.apps, looked, found, change, stays }) => {
       const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
       const jobApp = route.action === "image" ? (can.image ? (apps?.image ?? "text-to-image") : undefined) : route.action === "video" && can.video ? apps?.video : undefined;
       if (!make || !jobApp || (route.action !== "image" && route.action !== "video")) {
@@ -754,20 +760,21 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
         // Something asked for and not made reads back as what was said about it, not as a thing made.
         const refused = planned.generate === 0 && route.action !== "reply" && route.action !== "ask";
         const carried: CarriedOut = { planned, ...(refused ? { said: { action: "reply", text: planned.reply } } : {}) };
-        return { route, app, carried, looked, found };
+        return { route, app, carried, looked, found, change, stays };
       }
       const request = realRequest(route.action, jobApp, agent.cast ? castPrompt(agent.cast, route.prompt) : route.prompt, input);
       // Started before the conversation is changed, which happens in one step and may be tried again.
       const carried = (request.kind === "video" || agent.desk) && agent.confirm && agent.quote ? await askFirst(request, input, agent.quote, agent.price) : await startJob(request, input, make, agent.price);
-      return { route, app, carried, looked, found };
+      return { route, app, carried, looked, found, change, stays };
     })
     .then(
-      ({ route, app, carried, looked, found }) =>
+      ({ route, app, carried, looked, found, change, stays }) =>
         finish((latest, current) => {
+          if (agent.desk && change) current.message.change = change;
           if (found) current.message.found = found;
           if (agent.desk && carried.offer) current.message.offer = carried.offer;
           // What was read is what the turn did, so it takes the place of the line about thinking.
-          if (looked?.length) {
+          if (looked?.length || stays) {
             latest.place = "console";
             latest.lookedUp = true;
           }
@@ -859,6 +866,39 @@ export async function readStoredConversation(scope: ConversationScope, conversat
 export async function listStoredConversations(scope: ConversationScope): Promise<ConversationSummary[]> {
   await tidy(scope);
   return scope.store.list({ userId: scope.owner.userId, workspaceId: scope.owner.workspace?.scope ?? null, place: scope.place ?? "studio" });
+}
+
+/** How long a change waits for a press. What was right yesterday may not be now. */
+export const CHANGE_WAITS_MS = 24 * 60 * 60_000;
+
+/** The change a message offers, as it is kept: one that waits is only still open on the newest message, and for a day. */
+const openChange = (record: ConversationRecord, messageId: string, now: number): boolean => {
+  const message = record.turns[messageId]?.message;
+  return message?.change?.state === "waiting" && record.messages.at(-1)?.id === messageId && now - Date.parse(message.created_at) < CHANGE_WAITS_MS;
+};
+
+/**
+ * Moves a change on, in one step, so that two presses at once make it once. A waiting one can be answered; one marked
+ * as made can only go back to waiting, or be found to be gone, by whoever tried to make it. Null when it wasn't there to be moved.
+ */
+export async function settleStoredChange(scope: ConversationScope, conversationId: string, messageId: string, to: ChangeOffer["state"]): Promise<ChangeOffer | null> {
+  if (!(await owned(scope, conversationId))) return null;
+  let moved: ChangeOffer | null = null;
+  await scope.store.update(conversationId, (record) => {
+    moved = null;
+    const turn = record.turns[messageId];
+    const change = turn?.message.change;
+    if (!turn || !change) return;
+    const failed = (to === "waiting" || to === "gone") && change.state === "made";
+    const unsent = to === "waiting" && change.state === "sent";
+    if (!failed && !unsent && !openChange(record, messageId, Date.now())) return;
+    change.state = to;
+    // The model reads what became of it, so it never says that something waits when it is done.
+    const became = { waiting: `Offered to ${change.asks}. It hasn't been answered.`, made: `They said yes, and the console ${change.did}.`, declined: `They decided not to ${change.asks}.`, sent: `Asked the team to ${change.asks}.`, gone: `Nothing was changed: there was nothing left to ${change.asks}.` };
+    turn.said = `reply\n${became[to]}`;
+    moved = { ...change };
+  });
+  return moved;
 }
 
 export async function deleteStoredConversation(scope: ConversationScope, conversationId: string): Promise<boolean> {

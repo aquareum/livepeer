@@ -7134,6 +7134,10 @@
             "$ref": "#/components/schemas/Offer",
             "description": "Something priced and waiting for a yes, in the console's chat."
           },
+          "change": {
+            "$ref": "#/components/schemas/ChangeOffer",
+            "description": "A change to the instance, in the console's chat. It is made only when the person presses for it."
+          },
           "elapsed_ms": {
             "type": "number"
           },
@@ -7347,6 +7351,83 @@
         ],
         "additionalProperties": false,
         "description": "What a picture or a video would be, and its price in words."
+      },
+      "ChangeOffer": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/AgentProposalChange"
+          },
+          "target": {
+            "type": "string",
+            "description": "A model's name on the network, an account's id or a job's."
+          },
+          "amount": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "asks": {
+            "type": "string",
+            "description": "\"switch off Text to video\"."
+          },
+          "did": {
+            "type": "string",
+            "description": "\"switched off Text to video\"."
+          },
+          "effect": {
+            "type": "string",
+            "description": "What it means for people, in a sentence or two."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "made",
+              "declined",
+              "sent",
+              "gone"
+            ]
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "approved",
+              "declined",
+              "expired",
+              null
+            ],
+            "description": "What the team answered one that was sent. Null until they do."
+          }
+        },
+        "required": [
+          "change",
+          "target",
+          "amount",
+          "asks",
+          "did",
+          "effect",
+          "state"
+        ],
+        "additionalProperties": false,
+        "description": "A change to the instance that the console's chat offers. What it is made to was found by the host and not by the model. Sent: it was put to the team by someone whose role doesn't allow it."
+      },
+      "AgentProposalChange": {
+        "type": "string",
+        "enum": [
+          "switch_model_off",
+          "switch_model_on",
+          "set_markup",
+          "suspend_account",
+          "resume_account",
+          "add_credit",
+          "cancel_job"
+        ],
+        "description": "A change an agent on the team can propose."
       },
       "ConversationSummary": {
         "type": "object",

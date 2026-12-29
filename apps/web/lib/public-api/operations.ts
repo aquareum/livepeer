@@ -91,6 +91,8 @@ export interface AgentFindingAccess {
   list(which?: "open" | "closed"): Promise<AgentFinding[]>;
   /** With the change it proposes, if it does. `client` only reads: it checks that there is something to change. Null when the agent is no longer on the team. */
   post(agentId: string, input: { title: string; detail: string }, asked?: { change: unknown; target: unknown; amount: unknown; client: OperatorClient }): Promise<AgentFinding | null>;
+  /** Puts a change to the team for someone on it whose role doesn't allow it. `detail` is how they asked, and `id` its own. Callers must have found what it is made to. */
+  request(actor: { userId: string; name: string }, change: ProposedChange, detail: string, id: string): Promise<AgentFinding>;
   find(id: string): Promise<AgentFinding | null>;
   /** Carries out what a finding proposes, once, with the client of whoever approved it. Callers must have checked that they may make the change themselves. */
   approve(actor: { userId: string; name: string }, id: string, client: OperatorClient): Promise<{ ok: true; finding: AgentFinding } | { ok: false; error: string }>;
@@ -150,7 +152,7 @@ export interface AgentAccess {
 }
 
 /** What an alert needs of something an agent on the team posted. */
-export type PostedFinding = Pick<AgentFinding, "agent" | "title" | "proposal">;
+export type PostedFinding = Pick<AgentFinding, "agent" | "by" | "title" | "proposal">;
 
 /** The instance's alerts to operators' phones, as the operations use them. */
 export interface AlertsAccess {
@@ -409,7 +411,7 @@ export const ALERT_CHOICES: ReadonlyArray<{ kind: OperatorAlertKind; label: stri
 ];
 
 /** What each person can be emailed and the webhook told of. A phone's console has nowhere to show what an agent found, so no phone is offered it. */
-export const TEAM_ALERT_CHOICES: ReadonlyArray<{ kind: TeamAlertKind; label: string }> = [...ALERT_CHOICES, { kind: "agent_finding", label: "An agent on the team finds something" }];
+export const TEAM_ALERT_CHOICES: ReadonlyArray<{ kind: TeamAlertKind; label: string }> = [...ALERT_CHOICES, { kind: "agent_finding", label: "An agent finds something, or someone asks for a change" }];
 
 /** A phone's alerts as its Alerts page reads them. It never holds the push token. */
 const alertsOf = async (context: Context, session: OperatorDeviceRecord, state: PhoneAlertState): Promise<OperatorAlerts> => ({

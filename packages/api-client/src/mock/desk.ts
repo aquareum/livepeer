@@ -15,8 +15,8 @@ export function deskFromWords(words: string, lookups: ReadonlyArray<DeskLookup>,
     const prompt = subject.charAt(0).toUpperCase() + subject.slice(1);
     return { action: VIDEO.test(words) ? "video" : "image", prompt };
   }
-  if (CHANGE.test(words)) return { action: "reply", text: "I can’t change anything from here yet. I can look things up for you, and tell you which page to change it on." };
+  if (CHANGE.test(words)) return { action: "reply", text: "I can’t change that from here. I can switch models on or off, set a markup, add to someone’s budget, suspend someone, or cancel a waiting job." };
   const lookup = lookups.find(({ asked }) => asked.test(words));
   if (lookup) return { action: "look", name: lookup.name, words };
-  return { action: "reply", text: "Ask me about jobs, spending, funding, models or GPU operators, and I’ll look. I can make a video or a picture too: say what it should show." };
+  return { action: "reply", text: "Ask me about jobs, spending, funding, models or GPU operators, and I’ll look. I can make a video or a picture too, or change something: “Switch off Text to video”." };
 }

@@ -1,4 +1,4 @@
-import { DESK_MAX_TOKENS, LOOKS_MAX, deskMessages, lookFromWords, parseDeskRoute, type Desk, type DeskFinding, type DeskRoute, type Looked } from "./agent/desk";
+import { DESK_MAX_TOKENS, LOOKS_MAX, changeFromWords, deskMessages, lookFromWords, parseDeskRoute, type Desk, type DeskChange, type DeskFinding, type DeskRoute, type Looked } from "./agent/desk";
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
@@ -17,6 +17,7 @@ import {
   deleteStoredConversation,
   listStoredConversations,
   readStoredConversation,
+  settleStoredChange,
   sendStoredMessage,
 } from "./mock/conversations";
 import { memoryStorage } from "@livepeer/storage/memory";
@@ -44,7 +45,7 @@ import { listedOnce } from "./generation/sizes";
 import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
 import { deskFromWords } from "./mock/desk";
-import { memoryConversations, step, type AgentOptions, type ConversationScope, type ConversationStore, type JobApps, type ScriptedStep, type Think } from "./mock/conversations";
+import { memoryConversations, step, type AgentOptions, type AgentThought, type ConversationScope, type ConversationStore, type JobApps, type ScriptedStep, type Think } from "./mock/conversations";
 import { isSessionApp, sessionAppsServing } from "@livepeer/config/session-apps";
 import type { Owner } from "./mock/shared";
 import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, madeJobs, noteCapabilityRun, quoteCredits, readStoredGeneration } from "./mock/store";
@@ -96,6 +97,7 @@ import type {
   CharacterInput,
   Conversation,
   ConversationSummary,
+  ChangeOffer,
   CreatedApiKey,
   CreditBalance,
   DataSource,
@@ -131,7 +133,7 @@ export * from "./types";
 export * from "./provider";
 export { DATA_SOURCES, isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 export { recent } from "./recent";
-export { type Desk, type DeskFinding, type DeskLookup } from "./agent/desk";
+export { type Desk, type DeskChange, type DeskFinding, type DeskLookup } from "./agent/desk";
 export { EngineError, type EngineConfig } from "./live/engine";
 export { quoteCredits } from "./mock/store";
 export { deleteStoredMedia, listStoredMedia } from "./mock/library";
@@ -315,6 +317,11 @@ export interface ApiClient {
   createConversation(input: SendMessageInput): Promise<Sourced<Conversation>>;
   sendMessage(conversationId: string, input: SendMessageInput): Promise<Sourced<Conversation | null>>;
   deleteConversation(id: string): Promise<Sourced<boolean>>;
+  /**
+   * Notes what became of a change the console's chat offered. It changes nothing on the instance. Null when it was
+   * answered already, waited too long, or isn't the person's.
+   */
+  settleChange(conversationId: string, messageId: string, to: ChangeOffer["state"]): Promise<Sourced<ChangeOffer | null>>;
   /**
    * Writes memories from the end of a conversation, for the person's device to keep (`docs/memory.md`). `known`
    * is what the device already keeps that is near it, so nothing is written twice. Nothing is stored here.
@@ -796,7 +803,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const again = (route: { name: string; words: string }, looked: ReadonlyArray<Looked>): boolean => looked.some(({ name, words }) => name === route.name && words.toLowerCase() === route.words.toLowerCase());
   const deskAgent = async (desk: Desk): Promise<AgentOptions> => {
     const sample = resolveSource("sendMessage", env) !== "live" || !engine;
+    const offered = (answer: DeskChange): AgentThought => {
+      if ("change" in answer) return { route: { action: "reply", text: `I can ${answer.change.asks}. ${answer.change.effect}` }, app: null, change: answer.change, stays: true };
+      return { route: "said" in answer ? { action: "reply", text: answer.said } : { action: "ask", text: "ask" in answer ? answer.ask : answer.missing }, app: null, stays: true };
+    };
     const think: Think = async (history, say) => {
+      // A change asked for in so many words needs no model to be understood, and works with none on offer.
+      const before = history.findLast(({ role }) => role === "assistant")?.content ?? "";
+      const asked = changeFromWords(history);
+      if (asked) await say("Finding what to change", "");
+      const direct = asked && (await desk.change(asked.change, asked.words, before));
+      if (direct && (sample || !("missing" in direct))) return offered(direct);
       // The chat's own key, so someone with no budget of their own still has answers. With nothing left in the chat's, it says so.
       const asking = sample ? null : { url: engine.url, token: await desk.key() };
       const apps = sample ? jobApps(["text-to-image"].find(offers), ["text-to-video"].find(offers)) : live ? await appsOnOffer() : jobApps(JOB_CANDIDATES.image[0], JOB_CANDIDATES.video[0]);
@@ -821,6 +838,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         } else {
           if (!found) await latency(400, 700);
           route = deskFromWords(last, desk.lookups, found);
+        }
+        // Never after something was read: what is in it is other people's words.
+        if (route?.action === "change") {
+          if (looked.length === 0) return { ...offered(await desk.change(route.change, route.words, before)), app };
+          route = null;
         }
         const lookup = route?.action === "look" ? desk.lookups.find(({ name }) => name === (route as { name: string }).name) : undefined;
         if (route?.action === "look" && lookup && looked.length < LOOKS_MAX) {
@@ -1231,6 +1253,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async deleteConversation(id) {
       await latency(80, 160);
       return mock(await deleteStoredConversation(chats, id));
+    },
+    async settleChange(conversationId, messageId, to) {
+      return mock(await settleStoredChange(chats, conversationId, messageId, to));
     },
 
     async listMedia(filter) {

@@ -30,9 +30,15 @@ export interface ConsoleChatProps {
   tile: (generation: Generation) => ReactNode;
   /** Where what is made here is kept. Null where people have no Studio. */
   library: string | null;
+  /** The file something made here became, and the name it is saved under. Null until there is one. */
+  file: (generation: Generation) => { href: string; name: string } | null;
+  /** The answers to a change the chat offers: make it, leave it, or send it to someone who may. */
+  change: Readonly<Record<ChangeAnswer, (at: { chat: string; message: string }) => Promise<{ ok: true } | { ok: false; error: string }>>>;
 }
 
-export interface ChatState extends Omit<ConsoleChatProps, "ask" | "read" | "recent"> {
+export type ChangeAnswer = "make" | "decline" | "send";
+
+export interface ChatState extends Omit<ConsoleChatProps, "ask" | "read" | "recent" | "change"> {
   conversation: Conversation | null;
   generations: Readonly<Record<string, Generation>>;
   /** What was just sent and hasn't come back yet. */
@@ -46,6 +52,12 @@ export interface ChatState extends Omit<ConsoleChatProps, "ask" | "read" | "rece
   /** An earlier conversation is being read, or couldn't be. */
   opening: "reading" | "missing" | null;
   error: string | null;
+  /** The answer to a change that is on its way, and why the last one didn't go through. */
+  pressed: { message: string; answer: ChangeAnswer; error: string | null } | null;
+  /** Answers a change that a message offers. */
+  press: (message: string, answer: ChangeAnswer) => void;
+  /** Reads the conversation again, after something outside the chat changed it. */
+  reread: () => void;
   send: (text: string) => void;
   open: (id: string) => void;
   fresh: () => void;
@@ -76,6 +88,7 @@ export function ChatProvider({ chat, pathname, children }: { chat: ConsoleChatPr
   const [sending, setSending] = useState<string | null>(null);
   const [opening, setOpening] = useState<ChatState["opening"]>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pressed, setPressed] = useState<ChatState["pressed"]>(null);
   const [week, setWeek] = useState<Week | null>(null);
   const [beside, setBeside] = useState(false);
   const [ideas, setIdeas] = useState<ReadonlyArray<string>>(NONE);
@@ -114,6 +127,32 @@ export function ChatProvider({ chat, pathname, children }: { chat: ConsoleChatPr
     };
   }, [id, answering, making, take]);
 
+  const reread = useCallback(async () => {
+    if (!id) return;
+    const turn = shown.current;
+    const read = await calls.current?.read(id).catch(() => null);
+    if (turn !== shown.current) return;
+    if (read) take(read);
+    setPressed((current) => (current?.error ? current : null));
+  }, [id, take]);
+
+  const press = useCallback(
+    (message: string, answer: ChangeAnswer) => {
+      if (!id || (pressed && !pressed.error)) return;
+      const turn = shown.current;
+      setPressed({ message, answer, error: null });
+      void calls.current?.change[answer]({ chat: id, message })
+        .catch(() => ({ ok: false as const, error: "That didn’t go through. Look at the page before trying again." }))
+        // Nothing comes back from one that waits for its person to confirm it is them. It is read again once they have (`PausedChange`).
+        .then((result: { ok: true } | { ok: false; error: string } | undefined) => {
+          if (turn !== shown.current) return;
+          if (result && !result.ok) setPressed({ message, answer, error: result.error });
+          void reread();
+        });
+    },
+    [id, pressed, reread],
+  );
+
   const readWeek = useCallback(() => {
     // It is only drawn beside words that say the same, so one that can't be read is left out.
     void calls.current?.recent().then(setWeek, () => {});
@@ -125,6 +164,7 @@ export function ChatProvider({ chat, pathname, children }: { chat: ConsoleChatPr
     setSending(null);
     setOpening(null);
     setError(null);
+    setPressed(null);
   }, []);
 
   const send = useCallback(
@@ -166,8 +206,8 @@ export function ChatProvider({ chat, pathname, children }: { chat: ConsoleChatPr
   );
 
   const value = useMemo<ChatState | null>(
-    () => chat && { earlier: chat.earlier, remove: chat.remove, href: chat.href, go: chat.go, jobHref: chat.jobHref, tile: chat.tile, library: chat.library, conversation, generations, sending, busy: sending !== null || answering, week, readWeek, opening, error, send, open, fresh, beside, setBeside, ideas, setIdeas },
-    [chat, conversation, generations, sending, answering, week, readWeek, opening, error, send, open, fresh, beside, ideas],
+    () => chat && { earlier: chat.earlier, remove: chat.remove, href: chat.href, go: chat.go, jobHref: chat.jobHref, tile: chat.tile, library: chat.library, file: chat.file, pressed, press, reread: () => void reread(), conversation, generations, sending, busy: sending !== null || answering, week, readWeek, opening, error, send, open, fresh, beside, setBeside, ideas, setIdeas },
+    [chat, pressed, press, reread, conversation, generations, sending, answering, week, readWeek, opening, error, send, open, fresh, beside, ideas],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

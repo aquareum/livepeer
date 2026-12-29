@@ -442,6 +442,8 @@ export const teamAgentFindings = pgTable(
     id: text("id").primaryKey(),
     agentId: text("agent_id").notNull(),
     agentName: text("agent_name").notNull(),
+    /** Whether someone on the team asked for it in the console's chat. `agent_id` and `agent_name` are then theirs. */
+    byPerson: boolean("by_person").notNull().default(false),
     /** The agent's own words, both of them, as plain text. */
     title: text("title").notNull(),
     detail: text("detail").notNull(),

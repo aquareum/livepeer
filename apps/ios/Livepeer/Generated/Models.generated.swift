@@ -523,6 +523,8 @@ struct AgentMessage: Codable, Sendable, Hashable {
     var found: Found?
     /// Something priced and waiting for a yes, in the console's chat.
     var offer: Offer?
+    /// A change to the instance, in the console's chat. It is made only when the person presses for it.
+    var change: ChangeOffer?
     var elapsedMs: Double
     var createdAt: String
 
@@ -536,6 +538,7 @@ struct AgentMessage: Codable, Sendable, Hashable {
         case analysis
         case found
         case offer
+        case change
         case elapsedMs = "elapsed_ms"
         case createdAt = "created_at"
     }
@@ -635,6 +638,67 @@ struct Offer: Codable, Sendable, Hashable {
     var prompt: String
     var spec: String
     var price: String
+}
+
+enum ChangeOfferState: String, Codable, Sendable, Hashable, CaseIterable {
+    case waiting = "waiting"
+    case made = "made"
+    case declined = "declined"
+    case sent = "sent"
+    case gone = "gone"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// What the team answered one that was sent. Null until they do.
+enum ChangeOfferAnswer: String, Codable, Sendable, Hashable, CaseIterable {
+    case approved = "approved"
+    case declined = "declined"
+    case expired = "expired"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// A change to the instance that the console's chat offers. What it is made to was found by the host and not by the model. Sent: it was put to the team by someone whose role doesn't allow it.
+struct ChangeOffer: Codable, Sendable, Hashable {
+    var change: AgentProposalChange
+    /// A model's name on the network, an account's id or a job's.
+    var target: String
+    var amount: Double?
+    /// "switch off Text to video".
+    var asks: String
+    /// "switched off Text to video".
+    var did: String
+    /// What it means for people, in a sentence or two.
+    var effect: String
+    var state: ChangeOfferState
+    /// What the team answered one that was sent. Null until they do.
+    var answer: ChangeOfferAnswer?
+}
+
+/// A change an agent on the team can propose.
+enum AgentProposalChange: String, Codable, Sendable, Hashable, CaseIterable {
+    case switchModelOff = "switch_model_off"
+    case switchModelOn = "switch_model_on"
+    case setMarkup = "set_markup"
+    case suspendAccount = "suspend_account"
+    case resumeAccount = "resume_account"
+    case addCredit = "add_credit"
+    case cancelJob = "cancel_job"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
 }
 
 struct ConversationSummary: Codable, Sendable, Hashable {
