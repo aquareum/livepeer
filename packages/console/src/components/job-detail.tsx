@@ -1,7 +1,7 @@
 "use client";
 
 import { costClasses, giveBack, ranMs, resultHold, waitedMs, wasCancelled, whatHappened, type EngineJob, type OperatorJobDetail } from "@livepeer/api-client";
-import { Button, cn } from "@livepeer/ui";
+import { Button, cn, useCopied } from "@livepeer/ui";
 import { Check, ChevronDown, Copy } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
@@ -177,14 +177,9 @@ function Closer({ job, detail }: { job: EngineJob; detail: OperatorJobDetail | n
 }
 
 function CopyId({ id }: { id: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    await navigator.clipboard.writeText(id);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+  const { copied, copy } = useCopied(id);
   return (
-    <button type="button" aria-label={copied ? "Copied" : "Copy job id"} onClick={() => void copy()} className="group/copy inline-flex max-w-full items-start gap-1.5 text-left font-mono text-[12px]">
+    <button type="button" aria-label={copied ? "Copied" : "Copy job id"} onClick={copy} className="group/copy inline-flex max-w-full items-start gap-1.5 text-left font-mono text-[12px]">
       <span className="min-w-0 break-all">{id}</span>
       <span aria-hidden className="mt-[3px] shrink-0 text-muted-foreground transition-colors duration-150 group-hover/copy:text-foreground [&_svg]:size-3">{copied ? <Check /> : <Copy />}</span>
     </button>

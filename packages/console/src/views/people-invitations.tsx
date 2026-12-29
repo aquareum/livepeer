@@ -1,7 +1,7 @@
 "use client";
 
 import { MAX_INVITATION_DAYS, MAX_INVITATION_LABEL, MAX_INVITATION_USES, INVITATION_DAYS, type NewPersonInvitation, type PersonInvitation } from "@livepeer/api-client";
-import { Badge, Button, Field, Input, Sheet } from "@livepeer/ui";
+import { Badge, Button, Field, Input, Sheet, useCopied } from "@livepeer/ui";
 import { Check, Copy, UserPlus } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
@@ -76,9 +76,9 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
   const [revoking, setRevoking] = useState<PersonInvitationRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   // Only read once a link exists, which is after a click, so the address is the browser's own.
   const link = draft?.made ? `${origin || window.location.origin}${draft.made.path}` : "";
+  const { copied, copy } = useCopied(link);
 
   const open = () => {
     setError(null);
@@ -86,7 +86,6 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
   };
   const close = () => {
     setDraft(null);
-    setCopied(false);
     setError(null);
   };
 
@@ -119,11 +118,7 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
       <div className="flex gap-2">
         <Button
           className="flex-1"
-          onClick={async () => {
-            await navigator.clipboard.writeText(link);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          }}
+          onClick={copy}
         >
           {copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy link"}
         </Button>
