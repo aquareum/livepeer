@@ -3,6 +3,8 @@
 import type { Conversation, ConversationSummary, Generation, Message } from "@livepeer/api-client/types";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import type { Week } from "./week";
+
 /** A conversation, and what has been made in it as it stands now. */
 export interface ChatRead {
   conversation: Conversation;
@@ -17,6 +19,8 @@ export interface ConsoleChatProps {
   /** The person's own, newest first. */
   earlier: () => Promise<ConversationSummary[]>;
   remove: (id: string) => Promise<void>;
+  /** The last seven days of jobs, for the chat to draw. */
+  recent: () => Promise<Week>;
   /** The chat's own page, and how it is opened. */
   href: string;
   go: (href: string) => void;
@@ -26,13 +30,17 @@ export interface ConsoleChatProps {
   library: string | null;
 }
 
-export interface ChatState extends Omit<ConsoleChatProps, "ask" | "read"> {
+export interface ChatState extends Omit<ConsoleChatProps, "ask" | "read" | "recent"> {
   conversation: Conversation | null;
   generations: Readonly<Record<string, Generation>>;
   /** What was just sent and hasn't come back yet. */
   sending: string | null;
   /** Whether an answer is on its way, so that nothing else is sent meanwhile. */
   busy: boolean;
+  /** The last seven days, once they have been read. */
+  week: Week | null;
+  /** Reads them again. What is there stays until they come. */
+  readWeek: () => void;
   /** An earlier conversation is being read, or couldn't be. */
   opening: "reading" | "missing" | null;
   error: string | null;
@@ -66,6 +74,7 @@ export function ChatProvider({ chat, pathname, children }: { chat: ConsoleChatPr
   const [sending, setSending] = useState<string | null>(null);
   const [opening, setOpening] = useState<ChatState["opening"]>(null);
   const [error, setError] = useState<string | null>(null);
+  const [week, setWeek] = useState<Week | null>(null);
   const [beside, setBeside] = useState(false);
   const [ideas, setIdeas] = useState<ReadonlyArray<string>>(NONE);
   /** Counts the conversations shown, so an answer to one that was left is dropped. */
@@ -102,6 +111,11 @@ export function ChatProvider({ chat, pathname, children }: { chat: ConsoleChatPr
       clearTimeout(timer);
     };
   }, [id, answering, making, take]);
+
+  const readWeek = useCallback(() => {
+    // It is only drawn beside words that say the same, so one that can't be read is left out.
+    void calls.current?.recent().then(setWeek, () => {});
+  }, []);
 
   const fresh = useCallback(() => {
     shown.current += 1;
@@ -150,8 +164,8 @@ export function ChatProvider({ chat, pathname, children }: { chat: ConsoleChatPr
   );
 
   const value = useMemo<ChatState | null>(
-    () => chat && { earlier: chat.earlier, remove: chat.remove, href: chat.href, go: chat.go, tile: chat.tile, library: chat.library, conversation, generations, sending, busy: sending !== null || answering, opening, error, send, open, fresh, beside, setBeside, ideas, setIdeas },
-    [chat, conversation, generations, sending, answering, opening, error, send, open, fresh, beside, ideas],
+    () => chat && { earlier: chat.earlier, remove: chat.remove, href: chat.href, go: chat.go, tile: chat.tile, library: chat.library, conversation, generations, sending, busy: sending !== null || answering, week, readWeek, opening, error, send, open, fresh, beside, setBeside, ideas, setIdeas },
+    [chat, conversation, generations, sending, answering, week, readWeek, opening, error, send, open, fresh, beside, ideas],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

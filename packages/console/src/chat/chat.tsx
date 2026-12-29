@@ -2,29 +2,76 @@
 
 import type { AgentMessage, ConversationSummary, FoundRow, Offer } from "@livepeer/api-client/types";
 import { makes } from "@livepeer/api-client/makes";
-import { Button, EASE_OUT_EXPO, MakesIcon, Popover, PopoverContent, PopoverTrigger, cn } from "@livepeer/ui";
+import { Button, EASE_OUT_EXPO, LAYOUT_SPRING, MakesIcon, Popover, PopoverContent, PopoverTrigger, cn } from "@livepeer/ui";
 import { ArrowUp, Check, ChevronDown, Clapperboard, ExternalLink, HeartPulse, Maximize2, ReceiptText, SquarePen, Trash2, Activity, Wallet, X, type LucideIcon } from "lucide-react";
-import { motion } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { When } from "../components/when";
 import { useChat, type ChatState } from "./chat-state";
+import { Skyline } from "./skyline";
+import { todayWords, type Lit } from "./week";
 
-const IDEAS: ReadonlyArray<{ ask: string; icon: LucideIcon }> = [
-  { ask: "Why did jobs fail this week?", icon: Activity },
-  { ask: "Who spent the most this week?", icon: ReceiptText },
-  { ask: "How much is left in Funding?", icon: Wallet },
-  { ask: "Is everything running well?", icon: HeartPulse },
-  { ask: "Make a video of a sailboat at golden hour", icon: Clapperboard },
+interface Idea {
+  ask: string;
+  icon: LucideIcon;
+  /** The squares of the week it is about. */
+  lit: Lit;
+}
+const IDEAS: readonly [Idea, ...Idea[]] = [
+  { ask: "Why did jobs fail this week?", icon: Activity, lit: "failed" },
+  { ask: "Who spent the most this week?", icon: ReceiptText, lit: "top" },
+  { ask: "Is everything running well?", icon: HeartPulse, lit: "now" },
+  { ask: "How much is left in Funding?", icon: Wallet, lit: null },
+  { ask: "Make a video of a sailboat at golden hour", icon: Clapperboard, lit: "video" },
 ];
+/** What the field suggests in turn: other things to ask than the ones on show. */
+const EXAMPLES: readonly [Omit<Idea, "icon">, ...Array<Omit<Idea, "icon">>] = [
+  { ask: "Make a picture of a red fox", lit: "image" },
+  { ask: "Which model fails the most?", lit: "failed" },
+  { ask: "What is waiting right now?", lit: "now" },
+];
+/** What a page's own questions light. The rest light nothing. */
+const litBy = (ask: string): Lit => (/fail/i.test(ask) ? "failed" : /waiting|running/i.test(ask) ? "now" : /who spent/i.test(ask) ? "top" : null);
+/** How long each example stays in the field. */
+const EXAMPLE_MS = 3_200;
 const YES = "Yes, make it.";
 const LONGEST = 2000;
 
 const ROUND = "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-[background-color,color,transform] duration-150 hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.92] [&_svg]:size-[17px]";
 const RISE = { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.36, ease: EASE_OUT_EXPO } } as const;
 
-function Spinner() {
-  return <span aria-hidden className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-hairline border-t-foreground motion-reduce:[animation-duration:2.4s]" />;
+/** Nine squares thinking it over. */
+function Thinking({ children }: { children: string }) {
+  return (
+    <p data-thinking className="flex min-h-7 items-center gap-2.5 text-[13px] text-muted-foreground">
+      <span aria-hidden className="grid shrink-0 grid-cols-3 gap-[2px]">
+        {Array.from({ length: 9 }, (_, index) => (
+          <span key={index} className="size-[4px] rounded-[1px] bg-foreground opacity-20 animate-[square-think_1.3s_ease-in-out_infinite]" style={{ animationDelay: `${((index % 3) + Math.floor(index / 3)) * 110}ms` }} />
+        ))}
+      </span>
+      <span className="grid">
+        <AnimatePresence initial={false}>
+          <motion.span key={children} initial={{ opacity: 0, y: 7, filter: "blur(3px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -7, filter: "blur(3px)" }} transition={{ duration: 0.3, ease: EASE_OUT_EXPO }} className="col-start-1 row-start-1">{children}</motion.span>
+        </AnimatePresence>
+      </span>
+    </p>
+  );
+}
+
+/** An answer that comes in word by word as it lands, and is simply there when come back to. */
+function Words({ text, arriving }: { text: string; arriving: boolean }) {
+  const className = "whitespace-pre-wrap text-[15px] leading-6 text-foreground [overflow-wrap:anywhere]";
+  if (!arriving) return <p className={className}>{text}</p>;
+  const parts = text.split(/(?<=\s)/);
+  const gap = Math.min(0.028, 0.9 / parts.length);
+  return (
+    <p className={className}>
+      {parts.map((part, index) => (
+        <motion.span key={index} initial={{ opacity: 0, filter: "blur(4px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} transition={{ duration: 0.36, ease: EASE_OUT_EXPO, delay: index * gap }}>{part}</motion.span>
+      ))}
+    </p>
+  );
 }
 
 /** One thing that was read for the answer. What it covered is a press away. */
@@ -42,20 +89,32 @@ function Read({ title, detail }: { title: string; detail: string }) {
   );
 }
 
-function Rows({ rows }: { rows: ReadonlyArray<FoundRow> }) {
+/** The figures under an answer. Where it is about jobs, the week is drawn over them with those jobs lit. */
+function Rows({ rows, jobs, chat, arriving }: { rows: ReadonlyArray<FoundRow>; jobs: ReadonlyArray<string>; chat: ChatState; arriving: boolean }) {
+  const { week, readWeek } = chat;
+  const about = useMemo(() => new Set(jobs), [jobs]);
+  const some = jobs.length > 0;
+  useEffect(() => {
+    if (some && !week) readWeek();
+  }, [some, week, readWeek]);
+  const drawn = some && week !== null && week.jobs.some(({ id }) => about.has(id));
+  const from = arriving ? { opacity: 0, y: 8 } : false;
   return (
-    <motion.ul {...RISE} className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-card text-[13px]">
-      {rows.map((row, index) => (
-        <li key={index} className="flex min-h-11 items-center gap-3 px-4 py-2">
-          {row.app ? <MakesIcon makes={makes(row.app)} /> : null}
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-foreground">{row.label}</span>
-            {row.note ? <span className="block text-[12px] text-muted-foreground">{row.note}</span> : null}
-          </span>
-          <span className="shrink-0 tabular-nums text-muted-foreground">{row.value}</span>
-        </li>
-      ))}
-    </motion.ul>
+    <motion.div initial={arriving ? { opacity: 0, y: 12 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.44, ease: EASE_OUT_EXPO, delay: 0.16 }} className="overflow-hidden rounded-card border border-hairline bg-card text-[13px]">
+      {drawn ? <Skyline week={week} jobs={about} className="h-[92px] border-b border-hairline px-4 pt-3" /> : null}
+      <ul className="divide-y divide-hairline">
+        {rows.map((row, index) => (
+          <motion.li key={index} initial={from} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE_OUT_EXPO, delay: 0.24 + index * 0.05 }} className="flex min-h-11 items-center gap-3 px-4 py-2">
+            {row.app ? <MakesIcon makes={makes(row.app)} /> : null}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-foreground">{row.label}</span>
+              {row.note ? <span className="block text-[12px] text-muted-foreground">{row.note}</span> : null}
+            </span>
+            <span className="shrink-0 tabular-nums text-muted-foreground">{row.value}</span>
+          </motion.li>
+        ))}
+      </ul>
+    </motion.div>
   );
 }
 
@@ -78,6 +137,8 @@ function OfferCard({ offer, onYes, onChange }: { offer: Offer; onYes: () => void
 }
 
 function Answer({ message, last, chat, onChange }: { message: AgentMessage; last: boolean; chat: ChatState; onChange: () => void }) {
+  // Only an answer that was waited for comes in with any motion.
+  const arriving = useRef(message.state === "working").current;
   const read = message.steps.filter((step) => step.kind === "tool" && step.app === null && step.state === "done");
   const running = message.steps.find((step) => step.state === "running");
   const made = message.generation_ids.flatMap((id) => chat.generations[id] ?? []);
@@ -86,19 +147,16 @@ function Answer({ message, last, chat, onChange }: { message: AgentMessage; last
   return (
     <div className="flex flex-col gap-3">
       {message.state === "working" ? (
-        <p className="flex min-h-7 items-center gap-2 text-[13px] text-muted-foreground">
-          <Spinner />
-          {running && running.kind === "tool" ? running.title : "Thinking"}
-        </p>
+        <Thinking>{running && running.kind === "tool" ? running.title : "Thinking"}</Thinking>
       ) : read.length > 0 ? (
         <div>{read.map((step) => <Read key={step.id} title={step.title} detail={step.detail} />)}</div>
       ) : null}
       {offer ? (
         <OfferCard offer={offer} onYes={() => chat.send(YES)} onChange={onChange} />
       ) : message.text ? (
-        <motion.p {...RISE} className="whitespace-pre-wrap text-[15px] leading-6 text-foreground [overflow-wrap:anywhere]">{message.text}</motion.p>
+        <Words text={message.text} arriving={arriving} />
       ) : null}
-      {message.found && message.found.rows.length > 0 ? <Rows rows={message.found.rows} /> : null}
+      {message.found && message.found.rows.length > 0 ? <Rows rows={message.found.rows} jobs={message.found.jobs} chat={chat} arriving={arriving} /> : null}
       {made.map((generation) => <div key={generation.id} className="max-w-[520px]">{chat.tile(generation)}</div>)}
       {kept && chat.library ? (
         <div className="flex max-w-[520px] flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
@@ -191,12 +249,14 @@ function Earlier({ chat, small }: { chat: ChatState; small: boolean }) {
   );
 }
 
-function Composer({ chat, words, setWords, field }: { chat: ChatState; words: string; setWords: (words: string) => void; field: React.RefObject<HTMLTextAreaElement | null> }) {
+function Composer({ chat, words, setWords, field, example }: { chat: ChatState; words: string; setWords: (words: string) => void; field: React.RefObject<HTMLTextAreaElement | null>; example: string }) {
   const ready = words.trim() !== "" && !chat.busy;
+  const [sent, setSent] = useState(0);
   const submit = () => {
     if (!ready) return;
     chat.send(words);
     setWords("");
+    setSent((count) => count + 1);
   };
   return (
     <form
@@ -204,40 +264,68 @@ function Composer({ chat, words, setWords, field }: { chat: ChatState; words: st
         event.preventDefault();
         submit();
       }}
-      className="flex items-end gap-1.5 rounded-[28px] border border-hairline bg-card p-2 transition-colors focus-within:border-input"
+      className="flex items-end gap-1.5 rounded-[28px] border border-hairline bg-card p-2 shadow-float transition-colors focus-within:border-input"
     >
-      {/* As tall as what is written in it. A field under 16px would make a phone zoom in. */}
-      <textarea
-        ref={field}
-        rows={1}
-        value={words}
-        maxLength={LONGEST}
-        aria-label="Message"
-        placeholder="Ask, or make a video"
-        onChange={(event) => setWords(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          submit();
-        }}
-        className="max-h-[140px] min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-[16px] leading-6 text-foreground outline-none [field-sizing:content] placeholder:text-subtle-foreground"
-      />
-      <button type="submit" aria-label="Send" disabled={!ready} className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground outline-none transition-[background-color,color,transform] duration-150 enabled:active:scale-[0.92] focus-visible:ring-1 focus-visible:ring-ring disabled:bg-hover disabled:text-subtle-foreground">
-        <ArrowUp aria-hidden className="size-[18px]" />
+      <div className="relative min-w-0 flex-1">
+        {words === "" ? (
+          <span aria-hidden className="pointer-events-none absolute inset-0 grid overflow-hidden px-3 py-2 text-[16px] leading-6 text-subtle-foreground">
+            <AnimatePresence initial={false}>
+              <motion.span key={example} initial={{ opacity: 0, y: 14, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -14, filter: "blur(4px)" }} transition={{ duration: 0.44, ease: EASE_OUT_EXPO }} className="col-start-1 row-start-1 truncate">{example}</motion.span>
+            </AnimatePresence>
+          </span>
+        ) : null}
+        {/* As tall as what is written in it. A field under 16px would make a phone zoom in. */}
+        <textarea
+          ref={field}
+          rows={1}
+          value={words}
+          maxLength={LONGEST}
+          aria-label="Message"
+          onChange={(event) => setWords(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            submit();
+          }}
+          className="relative block max-h-[140px] min-h-10 w-full resize-none bg-transparent px-3 py-2 text-[16px] leading-6 text-foreground outline-none [field-sizing:content]"
+        />
+      </div>
+      <button type="submit" aria-label="Send" disabled={!ready} className="relative inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-primary-foreground outline-none transition-[background-color,color,transform] duration-200 enabled:active:scale-[0.92] focus-visible:ring-1 focus-visible:ring-ring disabled:bg-hover disabled:text-subtle-foreground">
+        {/* The arrow leaves with what was written, and the next one comes up behind it. */}
+        <AnimatePresence initial={false}>
+          <motion.span key={sent} initial={{ y: 30 }} animate={{ y: 0 }} exit={{ y: -30 }} transition={{ duration: 0.42, ease: EASE_OUT_EXPO }} className="absolute"><ArrowUp aria-hidden className="size-[18px]" /></motion.span>
+        </AnimatePresence>
       </button>
     </form>
   );
+}
+
+/** Starts on the last example with the whole week in colour, shows each once, and stays there. Stops for good once someone starts on something. */
+function useExamples(count: number, on: boolean): { index: number; resting: boolean } {
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (!on || at > count || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setTimeout(() => setAt(at + 1), EXAMPLE_MS);
+    return () => clearTimeout(timer);
+  }, [at, count, on]);
+  return { index: at > 0 && at <= count ? at - 1 : count - 1, resting: at === 0 || at > count || !on };
 }
 
 /** The chat, as a page or beside one. It is the same conversation in both. */
 export function Chat({ beside = false }: { beside?: boolean }) {
   const chat = useChat();
   const [words, setWords] = useState("");
+  const [over, setOver] = useState<Idea | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const messages = chat?.conversation?.messages ?? [];
   const last = messages.at(-1);
   const made = chat ? Object.keys(chat.generations).length : 0;
+  const empty = messages.length === 0 && (chat?.sending ?? null) === null && (chat?.opening ?? null) === null;
+  const pageIdeas = chat?.ideas;
+  const ideas = useMemo<ReadonlyArray<Idea>>(() => (beside && pageIdeas && pageIdeas.length > 0 ? pageIdeas.map((ask) => ({ ask, icon: Activity, lit: litBy(ask) })) : IDEAS), [beside, pageIdeas]);
+  const example = useExamples(EXAMPLES.length, empty && words === "" && over === null);
+  const shown = EXAMPLES[example.index] ?? EXAMPLES[0];
   const moment = `${messages.length} ${last?.role === "agent" ? `${last.state} ${last.steps.length}` : ""} ${chat?.sending ?? ""} ${made}`;
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -246,85 +334,111 @@ export function Chat({ beside = false }: { beside?: boolean }) {
     // On a phone it would bring up the keyboard over what there is to ask.
     if (window.matchMedia("(hover: hover)").matches) field.current?.focus({ preventScroll: true });
   }, []);
+  const readWeek = chat?.readWeek;
+  useEffect(() => {
+    if (empty) readWeek?.();
+  }, [empty, readWeek]);
   if (!chat) return null;
 
-  const empty = messages.length === 0 && chat.sending === null && chat.opening === null;
-  const ideas = beside && chat.ideas.length > 0 ? chat.ideas.map((ask) => ({ ask, icon: Activity as LucideIcon })) : IDEAS;
-  const composer = <Composer chat={chat} words={words} setWords={setWords} field={field} />;
-  const wrong = chat.error ? <p role="alert" className="mb-2 px-3 text-[13px] text-destructive">{chat.error}</p> : null;
-  const hello = <p className={cn("font-semibold tracking-[-0.022em]", beside ? "mb-2 px-2 text-[22px] leading-[30px]" : "mb-5 text-[32px] leading-10 max-md:mb-2 max-md:px-2 max-md:text-[28px] max-md:leading-9")}>What do you need?</p>;
-  const asks = (
-    <ul className={beside ? "mb-3" : "mt-3 max-md:mb-3 max-md:mt-0"}>
-      {ideas.map(({ ask, icon: Icon }) => (
-        <li key={ask}>
-          <button type="button" onClick={() => chat.send(ask)} className={cn("flex min-h-11 w-full items-center gap-3.5 rounded-[14px] text-left text-muted-foreground outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring", beside ? "px-2 text-[14px]" : "px-3.5 text-[15px] max-md:px-2")}>
-            {beside ? null : <Icon aria-hidden className="size-[18px] shrink-0 text-subtle-foreground" strokeWidth={1.75} />}
-            {ask}
+  const { week } = chat;
+  const lit = over ? over.lit : example.resting ? null : shown.lit;
+  const start = (ask: string) => {
+    setOver(null);
+    chat.send(ask);
+  };
+  const about = (idea: Idea) => ({ onClick: () => start(idea.ask), onPointerEnter: (event: React.PointerEvent) => event.pointerType === "mouse" && setOver(idea), onPointerLeave: () => setOver(null), onFocus: () => setOver(idea), onBlur: () => setOver(null) });
+  const pays = <p className="text-[12px] text-subtle-foreground">Answers are paid from Funding.</p>;
+  const list = (
+    <ul className="mb-3">
+      {ideas.map((idea) => (
+        <li key={idea.ask}>
+          <button type="button" {...about(idea)} className={cn("flex min-h-11 w-full items-center gap-3.5 rounded-[14px] px-2 text-left text-muted-foreground outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring", beside ? "text-[14px]" : "text-[15px]")}>
+            <idea.icon aria-hidden className="size-[18px] shrink-0 text-subtle-foreground" strokeWidth={1.75} />
+            {idea.ask}
           </button>
         </li>
       ))}
     </ul>
   );
-  const pays = <p className="px-3.5 text-[12px] text-subtle-foreground max-md:mt-3 max-md:text-center md:mt-4">Answers are paid from Funding.</p>;
+  const chips = (
+    <ul className="mt-5 flex flex-wrap justify-center gap-2">
+      {ideas.map((idea, index) => (
+        <motion.li key={idea.ask} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE_OUT_EXPO, delay: 0.1 + index * 0.05 }}>
+          <button type="button" {...about(idea)} className="flex h-10 items-center gap-2 rounded-full border border-hairline bg-card px-4 text-[14px] text-muted-foreground outline-none transition-[background-color,color,transform] duration-150 hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.97]">
+            <idea.icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+            {idea.ask}
+          </button>
+        </motion.li>
+      ))}
+    </ul>
+  );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className={cn("flex shrink-0 items-center gap-1", beside ? "h-[60px] pl-5 pr-3" : "h-[68px] px-4 md:px-6")}>
-        <Earlier chat={chat} small={beside} />
-        <span className="ml-auto" />
-        {empty ? null : (
-          <button type="button" onClick={() => { chat.fresh(); field.current?.focus(); }} aria-label="New chat" title="New chat" className={ROUND}><SquarePen aria-hidden /></button>
-        )}
-        {beside ? (
-          <>
-            <button type="button" onClick={() => chat.go(chat.href)} aria-label="Open as a page" title="Open as a page" className={ROUND}><Maximize2 aria-hidden /></button>
-            <button type="button" onClick={() => chat.setBeside(false)} aria-label="Close" title="Close" className={ROUND}><X aria-hidden /></button>
-          </>
-        ) : null}
-      </header>
-      {empty ? (
-        <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", beside ? "px-3 pb-3" : "px-4 pb-4 md:px-6 md:pb-[88px]")}>
-          {/* Beside a page and on a phone the field is at the bottom from the start, with what to ask above it. */}
-          <div className={cn("mx-auto w-full max-w-[720px]", beside ? "mt-auto" : "mt-auto md:my-auto")}>
-            {hello}
-            {beside ? <>{asks}{wrong}{composer}</> : (
-              <>
-                <div className="md:hidden">{asks}</div>
-                {wrong}
-                {composer}
-                <div className="hidden md:block">{asks}</div>
-              </>
-            )}
-            {pays}
-          </div>
-        </div>
-      ) : (
-        <>
-          <div ref={log} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", beside ? "px-4" : "px-4 md:px-6")}>
-            <div role="log" aria-label="Conversation" className="mx-auto flex w-full max-w-[720px] flex-col gap-4 pb-7 pt-1">
-              {messages.map((message) =>
-                message.role === "user" ? (
-                  <Said key={message.id}>{message.text}</Said>
-                ) : (
-                  <Answer key={message.id} message={message} last={message === last && chat.sending === null} chat={chat} onChange={() => { setWords(message.offer ? `Make a ${message.offer.kind === "image" ? "picture" : "video"} of ${message.offer.prompt}` : ""); field.current?.focus(); }} />
-                ),
-              )}
-              {chat.sending !== null ? (
-                <>
-                  <Said>{chat.sending}</Said>
-                  <p className="flex min-h-7 items-center gap-2 text-[13px] text-muted-foreground"><Spinner />Thinking</p>
-                </>
-              ) : null}
-              {chat.opening === "reading" ? <p className="flex min-h-7 items-center gap-2 text-[13px] text-muted-foreground"><Spinner />Opening the chat</p> : null}
-              {chat.opening === "missing" ? <p className="text-[15px] leading-6 text-muted-foreground">This chat isn’t here. It may have been deleted. Ask something to start a new one.</p> : null}
+    <MotionConfig reducedMotion="user">
+      <div className="flex h-full min-h-0 flex-col">
+        <header className={cn("flex shrink-0 items-center gap-1", beside ? "h-[60px] pl-5 pr-3" : "h-[68px] px-4 md:px-6")}>
+          <Earlier chat={chat} small={beside} />
+          <span className="ml-auto" />
+          {empty ? null : (
+            <button type="button" onClick={() => { chat.fresh(); field.current?.focus(); }} aria-label="New chat" title="New chat" className={ROUND}><SquarePen aria-hidden /></button>
+          )}
+          {beside ? (
+            <>
+              <button type="button" onClick={() => chat.go(chat.href)} aria-label="Open as a page" title="Open as a page" className={ROUND}><Maximize2 aria-hidden /></button>
+              <button type="button" onClick={() => chat.setBeside(false)} aria-label="Close" title="Close" className={ROUND}><X aria-hidden /></button>
+            </>
+          ) : null}
+        </header>
+        <div className={cn("flex min-h-0 flex-1 flex-col", empty && "overflow-y-auto overflow-x-hidden")}>
+          {empty ? (
+            <div className={cn("flex flex-1 flex-col justify-end", beside ? "px-3" : "px-4 md:px-6")}>
+              {/* On a phone and beside a page the week is over the words, and the field is at the foot from the start. */}
+              <Skyline week={week} lit={lit} className={cn("mb-6 max-h-[190px] min-h-[72px] flex-1", beside ? "mx-2" : "md:hidden")} />
+              <div className={cn("mx-auto w-full max-w-[720px]", !beside && "md:text-center")}>
+                <motion.p initial={{ opacity: 0, y: 10, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.5, ease: EASE_OUT_EXPO }} className={cn("font-semibold tracking-[-0.022em]", beside ? "px-2 text-[22px] leading-[30px]" : "text-[36px] leading-[44px] max-md:px-2 max-md:text-[28px] max-md:leading-9")}>What do you need?</motion.p>
+                <p className={cn("min-h-6 text-muted-foreground transition-opacity duration-500", week ? "opacity-100" : "opacity-0", beside ? "mb-2 px-2 text-[13px] leading-6" : "mt-1 text-[15px] leading-6 max-md:mb-2 max-md:px-2 md:mb-7")}>{week ? todayWords(week) : null}</p>
+                <div className={cn(!beside && "md:hidden")}>{list}</div>
+              </div>
             </div>
-          </div>
-          <div className={cn("shrink-0", beside ? "px-3 pb-3" : "px-4 pb-4 md:px-6 md:pb-5")}>
-            <div className="mx-auto w-full max-w-[720px]">{wrong}{composer}</div>
-          </div>
-        </>
-      )}
-    </div>
+          ) : (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3, delay: 0.06 }} ref={log} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain", beside ? "px-4" : "px-4 md:px-6")}>
+              <div role="log" aria-label="Conversation" className="mx-auto flex w-full max-w-[720px] flex-col gap-4 pb-7 pt-1">
+                {messages.map((message) =>
+                  message.role === "user" ? (
+                    <Said key={message.id}>{message.text}</Said>
+                  ) : (
+                    <Answer key={message.id} message={message} last={message === last && chat.sending === null} chat={chat} onChange={() => { setWords(message.offer ? `Make a ${message.offer.kind === "image" ? "picture" : "video"} of ${message.offer.prompt}` : ""); field.current?.focus(); }} />
+                  ),
+                )}
+                {chat.sending !== null ? (
+                  <>
+                    <Said>{chat.sending}</Said>
+                    <Thinking>Thinking</Thinking>
+                  </>
+                ) : null}
+                {chat.opening === "reading" ? <Thinking>Opening the chat</Thinking> : null}
+                {chat.opening === "missing" ? <p className="text-[15px] leading-6 text-muted-foreground">This chat isn’t here. It may have been deleted. Ask something to start a new one.</p> : null}
+              </div>
+            </motion.div>
+          )}
+          {/* The same field all along: from the middle of the page to its foot when the first message goes. */}
+          <motion.div layout="position" transition={{ layout: LAYOUT_SPRING }} className={cn("relative z-10 shrink-0", beside ? "px-3 pb-3" : "px-4 md:px-6", !beside && (empty ? "pb-0" : "pb-4 md:pb-5"))}>
+            <div className="mx-auto w-full max-w-[720px]">
+              {chat.error ? <p role="alert" className="mb-2 px-3 text-[13px] text-destructive">{chat.error}</p> : null}
+              <Composer chat={chat} words={words} setWords={setWords} field={field} example={empty ? shown.ask : "Ask a follow-up"} />
+              {empty && beside ? <div className="px-3 pt-3">{pays}</div> : null}
+            </div>
+          </motion.div>
+          {empty && !beside ? (
+            <div className="flex flex-col px-4 pb-4 pt-3 text-center md:flex-[1.5] md:px-6 md:pb-5 md:pt-0">
+              <div className="mx-auto hidden w-full max-w-[760px] md:block">{chips}</div>
+              <div className="md:mt-5">{pays}</div>
+              <Skyline week={week} lit={lit} named className="mt-auto hidden h-[clamp(120px,27vh,280px)] pt-8 md:block [&>div:first-child]:h-[calc(100%-26px)]" />
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </MotionConfig>
   );
 }
 

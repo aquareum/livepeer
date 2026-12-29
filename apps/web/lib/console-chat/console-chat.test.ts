@@ -9,6 +9,7 @@ import { emptyDatabase, useTestDatabase } from "../data/testing";
 import { keepFunded } from "./budget";
 import { consoleChat } from ".";
 import { consoleLookups } from "./lookups";
+import { consoleWeek } from "./week";
 
 useTestDatabase();
 beforeEach(emptyDatabase);
@@ -62,6 +63,20 @@ describe("what the console's chat looks up", () => {
     expect(said).toContain(rows?.[0]?.label);
     const models = await look("models", "fail the most");
     expect(models.said).toContain(models.rows?.[0]?.label);
+  });
+});
+
+describe("the week the console's chat draws", () => {
+  it("holds seven days of jobs, oldest first, and names who spent the most among them", async () => {
+    const client = createOperatorClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), pricing: { creditsPerUsd: 100, default: 1 } });
+    const week = await consoleWeek(client, "America/New_York");
+    expect(week.days).toHaveLength(8);
+    expect(week.jobs.length).toBeGreaterThan(0);
+    const times = week.jobs.map(({ at }) => at);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(times[0]).toBeGreaterThanOrEqual(week.days[0] ?? 0);
+    expect(week.jobs.some(({ who }) => who === week.top)).toBe(true);
+    expect(week.jobs.some(({ state }) => state === "failed")).toBe(true);
   });
 });
 

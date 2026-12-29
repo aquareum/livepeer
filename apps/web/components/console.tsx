@@ -52,6 +52,7 @@ export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account
             ask: askChatAction,
             remove: deleteChatAction,
             read: (id) => readChat(`${CHAT}/read?id=${encodeURIComponent(id)}`),
+            recent: () => readChat(`${CHAT}/week`),
             earlier: () => readChat(`${CHAT}/earlier`),
             href: CHAT,
             go: (href) => router.push(href),
