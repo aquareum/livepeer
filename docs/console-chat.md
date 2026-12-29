@@ -3,12 +3,12 @@
 Someone who runs an instance asks how it is doing in plain words, and can make a video in the same place. It is one
 conversation in two sizes: the Chat page, and a panel beside a page, opened with Ask.
 
-Built in three parts. The first two are built.
+Built in three parts. The first two are built, and the third is begun.
 
 1. **Answers and videos** (built).
 2. **Changes that wait for a yes** (built, section 6). A set list of actions by role. Someone whose role doesn't allow
    one sends it to the owners' Alerts, as an agent's proposal is (`docs/team-agents.md`, section 10).
-3. **Logs, restarts and updates**, which need a small helper beside the app.
+3. **Logs** (built, section 7), then **restarts and updates**. They need a small helper beside each program.
 
 Never: an open command line, or anything that reads or moves the wallet's keys.
 
@@ -53,6 +53,7 @@ Anyone with a role may ask, viewers included: reading is what a viewer is for, a
 | `models` | Which are on, how much each is used and fails |
 | `operators` | The GPU operators that ran jobs, their speed and failures |
 | `health` | Whether the engine is ready, what runs and waits, and its version |
+| `logs` | What went wrong on the server itself. Owners only, and never shown to a model (section 7) |
 
 People's names reach whichever GPU operator runs the language model, with what they spent. Email addresses, prompts,
 results, keys and GPU operators' own error text don't.
@@ -108,7 +109,16 @@ buttons: Not now, and one named for the change. Nothing happens until it is pres
 
 `apps/web/lib/console-chat/{changes,offered}.ts`, and `apps/web/lib/team-agents/findings.ts` for what is sent.
 
-## 7. Not known yet
+## 7. What went wrong on the server
+
+"What went wrong?", "Why are jobs stuck?", "Is the engine down?". An Owner is told what the engine, the console and the list
+of GPU operators wrote in the last 24 hours that says something failed: each thing once, how often, and when last. The
+lines themselves are behind a press. Anyone else is told that an Owner can look.
+
+No model is asked, so it costs nothing and works when the engine is down. How the lines are read, and what is
+taken out of them, is `docs/server-logs.md`.
+
+## 8. Not known yet
 
 Changes have been made on sample data only. How often the network's models name one well isn't known; plain requests
 don't depend on it.

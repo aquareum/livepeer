@@ -201,7 +201,7 @@ extra defence.
 **The console's chat** (`docs/console-chat.md`)
 
 - It changes nothing by itself. What it may read is a set list, and each read holds the reader token whatever the
-  person's role. It has no tool for keys, the wallet, the server or a command.
+  person's role. It has no tool for keys, the wallet or a command, and of the server it can read three logs (below).
 - It can offer a change from the same list an agent may propose from, and a person makes it by pressing its button or
   typing yes. The change is said in our words with names we looked up. The browser sends which message, never the change, which is
   read from that person's own stored chat. Their role, and a recent sign-in where the change needs one, are checked as
@@ -213,6 +213,13 @@ extra defence.
   change, a video or a picture. One is only ever made after a price is shown and the person says yes, from their own budget.
 - The GPU operator that runs the language model sees the question, people's names, what they spent and why jobs failed.
   It is never sent an email address, a prompt, a result, a key, or a GPU operator's own error text.
+- An Owner can ask what went wrong on the server (`docs/server-logs.md`). The console reads the end of its own log, the
+  engine's and discovery's, never those of payments, the wallet, the database or sign-in. Keys, passwords, email addresses,
+  prompts and the paths of addresses are taken out first, and the filter can miss one, so it is for Owners alone and
+  no language model sees a line. The lines shown stay in that Owner's own chat, also after their role changes.
+- The engine's and discovery's logs are read from a helper beside each, on the private network. It answers only a ticket the
+  console signed for that program within 30 seconds, which it checks by asking the console. It has no key, and nothing
+  that reaches it can start, stop or change a program.
 - Answers are paid by an account of their own, given $5 out of Funding at a time and at most once a day.
   Every role may use it, viewers included, so this is the one thing a viewer can spend.
 

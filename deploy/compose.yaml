@@ -41,6 +41,9 @@ services:
       INSTANCE_CONFIG: /config/instance.config.json
       # ./livepeer is on this server, so the console can set up payments from a wallet that is on it too.
       LIVEPEER_BUNDLE: "1"
+      # Where the helpers beside these two answer, so an owner can ask Chat what went wrong (docs/server-logs.md).
+      ENGINE_LOG_URL: http://engine:8079
+      DISCOVERY_LOG_URL: http://discovery:8079
       DATABASE_URL: *database-url
       # Named here because .env carries DATA_DIR empty, which would otherwise replace the image's own value
       # and leave the app nowhere it is allowed to write.
@@ -198,13 +201,22 @@ services:
       retries: 30
     restart: unless-stopped
 
-  engine:
-    profiles: [network]
+  # The engine's own image, unchanged, which the one below is built on. Its profile is never turned on, so it never runs.
+  engine-image:
+    profiles: [never]
     image: ${REGISTRY}/${ORG}/livepeer-engine:${ENGINE_REF}
     build:
       context: https://github.com/${ENGINE_REPO}.git#${ENGINE_REF}
       dockerfile: deploy/dev-stack/engine/Dockerfile
       args: { BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1" }
+
+  engine:
+    profiles: [network]
+    image: ${REGISTRY}/${ORG}/livepeer-engine:${ENGINE_REF}-read
+    build:
+      context: .
+      dockerfile: images/engine/Dockerfile
+      additional_contexts: { engine: "service:engine-image" }
     env_file: [{ path: "${NETWORK_DIR:-.}/network.env", required: false }]
     environment:
       LPB_DATABASE_URL: sqlite+aiosqlite:////data/livepeer-builder.db
@@ -215,6 +227,8 @@ services:
       LPB_BATTERIES_URL: http://clearinghouse:8081
       # As many of the control center's models at once as the app lets one person make (OPEN_GENERATIONS_LIMIT).
       LPB_MAX_SESSIONS_PER_ACTOR: "4"
+      # Whom the helper beside it asks before it shows the engine's log (docs/server-logs.md). No port is published for it.
+      HELPER_APP_URL: http://app:3000
     ports: ["127.0.0.1:${ENGINE_PORT:-8090}:8080"]
     volumes: [engine-data:/data]
     depends_on: [signer, discovery]
@@ -238,6 +252,7 @@ services:
       dockerfile: images/discovery/Dockerfile
       additional_contexts:
         node: https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}
+    environment: { HELPER_APP_URL: http://app:3000 }
     volumes: [./config/discovery.toml:/etc/livepeer/discovery.toml:ro]
     read_only: true
     security_opt: [no-new-privileges:true]

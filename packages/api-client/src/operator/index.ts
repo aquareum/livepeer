@@ -21,6 +21,7 @@ import type { DataSource, NewPersonInvitation, Offering, PersonInvitation } from
 import { tellApart, type Customers } from "./costs";
 import { ranMs, wasCancelled } from "./jobs";
 import { read, write, type OperatorEngine } from "./live";
+import { mockServerLogs, troublesIn, type Trouble } from "./server-logs";
 import {
   mockActors,
   mockCancelJob,
@@ -63,12 +64,15 @@ import type {
   OverviewStats,
   Payment,
   Runner,
+  ServerLog,
+  ServerProgram,
   UncertainJob,
 } from "./types";
 
 export * from "./jobs";
 export * from "./proposals";
 export * from "./roles";
+export * from "./server-logs";
 export * from "./types";
 export * from "./spend";
 export * from "./costs";
@@ -87,6 +91,7 @@ export const OPERATOR_DATA_SOURCES = {
   listUncertainJobs: "live",
   cancelJob: "live",
   getGenerationTally: "live",
+  getServerTroubles: "live",
   listActors: "live",
   listAccessKeys: "live",
   getCostSummary: "live",
@@ -126,6 +131,13 @@ export const OPERATOR_DATA_SOURCES = {
   setWorkspaceStatus: "mock",
 } as const;
 
+export interface ServerTroubles {
+  troubles: Trouble[];
+  /** The programs whose log was read, and those that should have answered and didn't. */
+  read: ServerProgram[];
+  silent: ServerProgram[];
+}
+
 export interface OperatorClient {
   readonly provider: PaymentProvider;
   getEngineHealth(): Promise<Sourced<EngineHealth>>;
@@ -144,6 +156,11 @@ export interface OperatorClient {
   cancelJob(id: string): Promise<Sourced<JobCancellation>>;
   /** What is waiting to be copied into a library, what was lost, and how much the libraries hold. */
   getGenerationTally(): Promise<Sourced<GenerationTally>>;
+  /**
+   * What the instance's own programs wrote that says something went wrong, the same thing once, with what is private taken out.
+   * An Owner's to read: whoever builds the client gives it `serverLogs` for one, and nobody else.
+   */
+  getServerTroubles(programs?: ReadonlyArray<ServerProgram>): Promise<Sourced<ServerTroubles>>;
   listActors(): Promise<Sourced<KnownActor[]>>;
   setActorStatus(actorId: string, status: "active" | "paused"): Promise<Sourced<boolean>>;
   listAccessKeys(): Promise<Sourced<AccessKey[]>>;
@@ -266,6 +283,8 @@ export interface OperatorClientOptions {
   /** What the instance kept of the jobs it started. Only what an operator may be told is asked of it. */
   generations?: Pick<GenerationStore, "outcomeOf" | "tally"> | undefined;
   media?: Pick<MediaStore, "stored"> | undefined;
+  /** Reads what the instance's own programs wrote. Left out, there is none to read. */
+  serverLogs?: (() => Promise<ServerLog[]>) | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared"> | undefined;
   /** Where the instance keeps the addresses shared keys' apps are told at. */
@@ -324,6 +343,9 @@ function operatorsOf(list: ReadonlyArray<EngineJob>): ComputeOperator[] {
   }));
   return operators.sort((a, b) => b.jobs - a.jobs);
 }
+
+/** How long something that went wrong is worth telling of. */
+const TROUBLES_FOR_MS = 24 * 3600_000;
 
 /** How far back the engine's jobs are read to say who ran them and how it went. */
 const RECENT_JOBS = 200;
@@ -540,6 +562,13 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       }
       await latency(100, 200);
       return mock(mockTally());
+    },
+    async getServerTroubles(programs) {
+      const sample = isMockOnly(options.env ?? process.env);
+      if (sample) await latency(120, 260);
+      const logs = (sample ? mockServerLogs() : ((await options.serverLogs?.()) ?? [])).filter(({ program }) => !programs?.length || programs.includes(program));
+      const kept = (state: ServerLog["state"]) => logs.filter((log) => log.state === state).map(({ program }) => program);
+      return { data: { troubles: troublesIn(logs, Date.now() - TROUBLES_FOR_MS), read: kept("read"), silent: kept("silent") }, source: sample ? "mock" : "live" };
     },
     listActors: () => fromEngine(read.actors, mockActors),
     async setActorStatus(actorId, status) {

@@ -11,6 +11,7 @@ import { useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 import { askChatAction, declineChatChangeAction, deleteChatAction, sendChatChangeAction } from "@/lib/console-chat/actions";
 import { activityHref, jobHref, jobsHref } from "@/lib/operator/list-href";
 import { approveProposalAction, closeFindingAction, createPersonInvitationAction, makeChatChangeAction, revokePersonInvitationAction } from "@/lib/operator/actions";
+import { sayZone } from "@/lib/zone-cookie";
 
 export function ConsoleLink({ href, scroll = true, ...props }: ConsoleLinkProps) {
   // Studio is another app, so its pages are opened and not fetched into this one.
@@ -49,7 +50,11 @@ export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account
     () =>
       chat
         ? {
-            ask: askChatAction,
+            // An answer can hold a time of day, and this is the first the server may hear of where the reader is.
+            ask: (...said) => {
+              sayZone(document, Intl.DateTimeFormat().resolvedOptions().timeZone, undefined);
+              return askChatAction(...said);
+            },
             remove: deleteChatAction,
             read: (id) => readChat(`${CHAT}/read?id=${encodeURIComponent(id)}`),
             recent: () => readChat(`${CHAT}/week`),
