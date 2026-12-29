@@ -2,6 +2,8 @@ import { Button } from "@livepeer/ui";
 import type { Metadata } from "next";
 
 import { Alone } from "@/components/alone";
+import { UnderSky } from "@/components/gateway/under-sky";
+import { anyGateway } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Signed out" };
 
@@ -18,10 +20,12 @@ const LEFT = { title: "You’re signed out of Studio", body: "Everything you mad
 export default async function SignedOutPage({ searchParams }: { searchParams: Promise<{ notice?: string | string[] }> }) {
   const { notice } = await searchParams;
   const said = (typeof notice === "string" && Object.hasOwn(NOTICES, notice) ? NOTICES[notice] : undefined) ?? LEFT;
-  return (
-    <Alone {...said}>
+  const any = anyGateway();
+  const words = (
+    <Alone {...said} under={any}>
       {/* Not a <Link>: a link fetched ahead of time would begin a sign-in nobody asked for. */}
-      <Button asChild variant="primary" size="lg"><a href="/studio/sign-in">Sign in</a></Button>
+      <Button asChild variant="primary" size="lg"><a href={any ? "/studio?sign-in=%2Fstudio" : "/studio/sign-in"}>Sign in</a></Button>
     </Alone>
   );
+  return any ? <UnderSky>{words}</UnderSky> : words;
 }

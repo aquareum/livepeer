@@ -1,12 +1,12 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 
 import { addresses } from "@/lib/addresses";
 import { anyGateway, appSecret } from "@/lib/env";
 import { gatewayAt, keptGateways, look } from "@/lib/gateway/browser";
-import { GATEWAYS_COOKIE, sealedKept, using } from "@/lib/gateway/kept";
-import { SignInRefused, finish } from "@/lib/oauth";
+import { GATEWAYS_COOKIE, dropped, nameless, sealedKept, using } from "@/lib/gateway/kept";
+import { SignInRefused, end, finish } from "@/lib/oauth";
 import { gatewayHref, returnTo } from "@/lib/paths";
-import { FLOW_COOKIE, TURNED_AWAY_COOKIE, flowIn, flowOptions, gatewaysOptions, sealedTokens, sealedTurnedAway, sessionCookie, sessionOptions } from "@/lib/session";
+import { FLOW_COOKIE, TURNED_AWAY_COOKIE, flowIn, flowOptions, gatewaysOptions, sealedTokens, sealedTurnedAway, sessionCookie, sessionOptions, tokensAt } from "@/lib/session";
 
 /** Someone is back from the instance, signed in. */
 export async function GET(request: NextRequest) {
@@ -25,8 +25,17 @@ export async function GET(request: NextRequest) {
     response.cookies.set(sessionCookie(at), sealedTokens(at, tokens), sessionOptions(at));
     if (at.chosen) {
       const looked = await look(at.instance);
-      const gateway = "found" in looked ? looked.found : { url: at.instance, name: new URL(at.instance).host, symbol: null, tint: true, color: null };
-      response.cookies.set(GATEWAYS_COOKIE, sealedKept(using(await keptGateways(), gateway), appSecret()), gatewaysOptions(at));
+      const gateway = "found" in looked ? looked.found : nameless(at.instance);
+      const before = await keptGateways();
+      const kept = using(before, gateway);
+      response.cookies.set(GATEWAYS_COOKIE, sealedKept(kept, appSecret()), gatewaysOptions(at));
+      // One that made room is signed out of, as when it is forgotten.
+      for (const url of dropped(before, kept)) {
+        const old = gatewayAt(url);
+        const signedIn = tokensAt(old, request.cookies);
+        if (signedIn) after(() => end(old, signedIn).catch((cause: unknown) => console.error("[sign-out]", cause)));
+        response.cookies.delete(sessionCookie(old));
+      }
     }
     return response;
   } catch (cause) {

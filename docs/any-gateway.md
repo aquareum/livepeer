@@ -10,7 +10,7 @@ Studio calls it a **gateway**, "the service your account is with". The owner app
 
 1. **Look around first.** Studio opens as a guest on a gateway it starts with. Pressing the arrow asks them to sign in,
    in a window over the page. Their words stay there, and are sent by themselves once they are in.
-2. **Gateway provider.** The same window shows a list: gateways open to anyone, then an address or an invitation, then how to run one.
+2. **Gateway provider.** The same window shows a list: gateways open to anyone, then an address or an invitation, then how to run one. An address or an invitation is typed there too, and leads to the ways to sign in at that gateway.
 3. **Connect to an address.** Studio checks it, says whose it is, and signs them in there.
 4. **Use more than one.** Each has its own sign-in. One is used at a time, and nothing is shared between them.
 5. **Carry on when it stops answering.** The words are kept in the browser and Studio keeps asking.

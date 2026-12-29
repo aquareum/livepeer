@@ -13,7 +13,7 @@ import type { KeptGateway } from "@/lib/gateway/kept";
 import type { GatewayRoom } from "@/lib/gateway/room";
 
 import { GatewayMark } from "./mark";
-import { Breath } from "./sign-in-question";
+import { Breath } from "./ways-in";
 
 /** Long enough to see the new one take its place. */
 const SEEN_MS = 1_000;

@@ -9,7 +9,7 @@ import { addressesFrom, NoGateway } from "../env";
 import { seal } from "../seal";
 import { sealedTokens, sessionCookie, tokensAt } from "../session";
 import { callGateway, guardedLookup } from "./call";
-import { GATEWAYS_COOKIE, keptIn, sealedKept, using, without, type KeptGateway } from "./kept";
+import { dropped, GATEWAYS_COOKIE, keptIn, sealedKept, using, without, type KeptGateway } from "./kept";
 import { listedIn } from "./listed";
 import { described } from "./look";
 import { isPublicAddress } from "./public-address";
@@ -117,6 +117,15 @@ describe("the gateways a browser keeps", () => {
     let kept = using(null, ACME);
     for (let n = 0; n < 12; n += 1) kept = using(kept, { url: `https://${"g".repeat(60)}${n}.example`, name: "n".repeat(500), symbol: `https://pictures.example/${"p".repeat(170)}`, tint: true, color: "#112233" });
     expect(sealedKept(kept, SECRET).length).toBeLessThan(3900);
+  });
+
+  it("says which made room, so their sign-ins go too", () => {
+    let kept = using(null, ACME);
+    for (let n = 0; n < 5; n += 1) kept = using(kept, { ...HARBOUR, url: `https://${n}.example` });
+    expect(dropped(kept, using(kept, ACME))).toEqual([]);
+    const more = using(using(null, HARBOUR), ACME);
+    expect(dropped(null, more)).toEqual([]);
+    expect(dropped(kept, using(kept, HARBOUR))).toEqual([ACME.url]);
   });
 
   it("goes by the one in use, then the one Studio starts with, then none", () => {

@@ -5,6 +5,8 @@ import { SignInRefused, renew } from "./lib/oauth";
 import { needsPerson, signInHref } from "./lib/paths";
 import { sealedTokens, sessionCookie, sessionOptions, tokensAt } from "./lib/session";
 
+/** The ways in and out, which look after the sign-in themselves. */
+const IN_AND_OUT = /^\/studio\/(sign-in|sign-out|ended)$/;
 /** Renewed this long before it ends, so it doesn't run out between here and the instance. */
 const EARLY_MS = 60_000;
 
@@ -20,8 +22,9 @@ export async function proxy(request: NextRequest) {
   } catch (cause) {
     if (!(cause instanceof NoGateway)) throw cause;
     // Nothing to open yet, so they are asked which gateway to use.
-    return pathname === "/studio/gateway" ? NextResponse.next() : NextResponse.redirect(`${ownAddress()}/studio/gateway`);
+    return pathname === "/studio/gateway" ? NextResponse.next() : NextResponse.redirect(`${ownAddress()}/studio/gateway`, 303);
   }
+  if (IN_AND_OUT.test(pathname)) return NextResponse.next();
   const name = sessionCookie(at);
   const cookie = request.cookies.get(name)?.value;
   const tokens = tokensAt(at, request.cookies);
@@ -48,5 +51,5 @@ export async function proxy(request: NextRequest) {
   }
 }
 
-/** Not the scripts and styles, nor the way in and out. */
-export const config = { matcher: ["/studio/((?!_next/|sign-in$|callback$|sign-out$|signed-out$|ended$|brand/).*)", "/studio"] };
+/** Not the scripts and styles, nor the pages that need no gateway. */
+export const config = { matcher: ["/studio/((?!_next/|callback$|signed-out$|brand/).*)", "/studio"] };

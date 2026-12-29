@@ -99,6 +99,7 @@ export async function switchGatewayAction(url: string): Promise<{ switched: bool
   if (!kept?.used.some((one) => one.url === url)) return { switched: false };
   const looked = await look(url);
   if (!("found" in looked)) return { switched: false };
+  // It is one of those kept already, so none has to make room.
   await keepGateways(using(kept, looked.found));
   return { switched: true };
 }

@@ -34,6 +34,9 @@ const fitted = ({ url, name, symbol, tint, color }: KeptGateway): KeptGateway =>
 /** Puts one first and in use. The one unused for longest makes room. */
 export const using = (kept: Kept | null, gateway: KeptGateway): Kept => ({ current: gateway.url, used: [fitted(gateway), ...(kept?.used ?? []).filter(({ url }) => url !== gateway.url)].slice(0, MOST) });
 
+/** The addresses that made room, whose sign-ins go with them. */
+export const dropped = (before: Kept | null, after: Kept): string[] => (before?.used ?? []).filter(({ url }) => !after.used.some((one) => one.url === url)).map(({ url }) => url);
+
 /** Forgets one. When it was in use the next takes its place, and with none left there is nothing to keep. */
 export function without(kept: Kept, url: string): Kept | null {
   const used = kept.used.filter((one) => one.url !== url);
