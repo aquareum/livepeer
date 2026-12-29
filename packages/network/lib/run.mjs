@@ -21,6 +21,9 @@ export const bareEnv = (env = process.env) => Object.fromEntries(Object.entries(
 
 export const parseEnv = (text) => Object.fromEntries(text.split(/\r?\n/).map((line) => /^([A-Z_]+)=(.*)$/.exec(line)).filter(Boolean).map(([, name, value]) => [name, value]));
 
+/** How often one that stops before it is ready is started. */
+const TRIES = 4;
+
 /** Makes the credentials the programs share, once, and says where to reach Arbitrum One. */
 export function prepare(dir, rpcUrl) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -67,9 +70,10 @@ const lastLine = (file, from) => readFileSync(file).subarray(from).toString("utf
 
 /**
  * Starts everything on `dir`. Answers once all of it is ready, with `stop()` and with `ended`, which settles when any
- * program stops by itself: the rest are stopped then, since half of them can't pay for a job.
+ * program stops by itself: the rest are stopped then, since half of them can't pay for a job. `signal` stops it at any
+ * point, while it is starting too.
  */
-export async function start({ dir, port = 8090, programs, say = () => {}, readyMs = 60_000 }) {
+export async function start({ dir, port = 8090, programs, signal, say = () => {}, readyMs = 60_000 }) {
   if (cannotRun()) throw new Error(cannotRun());
   const address = walletIn(dir);
   if (!address) throw new Error("there is no wallet to pay from yet");
@@ -102,34 +106,57 @@ export async function start({ dir, port = 8090, programs, say = () => {}, readyM
   let fell;
   const ended = new Promise((resolve) => (fell = resolve));
   let failure = null;
+  const abort = () => {
+    failure ??= new Error("it was stopped");
+    void stop().then(() => fell(failure));
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+
+  const launch = ({ command, args, env, log }) => {
+    const output = openSync(log, "a", 0o600);
+    const child = spawn(command, args, { cwd: dir, env: { ...bareEnv(), ...env }, stdio: ["ignore", output, output], windowsHide: true });
+    closeSync(output);
+    const program = { child, how: null };
+    program.done = new Promise((resolve) => {
+      child.once("exit", (code, by) => resolve((program.how = by ?? code)));
+      child.once("error", (error) => resolve((program.how = error.message)));
+    });
+    running.push(program);
+    note();
+    return program;
+  };
 
   try {
+    if (signal?.aborted) throw new Error("it was stopped");
     for (const { name, command, args, env, ready } of plan({ dir, programs, ports, networkEnv: networkEnv(dir), address })) {
       const log = path.join(logs, `${name}.log`);
       const from = existsSync(log) ? statSync(log).size : 0;
-      const output = openSync(log, "a", 0o600);
-      const child = spawn(command, args, { cwd: dir, env: { ...bareEnv(), ...env }, stdio: ["ignore", output, output], windowsHide: true });
-      closeSync(output);
-      const done = new Promise((resolve) => {
-        child.once("exit", (code, signal) => resolve(signal ?? code));
-        child.once("error", (error) => resolve(error.message));
-      });
-      running.push({ child, done });
-      note();
-      void done.then(async (how) => {
-        if (stopping) return;
-        failure = new Error(`${name} stopped (${how}): ${lastLine(log, from) || "it said nothing"}. Its log is ${log}`);
-        await stop();
-        fell(failure);
-      });
-      const by = Date.now() + readyMs;
-      while (ready && !failure) {
-        const answer = await fetch(ready, { signal: AbortSignal.timeout(2000) }).catch(() => null);
-        if (answer?.ok) break;
-        if (Date.now() > by) throw new Error(`${name} wasn't ready after ${readyMs / 1000} s${answer ? ` (HTTP ${answer.status}: ${(await answer.text()).slice(0, 300)})` : ""}. Its log is ${log}`);
-        await wait(200);
+      const said = (how) => new Error(`${name} stopped (${how}): ${lastLine(log, from) || "it said nothing"}. Its log is ${log}`);
+      for (let tries = 1; ; tries += 1) {
+        const program = launch({ command, args, env, log });
+        const by = Date.now() + readyMs;
+        while (ready && !failure && program.how === null) {
+          const answer = await fetch(ready, { signal: AbortSignal.timeout(2000) }).catch(() => null);
+          if (answer?.ok) break;
+          if (Date.now() > by) throw new Error(`${name} wasn't ready after ${readyMs / 1000} s${answer ? ` (HTTP ${answer.status}: ${(await answer.text()).slice(0, 300)})` : ""}. Its log is ${log}`);
+          await wait(200);
+        }
+        if (failure) throw failure;
+        if (program.how === null) {
+          void program.done.then(async (how) => {
+            if (stopping) return;
+            failure = said(how);
+            await stop();
+            fell(failure);
+          });
+          break;
+        }
+        // Some stop at once if the RPC turns them away, which Arbitrum's public one now and then does. Docker starts them again too.
+        running.pop();
+        if (tries === TRIES) throw said(program.how);
+        await wait(3000 * tries);
+        if (failure) throw failure;
       }
-      if (failure) throw failure;
       say(name);
     }
   } catch (error) {

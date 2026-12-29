@@ -64,10 +64,16 @@ const commands = {
     const programs = built();
     prepare(dir, rpcUrl);
     if (!walletIn(dir)) throw new Error("there is no wallet to pay from yet. Run: livepeer-network wallet");
-    const network = await start({ dir, port, programs, say: (name) => say(`\u2713 ${NAMES[name]}`) });
+    // Listened for from before the first program starts, so stopping halfway leaves none of them running.
+    const stopped = new AbortController();
+    for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stopped.abort());
+    const orStopped = (error) => {
+      if (!stopped.signal.aborted) throw error;
+      process.exit(0);
+    };
+    const network = await start({ dir, port, programs, signal: stopped.signal, say: (name) => say(`\u2713 ${NAMES[name]}`) }).catch(orStopped);
     say(`\nThe engine is at ${network.url}\nThe wallet that pays for jobs is ${network.address}\nCtrl+C stops everything.`);
-    for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => void network.stop().then(() => process.exit(0)));
-    throw await network.ended;
+    orStopped(await network.ended);
   },
   "admin-key"({ dir }) {
     const { engine } = built();
