@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { ApiClient, Desk } from "@livepeer/api-client";
+import { operatorCan, type ApiClient, type Desk } from "@livepeer/api-client";
 
 import { ADMIN_PATHS, adminPageAt } from "../admin-paths";
 import { apiFor, workspaceOf } from "../api";
@@ -32,10 +32,12 @@ const NAMES: Partial<Record<keyof typeof ADMIN_PATHS, string>> = { jobs: "Jobs",
  * change is made by `makeChatChangeAction`, once it is pressed.
  */
 export async function consoleChat(from: string | null = null): Promise<ApiClient> {
-  const { session } = await requireOperator();
+  const { session, role } = await requireOperator();
   const zone = await readerZone();
   const page = from ? adminPageAt(from) : null;
-  const reader = await buildReaderClient(zone);
-  const desk: Desk = { lookups: consoleLookups(reader, zone), change: (change, words, before) => offerChange(reader, change, words, before), page: (page && NAMES[page]) ?? null, places: PLACES, key: () => answersKey() };
+  // The server's log is an Owner's to read. Nobody else's client has it.
+  const logs = operatorCan(role, "read_server_log");
+  const reader = await buildReaderClient(zone, { logs });
+  const desk: Desk = { lookups: consoleLookups(reader, zone, undefined, logs), change: (change, words, before) => offerChange(reader, change, words, before), page: (page && NAMES[page]) ?? null, places: PLACES, key: () => answersKey() };
   return apiFor({ id: session.userId, name: session.name }, "offered", await workspaceOf(session), false, session.builderKey ?? (await lateBuilderKey(session.userId)), null, desk);
 }

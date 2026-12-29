@@ -85,6 +85,27 @@ describe("the console's chat on sample data", () => {
   });
 });
 
+describe("a lookup no model may see", () => {
+  it("answers in its own words with no model asked, even when the engine is down", async () => {
+    const asked = vi.fn(async () => Promise.reject(new Error("the engine is down")));
+    vi.stubGlobal("fetch", asked);
+    const key = vi.fn(async () => "lpk_never");
+    const read = vi.fn(async () => ({ title: "Read what the server wrote", detail: "The last 24 hours", text: "", said: "The engine couldn’t start.", rows: [{ label: "It", note: null, value: "", lines: [{ at: "2026-12-29T12:00:00Z", text: "SECRET LINE" }] }] }));
+    const logs = { name: "logs", about: "the log", doing: "Reading", asked: /log/i, run: read, unseen: true };
+    const client = createApiClient({ engine: { url: "https://engine.example" }, builderKey: "lpk_test_builder", env: {}, conversations: memoryConversations(), desk: { ...desk, key, lookups: [...desk.lookups, logs] } });
+    const { id } = (await client.createConversation(input("What does the log say?"))).data;
+    const last = await vi.waitFor(async () => {
+      const message = (await client.getConversation(id)).data?.messages.at(-1);
+      if (message?.role !== "agent" || message.state === "working") throw new Error("not yet");
+      return message;
+    });
+    expect(last).toMatchObject({ text: "The engine couldn’t start.", found: { rows: [{ lines: [{ text: "SECRET LINE" }] }] } });
+    expect(key).not.toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("the console's chat on a language model", () => {
   const live = { engine: { url: "https://engine.example" }, builderKey: "lpk_test_builder", env: {}, desk };
   const FACTS = "Three of four failed: they ran out of time.";

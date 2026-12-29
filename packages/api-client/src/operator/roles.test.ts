@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { OPERATOR_ROLES, OPERATOR_ROLE_COPY, operatorCan, type OperatorAction } from "./roles";
 
-const ACTIONS: OperatorAction[] = ["invite_people", "suspend_account", "adjust_account", "cancel_job", "close_finding", "resolve_report", "switch_capability", "block_compute", "set_pricing", "manage_grants", "manage_keys", "change_settings", "manage_team"];
+const ACTIONS: OperatorAction[] = ["invite_people", "suspend_account", "adjust_account", "cancel_job", "close_finding", "resolve_report", "switch_capability", "block_compute", "set_pricing", "manage_grants", "manage_keys", "change_settings", "manage_team", "read_server_log"];
 const allowed = (role: (typeof OPERATOR_ROLES)[number]) => ACTIONS.filter((action) => operatorCan(role, action));
 
 describe("what each operator role may do", () => {

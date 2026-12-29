@@ -184,6 +184,18 @@ const FLOWS = [
     },
   },
   {
+    name: "the console's chat says what went wrong on the server, and shows the lines",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/chat`);
+      await settle(page);
+      await page.getByRole("textbox", { name: "Message" }).fill("What went wrong?");
+      await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: /The engine couldn’t read the list of GPU operators/ }).click({ timeout: 20_000 });
+      await page.getByText("discovery refresh failed").first().waitFor();
+    },
+  },
+  {
     name: "chat answers a message",
     role: "user",
     async run(page) {

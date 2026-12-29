@@ -14,6 +14,33 @@ const { STUDIO_URL, SESSION_SECRET, MOCK_ONLY, PATH, HOME, TZ, PORT = mode === "
 /** The command that starts one of the two from its source or its build. */
 const next = (port, ...more) => [createRequire(path.join(here, "package.json")).resolve("next/dist/bin/next"), mode, "--port", port, ...more];
 
+/**
+ * The end of what the instance's own server and Studio write, for an owner who asks the console what went wrong
+ * (docs/server-logs.md). The server runs in this process, and reads it from there. It is in memory and nowhere else.
+ */
+const kept = { startedAt: new Date().toISOString(), lines: [] };
+let keptSize = 0;
+function keep(piece, error) {
+  const text = String(piece).trim().slice(0, 4096);
+  if (!text) return;
+  kept.lines.push({ at: new Date().toISOString(), text, error });
+  keptSize += text.length;
+  while (kept.lines.length > 2000 || keptSize > 1 << 20) keptSize -= kept.lines.shift().text.length;
+}
+/** Keeps what is written there from now on, and writes it as before. */
+function keepFrom(stream, error) {
+  const write = stream.write;
+  stream.write = function (piece, ...rest) {
+    keep(piece, error);
+    return write.call(this, piece, ...rest);
+  };
+}
+if (mode === "image") {
+  globalThis.livepeerLog = kept;
+  keepFrom(process.stdout, false);
+  keepFrom(process.stderr, true);
+}
+
 const running = new Set();
 let stopping = false;
 function stop() {
@@ -22,8 +49,11 @@ function stop() {
 }
 /** Runs one of the two beside this process. */
 function run(args, options, ended) {
-  const child = spawn(process.execPath, args, { stdio: "inherit", ...options });
+  // Where the log is kept, what this one writes passes through here on its way out.
+  const child = spawn(process.execPath, args, { stdio: mode === "image" ? ["inherit", "pipe", "pipe"] : "inherit", ...options });
   running.add(child);
+  child.stdout?.on("data", (piece) => process.stdout.write(piece));
+  child.stderr?.on("data", (piece) => process.stderr.write(piece));
   child.on("exit", (code, signal) => {
     running.delete(child);
     if (!stopping) ended(signal ?? code);

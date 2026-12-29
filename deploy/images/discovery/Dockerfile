@@ -23,14 +23,23 @@ RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/g
     -ldflags "-s -w -buildid= -X github.com/livepeer/node/cmd/version.Version=v$(cat VERSION)-maxbody" \
     -o /out/livepeer-discovery ./cmd/livepeer-discovery
 
+# Starts it, and lets the console read its log (deploy/helper, docs/server-logs.md).
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS helper
+WORKDIR /helper
+COPY helper .
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOTOOLCHAIN=local GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -ldflags "-s -w" -o /out/livepeer-helper .
+
 # The program needs certificates to check orchestrators with, and nothing else. It writes no files.
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/livepeer-discovery /usr/local/bin/livepeer-discovery
+COPY --from=helper /out/livepeer-helper /usr/local/bin/livepeer-helper
 COPY --from=node LICENSE /usr/share/doc/livepeer/LICENSE
 COPY config/discovery.toml /etc/livepeer/discovery.toml
-ENV HOME=/home/livepeer
+ENV HOME=/home/livepeer HELPER_PROGRAM=discovery
 USER 65532:65532
 EXPOSE 8939
-ENTRYPOINT ["/usr/local/bin/livepeer-discovery"]
+ENTRYPOINT ["/usr/local/bin/livepeer-helper", "/usr/local/bin/livepeer-discovery"]
 CMD ["--config", "/etc/livepeer/discovery.toml"]

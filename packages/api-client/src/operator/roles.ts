@@ -1,7 +1,8 @@
 import type { OperatorRole } from "../types";
 
 /**
- * Something in the console that changes the instance. Reading is not here: every operator reads everything.
+ * Something in the console that changes the instance. Reading is not here, since every operator reads everything, but for
+ * the server's own log: what a program writes isn't known beforehand.
  * Neither is what a person does to their own place: their own phone, their own alerts, leaving the team.
  */
 export type OperatorAction =
@@ -27,6 +28,7 @@ export type OperatorAction =
   | "manage_keys"
   /** Instance settings, surfaces, appearance, sign-up. */
   | "change_settings"
+  | "read_server_log"
   /** Invite, add, change a role, remove, and revoke someone else's phone. */
   | "manage_team";
 

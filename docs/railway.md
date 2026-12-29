@@ -119,7 +119,7 @@ every service runs a published image, unless an instance chooses to have the app
 | Image | Built from | Published by |
 | --- | --- | --- |
 | `livepeer` | this repository | this repository's CI |
-| `livepeer-engine` | the engine repository at its pin | this repository's CI, until the engine publishes its own |
+| `livepeer-engine` | the engine repository at its pin, with the helper that lets the console read its log (`docs/server-logs.md`) | this repository's CI, until the engine publishes its own |
 | `livepeer-paid` | the payment provider and signer at their pins | this repository's CI |
 | `livepeer-wallet` | this repository and the signer's own command line at its pin | this repository's CI |
 
