@@ -16,6 +16,11 @@ export interface DeskLookup {
   doing: string;
   /** Words that ask for it, for the mock agent. */
   asked: RegExp;
+  /**
+   * Its own words are the whole answer, and no model is asked or shown any of it. It is for what may not leave the
+   * instance, and it still answers when the engine, which the model runs on, doesn't. `text` is then never sent.
+   */
+  unseen?: boolean;
   run(words: string): Promise<DeskFinding>;
 }
 
@@ -176,6 +181,12 @@ export function lookFromWords(history: ReadonlyArray<RouterTurn>, lookups: Reado
     if (lookup) return { action: "look", name: lookup.name, words };
   }
   return null;
+}
+
+/** The lookup no model may see that the person's words ask for. */
+export function unseenFromWords(history: ReadonlyArray<RouterTurn>, lookups: ReadonlyArray<DeskLookup>): DeskLookup | null {
+  const last = history.findLast(({ role }) => role === "user")?.content ?? "";
+  return NOT_A_QUESTION.test(last) ? null : (lookups.find(({ unseen, asked }) => unseen && asked.test(last)) ?? null);
 }
 
 const POLITE = /^\W*(?:(?:please|hey|hi|ok|okay|now|then|go ahead and|let[’']?s|(?:can|could|would|will) you|i(?: want|[’']d like) (?:you )?to|i need (?:you )?to)\b[\s,]*)+/i;

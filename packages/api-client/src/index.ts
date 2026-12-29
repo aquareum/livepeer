@@ -1,4 +1,4 @@
-import { DESK_MAX_TOKENS, LOOKS_MAX, changeFromWords, deskMessages, lookFromWords, parseDeskRoute, type Desk, type DeskChange, type DeskFinding, type DeskRoute, type Looked } from "./agent/desk";
+import { DESK_MAX_TOKENS, LOOKS_MAX, changeFromWords, deskMessages, lookFromWords, parseDeskRoute, unseenFromWords, type Desk, type DeskChange, type DeskFinding, type DeskLookup, type DeskRoute, type Looked } from "./agent/desk";
 import { parseRoute, routingMessages, ROUTE_MAX_TOKENS, type RouteOptions } from "./agent/route";
 import { isMockOnly, resolveSource, type ApiFunctionName } from "./data-sources";
 import { agentModelsFrom, hasLanguageModel, isLanguageApp } from "./runner-model";
@@ -814,6 +814,21 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (asked) await say("Finding what to change", "");
       const direct = asked && (await desk.change(asked.change, asked.words, before));
       if (direct && (sample || !("missing" in direct))) return offered(direct);
+      const read = async (lookup: DeskLookup, words: string): Promise<DeskFinding> => {
+        await say(lookup.doing, "");
+        return lookup.run(words).catch((cause: unknown) => {
+          console.error(`[console-chat] ${lookup.name} couldn't be read: ${cause instanceof Error ? cause.message : "unknown error"}`);
+          const said = "I couldn’t read that just now. Try again in a moment.";
+          return { title: `${lookup.doing} didn’t work`, detail: "Nothing was read.", text: "This couldn't be read just now.", said };
+        });
+      };
+      const shown = (finding: DeskFinding) => ({ rows: finding.rows ?? [], jobs: finding.jobs ?? [], ...(finding.more ? { more: finding.more } : {}) });
+      const answeredBy = async (lookup: DeskLookup, words: string): Promise<AgentThought> => {
+        const finding = await read(lookup, words);
+        return { route: { action: "reply", text: finding.said }, app: null, looked: [step("tool", finding.title, finding.detail, null, 0)], found: shown(finding) };
+      };
+      const unseen = unseenFromWords(history, desk.lookups);
+      if (unseen) return answeredBy(unseen, history.findLast(({ role }) => role === "user")?.content ?? "");
       // The chat's own key, so someone with no budget of their own still has answers. With nothing left in the chat's, it says so.
       const asking = sample ? null : { url: engine.url, token: await desk.key() };
       const apps = sample ? jobApps(["text-to-image"].find(offers), ["text-to-video"].find(offers)) : live ? await appsOnOffer() : jobApps(JOB_CANDIDATES.image[0], JOB_CANDIDATES.video[0]);
@@ -846,12 +861,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         }
         const lookup = route?.action === "look" ? desk.lookups.find(({ name }) => name === (route as { name: string }).name) : undefined;
         if (route?.action === "look" && lookup && looked.length < LOOKS_MAX) {
-          await say(lookup.doing, "");
-          const finding: DeskFinding = await lookup.run(route.words).catch((cause: unknown) => {
-            console.error(`[console-chat] ${lookup.name} couldn't be read: ${cause instanceof Error ? cause.message : "unknown error"}`);
-            const said = "I couldn’t read that just now. Try again in a moment.";
-            return { title: `${lookup.doing} didn’t work`, detail: "Nothing was read.", text: "This couldn't be read just now.", said };
-          });
+          if (lookup.unseen) return { ...(await answeredBy(lookup, route.words)), app };
+          const finding = await read(lookup, route.words);
           looked.push({ name: lookup.name, words: route.words, text: finding.text });
           steps.push(step("tool", finding.title, finding.detail, null, 0));
           // What the answer rests on is the last thing read that has something to show.
@@ -865,7 +876,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           app,
           can,
           apps,
-          ...(found ? { looked: steps, found: { rows: found.rows ?? [], jobs: found.jobs ?? [], ...(found.more ? { more: found.more } : {}) } } : {}),
+          ...(found ? { looked: steps, found: shown(found) } : {}),
         };
       }
     };

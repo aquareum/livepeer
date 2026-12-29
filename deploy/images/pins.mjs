@@ -16,6 +16,10 @@ const repository = (name) => (typeof name === "string" && name !== "" && !name.i
 const program = createHash("sha256");
 for (const file of ["packages/cli/lib/clearinghouse.mjs", "packages/cli/lib/set-aside.mjs", "deploy/images/wallet/entrypoint.sh", "deploy/images/wallet/Dockerfile"]) program.update(readFileSync(new URL(`../../${file}`, import.meta.url)));
 
+/** And the helper beside the engine and discovery, in their tags for the same reason. .railway/railway.ts works it out the same way. */
+const helper = createHash("sha256");
+for (const file of ["deploy/helper/go.mod", "deploy/helper/main.go", "deploy/images/engine/Dockerfile", "deploy/images/discovery/Dockerfile"]) helper.update(readFileSync(new URL(`../../${file}`, import.meta.url)));
+
 const pins = {
   REGISTRY: config.registry,
   ORG: config.org,
@@ -27,6 +31,7 @@ const pins = {
   SIGNER_REPO: repository(config.signer.repo),
   SIGNER_REF: config.signer.ref,
   WALLET_TAG: `${config.signer.ref.slice(0, 12)}-${program.digest("hex").slice(0, 12)}`,
+  HELPER_TAG: helper.digest("hex").slice(0, 12),
   IDENTITY_IMAGE: config.identity.image,
   IDENTITY_VERSION: config.identity.version,
 };

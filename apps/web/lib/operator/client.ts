@@ -17,6 +17,7 @@ import { pricingFor } from "../pricing";
 import { instanceMedia } from "../media";
 import { operators } from "../operators";
 import { readerZone } from "../reader-zone";
+import { serverLogs } from "../server-logs";
 import { noteActor } from "../operator-devices/recording";
 import { noteSignInTooOld } from "./change";
 import { customersOf, knowsSales } from "./sales";
@@ -94,11 +95,11 @@ export function buildOperatorClient(): Promise<OperatorClient> {
  * An operator client that holds the reader token and no admin token, so it can read and change nothing. The
  * alert watcher uses it: it runs with no caller, and only ever reads.
  */
-export function buildReaderClient(timeZone?: string): Promise<OperatorClient> {
-  return build(true, timeZone);
+export function buildReaderClient(timeZone?: string, { logs = false }: { /** Whoever asks may read the server's log: an Owner. */ logs?: boolean } = {}): Promise<OperatorClient> {
+  return build(true, timeZone, logs);
 }
 
-async function build(readOnly: boolean, timeZone?: string): Promise<OperatorClient> {
+async function build(readOnly: boolean, timeZone?: string, logs = false): Promise<OperatorClient> {
   const config = await instance();
   const url = config.engine?.url ?? env("ENGINE_URL");
   const reader = env("ENGINE_READER_TOKEN");
@@ -110,6 +111,7 @@ async function build(readOnly: boolean, timeZone?: string): Promise<OperatorClie
     ...(url ? { engine: { url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}) } } : {}),
     provider,
     timeZone,
+    ...(logs ? { serverLogs } : {}),
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     pricing: await pricing(),
     capabilities: configCapabilityStore(config),

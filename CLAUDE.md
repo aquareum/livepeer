@@ -21,14 +21,14 @@ reading them through.
 | An API function, or anything mocked | `docs/data-sources.md`. Keep it current |
 | Something a person can do in the UI | `docs/ui-actions.md`. Keep it current |
 | A design decision: why something looks or is named as it is | Search `docs/design-proposals.md`, the numbered log, and add new decisions to it |
+| Livepeer's own logo, or its animations | `brand/README.md` |
 | The engine: what it does, or something it lacks | `docs/research/engine.md`, `docs/research/capabilities-and-discovery.md`, `docs/engine-requests.md` (requests and questions for Mike, the engine maintainer) |
 | Payments, grants, plans, or selling and not selling | `docs/research/payment-providers.md`, `docs/owner-and-merchant.md` |
 | Paying by card, or `apps/card-payments` | `docs/card-payments.md` |
 | The database | `docs/database.md` |
 | Requests in OpenAI's format (`/api/v1/models`, `/images`, `/videos`) | `docs/openai-format.md` |
 | Requests in fal's format (`/api/fal`) | `docs/switching-from-fal.md` |
-| Livepeer's own logo, or its animations | `brand/README.md` |
-| One feature | Its own plan: `generation`, `characters`, `memory`, `media-storage`, `preferences`, `workspaces`, `api-keys`, `agents`, `web-sessions`, `operator-invitations`, `confirm-in-place`, `team-agents`, `console-chat`, `developer-only-instance`, `sign-in-keycloak` or `railway`, each `docs/<name>.md` |
+| One feature | Its own plan: `generation`, `characters`, `memory`, `media-storage`, `preferences`, `workspaces`, `api-keys`, `agents`, `web-sessions`, `operator-invitations`, `confirm-in-place`, `team-agents`, `console-chat`, `server-logs`, `developer-only-instance`, `sign-in-keycloak` or `railway`, each `docs/<name>.md` |
 | `apps/example`, or moving Studio out of `apps/web` | `docs/studio-as-an-app.md` |
 | The iOS or Android app | The section of `docs/mobile/plan.md` you need, and `docs/mobile/console-testing-notes.md` to run and capture the console on phones |
 | What the product was first asked to be | `docs/brief.md`, the complete brief. Where a later decision differs, the decision wins |

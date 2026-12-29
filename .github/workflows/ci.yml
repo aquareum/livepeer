@@ -49,6 +49,10 @@ jobs:
           key: embedding-model-${{ hashFiles('apps/web/lib/embeddings/model.ts') }}
       - run: pnpm embeddings:fetch
       - run: pnpm test
+      # The program beside the engine that lets the console read its log (docs/server-logs.md).
+      - name: The helper
+        working-directory: deploy/helper
+        run: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
 
   build:
     name: Build

@@ -581,6 +581,15 @@ data class FoundRow(
     @SerialName("job") val job: String? = null,
     /** What pressing it says, where it is one of the things a question is about. */
     @SerialName("says") val says: String? = null,
+    /** What a program wrote, behind a press, where it is something that went wrong. */
+    @SerialName("lines") val lines: List<FoundLine>? = null,
+)
+
+/** A line of a program's log, with what is private taken out. */
+@Serializable
+data class FoundLine(
+    @SerialName("at") val at: String,
+    @SerialName("text") val text: String,
 )
 
 @Serializable(with = OfferKind.Serializer::class)

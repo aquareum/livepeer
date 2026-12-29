@@ -7317,6 +7317,13 @@
           "says": {
             "type": "string",
             "description": "What pressing it says, where it is one of the things a question is about."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundLine"
+            },
+            "description": "What a program wrote, behind a press, where it is something that went wrong."
           }
         },
         "required": [
@@ -7326,6 +7333,23 @@
         ],
         "additionalProperties": false,
         "description": "A line of what the console's chat found: a job, a person or a model, with its figure."
+      },
+      "FoundLine": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "A line of a program's log, with what is private taken out."
       },
       "Offer": {
         "type": "object",

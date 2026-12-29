@@ -42,6 +42,11 @@ const walletProgram = createHash("sha256");
 for (const file of ["packages/cli/lib/clearinghouse.mjs", "packages/cli/lib/set-aside.mjs", "deploy/images/wallet/entrypoint.sh", "deploy/images/wallet/Dockerfile"]) walletProgram.update(read(`../${file}`));
 const walletTag = `${pins.signer.ref.slice(0, 12)}-${walletProgram.digest("hex").slice(0, 12)}`;
 
+// So is the helper that lets the console read the engine's log and discovery's (docs/server-logs.md).
+const helperProgram = createHash("sha256");
+for (const file of ["deploy/helper/go.mod", "deploy/helper/main.go", "deploy/images/engine/Dockerfile", "deploy/images/discovery/Dockerfile"]) helperProgram.update(read(`../${file}`));
+const helperTag = helperProgram.digest("hex").slice(0, 12);
+
 const network = process.env.LIVEPEER_NETWORK === "1";
 // The app stays on sample data until the instance has its place on the engine (`ENGINE_ADMIN_TOKEN` and
 // `ENGINE_READER_TOKEN` set on the app), so starting the network services changes nothing people see.
@@ -111,6 +116,9 @@ export default defineRailway(() => {
       ...(appOnEngine
         ? {
             ENGINE_URL: internal("engine", 8080),
+            // Where the helpers beside these two answer, so an owner can ask Chat what went wrong (docs/server-logs.md).
+            ENGINE_LOG_URL: internal("engine", 8079),
+            DISCOVERY_LOG_URL: internal("discovery", 8079),
             ENGINE_ADMIN_TOKEN: preserve(),
             ENGINE_READER_TOKEN: preserve(),
             // Optional: lets an Owner add to the instance's grant from the console.
@@ -227,12 +235,13 @@ export default defineRailway(() => {
 
   // livepeer/node's discovery service, with the bundle's list of orchestrators built into the image.
   const discovery = service("discovery", {
-    source: image(`${registry}/livepeer-discovery:${pins.signer.ref.slice(0, 12)}`),
+    source: image(`${registry}/livepeer-discovery:${pins.signer.ref.slice(0, 12)}-${helperTag}`),
+    env: { HELPER_APP_URL: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}" },
   });
 
   const engineData = volume("engine-data", { region, sizeMB: 1024 });
   const engine = service("engine", {
-    source: image(`${registry}/livepeer-engine:${pins.engine.ref}`),
+    source: image(`${registry}/livepeer-engine:${pins.engine.ref}-${helperTag}`),
     healthcheck: "/livez",
     volumeMounts: { "/data": engineData },
     env: {
@@ -248,6 +257,8 @@ export default defineRailway(() => {
       LPB_SECRET_KEY: preserve(),
       // As many of the control center's models at once as the app lets one person make (OPEN_GENERATIONS_LIMIT).
       LPB_MAX_SESSIONS_PER_ACTOR: "4",
+      // Whom the helper beside it asks before it shows the engine's log. It answers on the private network only.
+      HELPER_APP_URL: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}",
       LPB_DISCOVERY_URL: internal("discovery", 8939, "/discovery"),
       LPB_SIGNER_URL: internal("paid", 8937),
       LPB_BATTERIES_URL: internal("paid", 8081),

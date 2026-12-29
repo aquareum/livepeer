@@ -621,6 +621,14 @@ struct FoundRow: Codable, Sendable, Hashable {
     var job: String?
     /// What pressing it says, where it is one of the things a question is about.
     var says: String?
+    /// What a program wrote, behind a press, where it is something that went wrong.
+    var lines: [FoundLine]?
+}
+
+/// A line of a program's log, with what is private taken out.
+struct FoundLine: Codable, Sendable, Hashable {
+    var at: String
+    var text: String
 }
 
 enum OfferKind: String, Codable, Sendable, Hashable, CaseIterable {

@@ -427,3 +427,16 @@ export interface ClearinghouseFunds {
   /** Paid from only once the deposit runs out. */
   reserve: { eth: string; usd: number };
 }
+
+/** One of the instance's own programs whose log the console can read. Payments and the wallet are not among them. */
+export type ServerProgram = "console" | "engine" | "discovery";
+
+/** The end of what a program wrote, oldest first (`docs/server-logs.md`). */
+export interface ServerLog {
+  program: ServerProgram;
+  /** `off`: nothing here keeps it. `silent`: something should, and didn't answer. */
+  state: "read" | "off" | "silent";
+  started_at: string | null;
+  /** `error` is where it was written, where that is known: a program writes what went wrong apart from the rest. */
+  lines: Array<{ at: string; text: string; error?: boolean }>;
+}

@@ -41,7 +41,7 @@ jobs:
           echo "Last published from: ${last:-nothing}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ -z "$last" ] ||
              ! git fetch --quiet --depth=1 origin "$last" ||
-             ! git diff --quiet "$last" HEAD -- release.config.json deploy/images deploy/config packages/cli/lib/clearinghouse.mjs packages/cli/lib/set-aside.mjs packages/identity packages/ui .github/workflows/images.yml; then
+             ! git diff --quiet "$last" HEAD -- release.config.json deploy/images deploy/helper deploy/config packages/cli/lib/clearinghouse.mjs packages/cli/lib/set-aside.mjs packages/identity packages/ui .github/workflows/images.yml; then
             echo "network=true" >> "$GITHUB_OUTPUT"
           else
             echo "network=false" >> "$GITHUB_OUTPUT"

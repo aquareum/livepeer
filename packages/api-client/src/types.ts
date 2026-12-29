@@ -273,6 +273,14 @@ export interface FoundRow {
   job?: string;
   /** What pressing it says, where it is one of the things a question is about. */
   says?: string;
+  /** What a program wrote, behind a press, where it is something that went wrong. */
+  lines?: FoundLine[];
+}
+
+/** A line of a program's log, with what is private taken out. */
+export interface FoundLine {
+  at: string;
+  text: string;
 }
 
 export interface Found {

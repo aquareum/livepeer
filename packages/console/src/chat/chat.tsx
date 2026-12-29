@@ -1,15 +1,15 @@
 "use client";
 
-import type { AgentMessage, ChangeOffer, ConversationSummary, Found, FoundRow, Offer } from "@livepeer/api-client/types";
+import type { AgentMessage, ChangeOffer, ConversationSummary, Found, FoundLine, FoundRow, Offer } from "@livepeer/api-client/types";
 import { makes } from "@livepeer/api-client/makes";
 import { PROPOSALS } from "@livepeer/api-client/proposals";
 import { Button, EASE_OUT_EXPO, LAYOUT_SPRING, MakesIcon, Popover, PopoverContent, PopoverTrigger, cn } from "@livepeer/ui";
-import { ArrowRight, ArrowUp, Check, ChevronDown, Clapperboard, Download, ExternalLink, HeartPulse, History, Maximize2, ReceiptText, SquarePen, Trash2, Activity, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, ChevronDown, Clapperboard, Download, ExternalLink, HeartPulse, History, Maximize2, ReceiptText, SquarePen, Trash2, TriangleAlert, Activity, Wallet, X, type LucideIcon } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { CHANGE, sentence } from "../components/alert-row";
-import { When } from "../components/when";
+import { Clock, When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 import { useChat, type ChangeAnswer, type ChatState } from "./chat-state";
 import { Skyline, SkylineKey } from "./skyline";
@@ -102,6 +102,33 @@ function Figure({ row }: { row: FoundRow }) {
   );
 }
 
+/** Something that went wrong, counted once. The lines it was written as are behind a press. */
+function Wrong({ row, lines }: { row: FoundRow; lines: ReadonlyArray<FoundLine> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(ROW, PRESSED, "w-full rounded-[inherit] text-left")}>
+        <TriangleAlert aria-hidden className="size-[18px] shrink-0 text-destructive" strokeWidth={1.75} />
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-foreground [overflow-wrap:anywhere]">{row.label}</span>
+          {row.note ? <span className="block text-[12px] text-muted-foreground">{row.note}</span> : null}
+        </span>
+        <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-180")} />
+      </button>
+      {open ? (
+        <ul className="flex flex-col gap-2 pb-4 pl-[46px] pr-4 pt-1.5 font-mono text-[12px] leading-[18px] text-muted-foreground max-md:pl-4">
+          {lines.map(({ at, text }, index) => (
+            <li key={index} className="flex gap-3 max-md:flex-col max-md:gap-0">
+              <span className="w-[72px] shrink-0 text-subtle-foreground"><Clock at={at} /></span>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 /** The figures under an answer. A job opens, and the last line leads to all of them. Where it is about jobs, the week is drawn over them with those jobs lit. */
 function Rows({ rows, jobs, more, chat, last, arriving }: Found & { chat: ChatState; /** Whether a question it asks can still be answered. */ last: boolean; arriving: boolean }) {
   const { week, readWeek } = chat;
@@ -128,7 +155,9 @@ function Rows({ rows, jobs, more, chat, last, arriving }: Found & { chat: ChatSt
       <ul className="divide-y divide-hairline">
         {rows.map((row, index) => (
           <motion.li key={index} initial={from} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE_OUT_EXPO, delay: 0.24 + index * 0.05 }} className={cn(!drawn && "first:[&>*]:rounded-t-card", !more && "last:[&>*]:rounded-b-card")}>
-            {row.job ? (
+            {row.lines ? (
+              <Wrong row={row} lines={row.lines} />
+            ) : row.job ? (
               <a {...to(chat.jobHref(row.job))} className={cn(ROW, PRESSED)}><Figure row={row} /></a>
             ) : row.says && last ? (
               <button type="button" onClick={() => chat.send(row.says as string)} className={cn(ROW, PRESSED, "w-full text-left")}><Figure row={row} /><ArrowRight aria-hidden className="size-4 shrink-0 text-muted-foreground" /></button>

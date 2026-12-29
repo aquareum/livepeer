@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   ACCOUNT_COSTS_MAX,
+  SERVER_PROGRAMS,
   costFigures,
   costsByAccount,
   costsByApp,
@@ -17,6 +18,8 @@ import {
   type EngineJob,
   type FoundRow,
   type OperatorClient,
+  type ServerProgram,
+  type Trouble,
 } from "@livepeer/api-client";
 import { byModel } from "@livepeer/api-client/makes";
 import { host, label, span } from "@livepeer/console/format";
@@ -32,6 +35,10 @@ import { plain } from "./plain";
 /** The most jobs the engine lists. */
 const WINDOW = 500;
 const ROWS = 5;
+/** Asks about the programs themselves, and not about someone's jobs: "which jobs are stuck?" is answered with the jobs. */
+const LOG_WORDS = /\blogs?\b|^\W*why\b(?!.*[’']s\b).*\bstuck\b|^(?!.*\b(?:jobs?|models?|who)\b).*\bcrash\w*|\b(?:engine|server|discovery)\b.*\b(?:wrong|down|errors?|broken?|fail\w*|problems?|trouble|working|ok|okay)\b|\b(?:wrong|errors?|problems?|trouble)\b.*\b(?:engine|server|console|discovery)\b|\bwhat(?:['’]s| is| went| has gone| happened)\b.*\bwrong\W*$/i;
+/** Someone who may not read the log is told so only where they name it. Anything else gets the answer their role allows. */
+const LOG_NAMED = /\b(?:server|engine|console|discovery|error)(?:['’]s)? logs?\b|\b(?:the|show|read|see) logs?\b/i;
 /** How many jobs the model is shown one by one. */
 const LISTED = 8;
 
@@ -55,7 +62,7 @@ function periodIn(words: string): Period | null {
 }
 
 /** Everyday words a question can hold beside a name, a model or an id. */
-const FILLER = /\b(the|a|an|jobs?|did|do|does|why|what|which|who|how|many|much|is|are|was|were|be|have|has|had|any|all|every|everyone|everybody|everything|anyone|people|models?|there|this|that|these|last|in|on|for|by|of|to|and|today|yesterday|week|month|days?|\d+|failed|fail|failing|failures?|waiting|queued|running|succeeded|uncertain|slow|slowest|happen(ed|ing)?|recent|recently|latest|went|wrong|person|spent|spending|spend|cost|left|me|my|our|show|tell|about)\b/gi;
+const FILLER = /\b(the|a|an|jobs?|did|do|does|why|what|which|who|how|many|much|is|are|was|were|be|have|has|had|any|all|every|everyone|everybody|everything|anyone|people|models?|there|this|that|these|last|in|on|for|by|of|to|and|today|yesterday|week|month|days?|\d+|failed|fail|failing|failures?|crash(?:ed|es|ing)?|stuck|waiting|queued|running|succeeded|uncertain|slow|slowest|happen(ed|ing)?|recent|recently|latest|went|wrong|person|spent|spending|spend|cost|left|me|my|our|show|tell|about)\b/gi;
 const nameIn = (words: string): string => words.replace(FILLER, " ").replace(/[?.,!:"“”]/g, " ").replace(/\s+/g, " ").trim();
 
 const counted = <K extends string>(values: ReadonlyArray<K>): Array<[K, number]> => [...values.reduce((sums, value) => sums.set(value, (sums.get(value) ?? 0) + 1), new Map<K, number>())].sort((a, b) => b[1] - a[1]);
@@ -63,7 +70,7 @@ const operatorOf = (job: EngineJob): string | null => job.attempts.at(-1)?.orche
 const hasFailed = (job: EngineJob): boolean => (job.state === "failed" || job.state === "uncertain") && !wasCancelled(job);
 
 /** What the console's chat may read (`docs/console-chat.md`, section 3). `client` holds the reader token and no other, so nothing here can change anything. */
-export function consoleLookups(client: OperatorClient, zone = hereZone(), now = () => new Date()): DeskLookup[] {
+export function consoleLookups(client: OperatorClient, zone = hereZone(), now = () => new Date(), /** Whether whoever asks may read the server's log. */ mayReadLogs = false): DeskLookup[] {
   const since = (period: Period): number => (lastDays(zone, period.days, now())[0] as Date).getTime();
   /** The same days, as costs are asked for: back from now to where the first of them began. */
   const daysOf = (period: Period): number => (now().getTime() - since(period)) / 86_400_000;
@@ -81,7 +88,7 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
     const about = asked ? recent.filter((job) => matchesJob(job, asked, known[job.actor_id])) : recent;
     // A word that names nothing here was part of the question.
     const those = about.length > 0 ? about : recent;
-    const state = /fail|wrong|error|broke/i.test(words) ? "failed" : /wait|queue/i.test(words) ? "waiting" : /running|now\b/i.test(words) ? "running" : null;
+    const state = /fail|wrong|error|broke|crash/i.test(words) ? "failed" : /wait|queue|stuck/i.test(words) ? "waiting" : /running|now\b/i.test(words) ? "running" : null;
     const picked = those.filter((job) => (state === "failed" ? hasFailed(job) : state === "waiting" ? job.state === "queued" : state === "running" ? job.state === "running" : true));
     const nameOf = (job: EngineJob) => plain(known[job.actor_id] ?? job.actor_id);
     const line = (job: EngineJob) => {
@@ -225,7 +232,36 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
     };
   };
 
+  /** Answered from here alone: a log can hold anything, so no model is shown any of it, and "said" never repeats a line we don't know. */
+  const logs = async (words: string): Promise<DeskFinding> => {
+    if (!mayReadLogs) return { title: "Nothing was read", detail: "The server’s log is for owners", text: "", said: "Only an owner can read what the server wrote. Ask one of them to look." };
+    const named = [...(/\bengine\b/i.test(words) ? (["engine"] as const) : []), ...(/\b(console|studio|app)\b/i.test(words) ? (["console"] as const) : []), ...(/\bdiscovery\b|\blist of gpu/i.test(words) ? (["discovery"] as const) : [])];
+    const { data: { troubles, read, silent } } = await client.getServerTroubles(named);
+    const names = (programs: ReadonlyArray<ServerProgram>) => new Intl.ListFormat("en").format(programs.map((program) => SERVER_PROGRAMS[program].said));
+    const clockOnly = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" });
+    const day = new Intl.DateTimeFormat("en-US", { timeZone: zone, dateStyle: "short" });
+    const at = (when: string) => `${day.format(new Date(when)) === day.format(now()) ? "" : "yesterday "}at ${clockOnly.format(new Date(when))}`;
+    const often = ({ count, last }: Trouble) => (count === 1 ? `once, ${at(last)}` : `${count} times, last ${at(last)}`);
+    const [latest, ...others] = troubles;
+    const unread = silent.length > 0 ? ` I couldn’t reach the log of ${names(silent)}.` : "";
+    const over = latest && now().getTime() - Date.parse(latest.last) > 30 * 60_000 ? " It hasn’t happened since." : "";
+    const said = (): string => {
+      if (read.length === 0) return silent.length > 0 ? `I couldn’t reach the log of ${names(silent)}. It may be down, or not updated yet.` : "Nothing here keeps the server’s log, so I can’t read it.";
+      if (!latest) return `Nothing went wrong in the last 24 hours, by what ${names(read)} wrote.${unread}`;
+      const what = latest.means ?? `Something went wrong in ${SERVER_PROGRAMS[latest.program].said} that I don’t know. It’s below as it was written`;
+      return `${what}. It happened ${often(latest)}.${over}${others.length > 0 ? ` ${others.length === 1 ? "One other thing" : `${others.length} other things`} went wrong too.` : ""}${unread}`;
+    };
+    return {
+      title: read.length === 0 ? "Looked for the server’s log" : named.length === 1 && read[0] ? `Read what ${SERVER_PROGRAMS[read[0]].said} wrote` : "Read what the server wrote",
+      detail: read.length === 0 ? "None could be read" : `The last 24 hours, from ${names(read)}`,
+      text: "",
+      said: said(),
+      rows: troubles.slice(0, ROWS).map((trouble): FoundRow => ({ label: trouble.means ?? `${trouble.text.charAt(0).toUpperCase()}${trouble.text.slice(1)}`, note: `${SERVER_PROGRAMS[trouble.program].label}, ${often(trouble)}`, value: "", lines: trouble.lines })),
+    };
+  };
+
   return [
+    { name: "logs", about: "what went wrong on the server itself: the engine, the console. Takes nothing", doing: "Reading what the server wrote", asked: mayReadLogs ? LOG_WORDS : LOG_NAMED, run: logs, unseen: true },
     { name: "spending", about: "who and which models cost the most, and what people have left. Can take: today, week or month, and models", doing: "Adding up the spending", asked: /\b(spen[dt]\w*|costs?|expensive|bill)\b/i, run: spending },
     { name: "funding", about: "how much money is left to pay for jobs. Takes nothing", doing: "Looking at Funding", asked: /\b(funding|funds|money|balance|left|eth|run(ning)? out)\b/i, run: funding },
     { name: "operators", about: "the GPU operators that ran jobs, their speed and failures. Takes nothing", doing: "Looking at the GPU operators", asked: /\b(operators?|gpus?|compute|orchestrators?)\b/i, run: compute },
