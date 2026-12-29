@@ -60,6 +60,12 @@ describe("what the console's chat looks up", () => {
     expect(spent.rows?.every(({ value }) => /^\$[\d,]+\.\d{2}$/.test(value))).toBe(true);
   });
 
+  it("takes stuck jobs for the ones that wait, and crashed ones for the ones that failed", async () => {
+    const said = async (words: string) => (await look("jobs", words)).said;
+    expect(await said("Which jobs are stuck?")).toBe(await said("Which jobs are waiting?"));
+    expect(await said("Which jobs crashed?")).toBe(await said("Which jobs failed?"));
+  });
+
   it("names what fails the most first", async () => {
     const { said, rows } = await look("operators");
     expect(said).toContain(rows?.[0]?.label);
@@ -109,10 +115,16 @@ describe("what the console's chat says of the server's log", () => {
     expect((await logs(true, all("silent")).run("logs")).said).toMatch(/couldn’t reach/);
   });
 
+  it("doesn't get in the way of someone who may not read it, unless they name it", () => {
+    const { asked } = logs(false);
+    for (const words of ["Show me the logs", "What’s in the server’s log?"]) expect(words).toMatch(asked);
+    for (const words of ["Which jobs are stuck?", "What went wrong?", "Is the engine down?", "Is the server working?"]) expect(words).not.toMatch(asked);
+  });
+
   it("is what these ask for, and these don't", () => {
     const { asked } = logs(true);
     for (const words of ["What went wrong?", "Why are jobs stuck?", "Show me the logs", "Is the engine down?", "Any errors on the server?", "Did something crash?"]) expect(words).toMatch(asked);
-    for (const words of ["Why did jobs fail this week?", "Is everything running well?", "Which model fails the most?", "Who spent the most this week?", "What went wrong with Priya’s jobs?"]) expect(words).not.toMatch(asked);
+    for (const words of ["Why did jobs fail this week?", "Is everything running well?", "Which model fails the most?", "Who spent the most this week?", "What went wrong with Priya’s jobs?", "Which jobs are stuck?", "Why is Priya’s job stuck?", "Which jobs crashed?"]) expect(words).not.toMatch(asked);
   });
 });
 

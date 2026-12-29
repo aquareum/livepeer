@@ -113,7 +113,8 @@ buttons: Not now, and one named for the change. Nothing happens until it is pres
 
 "What went wrong?", "Why are jobs stuck?", "Is the engine down?". An Owner is told what the engine, the console and the list
 of GPU operators wrote in the last 24 hours that says something failed: each thing once, how often, and when last. The
-lines themselves are behind a press. Anyone else is told that an Owner can look.
+lines themselves are behind a press. Anyone else who asks for the log is told that an Owner can look;
+what else they ask is answered with what their role may see. "Which jobs are stuck?" lists the jobs, for everyone.
 
 No model is asked, so it costs nothing and works when the engine is down. How the lines are read, and what is
 taken out of them, is `docs/server-logs.md`.
