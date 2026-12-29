@@ -64,8 +64,11 @@ import type {
   OverviewStats,
   Payment,
   Runner,
+  RestartOutcome,
+  RestartableProgram,
   ServerLog,
   ServerProgram,
+  ServerRestarts,
   UncertainJob,
 } from "./types";
 
@@ -92,6 +95,9 @@ export const OPERATOR_DATA_SOURCES = {
   cancelJob: "live",
   getGenerationTally: "live",
   getServerTroubles: "live",
+  countUnderWay: "live",
+  listRestartable: "live",
+  restartProgram: "live",
   listActors: "live",
   listAccessKeys: "live",
   getCostSummary: "live",
@@ -131,6 +137,11 @@ export const OPERATOR_DATA_SOURCES = {
   setWorkspaceStatus: "mock",
 } as const;
 
+/** How many of the newest jobs and sessions are looked through for those being made. */
+const UNDER_WAY_OF = 500;
+/** Longer than any job that isn't a session takes. */
+const JOB_LASTS_MS = 2 * 3_600_000;
+
 export interface ServerTroubles {
   troubles: Trouble[];
   /** The programs whose log was read, and those that should have answered and didn't. */
@@ -161,6 +172,15 @@ export interface OperatorClient {
    * An Owner's to read: whoever builds the client gives it `serverLogs` for one, and nobody else.
    */
   getServerTroubles(programs?: ReadonlyArray<ServerProgram>): Promise<Sourced<ServerTroubles>>;
+  /**
+   * How many jobs a restart of the engine would end: those a GPU operator is making now, everyone's. With an engine that
+   * doesn't answer, how many the instance itself started and hasn't seen the end of.
+   */
+  countUnderWay(): Promise<Sourced<number>>;
+  /** The programs that can be started again from here. */
+  listRestartable(): Promise<Sourced<ReadonlyArray<RestartableProgram>>>;
+  /** Starts one again. The engine is refused while `countUnderWay` isn't 0, by whoever asks: this doesn't look. */
+  restartProgram(program: RestartableProgram): Promise<Sourced<RestartOutcome>>;
   listActors(): Promise<Sourced<KnownActor[]>>;
   setActorStatus(actorId: string, status: "active" | "paused"): Promise<Sourced<boolean>>;
   listAccessKeys(): Promise<Sourced<AccessKey[]>>;
@@ -281,10 +301,12 @@ export interface OperatorClientOptions {
   /** Defaults to memory. */
   capabilities?: CapabilityStore;
   /** What the instance kept of the jobs it started. Only what an operator may be told is asked of it. */
-  generations?: Pick<GenerationStore, "outcomeOf" | "tally"> | undefined;
+  generations?: Pick<GenerationStore, "outcomeOf" | "tally" | "underWay"> | undefined;
   media?: Pick<MediaStore, "stored"> | undefined;
   /** Reads what the instance's own programs wrote. Left out, there is none to read. */
   serverLogs?: (() => Promise<ServerLog[]>) | undefined;
+  /** Starts the instance's own programs again. Left out, none can be. */
+  restarts?: ServerRestarts | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared"> | undefined;
   /** Where the instance keeps the addresses shared keys' apps are told at. */
@@ -569,6 +591,33 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       const logs = (sample ? mockServerLogs() : ((await options.serverLogs?.()) ?? [])).filter(({ program }) => !programs?.length || programs.includes(program));
       const kept = (state: ServerLog["state"]) => logs.filter((log) => log.state === state).map(({ program }) => program);
       return { data: { troubles: troublesIn(logs, Date.now() - TROUBLES_FOR_MS), read: kept("read"), silent: kept("silent") }, source: sample ? "mock" : "live" };
+    },
+    async countUnderWay() {
+      if (!live || !engine) {
+        await latency(80, 160);
+        return mock(0);
+      }
+      try {
+        const [jobs, sessions] = await Promise.all([read.jobs(engine, UNDER_WAY_OF), read.sessions(engine, UNDER_WAY_OF)]);
+        // One the engine lost the end of stays "running" until it is restarted, so an old one that isn't a session doesn't count.
+        const recent = Date.now() - JOB_LASTS_MS;
+        const ids = [...jobs.filter(({ state, created_at }) => state === "running" && Date.parse(created_at) > recent), ...sessions.filter(({ state }) => state === "opening" || state === "open")].map(({ id }) => id);
+        return { data: new Set(ids).size, source: "live" };
+      } catch {
+        return { data: (await options.generations?.underWay()) ?? 0, source: "live" };
+      }
+    },
+    async listRestartable() {
+      const sample = isMockOnly(options.env ?? process.env);
+      return { data: sample ? ["engine", "discovery"] : (options.restarts?.programs() ?? []), source: sample ? "mock" : "live" };
+    },
+    async restartProgram(program) {
+      if (isMockOnly(options.env ?? process.env)) {
+        await latency(900, 1400);
+        return mock("restarted");
+      }
+      if (!options.restarts?.restart) throw new Error("This client can't restart anything.");
+      return { data: await options.restarts.restart(program), source: "live" };
     },
     listActors: () => fromEngine(read.actors, mockActors),
     async setActorStatus(actorId, status) {

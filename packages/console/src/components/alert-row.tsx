@@ -3,7 +3,7 @@
 import { PROPOSALS } from "@livepeer/api-client/proposals";
 import type { AgentFinding, AgentProposalChange, ServiceAlert } from "@livepeer/api-client";
 import { Button, Sheet, cn } from "@livepeer/ui";
-import { Ban, Bot, Check, Clock, Flag, KeyRound, Percent, Power, PowerOff, ServerCrash, TriangleAlert, UserCheck, UserRound, UserX, WalletMinimal, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Check, Clock, Flag, KeyRound, Percent, Power, PowerOff, RotateCw, ServerCrash, TriangleAlert, UserCheck, UserRound, UserX, WalletMinimal, type LucideIcon } from "lucide-react";
 import { useState, type ComponentType } from "react";
 
 import type { ConsoleLinkProps } from "../shell/console-shell";
@@ -139,6 +139,7 @@ export const CHANGE: Record<AgentProposalChange, { icon: LucideIcon; ask: string
   resume_account: { icon: UserCheck, ask: "Resume", doing: "Resuming…", done: "Resumed" },
   add_credit: { icon: WalletMinimal, ask: "Add credit", doing: "Adding…", done: "Credit added" },
   cancel_job: { icon: Ban, ask: "Cancel job", doing: "Cancelling…", done: "Job cancelled" },
+  restart_program: { icon: RotateCw, ask: "Restart", doing: "Restarting…", done: "Restarted" },
 };
 
 /** How long an answer is seen to have gone through before the sheet leaves. */

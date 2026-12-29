@@ -26,6 +26,8 @@ import { emptyDatabase, useTestDatabase } from "../data/testing";
 import { operatorAudit } from "../operator-devices";
 import { makeChatChangeAction } from "../operator/actions";
 import { buildOperatorClient, buildReaderClient } from "../operator/client";
+import { needsRecentSignIn } from "../auth/fresh";
+import { carryOut } from "../operator/carry-out";
 import { operators } from "../operators";
 import { agentFindings } from "../team-agents/findings";
 import { askChatAction, declineChatChangeAction, sendChatChangeAction } from "./actions";
@@ -155,6 +157,17 @@ describe("answering one", () => {
     await (await buildOperatorClient()).updateCapabilitySetting(MODEL, { enabled: true });
   });
 
+  it("restarts the engine for an owner only, with a recent sign-in, and writes it down", async () => {
+    const { at, last } = await ask("Restart the engine");
+    expect(last.change).toMatchObject({ change: "restart_program", target: "engine", state: "waiting", effect: "No videos are being made right now. Nothing new can be made until it’s back." });
+    expect(needsRecentSignIn("restart_server")).toBe(true);
+    browser.role = "member";
+    await expect(makeChatChangeAction(at)).rejects.toThrow("role refused");
+    browser.role = "owner";
+    expect(await makeChatChangeAction(at)).toEqual({ ok: true });
+    expect((await operatorAudit().list(10, { only: "changes" })).find(({ operation }) => operation === "chat_change")).toMatchObject({ target: "engine", detail: "restarted the engine" });
+  });
+
   it("changes nothing once it was left, in someone else's chat, or by a role that may not", async () => {
     const { at } = await ask("Switch off text to image");
     browser.role = "viewer";
@@ -187,5 +200,45 @@ describe("answering one", () => {
     expect(await enabled()).toBe(false);
     expect(await state(at)).toMatchObject({ answer: "approved" });
     await (await buildOperatorClient()).updateCapabilitySetting(MODEL, { enabled: true });
+  });
+});
+
+describe("restarting", () => {
+  const said = async (words: string, before?: string) => {
+    const offered = await offer("restart_program", words, before);
+    return "said" in offered ? offered.said : "ask" in offered ? offered.ask : "change" in offered ? offered.change.asks : offered.missing;
+  };
+  const making = async (count: number) => {
+    const client = await buildReaderClient("UTC");
+    return { ...client, countUnderWay: async () => ({ data: count, source: "live" as const }), restartProgram: vi.fn(async () => ({ data: "restarted" as const, source: "live" as const })) };
+  };
+
+  it("finds which program was meant, and asks when it can't tell", async () => {
+    expect(await said("restart the engine")).toBe("restart the engine");
+    expect(await said("restart the list of GPU operators")).toBe("restart the list of GPU operators");
+    expect(await said("restart it", "Is the engine down?")).toBe("restart the engine");
+    expect(await offer("restart_program", "restart the server", "Is the engine down?")).toMatchObject({ ask: "Which one?", rows: [{ says: "Restart the engine" }, { says: "Restart the list of GPU operators" }] });
+  });
+
+  it("never offers what it can't or mustn't restart", async () => {
+    for (const words of ["restart the wallet", "restart payments", "restart everything", "restart that GPU operator"]) expect(await said(words)).toMatch(/^I can only restart the engine or the list of GPU operators/);
+    expect(await said("restart the console")).toMatch(/go down with it/);
+    expect(await said("restart Priya's job")).toMatch(/can’t restart a job/);
+    const none = { ...(await buildReaderClient("UTC")), listRestartable: async () => ({ data: [], source: "live" as const }) };
+    expect(await offerChange(none, "restart_program", "restart the engine")).toMatchObject({ said: expect.stringMatching(/next update of the engine/) });
+  });
+
+  it("isn't offered for the engine while anything is being made, nor carried out if something was started since", async () => {
+    const two = await making(2);
+    expect(await offerChange(two, "restart_program", "restart the engine")).toEqual({ said: "2 jobs are being made, and a restart would lose them. Try again once they finish." });
+    expect(await offerChange(two, "restart_program", "restart the list of GPU operators")).toHaveProperty("change");
+    expect(await carryOut(two, { change: "restart_program", target: "engine", amount: null }, "ref")).toMatchObject({ ok: false, error: expect.stringMatching(/2 jobs are being made/) });
+    expect(two.restartProgram).not.toHaveBeenCalled();
+    expect(await carryOut(await making(0), { change: "restart_program", target: "engine", amount: null }, "ref")).toEqual({ ok: true });
+    expect(await carryOut(two, { change: "restart_program", target: "wallet", amount: null }, "ref")).toMatchObject({ ok: false, gone: true });
+  });
+
+  it("can't be proposed by an agent on the team", async () => {
+    await expect(agentFindings().post("agent", { title: "Stuck", detail: "Restart it" }, { change: "restart_program", target: "engine", amount: null, client: await buildReaderClient("UTC") })).rejects.toThrow(/change is one of (?!.*restart)/);
   });
 });

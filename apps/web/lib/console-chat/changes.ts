@@ -1,6 +1,6 @@
 import "server-only";
 
-import { CONSOLE_CHAT_ACCOUNT, PROPOSALS, takesAmount, type AgentProposalChange, type DeskChange, type OperatorClient } from "@livepeer/api-client";
+import { CONSOLE_CHAT_ACCOUNT, PROPOSALS, RESTARTS, SERVER_PROGRAMS, takesAmount, underWayWords, type AgentProposalChange, type DeskChange, type OperatorClient, type RestartableProgram } from "@livepeer/api-client";
 import { byModel, modelName, modelWords } from "@livepeer/api-client/makes";
 import { capabilityOf, isSessionApp } from "@livepeer/config/session-apps";
 import { networkPrice } from "@livepeer/console/format";
@@ -123,6 +123,7 @@ const ALREADY: Readonly<Record<AgentProposalChange, (name: string) => string>> =
   resume_account: (name) => `${name} isn’t suspended.`,
   add_credit: (name) => `There is nothing to add to ${name}.`,
   cancel_job: () => "That job isn’t waiting any more.",
+  restart_program: (name) => `I can’t restart ${name} from here.`,
 };
 
 /**
@@ -130,6 +131,7 @@ const ALREADY: Readonly<Record<AgentProposalChange, (name: string) => string>> =
  * (`docs/console-chat.md`, section 6). `client` holds the reader token and no other, so nothing here changes anything.
  */
 export async function offerChange(client: OperatorClient, change: AgentProposalChange, words: string, before = ""): Promise<DeskChange> {
+  if (change === "restart_program") return offerRestart(client, words, before);
   const { target, asks, did, effect } = PROPOSALS[change];
   const amountFor = (about: Candidate) => (change === "add_credit" ? dollarsIn(words) : change === "set_markup" ? markupIn(withoutNamed(words, about)) : null);
   const first = target === "job" ? await waiting(client, words) : named(words, before, target === "model" ? await models(client) : await accounts(client));
@@ -170,6 +172,34 @@ export async function offerChange(client: OperatorClient, change: AgentProposalC
     if (cause.code === "nothing_to_change") return { said: ALREADY[change](name) };
     return { said: target === "account" ? `${name} is on your team, so I can’t do that. What people on the team can do is on the Team page.` : `I couldn’t check ${name}, so I haven’t offered to change it.` };
   }
+}
+
+/** Which program was meant. The console's name isn't among those that can be restarted, so it is told apart here. */
+function programIn(words: string): RestartableProgram | "console" | "outside" | null {
+  if (/\b(?:discovery|list)\b/i.test(words)) return "discovery";
+  if (/\bengine\b/i.test(words)) return "engine";
+  if (/\b(?:wallet|payments?|signer|clearinghouse|database|sign-?\s?in|keycloak|storage|files?|operators?|gpus?|everything|all)\b/i.test(words)) return "outside";
+  if (/\b(?:console|studio|app|site|website|yourself|chat)\b/i.test(words)) return "console";
+  return null;
+}
+
+/** Offers to start one of the instance's own programs again: the engine only while a restart would lose nobody's video. */
+async function offerRestart(client: OperatorClient, words: string, before: string): Promise<DeskChange> {
+  if (/\bjobs?\b/i.test(words)) return { said: "I can’t restart a job. Whoever asked for it can ask again." };
+  const { data: can } = await client.listRestartable();
+  const [first] = can;
+  if (!first) return { said: "I can’t restart anything here yet. It comes with the next update of the engine. Until then, restart it where it’s hosted." };
+  // "Restart it" is about what was just talked of. "The server" could be any of them.
+  const program = programIn(words) ?? (/\b(?:it|that)\b/i.test(words) ? programIn(before) : null);
+  if (program === "console") return { said: "I can’t restart the console, because I’d go down with it. Restart it where it’s hosted." };
+  if (program === "outside") return { said: `I can only restart ${new Intl.ListFormat("en", { type: "disjunction" }).format(can.map((each) => SERVER_PROGRAMS[each].said))}. Restart anything else where it’s hosted.` };
+  if (!program) return { ask: "Which one?", rows: can.map((each) => ({ label: SERVER_PROGRAMS[each].label, note: null, value: "", says: `Restart ${SERVER_PROGRAMS[each].said}` })) };
+  const { said } = SERVER_PROGRAMS[program];
+  if (!can.includes(program)) return { said: ALREADY.restart_program(said) };
+  const making = program === "engine" ? (await client.countUnderWay()).data : 0;
+  if (making > 0) return { said: underWayWords(making) };
+  const { asks, did } = PROPOSALS.restart_program;
+  return { change: { change: "restart_program", target: program, amount: null, asks: asks(said, 0), did: did(said, 0), effect: `${program === "engine" ? "No videos are being made right now. " : ""}${RESTARTS[program]}`, state: "waiting" } };
 }
 
 const priced = async (client: OperatorClient, app: string, markup: number): Promise<string> => {

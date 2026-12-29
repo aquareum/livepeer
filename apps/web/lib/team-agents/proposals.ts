@@ -1,6 +1,6 @@
 import "server-only";
 
-import { PROPOSALS, PROPOSAL_CHANGES, takesAmount, type AgentProposal, type OperatorClient, type ProposalTarget } from "@livepeer/api-client";
+import { AGENT_CHANGES, PROPOSALS, PROPOSAL_CHANGES, RESTARTS, SERVER_PROGRAMS, isRestartable, takesAmount, type AgentProposal, type OperatorClient, type ProposalTarget } from "@livepeer/api-client";
 
 import { buildReaderClient } from "../operator/client";
 import { namesOf } from "../operator/users";
@@ -23,7 +23,7 @@ const already = (message: string) => new FindingRefused(message, "nothing_to_cha
  */
 export async function proposed(client: OperatorClient, typed: { change: unknown; target: unknown; amount: unknown }): Promise<ProposedChange> {
   const change = PROPOSAL_CHANGES.find((entry) => entry === typed.change);
-  if (!change) throw invalid(`change is one of ${PROPOSAL_CHANGES.join(", ")}.`);
+  if (!change) throw invalid(`change is one of ${AGENT_CHANGES.join(", ")}.`);
   const target = typeof typed.target === "string" ? typed.target.trim() : "";
   if (!target) throw invalid("target is what the change is made to: a model's app, an account's actor_id or a job's id.");
   const amount = takesAmount(change) ? Number(typed.amount) : null;
@@ -48,6 +48,9 @@ export async function proposed(client: OperatorClient, typed: { change: unknown;
     case "job":
       if (!(await client.listJobs(JOBS_LOOKED_AT)).data.some(({ id, state }) => id === target && state === "queued")) throw already("That job isn't waiting, so there is nothing to cancel.");
       break;
+    case "program":
+      if (!(await client.listRestartable()).data.some((program) => program === target)) throw invalid("There is nothing by that name to restart.");
+      break;
   }
   return { change, target, amount: amount === null ? null : Math.round(amount * 100) / 100 };
 }
@@ -58,6 +61,7 @@ export async function described(changes: ReadonlyArray<ProposedChange & Pick<Age
   const [models, accounts, jobs] = await Promise.all([modelNames(about("model")), accountNames(about("account")), jobNames(about("job"))]);
   return changes.map((each) => {
     const { asks, did, effect } = PROPOSALS[each.change];
+    if (isRestartable(each.target)) return { ...each, asks: asks(SERVER_PROGRAMS[each.target].said, 0), did: did(SERVER_PROGRAMS[each.target].said, 0), effect: RESTARTS[each.target] };
     const name = models.get(each.target) ?? accounts.get(each.target) ?? jobs.get(each.target) ?? each.target;
     return { ...each, asks: asks(name, each.amount ?? 0), did: did(name, each.amount ?? 0), effect };
   });

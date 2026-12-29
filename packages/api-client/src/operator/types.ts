@@ -431,6 +431,20 @@ export interface ClearinghouseFunds {
 /** One of the instance's own programs whose log the console can read. Payments and the wallet are not among them. */
 export type ServerProgram = "console" | "engine" | "discovery";
 
+/** One that can be started again from the console. The console itself can't: it would go down with the request. */
+export type RestartableProgram = Exclude<ServerProgram, "console">;
+
+/** What the console can start again, and how. Only a client that may change things is given `restart`. */
+export interface ServerRestarts {
+  /** The programs with a helper beside them. */
+  programs: () => ReadonlyArray<RestartableProgram>;
+  /** Answers once the program is running again. */
+  restart?: (program: RestartableProgram) => Promise<RestartOutcome>;
+}
+
+/** `too_soon`: it was restarted within the last few minutes. `silent`: its helper didn't answer. */
+export type RestartOutcome = "restarted" | "too_soon" | "silent";
+
 /** The end of what a program wrote, oldest first (`docs/server-logs.md`). */
 export interface ServerLog {
   program: ServerProgram;

@@ -3,7 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 
 import type { AgentFinding, OperatorClient } from "@livepeer/api-client";
-import { PROPOSALS, PROPOSAL_CHANGES, madeInPublic, onItsOwn, permissionsWith, proposalInPublic } from "@livepeer/api-client/proposals";
+import { AGENT_CHANGES, PROPOSALS, PROPOSAL_CHANGES, madeInPublic, onItsOwn, permissionsWith, proposalInPublic } from "@livepeer/api-client/proposals";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, schema, sql, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
@@ -43,7 +43,7 @@ const line = (text: string): string => text.replace(/\s+/gu, " ").replace(/[\p{C
 const lines = (text: string): string => text.replace(/\r\n?|[\p{Zl}\p{Zp}]/gu, "\n").replace(/[^\P{C}\n\t]/gu, "").trim();
 
 /** What a proposal asked for, for the record of changes: it names nobody, and says beside it what it was made to. */
-const inPublic = ({ change, amount }: typeof findings.$inferSelect): string => (change ? proposalInPublic({ change, amount }) : "");
+const inPublic = ({ change, target, amount }: typeof findings.$inferSelect): string => (change ? proposalInPublic({ change, amount, ...(target ? { target } : {}) }) : "");
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -86,7 +86,7 @@ export function agentFindingsOver(db: Database, now: () => number, admin: () => 
    */
   const itself = async (tx: Transaction, agentId: string, limit: number, { change, target, amount }: ProposedChange, at: number): Promise<boolean> => {
     const { kind } = PROPOSALS[change];
-    if (limit === 0 || kind === "jobs") return false;
+    if (limit === 0 || kind === "jobs" || kind === null) return false;
     const made = await tx.select({ change: findings.change, target: findings.target, amount: findings.amount, createdAt: findings.createdAt }).from(findings)
       .where(and(eq(findings.agentId, agentId), eq(findings.decision, "made"), inArray(findings.change, PROPOSAL_CHANGES.filter((entry) => PROPOSALS[entry].kind === kind)), gt(findings.createdAt, new Date(at - PROPOSAL_WAITS_MS))));
     if (made.some((entry) => entry.change === change && entry.target === target)) return false;
@@ -107,6 +107,8 @@ export function agentFindingsOver(db: Database, now: () => number, admin: () => 
       if (!title || title.length > TITLE_MAX) throw new FindingRefused(`title is one line of up to ${TITLE_MAX} characters.`, "invalid_finding");
       if (ADDRESS.test(title)) throw new FindingRefused("title can't hold a web address or anything that looks like one. Put it in detail.", "invalid_finding");
       if (!detail || detail.length > DETAIL_MAX) throw new FindingRefused(`detail is up to ${DETAIL_MAX} characters.`, "invalid_finding");
+      // Some are only ever a person's to ask for. An agent is told what it may propose, as for a change there isn't.
+      if (asked && !AGENT_CHANGES.some((entry) => entry === asked.change)) throw new FindingRefused(`change is one of ${AGENT_CHANGES.join(", ")}.`, "invalid_proposal");
       const change = asked && (await proposed(asked.client, asked));
       await expire();
       const at = now();

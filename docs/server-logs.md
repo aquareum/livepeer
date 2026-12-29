@@ -1,7 +1,7 @@
-# What went wrong on the server
+# What went wrong on the server, and restarting it
 
 An Owner asks Chat "What went wrong?" or "Why are jobs stuck?" and is told, from what the instance's own programs wrote.
-Nobody needs Docker, Railway or a terminal for it.
+They can restart the engine or discovery from the same chat. Nobody needs Docker, Railway or a terminal for it.
 
 ## 1. What can be read
 
@@ -12,23 +12,23 @@ Nobody needs Docker, Railway or a terminal for it.
 | Discovery, the list of GPU operators | Yes | The same helper |
 | Payments, the wallet, the database, files, sign-in | No | Nothing is beside them |
 
-Up to 2,000 lines or a megabyte of each, in memory only. A restart of the container clears it. In development nothing is
+Up to 2,000 lines or a megabyte of each, in memory only. A restart of the container clears it; a restart asked for in Chat doesn't. In development nothing is
 kept, and on sample data there is a sample.
 
 ## 2. The helper
 
 `deploy/helper` is one small Go program with no dependencies: `livepeer-helper lpb serve` starts the engine, passes on
-everything it writes and every signal it is sent, and ends with its exit code. It adds one address, `GET /log` on port
+everything it writes and every signal it is sent, and ends with its exit code. It adds two addresses, `GET /log` and `POST /restart` (section 5), on port
 8079, which no host publishes. If it can't listen there, it says so and the engine runs on. With no `HELPER_APP_URL` it
 gets out of the way entirely.
 
 It is built into two images: `livepeer-engine`, which is the engine's own image unchanged with this in front of it, and
 `livepeer-discovery`. Their tags name the helper's files too, so an update shows that they changed.
 
-**Who it answers.** Only the console, with no key to share out. The console sends a ticket: which program it is for, a time 30
-seconds off, and a signature made with `SESSION_SECRET`. The helper can't check that, so it asks the console, at the
+**Who it answers.** Only the console, with no key to share out. The console sends a ticket: which program it is for, whether it is to read
+the log or to restart, a time 30 seconds off, and a signature made with `SESSION_SECRET`. The helper can't check that, so it asks the console, at the
 address it was started with (`POST /api/server-logs/ticket`), whether the ticket is its own. Someone else on the private
-network has no ticket, and one helper can't use its ticket on another.
+network has no ticket, and one helper can't use its ticket on another, or a ticket to read as one to restart.
 
 There is no Railway key in this, because the smallest one Railway has can read the wallet's keys, and no Docker socket,
 because whoever has that has the server.
@@ -55,14 +55,36 @@ The lines shown, three for each thing at most, are kept with the chat they were 
 
 | Variable | On | Says |
 |---|---|---|
-| `ENGINE_LOG_URL`, `DISCOVERY_LOG_URL` | the app | Where each helper answers. Unset: that log isn't read |
+| `ENGINE_LOG_URL`, `DISCOVERY_LOG_URL` | the app | Where each helper answers. Unset: that log isn't read, and that program can't be restarted from Chat |
 | `HELPER_APP_URL` | the engine and discovery | Whom the helper asks about a ticket |
 
 Compose and `.railway/railway.ts` set them. An instance on Railway gets the helper with its next update of the engine and
 discovery, which restarts both. Until then Chat reads the console's own log only.
 
-## 5. Not known yet
+## 5. Restarting
+
+"Restart the engine", or the line under a trouble that is still happening. Chat shows what it means and waits for a yes.
+
+| Program | From Chat | Why |
+|---|---|---|
+| The engine | Yes, while no video is being made | A restart ends every video in progress |
+| Discovery | Yes, at any time | The engine keeps the list it has |
+| The console and Studio | No | Chat would go down with it, and couldn't say how it went |
+| Payments, the wallet, the database, files, sign-in | No | Nothing is beside them, and Chat never touches the wallet |
+
+- **Who.** Owners only (`restart_server`), with a recent sign-in, and it is written in Activity. Someone else can send it to
+  the owners. An agent can't propose it.
+- **While no video is being made.** `countUnderWay` asks the engine for its running jobs and its open sessions, since most
+  videos are made in sessions, which the engine's own count of running jobs leaves out. It is asked when the
+  restart is offered and again as it is made. If the engine doesn't answer, our own record of what is being made is used.
+- **What the helper does.** Asks the program to stop, waits 45 seconds, then ends it, and starts it again in the same
+  container. It answers once the program is running, which is not yet proof that it is well. It refuses a second restart
+  within three minutes. When the host itself stops the container, nothing is started again.
+
+## 6. Not known yet
+
+- A video asked for in the second between the last check and the restart would be lost. Finishing videos before a restart
+  has its own issue (#365), and needs a change to the engine.
 
 - What discovery writes has not been seen from here. Its lines are read as `level=…`, JSON or plain words.
-- Restarting a program from Chat comes next, and will use the same helper. The engine's will be offered only while no video
-  is being made.
+- The helper has restarted a stand-in, not yet the real engine or discovery on a live instance.

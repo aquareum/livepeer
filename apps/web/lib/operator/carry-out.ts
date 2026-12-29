@@ -1,6 +1,6 @@
 import "server-only";
 
-import { EngineError, OutcomeUnknown, isOperationRef, type AgentProposal, type OperatorClient } from "@livepeer/api-client";
+import { EngineError, OutcomeUnknown, SERVER_PROGRAMS, isOperationRef, isRestartable, underWayWords, type AgentProposal, type OperatorClient } from "@livepeer/api-client";
 // From a file with nothing else to load: this one also answers the API, which draws no pages.
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "@livepeer/console/add-money";
 
@@ -84,6 +84,16 @@ export async function carryOut(client: OperatorClient, { change, target, amount 
       }
       case "cancel_job":
         return (await client.cancelJob(target)).data.cancelled ? { ok: true } : { ok: false, error: "This job isn't waiting any more, so there is nothing to cancel.", gone: true };
+      case "restart_program": {
+        if (!isRestartable(target)) return { ok: false, error: "That can’t be restarted from here.", gone: true };
+        const { said } = SERVER_PROGRAMS[target];
+        // Looked at again here, however it was asked for: a video may have been started since.
+        const making = target === "engine" ? (await client.countUnderWay()).data : 0;
+        if (making > 0) return { ok: false, error: underWayWords(making) };
+        const { data: outcome } = await client.restartProgram(target);
+        if (outcome === "too_soon") return { ok: false, error: `I restarted ${said} a moment ago. Give it a few minutes before trying again.` };
+        return outcome === "restarted" ? { ok: true } : { ok: false, error: `I couldn’t reach ${said} to restart it. Restart it where it’s hosted.` };
+      }
     }
   } catch (error) {
     return { ok: false, error: explain(error) };

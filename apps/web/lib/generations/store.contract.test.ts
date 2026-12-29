@@ -234,5 +234,6 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     await store.insert(made("gen_lost_long_ago", { state: "failed", failure_code: "result_lost", ended_at: at(1) }), 9);
     await store.insert(made("gen_failed", { state: "failed", failure_code: "failed", ended_at: at(6) }), 9);
     expect(await store.tally(new Date(at(5)))).toEqual({ to_collect: 2, collect_by: at(40), lost: 1 });
+    expect(await store.underWay()).toBe(3);
   });
 });

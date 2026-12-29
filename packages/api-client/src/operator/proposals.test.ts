@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { PERMISSION_KINDS, PROPOSALS, PROPOSAL_CHANGES, onItsOwn, permissionWords, permissionsWith, proposalInPublic } from "./proposals";
+import { AGENT_CHANGES, PERMISSION_KINDS, PROPOSALS, PROPOSAL_CHANGES, onItsOwn, permissionWords, permissionsWith, proposalInPublic } from "./proposals";
 
 describe("what an agent on the team can propose", () => {
   it("is never about keys, the team, funding or the instance's settings", () => {
-    expect([...new Set(PROPOSAL_CHANGES.map((change) => PROPOSALS[change].needs))]).toEqual(["switch_capability", "set_pricing", "suspend_account", "adjust_account", "cancel_job"]);
+    expect(PROPOSAL_CHANGES.filter((change) => !AGENT_CHANGES.includes(change))).toEqual(["restart_program"]);
+    expect(onItsOwn(permissionsWith([]), PROPOSALS.restart_program.kind)).toBe(0);
+    expect([...new Set(AGENT_CHANGES.map((change) => PROPOSALS[change].needs))]).toEqual(["switch_capability", "set_pricing", "suspend_account", "adjust_account", "cancel_job"]);
   });
 
   it("is said in words that read on from the agent's name", () => {
@@ -28,7 +30,7 @@ describe("what an owner lets an agent do", () => {
   });
 
   it("covers every change an agent can propose, and is said in a few words", () => {
-    expect(new Set(PROPOSAL_CHANGES.map((change) => PROPOSALS[change].kind))).toEqual(new Set(PERMISSION_KINDS));
+    expect(new Set(AGENT_CHANGES.map((change) => PROPOSALS[change].kind))).toEqual(new Set(PERMISSION_KINDS));
     expect([permissionWords({ kind: "models", mode: "asks", per_day: null }), permissionWords({ kind: "credit", mode: "own", per_day: 20 }), permissionWords({ kind: "jobs", mode: "never", per_day: null })]).toEqual(["Asks first", "On its own, $20 a day", "Never"]);
   });
 });

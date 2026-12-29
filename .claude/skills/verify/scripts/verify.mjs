@@ -196,6 +196,19 @@ const FLOWS = [
     },
   },
   {
+    name: "an owner restarts the engine from the console's chat, once they say yes",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/chat`);
+      await settle(page);
+      await page.getByRole("textbox", { name: "Message" }).fill("Restart the engine");
+      await page.keyboard.press("Enter");
+      await page.getByText("No videos are being made right now.").waitFor({ timeout: 20_000 });
+      await page.getByRole("button", { name: "Restart", exact: true }).click();
+      await page.getByText("Restarted the engine").waitFor({ timeout: 20_000 });
+    },
+  },
+  {
     name: "chat answers a message",
     role: "user",
     async run(page) {

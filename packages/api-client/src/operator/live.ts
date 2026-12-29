@@ -1,4 +1,4 @@
-import { EngineError, codeOf } from "../live/engine";
+import { EngineError, codeOf, type EngineSession } from "../live/engine";
 import type { AccessKey, CostSummary, EngineHealth, EngineJob, EngineJobCost, IssuableKeyKind, KnownActor, Runner, TenantGrant } from "./types";
 
 export interface OperatorEngine {
@@ -32,6 +32,8 @@ export function withoutAnswer(job: EngineJob): EngineJob {
 export const read = {
   health: (engine: OperatorEngine) => request<EngineHealth>(engine, undefined, "GET", "/readyz"),
   jobs: async (engine: OperatorEngine, limit: number) => (await request<EngineJob[]>(engine, engine.reader, "GET", `/v1/jobs?limit=${limit}`)).map(withoutAnswer),
+  /** Everyone's sessions, newest first: a hosted model makes each video in one. A session's id is its job's. */
+  sessions: (engine: OperatorEngine, limit: number) => request<EngineSession[]>(engine, engine.reader, "GET", `/v1/sessions?limit=${limit}`),
   job: async (engine: OperatorEngine, id: string) => withoutAnswer(await request<EngineJob>(engine, engine.reader, "GET", `/v1/jobs/${encodeURIComponent(id)}`)),
   jobCost: (engine: OperatorEngine, id: string) => request<EngineJobCost>(engine, engine.reader, "GET", `/v1/jobs/${encodeURIComponent(id)}/cost`),
   actors: (engine: OperatorEngine) => request<KnownActor[]>(engine, engine.reader, "GET", "/v1/clearinghouse/actors"),

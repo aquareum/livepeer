@@ -8,7 +8,7 @@ Built in three parts. The first two are built, and the third is begun.
 1. **Answers and videos** (built).
 2. **Changes that wait for a yes** (built, section 6). A set list of actions by role. Someone whose role doesn't allow
    one sends it to the owners' Alerts, as an agent's proposal is (`docs/team-agents.md`, section 10).
-3. **Logs** (built, section 7), then **restarts and updates**. They need a small helper beside each program.
+3. **Logs and restarts** (built, sections 7 and 8), then **updates**. They need a small helper beside each program.
 
 Never: an open command line, or anything that reads or moves the wallet's keys.
 
@@ -91,7 +91,8 @@ are behind the clock beside New chat, and deleting one asks first.
 buttons: Not now, and one named for the change. Nothing happens until it is pressed, or the person types yes.
 
 - **What can be asked for** is the list agents on the team propose from (`PROPOSALS`): a model on or off, a model's
-  markup, suspending or resuming an account, credit, and cancelling a waiting job. Keys, the team, funding, settings and
+  markup, suspending or resuming an account, credit, and cancelling a waiting job. Restarting the engine or discovery is on
+  the chat's list alone (section 8). Keys, the team, funding, settings and
   the wallet aren't on it.
 - **Where it comes from.** The person's own words, read by us (`changeFromWords`), or the model's `change` where those
   aren't plain enough. The console then finds the model, person or job, checks that the change would change something, and
@@ -119,7 +120,14 @@ what else they ask is answered with what their role may see. "Which jobs are stu
 No model is asked, so it costs nothing and works when the engine is down. How the lines are read, and what is
 taken out of them, is `docs/server-logs.md`.
 
-## 8. Not known yet
+## 8. Restarting
+
+"Restart the engine", or the last line of an answer about something still going wrong there. It is a change like any other
+(section 6), with a card and a yes, for Owners. The engine's isn't offered while a video is being made: the chat says how
+many are, and to try again. Asked to restart the console, payments or the wallet, it says it can't. What happens then is
+`docs/server-logs.md`, section 5.
+
+## 9. Not known yet
 
 Changes have been made on sample data only. How often the network's models name one well isn't known; plain requests
 don't depend on it.

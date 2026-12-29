@@ -77,6 +77,7 @@ const CHANGES = [
   "suspend_account, resume_account: a person",
   "add_credit: a person, and the US dollars",
   "cancel_job: whose waiting job, or which model's",
+  "restart_program: the engine, or the list of GPU operators",
 ].join("\n");
 
 function instructions({ lookups, page, places }: Pick<Desk, "lookups" | "page" | "places">, can: { image: boolean; video: boolean }, looked: number): string {
@@ -200,6 +201,7 @@ const ASKED: ReadonlyArray<[AgentProposalChange, (words: string) => boolean]> = 
   ["switch_model_on", (words) => /^(?:(?:switch|turn)\s+(?:back\s+)?on|(?:switch|turn)\b.+\bon\b|(?:re-?)?enable)\b/i.test(words)],
   ["resume_account", (words) => /^(?:resume|unsuspend|un-suspend|unpause|reinstate)\b/i.test(words)],
   ["suspend_account", (words) => /^suspend\b/i.test(words)],
+  ["restart_program", (words) => /^(?:restart|reboot)\b/i.test(words)],
   ["add_credit", (words) => /^(?:add|give|top\s?-?up|credit|send)\b/i.test(words) && MONEY.test(words)],
 ];
 

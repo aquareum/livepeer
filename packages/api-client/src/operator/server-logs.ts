@@ -1,17 +1,20 @@
 import type { FoundLine } from "../types";
-import type { ServerLog, ServerProgram } from "./types";
+import type { RestartableProgram, ServerLog, ServerProgram } from "./types";
 
 /**
  * What went wrong, out of what the instance's own programs wrote (`docs/server-logs.md`). Everything shown from a log
  * passes through `cleaned` first.
  */
 
-/** What each program is called in a sentence, and as a label. */
-export const SERVER_PROGRAMS: Record<ServerProgram, { said: string; label: string }> = {
-  console: { said: "the console", label: "Console" },
-  engine: { said: "the engine", label: "Engine" },
-  discovery: { said: "the list of GPU operators", label: "GPU operator list" },
+/** What is told about restarting each. The engine's is only offered while nothing is being made. */
+export const RESTARTS: Record<RestartableProgram, string> = {
+  engine: "Nothing new can be made until it’s back.",
+  discovery: "Videos being made carry on.",
 };
+export const isRestartable = (program: string): program is RestartableProgram => Object.hasOwn(RESTARTS, program);
+
+/** Why the engine isn't restarted now. */
+export const underWayWords = (making: number): string => `${making === 1 ? "One job is" : `${making} jobs are`} being made, and a restart would lose ${making === 1 ? "it" : "them"}. Try again once ${making === 1 ? "it finishes" : "they finish"}.`;
 
 const HIDDEN = "[hidden]";
 const TEXT_MAX = 300;

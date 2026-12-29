@@ -1,13 +1,14 @@
 import type { AgentPermission, AgentPermissionKind, AgentProposal, AgentProposalChange } from "../types";
 import type { OperatorAction } from "./roles";
+import type { ServerProgram } from "./types";
 
 /** What a change is made to. */
-export type ProposalTarget = "model" | "account" | "job";
+export type ProposalTarget = "model" | "account" | "job" | "program";
 
 interface ProposalKind {
   target: ProposalTarget;
-  /** Which of an owner's choices about an agent it falls under. */
-  kind: AgentPermissionKind;
+  /** Which of an owner's choices about an agent it falls under. Null: an agent never proposes it, whatever an owner chose. */
+  kind: AgentPermissionKind | null;
   /** What whoever approves it must be allowed to do themselves. */
   needs: OperatorAction;
   /** The change in words that read on from "Night watch wants to". */
@@ -21,8 +22,9 @@ interface ProposalKind {
 const dollars = (amount: number) => `$${amount.toFixed(2)}`;
 
 /**
- * Every change an agent on the team can propose, or make itself where an owner lets it. What isn't here it never can: keys, the team, funding and an agent's own
- * permissions never are, so no approval pressed in a hurry can give an agent more than it has.
+ * Every change an agent on the team can propose, or make itself where an owner lets it, and those only a person asks for, in
+ * the console's chat. What isn't here neither can: keys, the team, funding and an agent's own permissions never are, so no
+ * approval pressed in a hurry can give an agent more than it has.
  */
 export const PROPOSALS: Readonly<Record<AgentProposalChange, ProposalKind>> = {
   switch_model_off: { target: "model", kind: "models", needs: "switch_capability", asks: (name) => `switch off ${name}`, did: (name) => `switched off ${name}`, effect: "Nobody can use it until it’s switched on again." },
@@ -32,9 +34,13 @@ export const PROPOSALS: Readonly<Record<AgentProposalChange, ProposalKind>> = {
   resume_account: { target: "account", kind: "accounts", needs: "suspend_account", asks: (name) => `resume ${name}`, did: (name) => `resumed ${name}`, effect: "They can sign in and make things again." },
   add_credit: { target: "account", kind: "credit", needs: "adjust_account", asks: (name, amount) => `add ${dollars(amount)} to ${name}`, did: (name, amount) => `added ${dollars(amount)} to ${name}`, effect: "It comes out of your funding." },
   cancel_job: { target: "job", kind: "jobs", needs: "cancel_job", asks: (name) => `cancel ${name}`, did: (name) => `cancelled ${name}`, effect: "It costs nothing, and whoever asked for it can ask again." },
+  restart_program: { target: "program", kind: null, needs: "restart_server", asks: (name) => `restart ${name}`, did: (name) => `restarted ${name}`, effect: "Nothing new can be made until it’s back." },
 };
 
 export const PROPOSAL_CHANGES = Object.keys(PROPOSALS) as AgentProposalChange[];
+
+/** The ones an agent can propose. */
+export const AGENT_CHANGES = PROPOSAL_CHANGES.filter((change) => PROPOSALS[change].kind !== null);
 
 interface PermissionChoice {
   /** What it lets an agent do, for the owner deciding. Switching is on and off, and suspending is resuming too. */
@@ -72,7 +78,7 @@ export const permissionsWith = (chosen: readonly AgentPermission[]): AgentPermis
   });
 
 /** How many of a kind an agent makes itself in a day. 0 when a person decides each. */
-export const onItsOwn = (permissions: readonly AgentPermission[], kind: AgentPermissionKind): number => {
+export const onItsOwn = (permissions: readonly AgentPermission[], kind: AgentPermissionKind | null): number => {
   const permission = permissions.find((entry) => entry.kind === kind);
   return permission?.mode === "own" ? (permission.per_day ?? 0) : 0;
 };
@@ -86,14 +92,23 @@ export function permissionWords({ kind, mode, per_day }: AgentPermission): strin
 /** Whether a change needs an amount: money for credit, a multiple for a markup. */
 export const takesAmount = (change: AgentProposalChange): boolean => change === "add_credit" || change === "set_markup";
 
-/** What a proposal asks for where nobody may be named, as in an email: "suspend an account". */
-export function proposalInPublic({ change, amount }: Pick<AgentProposal, "change" | "amount">): string {
-  const { target, asks } = PROPOSALS[change];
-  return asks(`${target === "account" ? "an" : "a"} ${target}`, amount ?? 0);
+/** What each program is called in a sentence, and as a label. */
+export const SERVER_PROGRAMS: Record<ServerProgram, { said: string; label: string }> = {
+  console: { said: "the console", label: "Console" },
+  engine: { said: "the engine", label: "Engine" },
+  discovery: { said: "the list of GPU operators", label: "GPU operator list" },
+};
+
+/** What a change is made to where nobody may be named: "an account". One of the instance's own programs is nobody. */
+function anyOf({ change, target }: InPublic): string {
+  if (target && PROPOSALS[change].target === "program") return SERVER_PROGRAMS[target as ServerProgram].said;
+  return `${PROPOSALS[change].target === "account" ? "an" : "a"} ${PROPOSALS[change].target}`;
 }
 
-/** The same once an agent made it itself: "suspended an account". */
-export function madeInPublic({ change, amount }: Pick<AgentProposal, "change" | "amount">): string {
-  const { target, did } = PROPOSALS[change];
-  return did(`${target === "account" ? "an" : "a"} ${target}`, amount ?? 0);
-}
+type InPublic = Pick<AgentProposal, "change" | "amount"> & { target?: string };
+
+/** What a proposal asks for where nobody may be named, as in an email: "suspend an account". */
+export const proposalInPublic = (proposal: InPublic): string => PROPOSALS[proposal.change].asks(anyOf(proposal), proposal.amount ?? 0);
+
+/** The same once it is made: "suspended an account". */
+export const madeInPublic = (proposal: InPublic): string => PROPOSALS[proposal.change].did(anyOf(proposal), proposal.amount ?? 0);
