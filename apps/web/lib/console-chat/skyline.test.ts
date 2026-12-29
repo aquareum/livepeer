@@ -46,7 +46,7 @@ describe("the week as a skyline", () => {
     expect(isLit(job("a", 0, { state: "failed" }), "failed", "Jo")).toBe(true);
     expect(isLit(job("a", 0, { state: "waiting" }), "now", "Jo")).toBe(true);
     expect(isLit(job("a", 0, { who: "Sam" }), "top", "Jo")).toBe(false);
-    expect(isLit(job("a", 0), "image", "Jo")).toBe(false);
+    expect(isLit(job("a", 0, { makes: "image" }), "video", "Jo")).toBe(false);
   });
 
   it("says what is lit", () => {
@@ -54,7 +54,7 @@ describe("the week as a skyline", () => {
     expect(litWords(week(jobs), "failed")).toBe("1 job failed this week");
     expect(litWords(week(jobs), "top")).toBe("3 jobs from Jo, who spent the most");
     expect(litWords(week(jobs), "now")).toBe("1 running, 1 waiting right now");
-    expect(litWords(week(jobs), "image")).toBe("1 picture job this week");
+    expect(litWords(week([]), "video")).toBe("No video jobs this week");
     expect(litWords(week([]), "now")).toBe("Nothing is running or waiting");
   });
 

@@ -7256,6 +7256,23 @@
               "$ref": "#/components/schemas/FoundRow"
             }
           },
+          "more": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "href": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "href"
+            ],
+            "additionalProperties": false,
+            "description": "Where the rest of it is in the console, and what the way there is called."
+          },
           "jobs": {
             "type": "array",
             "items": {
@@ -7288,6 +7305,10 @@
           "app": {
             "type": "string",
             "description": "The model it is about, for its mark."
+          },
+          "job": {
+            "type": "string",
+            "description": "The job it is, by id, where it is one."
           }
         },
         "required": [

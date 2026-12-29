@@ -54,6 +54,8 @@ describe("what the console's chat looks up", () => {
     const failed = await look("jobs", "failed week");
     expect(failed.jobs?.length).toBeGreaterThan(0);
     expect(failed.rows?.length).toBeLessThanOrEqual(5);
+    expect(failed.rows?.map(({ job }) => job)).toEqual(failed.jobs?.slice(0, 5));
+    expect(failed.more).toEqual({ label: `See all ${failed.jobs?.length} in Jobs`, href: "/console/jobs?status=failed&when=week" });
     const spent = await look("spending", "week");
     expect(spent.rows?.every(({ value }) => /^\$[\d,]+\.\d{2}$/.test(value))).toBe(true);
   });

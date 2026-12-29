@@ -72,10 +72,15 @@ columns beside its hour, within its day, so it doesn't shrink the rest. The canv
 since the line under the heading and the answer say the same in words. Asked for less motion, all of it is simply
 there.
 
-A line under the squares says that each is a job and names the colours. While a question lights some, it says which:
+Squares light only while someone points at a question, never by themselves. An hour with no jobs is a thin line on the
+ground, so it can't be taken for one.
+
+A line under the squares says that each is a job from the last seven days and names the colours in use. While a question lights some, it says which:
 "32 jobs failed this week". Pointing at a square names its model, who asked and when, and pressing it opens that job.
 
-The field suggests three other questions in turn, once, and then rests. In a conversation it says "Ask a follow-up".
+The field says what can be asked about, and keeps still. In a conversation it says "Ask a follow-up". Under an answer, a
+job opens when pressed, and the last line leads to all of them on their own page, narrowed the same way. Earlier chats
+are behind the clock beside New chat, and deleting one asks first.
 
 ## 6. Not known yet
 

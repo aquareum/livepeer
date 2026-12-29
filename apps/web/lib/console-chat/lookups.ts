@@ -23,6 +23,7 @@ import { host, label, span } from "@livepeer/console/format";
 
 import { capabilityRows } from "../operator/capability-rows";
 import { readStanding } from "../operator/funding";
+import { jobsHref } from "../operator/list-href";
 import { matchesJob } from "../operator/job-filter";
 import { actorNames } from "../operator/names";
 import { namesOf } from "../operator/users";
@@ -40,14 +41,17 @@ const many = (count: number, one: string, more = `${one}s`): string => `${count}
 const plain = (name: string): string => name.replace(/[\s\u0000-\u001f]+/g, " ").replace(/@\S*/g, "").trim().slice(0, 60) || "someone";
 
 interface Period {
-  days: number;
+  days: 1 | 7 | 30;
   words: string;
 }
+const WEEK: Period = { days: 7, words: "in the last 7 days" };
+/** The same days, as the Jobs page has them. */
+const WHEN = { 1: "today", 7: "week", 30: "month" } as const;
 /** "This week" is the last 7 days, as it is on Home and Costs. */
 function periodIn(words: string): Period | null {
   if (/\b(today|tonight|this morning)\b/i.test(words)) return { days: 1, words: "today" };
   if (/\bmonth\b|30 days/i.test(words)) return { days: 30, words: "in the last 30 days" };
-  if (/\bweek\b|7 days/i.test(words)) return { days: 7, words: "in the last 7 days" };
+  if (/\bweek\b|7 days/i.test(words)) return WEEK;
   return null;
 }
 
@@ -71,7 +75,7 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
 
   const jobs = async (words: string): Promise<DeskFinding> => {
     const [{ data: all }, known] = await Promise.all([client.listJobs(WINDOW), everyone()]);
-    const period = periodIn(words) ?? { days: 7, words: "in the last 7 days" };
+    const period = periodIn(words) ?? WEEK;
     const from = since(period);
     const recent = all.filter((job) => Date.parse(job.created_at) >= from);
     const asked = nameIn(words);
@@ -103,7 +107,7 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
       }
       return picked.length === 0 ? `No jobs are ${state} right now.` : `${many(picked.length, "job is", "jobs are")} ${state} right now.`;
     };
-    const rows = picked.slice(0, ROWS).map((job): FoundRow => ({ label: nameOf(job), note: hasFailed(job) ? whatHappened(job).replace(/\.$/, "") : label(job.app), value: clock.format(new Date(job.created_at)), app: job.app }));
+    const rows = picked.slice(0, ROWS).map((job): FoundRow => ({ label: nameOf(job), note: hasFailed(job) ? whatHappened(job).replace(/\.$/, "") : label(job.app), value: clock.format(new Date(job.created_at)), app: job.app, job: job.id }));
     return {
       title: `Read ${many(those.length, "job")}`,
       detail: [`${period.words.charAt(0).toUpperCase()}${period.words.slice(1)}`, about.length > 0 && asked ? `about ${asked}` : "", all.length >= WINDOW && Date.parse(all.at(-1)?.created_at ?? "") > from ? `the newest ${WINDOW} only` : ""].filter(Boolean).join(", "),
@@ -118,12 +122,15 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
       ].join("\n"),
       said: said(),
       rows: state === null ? [] : rows,
+      ...(state !== null && picked.length > rows.length
+        ? { more: { label: `See all ${picked.length} in Jobs`, href: jobsHref({ statuses: [state === "waiting" ? "queued" : state], people: [], models: [], when: WHEN[period.days], search: about.length > 0 ? asked : "" }) } }
+        : {}),
       jobs: state === null ? [] : picked.map((job) => job.id),
     };
   };
 
   const spending = async (words: string): Promise<DeskFinding> => {
-    const period = periodIn(words) ?? { days: 7, words: "in the last 7 days" };
+    const period = periodIn(words) ?? WEEK;
     const days = daysOf(period);
     const [{ data: whole }, { data: actors }, customers] = await Promise.all([client.getCostSummary(days), client.listActors(), client.provider.features.customers ? client.provider.customers.list() : []]);
     const seen = [...actors.map(({ actor_id: id, last_seen_at: at }) => ({ id, at })), ...customers.map(({ id, last_used_at: at }) => ({ id, at }))].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
@@ -149,6 +156,7 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
       ].join("\n"),
       said: first ? `${first.name} spent the most ${period.words}: ${money(first.spent)} of ${money(total.spent)}.` : `Nothing was spent ${period.words}.`,
       rows: byModel ? models.map(({ id, spent, jobs: ran }) => ({ label: label(id), note: many(ran, "job"), value: money(spent), app: id })) : top.map(({ name, spent }, index) => ({ label: name, note: leftWords(index), value: money(spent) })),
+      more: { label: "See all in Costs", href: "/console/costs" },
     };
   };
 
@@ -200,6 +208,7 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
       text: [`${each.length} models, ${each.length - offered} switched off${off.length > 0 ? `: ${off.slice(0, 10).map(({ name }) => name).join(", ")}` : ""}.`, failing ? "Failing the most:" : "Used the most:", ...ordered.slice(0, 12).map(({ name, on, jobs: count, failed }) => `- ${name}: ${on ? "on" : "off"}, ${many(count, "recent job")}, ${failed} failed`)].join("\n"),
       said: worst ? `${worst.name} fails the most: ${worst.failed} of ${many(worst.jobs, "recent job")}.` : `${many(offered, "model is", "models are")} on and ${each.length - offered} off.${used[0]?.jobs ? ` ${used[0].name} is used the most.` : ""}`,
       rows: ordered.filter(({ jobs: count }) => count > 0).slice(0, ROWS).map(({ app, name, on, jobs: count, failed }) => ({ label: name, note: on ? null : "off", value: failed > 0 ? `${failed} of ${count} failed` : many(count, "job"), app })),
+      more: { label: "See all in Models", href: "/console/models" },
     };
   };
 
@@ -213,6 +222,7 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
       text: worstFirst.slice(0, 12).map(({ orchestrator_url: url, jobs: ran, failures, median_response_ms: median, status }) => `- ${host(url)}: ${many(ran, "job")}, ${failures} failed${median === null ? "" : `, usually ${span(median)}`}${status === "blocked" ? ", blocked" : ""}`).join("\n") || "None has run a job yet.",
       said: operators.length === 0 ? "No GPU operator has run a job here yet." : worst ? `${host(worst.orchestrator_url)} fails the most: ${worst.failures} of ${many(worst.jobs, "job")}.` : `${many(operators.length, "GPU operator has", "GPU operators have")} run jobs here, and none has failed one lately.`,
       rows: worstFirst.slice(0, ROWS).map(({ orchestrator_url: url, jobs: ran, failures, median_response_ms: median }) => ({ label: host(url), note: median === null ? null : `usually ${span(median)}`, value: failures > 0 ? `${failures} of ${ran} failed` : many(ran, "job") })),
+      more: { label: "See all in Compute", href: "/console/compute" },
     };
   };
 

@@ -267,10 +267,14 @@ export interface FoundRow {
   value: string;
   /** The model it is about, for its mark. */
   app?: string;
+  /** The job it is, by id, where it is one. */
+  job?: string;
 }
 
 export interface Found {
   rows: FoundRow[];
+  /** Where the rest of it is in the console, and what the way there is called. */
+  more?: { label: string; href: string };
   /** The jobs the answer is about, by id. */
   jobs: string[];
 }

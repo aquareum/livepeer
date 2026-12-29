@@ -593,8 +593,16 @@ struct VideoMoment: Codable, Sendable, Hashable {
     }
 }
 
+/// Where the rest of it is in the console, and what the way there is called.
+struct FoundMore: Codable, Sendable, Hashable {
+    var label: String
+    var href: String
+}
+
 struct Found: Codable, Sendable, Hashable {
     var rows: [FoundRow]
+    /// Where the rest of it is in the console, and what the way there is called.
+    var more: FoundMore?
     /// The jobs the answer is about, by id.
     var jobs: [String]
 }
@@ -606,6 +614,8 @@ struct FoundRow: Codable, Sendable, Hashable {
     var value: String
     /// The model it is about, for its mark.
     var app: String?
+    /// The job it is, by id, where it is one.
+    var job: String?
 }
 
 enum OfferKind: String, Codable, Sendable, Hashable, CaseIterable {
