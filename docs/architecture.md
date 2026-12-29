@@ -15,6 +15,7 @@ packages/ui                 Tokens, primitives, motion, the video player
 packages/user-app           User-app screens (chat, Create in `src/studio`, characters, library, models, developers, settings)
 packages/console            The console's screens
 packages/cli                `livepeer setup | doctor | upgrade`
+packages/network            The engine, discovery, clearinghouse and signer without Docker (its README says how)
 deploy/                     Compose bundle, platform templates
 release.config.json         { org, repo, engine: { repo, ref } } — the one place the org and engine pin live
                             (a repo named without an owner, like "engine", is the organisation's own)

@@ -150,6 +150,7 @@ packages/ui               Theme tokens, primitives, motion, the video player
 packages/identity         The bundle's own sign-in (Keycloak): its realm, and its pages drawn with the app's tokens
 packages/user-app         User-app screens
 packages/console          The console's screens
+packages/network          The engine, discovery, clearinghouse and signer on one machine without Docker
 packages/cli              livepeer setup | doctor | upgrade | invite-operator | connect-engine | clearinghouse | grant-names
 deploy/                   Compose bundle and deploy templates
 docs/                     Brief, research, design brief, route map, architecture, data sources

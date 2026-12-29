@@ -82,7 +82,7 @@ export function terminal() {
  * given the secrets folder and nothing else, and a network only for what needs one, so making a wallet has none.
  */
 function chainTool({ image, user, secrets }) {
-  return async (args, { online = false, write = false } = {}) => {
+  const chain = async (args, { online = false, write = false } = {}) => {
     const call = () => run("docker", [
       "run", "--rm", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
       "--user", user, "--network", online ? "bridge" : "none",
@@ -102,21 +102,26 @@ function chainTool({ image, user, secrets }) {
     // One record a line. The last says how it ended.
     return JSON.parse(lastLine(answer.stdout));
   };
+  return Object.assign(chain, { folder: WALLET });
 }
 
 /** Where `chainTool` is given the secrets folder. */
-const wallet = (name, password) => walletFlags("/wallet", name, password);
+const WALLET = "/wallet";
+const wallet = (name, password) => walletFlags(WALLET, name, password);
 const addressIn = (file) => addressOf(readFileSync(file, "utf8"));
 
-/** Makes a wallet, and doesn't let it be used until its owner has a copy. One left from a run that stopped is shown again. */
-async function makeWallet({ chain, secrets, terminal: ask, own }) {
+/**
+ * Makes a wallet, and doesn't let it be used until its owner has a copy. One left from a run that stopped is shown again.
+ * `chain.folder` is where `chain` finds `secrets` (packages/network runs it without Docker).
+ */
+export async function makeWallet({ chain, secrets, terminal: ask, own }) {
   const file = path.join(secrets, "new-wallet.json");
   const passwordFile = path.join(secrets, "new-wallet-password");
   if (!existsSync(file) || !existsSync(passwordFile)) {
     rmSync(file, { force: true });
     writeFileSync(passwordFile, randomBytes(24).toString("base64url"), { mode: 0o600 });
     own();
-    await chain(["account", "create", ...wallet("new-wallet.json", "new-wallet-password")], { write: true });
+    await chain(["account", "create", ...walletFlags(chain.folder, "new-wallet.json", "new-wallet-password")], { write: true });
   }
   const password = readFileSync(passwordFile, "utf8");
   say("\nSave these two in your password manager. Together they are your wallet:");
