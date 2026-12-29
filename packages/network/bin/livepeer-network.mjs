@@ -45,7 +45,6 @@ const commands = {
     say("Built. Next: livepeer-network wallet");
   },
   async wallet({ dir, rpcUrl }) {
-    if (cannotRun()) throw new Error(cannotRun());
     const { chain: program } = built();
     prepare(dir, rpcUrl);
     const there = walletIn(dir);
@@ -101,6 +100,7 @@ try {
   }
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("--port is a number from 1 to 65535");
+  if (cannotRun()) throw new Error(cannotRun());
   await command({ dir: path.resolve(values.dir ?? path.join(homedir(), ".livepeer", "network")), port, rpcUrl: values["rpc-url"] });
 } catch (error) {
   process.stderr.write(`livepeer-network: ${error.message}\n`);

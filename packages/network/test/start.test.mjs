@@ -12,10 +12,10 @@ import { walletFlags } from "@livepeer/cli/lib/clearinghouse.mjs";
 
 import { chainTool } from "../lib/chain.mjs";
 import { isBuilt, programsFolder, programsIn } from "../lib/programs.mjs";
-import { bareEnv, cannotRun, prepare, start, walletIn } from "../lib/run.mjs";
+import { bareEnv, prepare, start, walletIn } from "../lib/run.mjs";
 
 const bin = fileURLToPath(new URL("../bin/livepeer-network.mjs", import.meta.url));
-const skip = cannotRun() ? cannotRun() : isBuilt() || process.env.LIVEPEER_NETWORK_REQUIRED ? false : "the programs aren't built";
+const skip = isBuilt() || process.env.LIVEPEER_NETWORK_REQUIRED ? false : "the programs aren't built";
 const PORT = 18_090;
 
 const alive = (pid) => {

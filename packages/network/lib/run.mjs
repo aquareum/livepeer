@@ -9,9 +9,9 @@ import { PUBLIC_RPC, addressOf } from "@livepeer/cli/lib/clearinghouse.mjs";
 
 import { PORTS, plan } from "./plan.mjs";
 
-/** Why this machine can't run them, or null. Checked before a wallet is made as well. */
+/** Why this machine can't run them, or null. Checked before anything is built or made. */
 export const cannotRun = (platform = process.platform) =>
-  platform === "win32" ? "the signer can't open a wallet on Windows yet (R17 in docs/engine-requests.md). It runs on macOS and Linux" : null;
+  platform === "win32" ? "the clearinghouse and signer don't run on Windows yet (R17 in docs/engine-requests.md). This runs on macOS and Linux" : null;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

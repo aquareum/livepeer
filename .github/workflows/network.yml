@@ -1,7 +1,7 @@
 name: Network
 
 # Builds the engine, discovery, clearinghouse and signer from their pins and starts them without Docker (packages/network),
-# on each kind of machine a desktop app would run them on. Windows only builds them: the signer can't open a wallet there
+# on each kind of machine a desktop app would run them on. Not on Windows: the clearinghouse and signer don't run there
 # yet (R17 in docs/engine-requests.md). The wallet is made for the run and empty, and no job is run.
 # What is built is not kept or published: the clearinghouse has no licence that lets us hand it out (packages/network/README.md).
 on:
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
