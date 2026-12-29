@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LOOKS_MAX, deskMessages, parseDeskRoute, type DeskLookup } from "./desk";
+import { LOOKS_MAX, deskMessages, lookFromWords, parseDeskRoute, type DeskLookup } from "./desk";
 
 const jobs: DeskLookup = { name: "jobs", about: "what ran", doing: "Looking at the jobs", asked: /jobs/, run: async () => ({ title: "", detail: "", text: "", said: "" }) };
 const desk = { lookups: [jobs], page: "Jobs", places: ["Funding: add money."] };
@@ -14,6 +14,25 @@ describe("the console chat's protocol", () => {
     expect(parseDeskRoute("Look: Jobs, waiting", [jobs])).toMatchObject({ action: "look", name: "jobs" });
     expect(parseDeskRoute("look\nwallet", [jobs])).toBeNull();
     expect(parseDeskRoute("reply\nAll is well.", [jobs])).toMatchObject({ action: "reply", text: "All is well." });
+  });
+
+  it("reads a lookup whose \"look\" was left out, and never a sentence as one", () => {
+    expect(parseDeskRoute("jobs\nfailed week all", [jobs])).toEqual({ action: "look", name: "jobs", words: "failed week all" });
+    expect(parseDeskRoute("jobs failed week", [jobs])).toEqual({ action: "look", name: "jobs", words: "failed week" });
+    expect(parseDeskRoute("reply\njobs failed week", [jobs])).toMatchObject({ action: "look", name: "jobs" });
+    expect(parseDeskRoute("look\njobs\nfailed week", [jobs])).toEqual({ action: "look", name: "jobs", words: "failed week" });
+    expect(parseDeskRoute("reply\nJobs failed this week.", [jobs])).toMatchObject({ action: "reply", text: "Jobs failed this week." });
+  });
+
+  it("finds the lookup the person's own words ask for, and reads a short answer with what they asked before it", () => {
+    const from = (...said: string[]) => lookFromWords(said.map((content, at) => ({ role: at % 2 ? "assistant" : "user", content }) as const), [jobs]);
+    expect(from("Why did jobs fail this week?")).toMatchObject({ name: "jobs", words: "Why did jobs fail this week?" });
+    expect(from("Why did jobs fail this week?", "ask\nWhich person or model?", "All")).toMatchObject({ name: "jobs", words: "Why did jobs fail this week? All" });
+    expect(from("Why did jobs fail?", "reply\nThree timed out.", "Thanks")).toBeNull();
+    expect(from("Make a video of people at their jobs")).toBeNull();
+    expect(from("Cancel the jobs")).toBeNull();
+    expect(from("Where do I see jobs?")).toBeNull();
+    expect(lookFromWords([{ role: "user", content: "Good, jobs look fine" }], [jobs], true)).toBeNull();
   });
 
   it("offers to make something only before anything has been read", () => {

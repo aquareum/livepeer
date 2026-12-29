@@ -20,7 +20,13 @@ with the name of a lookup. The host runs it, gives the model the facts, and asks
 replies in one to three sentences.
 
 The rows under an answer, and the jobs it points at, come from the lookup. The model never supplies a figure for them.
-If it reads something and then writes nothing, the lookup's own sentence is the answer.
+If it reads something and then writes nothing, asks something, or asks for the same again, the lookup's own sentence is
+the answer.
+
+The network's models are small and don't always keep to the form. On the first live question (29 December 2026) one asked
+"Which person or model?" of a question about every job, then left out `look` and its lookup was shown as the answer. So a
+lookup's name alone is read as a lookup, and until something has been read, a question that a lookup covers is looked up
+from the person's own words (`lookFromWords`), whatever the model asked or said.
 
 Once a turn has read something, `image` and `video` are no longer offered to it. A name or a label can be anyone's
 words, and none of them may start a paid job.
@@ -73,5 +79,5 @@ The field suggests three other questions in turn, once, and then rests. In a con
 
 ## 6. Not known yet
 
-It hasn't run on the live engine: whether the network's language models choose `look` well, and what an answer costs,
-need a small paid test. Whether they can call tools themselves is Q29 in `docs/engine-requests.md`.
+What an answer costs on the live engine hasn't been measured, and only a few have been asked there. Whether the network's
+models can call tools themselves is Q29 in `docs/engine-requests.md`.

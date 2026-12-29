@@ -52,7 +52,7 @@ function periodIn(words: string): Period | null {
 }
 
 /** Everyday words a question can hold beside a name, a model or an id. */
-const FILLER = /\b(the|a|an|jobs?|did|do|does|why|what|which|who|how|many|much|is|are|was|were|be|have|has|had|any|all|there|this|that|these|last|in|on|for|by|of|to|and|today|yesterday|week|month|days?|\d+|failed|fail|failing|failures?|waiting|queued|running|succeeded|uncertain|slow|slowest|happen(ed|ing)?|recent|recently|latest|went|wrong|person|spent|spending|spend|cost|left|me|my|our|show|tell|about)\b/gi;
+const FILLER = /\b(the|a|an|jobs?|did|do|does|why|what|which|who|how|many|much|is|are|was|were|be|have|has|had|any|all|every|everyone|everybody|everything|anyone|people|models?|there|this|that|these|last|in|on|for|by|of|to|and|today|yesterday|week|month|days?|\d+|failed|fail|failing|failures?|waiting|queued|running|succeeded|uncertain|slow|slowest|happen(ed|ing)?|recent|recently|latest|went|wrong|person|spent|spending|spend|cost|left|me|my|our|show|tell|about)\b/gi;
 const nameIn = (words: string): string => words.replace(FILLER, " ").replace(/[?.,!:"“”]/g, " ").replace(/\s+/g, " ").trim();
 
 const counted = <K extends string>(values: ReadonlyArray<K>): Array<[K, number]> => [...values.reduce((sums, value) => sums.set(value, (sums.get(value) ?? 0) + 1), new Map<K, number>())].sort((a, b) => b[1] - a[1]);
@@ -217,11 +217,11 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
   };
 
   return [
-    { name: "spending", about: "who and which models cost the most, and what people have left. Takes: today, week or month, and models", doing: "Adding up the spending", asked: /\b(spen[dt]\w*|costs?|expensive|bill)\b/i, run: spending },
+    { name: "spending", about: "who and which models cost the most, and what people have left. Can take: today, week or month, and models", doing: "Adding up the spending", asked: /\b(spen[dt]\w*|costs?|expensive|bill)\b/i, run: spending },
     { name: "funding", about: "how much money is left to pay for jobs. Takes nothing", doing: "Looking at Funding", asked: /\b(funding|funds|money|balance|left|eth|run(ning)? out)\b/i, run: funding },
     { name: "operators", about: "the GPU operators that ran jobs, their speed and failures. Takes nothing", doing: "Looking at the GPU operators", asked: /\b(operators?|gpus?|compute|orchestrators?)\b/i, run: compute },
-    { name: "models", about: "which models are on or off, how much each is used and fails. Takes: a model's name", doing: "Looking at the models", asked: /\bmodels?\b/i, run: models },
-    { name: "jobs", about: "what ran, what failed and why. Takes: failed, waiting or running, then today, week or month, then a person or a model", doing: "Looking at the jobs", asked: /\b(jobs?|fail\w*|waiting|queue\w*)\b/i, run: jobs },
+    { name: "models", about: "which models are on or off, how much each is used and fails. Can take: a model's name", doing: "Looking at the models", asked: /\bmodels?\b/i, run: models },
+    { name: "jobs", about: "what ran, what failed and why. Can take: failed, waiting or running; today, week or month; a name", doing: "Looking at the jobs", asked: /\b(jobs?|fail\w*|waiting|queue\w*)\b/i, run: jobs },
     { name: "health", about: "whether the service is up, how many jobs run and wait, and its version. Takes nothing", doing: "Checking how it’s running", asked: /\b(health\w*|running|working|slow\w*|down|broken|okay|ok|version|well)\b/i, run: health },
   ];
 }

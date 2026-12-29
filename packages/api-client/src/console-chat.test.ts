@@ -57,3 +57,51 @@ describe("the console's chat on sample data", () => {
     expect(run).not.toHaveBeenCalled();
   });
 });
+
+describe("the console's chat on a language model", () => {
+  const live = { engine: { url: "https://engine.example" }, builderKey: "lpk_test_builder", env: {}, desk };
+  const FACTS = "Three of four failed: they ran out of time.";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    run.mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** Asks, with a model that says `answers` in turn, and returns what the person sees and how often it was asked. */
+  async function told(question: string, ...answers: string[]) {
+    let asked = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: URL | string) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/v1/offerings") return Response.json([{ app: "chat", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "2026-11-28T00:00:00Z" }]);
+      if (path !== "/v1/jobs") return new Response(null, { status: 404 });
+      return Response.json({ choices: [{ message: { role: "assistant", content: answers[asked++] ?? "" } }] });
+    }));
+    const client = createApiClient(live);
+    const { id } = (await client.createConversation(input(question))).data;
+    for (let at = 0; at < 60; at += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      const last = (await client.getConversation(id)).data?.messages.at(-1);
+      if (last?.role === "agent" && last.state !== "working") return { text: last.text, asked };
+    }
+    throw new Error("no answer");
+  }
+
+  it("looks when the model asks back about something it could look up", async () => {
+    expect(await told("Why did jobs fail this week?", "ask\nWhich person or model should I check?", `reply\n${FACTS}`)).toEqual({ text: FACTS, asked: 2 });
+    expect(run).toHaveBeenCalledWith("Why did jobs fail this week?");
+  });
+
+  it("looks when the model writes only the lookup's name, and never shows it", async () => {
+    expect(await told("Why did jobs fail this week?", "jobs\nfailed week all", `reply\n${FACTS}`)).toEqual({ text: FACTS, asked: 2 });
+    expect(run).toHaveBeenCalledWith("failed week all");
+  });
+
+  it("says the lookup's own words when the model has the facts and asks, or asks for the same again", async () => {
+    expect(await told("Why did jobs fail?", "look\njobs failed", "ask\nWhich person?")).toEqual({ text: "3 of 4 jobs failed today.", asked: 2 });
+    expect(await told("Why did jobs fail?", "look\njobs failed", "jobs\nfailed")).toEqual({ text: "3 of 4 jobs failed today.", asked: 2 });
+  });
+});
