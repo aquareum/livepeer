@@ -28,7 +28,7 @@ export function AlertsView({ alerts, showing, answers, Link }: AlertsViewProps) 
   return (
     <ConsolePage
       title="Alerts"
-      description="What’s wrong with the service, and what your agents want to do about it."
+      description="What’s wrong with the service, and changes waiting for a yes."
       actions={<Button asChild size="sm"><Link href="/console/alerts/settings"><Settings2 aria-hidden />Settings</Link></Button>}
     >
       <div className="mb-3">

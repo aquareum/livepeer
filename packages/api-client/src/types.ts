@@ -252,8 +252,63 @@ export interface AgentMessage {
   generation_ids: string[];
   /** Set when the turn analysed a video. */
   analysis: VideoAnalysis | null;
+  /** What the console's chat read for its answer. Never on a Studio reply. */
+  found?: Found;
+  /** Something priced and waiting for a yes, in the console's chat. */
+  offer?: Offer;
+  /** A change to the instance, in the console's chat. It is made only when the person presses for it. */
+  change?: ChangeOffer;
   elapsed_ms: number;
   created_at: string;
+}
+
+/** A line of what the console's chat found: a job, a person or a model, with its figure. */
+export interface FoundRow {
+  label: string;
+  note: string | null;
+  value: string;
+  /** The model it is about, for its mark. */
+  app?: string;
+  /** The job it is, by id, where it is one. */
+  job?: string;
+  /** What pressing it says, where it is one of the things a question is about. */
+  says?: string;
+}
+
+export interface Found {
+  rows: FoundRow[];
+  /** Where the rest of it is in the console, and what the way there is called. */
+  more?: { label: string; href: string };
+  /** The jobs the answer is about, by id. */
+  jobs: string[];
+}
+
+/** What a picture or a video would be, and its price in words. */
+export interface Offer {
+  kind: "image" | "video";
+  prompt: string;
+  spec: string;
+  price: string;
+}
+
+/**
+ * A change to the instance that the console's chat offers. What it is made to was found by the host and not by the
+ * model. Sent: it was put to the team by someone whose role doesn't allow it.
+ */
+export interface ChangeOffer {
+  change: AgentProposalChange;
+  /** A model's name on the network, an account's id or a job's. */
+  target: string;
+  amount: number | null;
+  /** "switch off Text to video". */
+  asks: string;
+  /** "switched off Text to video". */
+  did: string;
+  /** What it means for people, in a sentence or two. */
+  effect: string;
+  state: "waiting" | "made" | "declined" | "sent" | "gone";
+  /** What the team answered one that was sent. Null until they do. */
+  answer?: "approved" | "declined" | "expired" | null;
 }
 
 export type Message = UserMessage | AgentMessage;
@@ -1053,8 +1108,10 @@ export interface AgentProposal {
 /** Something an agent on the team found wrong and posted for the people on it. The words are the agent's own. */
 export interface AgentFinding {
   id: string;
-  /** The agent's name when it posted this. */
+  /** The agent's name when it posted this, or the person's. */
   agent: string;
+  /** `person`: someone on the team whose role doesn't allow the change asked for it. */
+  by: "agent" | "person";
   /** What is wrong, in one line. */
   title: string;
   /** What it saw, the likely cause and what it would do. Plain text, with line breaks. */

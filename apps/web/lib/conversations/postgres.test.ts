@@ -37,6 +37,17 @@ describe("conversations in Postgres", () => {
     expect(await store.get("cnv_missing")).toBeNull();
   });
 
+  it("lists the console's chats apart from Studio's, and one that made a video in both", async () => {
+    const store = postgresConversationStore(opened.db);
+    await store.put(record("cnv_studio", "usr_adam", 1_000));
+    await store.put({ ...record("cnv_console", "usr_adam", 2_000), place: "console" });
+    await store.put({ ...record("cnv_both", "usr_adam", 3_000), place: "console" });
+    await store.update("cnv_both", (latest) => void (latest.place = "both"));
+    const listed = async (place?: "studio" | "console") => (await store.list({ userId: "usr_adam", workspaceId: null, ...(place ? { place } : {}) })).map(({ id }) => id);
+    expect(await listed()).toEqual(["cnv_both", "cnv_studio"]);
+    expect(await listed("console")).toEqual(["cnv_both", "cnv_console"]);
+  });
+
   it("changes one in a single step, and two changes at once both land", async () => {
     const store = postgresConversationStore(opened.db);
     await store.put(record("cnv_a", "usr_adam", 1_000));

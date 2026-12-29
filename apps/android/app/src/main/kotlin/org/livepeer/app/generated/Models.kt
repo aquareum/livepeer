@@ -485,6 +485,12 @@ data class AgentMessage(
     @SerialName("generation_ids") val generationIds: List<String>,
     /** Set when the turn analysed a video. */
     @SerialName("analysis") val analysis: VideoAnalysis? = null,
+    /** What the console's chat read for its answer. Never on a Studio reply. */
+    @SerialName("found") val found: Found? = null,
+    /** Something priced and waiting for a yes, in the console's chat. */
+    @SerialName("offer") val offer: Offer? = null,
+    /** A change to the instance, in the console's chat. It is made only when the person presses for it. */
+    @SerialName("change") val change: ChangeOffer? = null,
     @SerialName("elapsed_ms") val elapsedMs: Double,
     @SerialName("created_at") val createdAt: String,
 )
@@ -546,6 +552,134 @@ data class VideoMoment(
     @SerialName("at_seconds") val atSeconds: Double,
     @SerialName("label") val label: String,
 )
+
+/** Where the rest of it is in the console, and what the way there is called. */
+@Serializable
+data class FoundMore(
+    @SerialName("label") val label: String,
+    @SerialName("href") val href: String,
+)
+
+@Serializable
+data class Found(
+    @SerialName("rows") val rows: List<FoundRow>,
+    /** Where the rest of it is in the console, and what the way there is called. */
+    @SerialName("more") val more: FoundMore? = null,
+    /** The jobs the answer is about, by id. */
+    @SerialName("jobs") val jobs: List<String>,
+)
+
+/** A line of what the console's chat found: a job, a person or a model, with its figure. */
+@Serializable
+data class FoundRow(
+    @SerialName("label") val label: String,
+    @SerialName("note") val note: String? = null,
+    @SerialName("value") val value: String,
+    /** The model it is about, for its mark. */
+    @SerialName("app") val app: String? = null,
+    /** The job it is, by id, where it is one. */
+    @SerialName("job") val job: String? = null,
+    /** What pressing it says, where it is one of the things a question is about. */
+    @SerialName("says") val says: String? = null,
+)
+
+@Serializable(with = OfferKind.Serializer::class)
+enum class OfferKind(val value: String) {
+    Image("image"),
+    Video("video"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<OfferKind> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("OfferKind", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): OfferKind = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: OfferKind) = encoder.encodeString(value.value)
+    }
+}
+
+/** What a picture or a video would be, and its price in words. */
+@Serializable
+data class Offer(
+    @SerialName("kind") val kind: OfferKind,
+    @SerialName("prompt") val prompt: String,
+    @SerialName("spec") val spec: String,
+    @SerialName("price") val price: String,
+)
+
+@Serializable(with = ChangeOfferState.Serializer::class)
+enum class ChangeOfferState(val value: String) {
+    Waiting("waiting"),
+    Made("made"),
+    Declined("declined"),
+    Sent("sent"),
+    Gone("gone"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<ChangeOfferState> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ChangeOfferState", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): ChangeOfferState = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: ChangeOfferState) = encoder.encodeString(value.value)
+    }
+}
+
+/** What the team answered one that was sent. Null until they do. */
+@Serializable(with = ChangeOfferAnswer.Serializer::class)
+enum class ChangeOfferAnswer(val value: String) {
+    Approved("approved"),
+    Declined("declined"),
+    Expired("expired"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<ChangeOfferAnswer> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ChangeOfferAnswer", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): ChangeOfferAnswer = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: ChangeOfferAnswer) = encoder.encodeString(value.value)
+    }
+}
+
+/** A change to the instance that the console's chat offers. What it is made to was found by the host and not by the model. Sent: it was put to the team by someone whose role doesn't allow it. */
+@Serializable
+data class ChangeOffer(
+    @SerialName("change") val change: AgentProposalChange,
+    /** A model's name on the network, an account's id or a job's. */
+    @SerialName("target") val target: String,
+    @SerialName("amount") val amount: Double? = null,
+    /** "switch off Text to video". */
+    @SerialName("asks") val asks: String,
+    /** "switched off Text to video". */
+    @SerialName("did") val did: String,
+    /** What it means for people, in a sentence or two. */
+    @SerialName("effect") val effect: String,
+    @SerialName("state") val state: ChangeOfferState,
+    /** What the team answered one that was sent. Null until they do. */
+    @SerialName("answer") val answer: ChangeOfferAnswer? = null,
+)
+
+/** A change an agent on the team can propose. */
+@Serializable(with = AgentProposalChange.Serializer::class)
+enum class AgentProposalChange(val value: String) {
+    SwitchModelOff("switch_model_off"),
+    SwitchModelOn("switch_model_on"),
+    SetMarkup("set_markup"),
+    SuspendAccount("suspend_account"),
+    ResumeAccount("resume_account"),
+    AddCredit("add_credit"),
+    CancelJob("cancel_job"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<AgentProposalChange> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("AgentProposalChange", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): AgentProposalChange = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: AgentProposalChange) = encoder.encodeString(value.value)
+    }
+}
 
 @Serializable
 data class ConversationSummary(

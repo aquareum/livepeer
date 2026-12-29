@@ -27,9 +27,9 @@ const job = ({ id, actor_id, mode, app, capability, model, state, category, reco
   failure: failure && { kind: failure.kind, message: failure.message.slice(0, MESSAGE_MAX), status_code: failure.status_code, payment_sent: failure.payment_sent, reason: failure.reason?.slice(0, MESSAGE_MAX) ?? null },
 });
 
-/** A finding without who closed it by name, or the name of whoever its change is about. */
-const finding = ({ id, agent, title, detail, created_at, closed_at, proposal }: AgentFinding) => ({
-  id, agent, title, detail, created_at, closed_at,
+/** A finding without who closed it by name, or the name of whoever its change is about. What a person asked for says neither who they are nor how they put it. */
+const finding = ({ id, agent, by, title, detail, created_at, closed_at, proposal }: AgentFinding) => ({
+  id, agent: by === "person" ? "Someone on the team" : agent, by, title, detail: by === "person" ? "" : detail, created_at, closed_at,
   proposal: proposal && { change: proposal.change, target: proposal.target, amount: proposal.amount, decision: proposal.decision },
 });
 

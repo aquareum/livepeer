@@ -2,15 +2,18 @@ import { completeRoute, routeAsText, type AgentRoute, type RouteOptions, type Ro
 import type {
   AgentMessage,
   AgentStep,
+  ChangeOffer,
   Character,
   CharacterCast,
   Conversation,
   ConversationSummary,
+  Found,
   Generation,
   GenerationRequest,
   HistoryEntry,
   MediaItem,
   Message,
+  Offer,
   Quote,
   SendMessageInput,
   VideoAnalysis,
@@ -23,7 +26,7 @@ import { analyseStoredVideo } from "./live";
 import type { Owner } from "./shared";
 import { createStoredGeneration, readStoredGeneration, restoreStoredGeneration } from "./store";
 
-interface ScriptedStep extends Omit<AgentStep, "state"> {
+export interface ScriptedStep extends Omit<AgentStep, "state"> {
   ms: number;
 }
 
@@ -72,7 +75,17 @@ export interface ConversationRecord {
   asked: Asked | null;
   /** A video the agent has priced and not started, which a yes starts. Absent in conversations kept before it. */
   pending?: GenerationRequest | null;
+  /**
+   * Where it is shown. Absent: Studio, where most are started. `console` is about the instance and stays there.
+   * `both` was started in the console and has only made things, so it is in Studio too.
+   */
+  place?: "console" | "both";
+  /** Whether it ever read anything about the instance, which keeps it in the console for good. */
+  lookedUp?: boolean;
 }
+
+/** Whether a conversation is shown in one of the two places. */
+export const shownIn = (record: Pick<ConversationRecord, "place">, place: "studio" | "console"): boolean => (place === "console" ? record.place !== undefined : record.place !== "console");
 
 /** Where conversations are kept. The instance keeps them in its database; tests and mock-only mode in memory. */
 export interface ConversationStore {
@@ -84,8 +97,8 @@ export interface ConversationStore {
    * never undo each other. Null when there is no such conversation.
    */
   update(id: string, change: (record: ConversationRecord) => void): Promise<ConversationRecord | null>;
-  /** One person's conversations in one account, newest first. */
-  list(owner: { userId: string; workspaceId: string | null }): Promise<ConversationSummary[]>;
+  /** One person's conversations in one account that are shown in one place, newest first. Studio when none is named. */
+  list(owner: { userId: string; workspaceId: string | null; place?: "studio" | "console" }): Promise<ConversationSummary[]>;
   delete(id: string): Promise<boolean>;
   /** Deletes every conversation with no message since `before`, and says how many went. */
   forgetIdle(before: number): Promise<number>;
@@ -114,9 +127,9 @@ export function memoryConversations(): ConversationStore {
       kept.set(id, next);
       return copy(next);
     },
-    list: async ({ userId, workspaceId }) =>
+    list: async ({ userId, workspaceId, place = "studio" }) =>
       [...kept.values()]
-        .filter((record) => record.owner.userId === userId && (record.owner.workspace?.scope ?? null) === workspaceId)
+        .filter((record) => shownIn(record, place) && record.owner.userId === userId && (record.owner.workspace?.scope ?? null) === workspaceId)
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .map(({ id, title, updatedAt }) => ({ id, title, updated_at: new Date(updatedAt).toISOString() })),
     delete: async (id) => kept.delete(id),
@@ -151,7 +164,7 @@ const OPENER = /^(i'd like to |i want to |let's |help me )?(make|create|animate|
 const PICTURE_ALONE = "Bring this picture to life.";
 const UNDERSTAND = /summari[sz]e|find (every|the|all)|moments|timestamps|what happens|describe this/i;
 
-function step(kind: AgentStep["kind"], title: string, detail: string, app: string | null, ms: number): ScriptedStep {
+export function step(kind: AgentStep["kind"], title: string, detail: string, app: string | null, ms: number): ScriptedStep {
   return { id: id("stp"), kind, title, detail, app, ms };
 }
 
@@ -351,8 +364,9 @@ interface CarriedOut {
   started?: MadeGeneration;
   /** The turn as the model reads it back, when that isn't the route it chose. */
   said?: AgentRoute;
-  /** A video priced and waiting for a yes. */
+  /** A video priced and waiting for a yes, and how that is shown where it is more than a sentence. */
   pending?: GenerationRequest;
+  offer?: Offer;
 }
 
 const inCredits = (count: number): string => (count === 1 ? "1 credit" : `${count} credits`);
@@ -398,21 +412,30 @@ async function startJob(request: GenerationRequest, input: SendMessageInput, mak
 
 /**
  * Prices a video and asks before starting it, for a person who has asked to be asked (docs/generation.md,
- * G14). Nothing is started or charged; the request waits on the conversation for a yes.
+ * G14). Nothing is started or charged; the request waits on the conversation for a yes. The console's chat
+ * asks before a picture too.
  */
 async function askFirst(request: GenerationRequest, input: SendMessageInput, quote: (request: GenerationRequest) => Promise<Quote>, price: (credits: number) => string = inCredits): Promise<CarriedOut> {
+  const what = thing(request);
   const words = (reply: string, detail: string): Planned => ({ ...nothingMade(input), script: [step("plan", "Read the request", detail, null, 0)], reply });
   try {
     const quoted = await quote(request);
     if (!quoted.affordable) {
-      const reply = `That video costs ${quoted.approximate ? "about " : ""}${price(quoted.credits)} and the balance doesn't cover it, so I haven't started it.`;
-      return { planned: words(reply, "The balance doesn't cover a video."), said: { action: "reply", text: reply } };
+      const reply = `That ${what} costs ${quoted.approximate ? "about " : ""}${price(quoted.credits)} and the balance doesn't cover it, so I haven't started it.`;
+      return { planned: words(reply, `The balance doesn't cover a ${what}.`), said: { action: "reply", text: reply } };
     }
-    const reply = `A ${request.duration_seconds}-second video costs ${quoted.approximate ? "about " : ""}${price(quoted.credits)}. Shall I make it?`;
-    return { planned: words(reply, "A video costs more than a picture, so I'll ask before spending anything."), said: { action: "ask", text: reply }, pending: request };
+    const cost = `${quoted.approximate ? "about " : ""}${price(quoted.credits)}`;
+    const kind = request.kind === "image" ? "image" : "video";
+    const reply = `${kind === "image" ? "That picture" : `A ${request.duration_seconds}-second video`} costs ${cost}. Shall I make it?`;
+    return {
+      planned: words(reply, kind === "image" ? "I'll ask before spending anything." : "A video costs more than a picture, so I'll ask before spending anything."),
+      said: { action: "ask", text: reply },
+      pending: request,
+      offer: { kind, prompt: request.prompt, spec: specOf(request), price: cost },
+    };
   } catch (cause) {
-    const reply = cause instanceof NotAvailable ? `${cause.message} I haven't started the video.` : "I couldn't find out what that video costs, so I haven't started it. Ask again in a moment.";
-    return { planned: words(reply, "The video wasn't priced."), said: { action: "reply", text: reply } };
+    const reply = cause instanceof NotAvailable ? `${cause.message} I haven't started the ${what}.` : `I couldn't find out what that ${what} costs, so I haven't started it. Ask again in a moment.`;
+    return { planned: words(reply, `The ${what} wasn't priced.`), said: { action: "reply", text: reply } };
   }
 }
 
@@ -516,7 +539,8 @@ function resolveTurn(turn: StoredTurn): AgentMessage {
   if (turn.deciding) {
     // A decision that never landed, such as one the server restarted in the middle of, is given up.
     const stuck = elapsed > DECIDE_LIMIT_MS;
-    const steps: AgentStep[] = turn.script.map(({ ms: _ms, ...rest }) => ({ ...rest, state: stuck ? "done" : "running" }));
+    // Each thing it looks up is a step of its own, and the last of them is the one it is on.
+    const steps: AgentStep[] = turn.script.map(({ ms: _ms, ...rest }, index) => ({ ...rest, state: stuck || index < turn.script.length - 1 ? "done" : "running" }));
     return { ...turn.message, steps, state: stuck ? "done" : "working", text: stuck ? NO_ANSWER : null, analysis: null, generation_ids: [], elapsed_ms: elapsed };
   }
   let cursor = 0;
@@ -531,8 +555,12 @@ function resolveTurn(turn: StoredTurn): AgentMessage {
   const ended = turn.made.map((made) => readStoredGeneration(made.id));
   const nothingCame = ended.length > 0 && ended.every((made) => made?.state === "failed");
   const cancelled = nothingCame && ended.every((made) => made?.failure?.code === "cancelled");
+  const { found, offer, change, ...message } = turn.message;
   return {
-    ...turn.message,
+    ...message,
+    ...(done && found ? { found } : {}),
+    ...(done && offer ? { offer } : {}),
+    ...(done && change ? { change } : {}),
     steps,
     state: done ? "done" : "working",
     text: done ? (cancelled ? CANCELLED_TURN : nothingCame ? NOTHING_CAME : turn.reply) : null,
@@ -593,6 +621,7 @@ function settle(record: ConversationRecord, turn: StoredTurn, planned: Planned, 
     return { id: createStoredGeneration(request, delay, record.owner.workspace, undefined, record.owner.userId).id, request, startAt: Date.now() + delay };
   });
   turn.message.generation_ids = turn.made.map((made) => made.id);
+  if (record.place === "console" && !record.lookedUp && turn.made.length > 0) record.place = "both";
   turn.script = script;
   turn.reply = planned.reply;
   turn.analysis = planned.analysis ?? null;
@@ -610,7 +639,17 @@ export interface AgentThought {
   can?: RouteOptions;
   /** The apps real jobs go to, when they were chosen with the decision. Without it the turn's own hold. */
   apps?: JobApps;
+  /** What was looked up on the way, in the console's chat, and what it found. */
+  looked?: ScriptedStep[];
+  found?: Found;
+  /** A change to the instance, waiting for a press, in the console's chat. */
+  change?: ChangeOffer;
+  /** Set when it is about the instance and read nothing, so that the conversation stays in the console. */
+  stays?: boolean;
 }
+
+/** Says on the turn what is being looked up, while the model works. */
+export type SayStep = (title: string, detail: string) => Promise<void>;
 
 /** The app a real picture and a real video are made with. Without one, that kind is not made as a real job. */
 export interface JobApps {
@@ -619,7 +658,7 @@ export interface JobApps {
 }
 
 /** Asks the language model what a message needs, given the conversation so far. */
-export type Think = (history: RouterTurn[]) => Promise<AgentThought>;
+export type Think = (history: RouterTurn[], say: SayStep) => Promise<AgentThought>;
 
 export interface AgentOptions {
   can: RouteOptions;
@@ -638,6 +677,8 @@ export interface AgentOptions {
   /** What a real job would cost. With `confirm`, a video is priced and waits for a yes before it starts. */
   quote?: (request: GenerationRequest) => Promise<Quote>;
   confirm?: boolean;
+  /** The console's chat: nothing is attached to a message, and a picture waits for a yes as a video does. */
+  desk?: boolean;
   /** An amount held in credits, as the instance says it. Credits when nothing is given. */
   price?: (credits: number) => string;
   /** Keeps the host alive until the decision has landed, where a host stops work once it has answered. */
@@ -667,7 +708,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   record.asked = null;
   record.pending = null;
 
-  const given = fromWhatWasGiven(input, worded ? null : cast, scope, uploads, agent.can);
+  const given = agent.desk ? null : fromWhatWasGiven(input, worded ? null : cast, scope, uploads, agent.can);
   if (given) {
     const picture = [...uploads, ...listStoredMedia({}, scope)].find((item) => item.kind === "image" && input.attachment_ids?.includes(item.id));
     settle(record, turn, given, input, cast?.image ?? picture?.image ?? null, routeAsText({ action: "reply", text: given.reply }));
@@ -694,8 +735,8 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   // A yes to a video the agent priced starts that video. The model isn't asked what a yes means.
   if (pending && make && YES.test(input.text.trim())) {
     turn.deciding = true;
-    turn.script = [step("plan", "Read the request", "Starting the video you agreed to.", null, 0)];
-    const route: AgentRoute = { action: "video", prompt: pending.prompt };
+    turn.script = [step("plan", "Read the request", `Starting the ${thing(pending)} you agreed to.`, null, 0)];
+    const route: AgentRoute = { action: pending.kind === "image" ? "image" : "video", prompt: pending.prompt };
     const work = startJob(pending, input, make, agent.price).then(({ planned, started, said }) => finish((latest, current) => settle(latest, current, planned, input, null, routeAsText(said ?? route), null, started)));
     if (agent.background) agent.background(work);
     return;
@@ -704,9 +745,14 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   // The model is asked; until it answers, the turn shows the one step that is really happening.
   turn.deciding = true;
   turn.script = [step("plan", "Read the request", "Working out what this needs.", input.agent_model ?? null, 0)];
+  const say: SayStep = (title, detail) =>
+    finish((_latest, current) => {
+      // The line that says it is thinking gives way to the first thing it really does.
+      current.script = [...(current.script[0]?.kind === "plan" ? [] : current.script), step("tool", title, detail, null, 0)];
+    });
   const work = agent
-    .think(history)
-    .then(async ({ route: chosen, app, can = agent.can, apps = agent.apps }) => {
+    .think(history, say)
+    .then(async ({ route: chosen, app, can = agent.can, apps = agent.apps, looked, found, change, stays }) => {
       const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
       const jobApp = route.action === "image" ? (can.image ? (apps?.image ?? "text-to-image") : undefined) : route.action === "video" && can.video ? apps?.video : undefined;
       if (!make || !jobApp || (route.action !== "image" && route.action !== "video")) {
@@ -714,17 +760,25 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
         // Something asked for and not made reads back as what was said about it, not as a thing made.
         const refused = planned.generate === 0 && route.action !== "reply" && route.action !== "ask";
         const carried: CarriedOut = { planned, ...(refused ? { said: { action: "reply", text: planned.reply } } : {}) };
-        return { route, app, carried };
+        return { route, app, carried, looked, found, change, stays };
       }
       const request = realRequest(route.action, jobApp, agent.cast ? castPrompt(agent.cast, route.prompt) : route.prompt, input);
       // Started before the conversation is changed, which happens in one step and may be tried again.
-      const carried = request.kind === "video" && agent.confirm && agent.quote ? await askFirst(request, input, agent.quote, agent.price) : await startJob(request, input, make, agent.price);
-      return { route, app, carried };
+      const carried = (request.kind === "video" || agent.desk) && agent.confirm && agent.quote ? await askFirst(request, input, agent.quote, agent.price) : await startJob(request, input, make, agent.price);
+      return { route, app, carried, looked, found, change, stays };
     })
     .then(
-      ({ route, app, carried }) =>
+      ({ route, app, carried, looked, found, change, stays }) =>
         finish((latest, current) => {
-          settle(latest, current, carried.planned, input, null, routeAsText(carried.said ?? route), app, carried.started);
+          if (agent.desk && change) current.message.change = change;
+          if (found) current.message.found = found;
+          if (agent.desk && carried.offer) current.message.offer = carried.offer;
+          // What was read is what the turn did, so it takes the place of the line about thinking.
+          if (looked?.length || stays) {
+            latest.place = "console";
+            latest.lookedUp = true;
+          }
+          settle(latest, current, looked?.length ? { ...carried.planned, script: looked } : carried.planned, input, null, routeAsText(carried.said ?? route), app, carried.started);
           if (carried.pending) latest.pending = carried.pending;
         }),
       (cause: unknown) =>
@@ -757,6 +811,8 @@ export interface ConversationScope {
   owner: ConversationOwner;
   /** How long a conversation is kept after its last message, or null to keep it until it is deleted. */
   keepForMs: number | null;
+  /** Which chats these are: Studio's, or the console's. */
+  place?: "studio" | "console";
 }
 
 /** Forgets what has been idle past the keeping window. Cheap enough to do on every read. */
@@ -768,12 +824,12 @@ async function tidy({ store, keepForMs }: ConversationScope): Promise<void> {
 async function owned(scope: ConversationScope, conversationId: string): Promise<ConversationRecord | null> {
   await tidy(scope);
   const record = await scope.store.get(conversationId);
-  return record && sameOwner(record.owner, scope.owner) ? record : null;
+  return record && sameOwner(record.owner, scope.owner) && shownIn(record, scope.place ?? "studio") ? record : null;
 }
 
 /** `uploads` are the files the person attached from their own library, which the instance keeps, not this mock. */
 export async function createStoredConversation(scope: ConversationScope, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, film: true, animate: true, watch: true } }): Promise<Conversation> {
-  const record: ConversationRecord = { id: id("cnv"), title: titleFor(input.text), updatedAt: Date.now(), owner: scope.owner, messages: [], turns: {}, asked: null };
+  const record: ConversationRecord = { id: id("cnv"), title: titleFor(input.text), updatedAt: Date.now(), owner: scope.owner, messages: [], turns: {}, asked: null, ...(scope.place === "console" ? { place: "console" as const } : {}) };
   // What the device remembers is for the model alone, so it never reaches the record.
   const { history: _history, memories: _memories, ...message } = input;
   append(scope.store, record, message, uploads, agent);
@@ -809,7 +865,40 @@ export async function readStoredConversation(scope: ConversationScope, conversat
 
 export async function listStoredConversations(scope: ConversationScope): Promise<ConversationSummary[]> {
   await tidy(scope);
-  return scope.store.list({ userId: scope.owner.userId, workspaceId: scope.owner.workspace?.scope ?? null });
+  return scope.store.list({ userId: scope.owner.userId, workspaceId: scope.owner.workspace?.scope ?? null, place: scope.place ?? "studio" });
+}
+
+/** How long a change waits for a press. What was right yesterday may not be now. */
+export const CHANGE_WAITS_MS = 24 * 60 * 60_000;
+
+/** The change a message offers, as it is kept: one that waits is only still open on the newest message, and for a day. */
+const openChange = (record: ConversationRecord, messageId: string, now: number): boolean => {
+  const message = record.turns[messageId]?.message;
+  return message?.change?.state === "waiting" && record.messages.at(-1)?.id === messageId && now - Date.parse(message.created_at) < CHANGE_WAITS_MS;
+};
+
+/**
+ * Moves a change on, in one step, so that two presses at once make it once. A waiting one can be answered; one marked
+ * as made can only go back to waiting, or be found to be gone, by whoever tried to make it. Null when it wasn't there to be moved.
+ */
+export async function settleStoredChange(scope: ConversationScope, conversationId: string, messageId: string, to: ChangeOffer["state"]): Promise<ChangeOffer | null> {
+  if (!(await owned(scope, conversationId))) return null;
+  let moved: ChangeOffer | null = null;
+  await scope.store.update(conversationId, (record) => {
+    moved = null;
+    const turn = record.turns[messageId];
+    const change = turn?.message.change;
+    if (!turn || !change) return;
+    const failed = (to === "waiting" || to === "gone") && change.state === "made";
+    const unsent = to === "waiting" && change.state === "sent";
+    if (!failed && !unsent && !openChange(record, messageId, Date.now())) return;
+    change.state = to;
+    // The model reads what became of it, so it never says that something waits when it is done.
+    const became = { waiting: `Offered to ${change.asks}. It hasn't been answered.`, made: `They said yes, and the console ${change.did}.`, declined: `They decided not to ${change.asks}.`, sent: `Asked the team to ${change.asks}.`, gone: `Nothing was changed: there was nothing left to ${change.asks}.` };
+    turn.said = `reply\n${became[to]}`;
+    moved = { ...change };
+  });
+  return moved;
 }
 
 export async function deleteStoredConversation(scope: ConversationScope, conversationId: string): Promise<boolean> {

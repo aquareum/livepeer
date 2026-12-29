@@ -1,0 +1,10 @@
+{
+  "name": "@livepeer/network",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": { "livepeer-network": "./bin/livepeer-network.mjs" },
+  "scripts": { "test": "node --test" },
+  "dependencies": { "@livepeer/cli": "workspace:*" }
+}

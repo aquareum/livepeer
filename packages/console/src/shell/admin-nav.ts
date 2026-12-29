@@ -1,4 +1,4 @@
-import { Activity, Bell, Blocks, Building2, CirclePlay, Cpu, CreditCard, Flag, History, House, Plug, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Blocks, Building2, CirclePlay, Cpu, CreditCard, Flag, History, House, MessageCircle, Plug, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 
 /** The group everyone starts from. It comes first and has no heading on screen, only a name for a screen reader. */
 const MAIN = "Main";
@@ -9,6 +9,7 @@ const GROUPS = [MAIN, "Build", "Money", "Network", "Instance"] as const;
 /** Every page of the admin: its name, its mark and the group it is listed in. */
 const ENTRIES = {
   home: { label: "Home", icon: House, group: MAIN },
+  chat: { label: "Chat", icon: MessageCircle, group: MAIN },
   customers: { label: "Customers", icon: Users, group: MAIN },
   workspaces: { label: "Workspaces", icon: Building2, group: MAIN },
   jobs: { label: "Jobs", icon: Activity, group: MAIN },
@@ -75,8 +76,8 @@ export function isCurrent(pathname: string, { page, href, within }: AdminNavItem
   return pathname === href || (page !== "home" && pathname.startsWith(`${href}/`)) || (within !== undefined && pathname.startsWith(`${within}/`));
 }
 
-/** What someone looks at away from their desk: how it is going, what is running and what needs deciding. */
-const NEAREST: ReadonlyArray<AdminEntry> = ["home", "jobs", "reports"];
+/** What someone looks at away from their desk: how it is going, somewhere to ask, and what is running. */
+const NEAREST: ReadonlyArray<AdminEntry> = ["home", "chat", "jobs"];
 
 /**
  * What a phone's bar holds: every page where four or fewer are served, and otherwise three, with Menu beside them for

@@ -46,6 +46,8 @@ export interface ApiKeyRecord extends SpendingLimits {
  */
 export const SHARED_ACCOUNT_PREFIX = "shared-key-";
 export const isSharedAccount = (accountId: string): boolean => accountId.startsWith(SHARED_ACCOUNT_PREFIX);
+/** The account the console's chat pays for its answers from. It has a budget as a shared key's does, and no key anyone can hold. */
+export const CONSOLE_CHAT_ACCOUNT = `${SHARED_ACCOUNT_PREFIX}console-chat`;
 export const sharedAccountId = (): string => `${SHARED_ACCOUNT_PREFIX}${crypto.randomUUID().replaceAll("-", "")}`;
 
 export interface ApiKeyStore extends SpendingStore {

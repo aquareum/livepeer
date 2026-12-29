@@ -4,6 +4,8 @@ import { BrandBadge, BrandWordmark, SIDEBAR, cn, seeUnderway, useUnderway, type 
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 
+import { ChatPanel } from "../chat/chat";
+import { ChatProvider, useChat, type ConsoleChatProps } from "../chat/chat-state";
 import { entryOf, grouped, isCurrent, phoneBar, type AdminNavItem } from "./admin-nav";
 import { Balance, BalanceProvider, useBalance } from "./balance";
 import { ConsoleAccountMenu, type ConsoleAccount } from "./account-menu";
@@ -43,6 +45,8 @@ export interface ConsoleShellProps {
   account: ConsoleAccount;
   /** Where the account menu's sign-out form posts. */
   signOutAction: string;
+  /** The chat, for someone who runs the instance. */
+  chat?: ConsoleChatProps | null;
   children: ReactNode;
 }
 
@@ -51,8 +55,14 @@ const ROLE_LINE: Partial<Record<OperatorRole, string>> = {
   member: "You're a member here: pricing, keys, settings and the team are an owner's.",
 };
 
+/** The chat, where it was opened beside a page. On its own page it is the page. */
+function Beside({ pathname }: { pathname: string }) {
+  const chat = useChat();
+  return chat?.beside && pathname !== chat.href ? <ChatPanel /> : null;
+}
+
 /** The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer. */
-export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, readBalance, notices, role, account, signOutAction, children }: ConsoleShellProps) {
+export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, readBalance, notices, role, account, signOutAction, chat = null, children }: ConsoleShellProps) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // In a short window the sidebar's list scrolls. It moves only when the open page's entry is out of sight.
@@ -98,6 +108,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
   return (
     <OperatorRoleProvider role={role ?? "viewer"}>
       <NoticesProvider notices={notices}>
+      <ChatProvider chat={chat} pathname={pathname}>
         <div className={cn("flex h-dvh overflow-hidden bg-background text-foreground", hasBar && MENU_ROOM)}>
           <nav aria-label={`${brand.name} Console`} className={cn("hidden w-[240px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
             {/* The wordmark and the admin's name, one link home; the badge sparkles while it's hovered or focused. */}
@@ -144,7 +155,9 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
             </main>
             {hasBar ? <PhoneMenu label={`${brand.name} Console`} pathname={pathname} Link={Link} bar={bar} groups={grouped(nav)} marks={marks} standing={balance.standing} open={listed} onOpenChange={setListed} /> : null}
           </div>
+          <Beside pathname={pathname} />
         </div>
+      </ChatProvider>
       </NoticesProvider>
     </OperatorRoleProvider>
   );

@@ -27,9 +27,10 @@ export async function newAccounts(): Promise<NewAccounts | null> {
 
 /**
  * How this instance gives people their engine keys, or null where it can't: in mock-only mode, with no
- * engine, or with a provider it can't open a budget at (only Clearinghouse Batteries is live today).
+ * engine, or with a provider it can't open a budget at (only Clearinghouse Batteries is live today). `start` is
+ * for an account that isn't a person's, which starts with something else.
  */
-export async function builderAccess(): Promise<BuilderAccess | null> {
+export async function builderAccess(start?: { newAccounts: NewAccounts | null; label: string }): Promise<BuilderAccess | null> {
   const config = await instance();
   const url = config.engine?.url ?? env("ENGINE_URL");
   if (mockMode() || !url || config.payments?.provider !== "batteries") return null;
@@ -40,7 +41,7 @@ export async function builderAccess(): Promise<BuilderAccess | null> {
     engine,
     budgets: createBatteriesProvider(engine).budgets,
     store: store(sessionSecret()),
-    newAccounts: await newAccounts(),
+    ...(start ?? { newAccounts: await newAccounts() }),
   });
 }
 

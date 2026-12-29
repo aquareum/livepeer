@@ -4,14 +4,17 @@ import { Badge, cn, MakesIcon, Popover, PopoverContent, PopoverTrigger, Tooltip 
 import { Info } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
+import { AskButton } from "../chat/ask-button";
 import { count, label, usd, wait } from "./format";
 import { Waited } from "./when";
 
 /** A console page: dense header, optional actions, content. */
-export function ConsolePage({ title, description, actions, sources, note, narrow = false, children }: {
+export function ConsolePage({ title, description, actions, ask, sources, note, narrow = false, children }: {
   title: string;
   description?: string;
   actions?: ReactNode;
+  /** What someone could ask the chat about this page. With any, it can be opened beside it. */
+  ask?: ReadonlyArray<string>;
   /** Where this view's data comes from. Shown beside the title in development, and to nobody on a running instance. */
   sources?: ReadonlyArray<{ name: string; source: DataSource }>;
   /** What someone should know about the whole view, such as what is simulated. Shown from a mark beside the title. */
@@ -23,7 +26,7 @@ export function ConsolePage({ title, description, actions, sources, note, narrow
   const tagged = process.env.NODE_ENV === "development" && sources && sources.length > 0 ? sources : null;
   const live = tagged?.filter((entry) => entry.source === "live").length ?? 0;
   return (
-    <div className="mx-auto w-full max-w-[1280px] px-4 pb-12 pt-5 md:px-6">
+    <div className="@container/page mx-auto w-full max-w-[1280px] px-4 pb-12 pt-5 md:px-6">
       <div className={cn(narrow && "max-w-[720px]")}>
         <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <div className="min-w-0">
@@ -69,7 +72,7 @@ export function ConsolePage({ title, description, actions, sources, note, narrow
             </div>
             {description ? <p className="mt-0.5 max-w-[70ch] text-[13px] text-muted-foreground">{description}</p> : null}
           </div>
-          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+          {actions || ask ? <div className="flex shrink-0 items-center gap-2">{actions}{ask ? <AskButton ideas={ask} /> : null}</div> : null}
         </header>
         {children}
       </div>

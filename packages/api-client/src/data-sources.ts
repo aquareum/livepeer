@@ -24,6 +24,8 @@ export const DATA_SOURCES = {
   createConversation: "live",
   sendMessage: "live",
   deleteConversation: "mock",
+  // Kept with the conversation. Making the change itself is the operator client's.
+  settleChange: "mock",
   // Memory (docs/memory.md). Written by the language model the agent runs on, and kept only on the device.
   extractMemories: "live",
   // Made by the instance itself, with its own small model (docs/memory.md, section 6a). The engine is never asked.
