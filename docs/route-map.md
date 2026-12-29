@@ -132,7 +132,8 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | `/api/fal/*` | The API in the format of fal's queue, for an app that already speaks it: submit, status, result and cancel (`docs/switching-from-fal.md`). Takes an API key alone, and is served while the API is on |
 | `/api/mcp` | MCP server (streamable HTTP, stateless) exposing the same operations as tools. Takes an API key, the sign-in of an agent, or the key of an agent on the team |
 | `/skill.md` | What an agent reads to connect to this instance and to make video with it, in its own name and address. Readable signed out, while the MCP server is on (`docs/agents.md`) |
-| `/setup.md` | What an agent reads to set up an instance of someone's own: the repository's `skills/set-up-livepeer`, with the repository's address in it. Readable signed out, on every instance, and linked from none of its pages (`docs/agents.md`) |
+| `/setup.md` | What an agent reads to set up an instance of someone's own: the repository's `skills/set-up-livepeer`, with the repository's address in it. Readable signed out, on every instance, and named in Studio under "Run your own" (`docs/any-gateway.md`) (`docs/agents.md`) |
+| `/setup-by-hand` | Goes to the same setup written for a person: `docs/getting-started.md` in the repository. Open to anyone, on every instance |
 | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/api/oauth/*` | How an agent signs someone in (`docs/agents.md`) |
 
 The REST API and the MCP tools are generated from one list, `apps/web/lib/public-api/operations.ts`.

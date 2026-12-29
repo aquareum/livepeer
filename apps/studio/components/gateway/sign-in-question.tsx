@@ -1,21 +1,45 @@
 "use client";
 
 import type { SignInMethodName } from "@livepeer/api-client/types";
-import { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark, Welcome, cn } from "@livepeer/ui";
+import { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark, Welcome, cn, useCopied } from "@livepeer/ui";
 import { useSignInDoor } from "@livepeer/user-app";
-import { Check, ChevronDown, KeyRound, Link2, Mail } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Copy, KeyRound, Link2, Mail, Server } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
 
 import { listGatewaysAction, signInAtAction, type Offered } from "@/lib/gateway/actions";
 import { noteLeaving } from "@/lib/arrival";
+import { setUpByHand, setUpLine } from "@/lib/links";
 import { WAY_NAME, priceSentence, waysIn } from "@/lib/ways";
 
 import { GatewayMark } from "./mark";
 
 const MARKS: Record<SignInMethodName, ComponentType<SVGProps<SVGSVGElement>>> = { google: GoogleMark, apple: AppleMark, discord: DiscordMark, coinbase: CoinbaseMark, wallet: WalletConnectMark, email: Mail, passkey: KeyRound };
 
+const OTHER_ROW = "flex min-h-14 w-full items-center gap-3 rounded-field px-2.5 py-2 text-body font-medium transition-colors duration-200 hover:bg-hover";
+const OTHER_MARK = "inline-flex size-9 items-center justify-center rounded-[11px] bg-active text-muted-foreground";
 const PROVIDER_ROW = "mt-2 flex h-11 w-full items-center gap-1.5 text-[13px] text-muted-foreground transition-colors duration-200 hover:text-foreground";
+
+const TITLE = { ways: "Sign in", list: "Gateway provider", own: "Run your own" };
+
+/** One line for someone's agent, which does the rest with them, or the guide to read. */
+function OwnGateway({ from, onBack }: { from: string; onBack: () => void }) {
+  const line = setUpLine(from);
+  const { copied, copy } = useCopied(line);
+  return (
+    <div className="animate-[fade-in_200ms_ease-out]">
+      <p className="select-all rounded-field border border-hairline bg-foreground/[0.06] px-4 py-3.5 font-mono text-[13px] leading-5 [overflow-wrap:anywhere]">{line}</p>
+      <button type="button" autoFocus onClick={copy} className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-primary text-[15px] font-medium text-primary-foreground transition-[background-color,scale] duration-200 ease-out-expo hover:bg-primary/88 active:scale-[0.97]">
+        {copied ? <Check aria-hidden className="size-[18px]" strokeWidth={2} /> : <Copy aria-hidden className="size-[18px]" strokeWidth={1.75} />}
+        <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+      </button>
+      <div className="mt-2 flex h-11 items-center justify-between text-[13px] text-muted-foreground">
+        <button type="button" onClick={onBack} className="h-11 transition-colors hover:text-foreground">Back</button>
+        <a href={setUpByHand(from)} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-1 transition-colors hover:text-foreground">Set it up by hand<ArrowUpRight aria-label="Opens in a new tab" className="size-[15px]" strokeWidth={1.75} /></a>
+      </div>
+    </div>
+  );
+}
 
 /** Under a control that is waiting for an answer from somewhere else. */
 export function Breath() {
@@ -28,6 +52,8 @@ export interface SignInQuestionProps {
   methods: SignInMethodName[];
   /** Whether it can be another one. */
   any: boolean;
+  /** The gateway whose guide an agent reads to set up another one. One this Studio was started with, never one somebody typed. */
+  setUpFrom: string | null;
   /** The page to come back to. */
   next: string;
   /** The picture behind Home, for the window's colour. */
@@ -38,10 +64,10 @@ export interface SignInQuestionProps {
  * The window that asks someone who isn't signed in how they'd like to be. It names a gateway only in
  * small print, until they ask to change it. The ways in open the gateway's own page or its provider's, so nothing secret is ever typed here.
  */
-export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuestionProps) {
+export function SignInQuestion({ gateway, methods, any, setUpFrom, next, sky }: SignInQuestionProps) {
   const door = useSignInDoor();
   const asking = door?.asking ?? null;
-  const [listing, setListing] = useState(false);
+  const [view, setView] = useState<"ways" | "list" | "own">("ways");
   const [offered, setOffered] = useState<Offered[] | null>(null);
   const [chosen, setChosen] = useState<Offered | null>(null);
   const [opening, setOpening] = useState<SignInMethodName | "any" | null>(null);
@@ -51,7 +77,7 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
   // Read the first time it opens, so the list is there by the time it is wanted.
   useEffect(() => {
     if (asking === null) return;
-    setListing(false);
+    setView("ways");
     if (any && !asked.current) {
       asked.current = true;
       void listGatewaysAction().then(setOffered, () => setOffered([]));
@@ -83,7 +109,7 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
     setChosen(one);
     setFailed(false);
     // Long enough to see the tick arrive.
-    setTimeout(() => setListing(false), 260);
+    setTimeout(() => setView("ways"), 260);
   };
 
   const provider = (
@@ -98,13 +124,15 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
     <Welcome
       open={asking !== null}
       onOpenChange={(open) => !open && door?.close()}
-      title={listing ? "Gateway provider" : "Sign in"}
-      description={listing ? "Connects you to GPUs that make videos." : listed ? priceSentence(listed.price) : undefined}
+      title={TITLE[view]}
+      description={view === "list" ? "Who your account is with." : view === "own" ? "Paste this into Claude Code or another agent, and it sets one up with you." : listed ? priceSentence(listed.price) : undefined}
       sky={sky && { image: sky.image, tint: chosen ? chosen.color : sky.tint }}
     >
-      {listing ? (
+      {view === "own" && setUpFrom ? (
+        <OwnGateway from={setUpFrom} onBack={() => setView("list")} />
+      ) : view === "list" ? (
         <div className="animate-[fade-in_200ms_ease-out]">
-          <ul className="-mx-2 grid max-h-[min(50dvh,360px)] gap-0.5 overflow-y-auto">
+          <ul className="-mx-2 grid max-h-[min(54dvh,400px)] gap-0.5 overflow-y-auto">
             {offered === null
               ? [0, 1].map((n) => <li key={n} aria-hidden className="flex h-[60px] items-center gap-3 px-2.5"><span className="size-9 animate-breathe rounded-[11px] bg-secondary" /><span className="h-3 w-32 animate-breathe rounded-full bg-secondary" /></li>)
               : offered.map((one) => {
@@ -124,14 +152,22 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
                   );
                 })}
             <li className={cn(offered?.length !== 0 && "mt-1.5 border-t border-hairline pt-1.5")}>
-              <Link href="/studio/gateway" className="flex min-h-14 w-full items-center gap-3 rounded-field px-2.5 py-2 text-body font-medium transition-colors duration-200 hover:bg-hover">
-                <span aria-hidden className="inline-flex size-9 items-center justify-center rounded-[11px] bg-active text-muted-foreground"><Link2 className="size-[18px]" strokeWidth={1.75} /></span>
+              <Link href="/studio/gateway" className={OTHER_ROW}>
+                <span aria-hidden className={OTHER_MARK}><Link2 className="size-[18px]" strokeWidth={1.75} /></span>
                 Use an address or invite
               </Link>
             </li>
+            {setUpFrom ? (
+              <li>
+                <button type="button" onClick={() => setView("own")} className={cn(OTHER_ROW, "text-left")}>
+                  <span aria-hidden className={OTHER_MARK}><Server className="size-[18px]" strokeWidth={1.75} /></span>
+                  Run your own
+                </button>
+              </li>
+            ) : null}
           </ul>
           <div className="mt-1 flex h-11 items-center gap-4 text-[13px] text-muted-foreground">
-            <button type="button" onClick={() => setListing(false)} className="mr-auto h-11 transition-colors hover:text-foreground">Back</button>
+            <button type="button" onClick={() => setView("ways")} className="mr-auto h-11 transition-colors hover:text-foreground">Back</button>
             {listed?.terms ? <a href={listed.terms} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center transition-colors hover:text-foreground">Terms</a> : null}
             {listed?.privacy ? <a href={listed.privacy} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center transition-colors hover:text-foreground">Privacy</a> : null}
           </div>
@@ -168,7 +204,7 @@ export function SignInQuestion({ gateway, methods, any, next, sky }: SignInQuest
           offered?.length === 0 ? (
             <Link href="/studio/gateway" className={PROVIDER_ROW}>{provider}</Link>
           ) : (
-            <button type="button" onClick={() => setListing(true)} className={PROVIDER_ROW}>{provider}</button>
+            <button type="button" onClick={() => setView("list")} className={PROVIDER_ROW}>{provider}</button>
           )
         ) : null}
         </div>

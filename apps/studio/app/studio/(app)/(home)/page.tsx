@@ -1,6 +1,7 @@
 import { Home } from "@/components/home";
 import { addresses } from "@/lib/addresses";
 import { agentModels, character, chatAvailability, instance, offerings, starters } from "@/lib/api";
+import { startingGateway } from "@/lib/env";
 import { returnTo } from "@/lib/paths";
 import { choices, deviceAccountOf, person, reading } from "@/lib/page";
 
@@ -24,7 +25,7 @@ export default async function HomePage({ searchParams }: Props) {
       agentModels={agents}
       chatUnavailable={!chat.available}
       signedIn={who !== null}
-      signIn={{ gateway: { url: at.instance, name }, methods: sign_in.methods, any: at.chosen }}
+      signIn={{ gateway: { url: at.instance, name }, methods: sign_in.methods, any: at.chosen, setUpFrom: at.chosen ? startingGateway() : null }}
       signInFor={typeof signInFor === "string" ? returnTo(signInFor) : null}
       connect={surfaces.mcp}
       characters={content.characters}

@@ -3,6 +3,9 @@ import path from "node:path";
 
 import release from "../../../release.config.json";
 
+/** The guide a person follows, as it is read in the repository. */
+export const SETUP_BY_HAND = `https://github.com/${release.org}/${release.repo}/blob/main/docs/getting-started.md`;
+
 const FOLDER = "skills/set-up-livepeer";
 
 /**

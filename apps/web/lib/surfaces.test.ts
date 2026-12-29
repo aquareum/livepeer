@@ -56,6 +56,7 @@ describe("surfaces", () => {
     ["/join/operator/opi_abc", [true, true, true, true]],
     ["/setup", [true, true, true, true]],
     ["/setup.md", [true, true, true, true]],
+    ["/setup-by-hand", [true, true, true, true]],
   ] as const)("serves %s by the groups its page belongs to", (path, expected) => {
     expect(Object.values(columns).map((surfaces) => surfacePathServed(path, surfaces))).toEqual([...expected]);
   });

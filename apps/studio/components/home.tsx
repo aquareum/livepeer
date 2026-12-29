@@ -23,7 +23,7 @@ export interface HomeProps {
   chatUnavailable: boolean;
   signedIn: boolean;
   /** How someone who isn't can be, on the gateway Studio is on. */
-  signIn: { gateway: { url: string; name: string }; methods: SignInMethodName[]; any: boolean };
+  signIn: { gateway: { url: string; name: string }; methods: SignInMethodName[]; any: boolean; setUpFrom: string | null };
   /** The page to open once they are, for someone who asked to sign in there. They are asked at once. */
   signInFor: string | null;
   /** Whether agents can connect to the instance. */

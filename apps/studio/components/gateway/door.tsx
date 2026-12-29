@@ -144,7 +144,7 @@ export function GatewayDoor({ used, current, start, typed, adding, back }: Gatew
 
   const words =
     view.at === "used" ? { title: "Choose a gateway", under: "The ones you’ve used in this browser." }
-    : view.at === "address" ? (used.length > 0 ? { title: "Connect another gateway", under: on ? `You stay on ${on.name} until you’ve signed in.` : "A gateway connects you to the GPUs that make your videos." } : { title: "Connect to a gateway", under: "A gateway connects you to the GPUs that make your videos." })
+    : view.at === "address" ? (used.length > 0 ? { title: "Connect another gateway", under: on ? `You stay on ${on.name} until you’ve signed in.` : "A gateway is the service your account is with." } : { title: "Connect to a gateway", under: "A gateway is the service your account is with." })
     : view.at === "found" ? { title: `Make video with ${view.found.name}`, under: view.invitation ? `You’re invited. Sign in at ${hostOf(view.found.url)} and you’ll come straight back here.` : "Sign in with your account there." }
     : view.at === "invitation" ? { title: `You need an invite to ${view.found.name}`, under: `Ask whoever runs ${view.found.name} for an invite link.` }
     : { title: `${view.found.name} hasn’t allowed this Studio yet`, under: `Send this link to whoever runs ${view.found.name}. They only need to allow it once.` };
