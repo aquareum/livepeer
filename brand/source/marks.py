@@ -1,0 +1,84 @@
+"""The Livepeer logo as a grid of squares, and the SVG files drawn from it.
+
+    python3 brand/source/marks.py      writes brand/logo/
+
+Everything is measured in cells. Lines are 2 cells thick, letters are 12 tall and 3 apart.
+"""
+
+from pathlib import Path
+
+CREATURE = """
+..#############..
+..#############..
+##.............##
+##...##...##...##
+##...##...##...##
+##...##...##...##
+##...##...##...##
+##.............##
+#################
+#################
+##...##...##...##
+##...##...##...##
+""".split()
+
+WORDMARK = """
+##.........##...##......##...########...########...########...########...########
+##.........##...##......##...########...########...########...########...########
+##.........##...##......##...##.........##....##...##.........##.........##....##
+##.........##....##....##....##.........##....##...##.........##.........##....##
+##.........##....##....##....##.........##....##...##.........##.........##....##
+##.........##....##....##......#####....########.....#####......#####....#######.
+##.........##.....##..##.......#####....########.....#####......#####....#######.
+##.........##.....##..##.....##.........##.........##.........##.........##....##
+##.........##......####......##.........##.........##.........##.........##....##
+##.........##......####......##.........##.........##.........##.........##....##
+########...##.......##.......########...##.........########...########...##....##
+########...##.......##.......########...##.........########...########...##....##
+""".split()
+
+LETTER_WIDTHS = (8, 2, 10, 8, 8, 8, 8, 8)  # L I V E P E E R
+LETTER_GAP = 3
+LOGO_GAP = 9  # between the creature and the L
+
+LOGO = [creature + "." * LOGO_GAP + letters for creature, letters in zip(CREATURE, WORDMARK)]
+COLORS = {"white": "#fff", "black": "#000"}
+
+
+def letters():
+    """Each letter as (its left edge, its rows)."""
+    found, x = [], 0
+    for width in LETTER_WIDTHS:
+        found.append((x, [row[x : x + width] for row in WORDMARK]))
+        x += width + LETTER_GAP
+    return found
+
+
+def rectangles(grid):
+    """The filled cells, joined into as few rectangles as a simple sweep finds."""
+    left = {(x, y) for y, row in enumerate(grid) for x, cell in enumerate(row) if cell == "#"}
+    while left:
+        x, y = min(left, key=lambda cell: (cell[1], cell[0]))
+        width = height = 1
+        while (x + width, y) in left:
+            width += 1
+        while all((x + i, y + height) in left for i in range(width)):
+            height += 1
+        left -= {(x + i, y + j) for i in range(width) for j in range(height)}
+        yield x, y, width, height
+
+
+def svg(grid, color):
+    path = "".join(f"M{x} {y}h{w}v{h}h-{w}z" for x, y, w, h in rectangles(grid))
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {len(grid[0])} {len(grid)}" '
+        f'shape-rendering="crispEdges" role="img" aria-label="Livepeer"><path fill="{color}" d="{path}"/></svg>\n'
+    )
+
+
+if __name__ == "__main__":
+    folder = Path(__file__).parent.parent / "logo"
+    folder.mkdir(exist_ok=True)
+    for name, grid in {"logo": LOGO, "icon": CREATURE, "wordmark": WORDMARK}.items():
+        for color, value in COLORS.items():
+            (folder / f"livepeer-{name}-{color}.svg").write_text(svg(grid, value))
