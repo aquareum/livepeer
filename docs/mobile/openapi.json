@@ -7313,6 +7313,10 @@
           "job": {
             "type": "string",
             "description": "The job it is, by id, where it is one."
+          },
+          "says": {
+            "type": "string",
+            "description": "What pressing it says, where it is one of the things a question is about."
           }
         },
         "required": [

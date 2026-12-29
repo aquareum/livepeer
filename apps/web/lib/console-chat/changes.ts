@@ -1,7 +1,9 @@
 import "server-only";
 
 import { CONSOLE_CHAT_ACCOUNT, PROPOSALS, takesAmount, type AgentProposalChange, type DeskChange, type OperatorClient } from "@livepeer/api-client";
-import { modelWords } from "@livepeer/api-client/makes";
+import { byModel, modelName, modelWords } from "@livepeer/api-client/makes";
+import { capabilityOf, isSessionApp } from "@livepeer/config/session-apps";
+import { networkPrice } from "@livepeer/console/format";
 
 import { actorNames } from "../operator/names";
 import { namesOf } from "../operator/users";
@@ -20,13 +22,18 @@ interface Candidate {
   id: string;
   name: string;
   also: ReadonlyArray<string | null | undefined>;
+  /** What tells it from another of the same name: what a model does, and what it costs in each size. */
+  kind?: string;
+  prices?: ReadonlyArray<string>;
 }
 
 /** What says which change it is and how much, and never whose or which. */
 const COMMAND = /\b(?:switch(?:ed)?|turn(?:ed)?|shut|back|on|off|disable|re-?enable|enable|suspend|resume|unsuspend|unpause|reinstate|add|give|top|up|credits?|send|budget|balance|money|account|set|change|raise|lower|increase|reduce|make|put|update|mark-?\s?up|cancel|stop|kill|jobs?|models?|waiting|queued|oldest|newest|latest|first|last|dollars?|bucks|usd|please|now|today|again|to|the|for|from|by|of|with|an?|and|her|his|their|its?|them|him|this|that|user|person|customer|called|named|more|some|one)\b/gi;
 const spaced = (text: string): string => ` ${text.toLowerCase().replace(/[’']s\b/g, " ").replace(/[^\p{L}\p{N}.]+/gu, " ").replace(/\.(?=\s|$)/g, "").trim()} `;
 
-const listed = (names: ReadonlyArray<string>): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`);
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+/** As the Models page says it: one price, or the cheapest and the dearest of its sizes. */
+const priceRange = (prices: ReadonlyArray<string> = []): string => (prices.length > 1 ? `${prices[0]}–${prices.at(-1)}` : (prices[0] ?? ""));
 
 type Match = { one: Candidate } | { several: Candidate[] } | { none: string };
 
@@ -71,6 +78,16 @@ const named = (words: string, before: string, candidates: ReadonlyArray<Candidat
   return "none" in earlier ? match : earlier;
 };
 
+/** Of several that go by what was said, those that are also of the kind, or at the price, that was said with it. */
+function narrowed(words: string, several: Candidate[]): Candidate[] {
+  const said = spaced(words);
+  const kind = several.filter((each) => each.kind && said.includes(spaced(each.kind)));
+  const left = kind.length > 0 ? kind : several;
+  const usd = dollarsIn(words);
+  const priced = typeof usd === "number" ? left.filter(({ prices }) => prices?.some((price) => Number(price.replace(/[^\d.]/g, "")) === usd)) : [];
+  return priced.length > 0 ? priced : left;
+}
+
 const number = (text: string | undefined): number | null => {
   const value = Number((text ?? "").replace(/,(?=\d{3}\b)/g, ""));
   return text && Number.isFinite(value) ? value : null;
@@ -90,6 +107,12 @@ export function markupIn(words: string): number | null {
   return number(/(?:^|\s)(\d+(?:\.\d+)?)x?\s*[.!]?$/i.exec(words.trim())?.[1]);
 }
 
+/** The words without a number at the end that is part of the model's name, so "the markup on Wan 2.2" isn't a markup of 2.2. After "to" it is one. */
+const withoutNamed = (words: string, { id, name, also }: Candidate): string => {
+  const parts = new Set([name, id, ...also].flatMap((each) => (each ? spaced(each).trim().split(" ") : [])));
+  return words.replace(/(\S+)\s+(\d+(?:\.\d+)?)\s*[.!?]?\s*$/, (all, before: string, last: string) => (parts.has(last) && !/^(?:to|at|=)$/i.test(before) ? before : all));
+};
+
 const money = (amount: number): string => `$${amount.toFixed(2)}`;
 
 const ALREADY: Readonly<Record<AgentProposalChange, (name: string) => string>> = {
@@ -108,17 +131,28 @@ const ALREADY: Readonly<Record<AgentProposalChange, (name: string) => string>> =
  */
 export async function offerChange(client: OperatorClient, change: AgentProposalChange, words: string, before = ""): Promise<DeskChange> {
   const { target, asks, did, effect } = PROPOSALS[change];
-  const found = target === "job" ? await waiting(client, words) : named(words, before, target === "model" ? await models(client) : await accounts(client));
+  const amountFor = (about: Candidate) => (change === "add_credit" ? dollarsIn(words) : change === "set_markup" ? markupIn(withoutNamed(words, about)) : null);
+  const first = target === "job" ? await waiting(client, words) : named(words, before, target === "model" ? await models(client) : await accounts(client));
+  const closer = "several" in first && target === "model" ? narrowed(words, first.several) : null;
+  const found = closer?.[0] ? (closer.length === 1 ? { one: closer[0] } : { several: closer }) : first;
   if ("ask" in found || "said" in found) return found;
   if ("none" in found) return found.none ? { missing: `I can’t find ${target === "model" ? "a model" : "anyone"} called “${found.none.slice(0, 60)}”. ${target === "model" ? "Which one" : "Who"} do you mean?` } : { ask: target === "model" ? "Which model?" : "Who is it for?" };
   if ("several" in found) {
     const names = [...new Set(found.several.map(({ name }) => name))];
     if (names.length === 1) return { said: `More than one ${target === "model" ? "model is" : "person is"} called ${names[0]}, so I can’t tell which you mean. Change it on the ${target === "model" ? "Models" : "Customers"} page.` };
-    return { ask: names.length > OFFERED ? `${names.length} match that. Which one? Say more of the name.` : `Which one: ${listed(names)}? I change one at a time.` };
+    if (names.length > OFFERED) return { ask: `${names.length} match that. Which one? Say more of the name.` };
+    // Each is pressed to ask for the change again, by the whole of its name.
+    const says = (about: Candidate) => {
+      const amount = amountFor(about);
+      if (!takesAmount(change) || typeof amount === "number") return capital(asks(about.name, typeof amount === "number" ? amount : 0));
+      return change === "set_markup" ? `Set the markup on ${about.name}` : about.name;
+    };
+    const rows = found.several.filter(({ name }, at) => found.several.findIndex((other) => other.name === name) === at).map((about) => ({ label: about.name, note: null, value: priceRange(about.prices), ...(target === "model" ? { app: about.id } : {}), says: says(about) }));
+    return { ask: "Which one? I change one at a time.", rows };
   }
 
   const { id, name } = found.one;
-  const amount = change === "add_credit" ? dollarsIn(words) : change === "set_markup" ? markupIn(words) : null;
+  const amount = amountFor(found.one);
   if (amount === "credits") return { ask: `How much is that in dollars? I add to ${name}’s budget in dollars.` };
   if (takesAmount(change) && amount === null) return { ask: change === "add_credit" ? `How many dollars should I add to ${name}?` : `What should the markup on ${name} be? 1.4 adds 40% to what it costs you.` };
   if (change === "add_credit" && ((amount ?? 0) < 0.01 || (amount ?? 0) > CREDIT_MAX_USD)) return { said: `I can add from ${money(0.01)} to ${money(CREDIT_MAX_USD)} at a time.` };
@@ -146,8 +180,15 @@ const priced = async (client: OperatorClient, app: string, markup: number): Prom
 /** Every model on the network, offered here or not. One sold in several sizes is one model, and is switched as one. */
 async function models(client: OperatorClient): Promise<Candidate[]> {
   const [{ data: offerings }, labels] = await Promise.all([client.listOfferings(), capabilityLabels().catch(() => [])]);
-  const ids = [...new Set(offerings.map(({ app }) => app.split("--")[0] as string))];
-  return ids.map((id) => ({ id, name: modelWords(id), also: [id.replace(/[-_/]+/g, " "), labels.find(({ app }) => app === id || app.startsWith(`${id}--`))?.name] }));
+  const found = new Map<string, Candidate>();
+  for (const { model: id, items } of byModel(offerings, (offering) => offering)) {
+    const prices = [...new Set([...(found.get(id)?.prices ?? []), ...items.map(networkPrice)])];
+    const short = isSessionApp(id) ? modelName(id) : null;
+    const kind = isSessionApp(id) ? capabilityOf(id).replaceAll("-", " ") : null;
+    // Said with what it does, a name isn't taken for two: "Wan 2.2 text to video" is Wan 2.2, not also "Text to video".
+    found.set(id, { id, name: modelWords(id), also: [short, short && `${short} ${kind}`, id.replace(/[-_/]+/g, " "), labels.find(({ app }) => app === id || app.startsWith(`${id}--`))?.name], prices, ...(kind ? { kind } : {}) });
+  }
+  return [...found.values()];
 }
 
 /** Everyone with an account, by each name the console knows them by. */

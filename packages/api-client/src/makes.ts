@@ -54,14 +54,22 @@ const TAKES: ReadonlyArray<[RegExp, string]> = [
   [/-tts$/, " text to speech"],
 ];
 
-/** An app's name in words, without the size it is sold in: "storyboard/fal-kling-o3-t2v--720p5s" → "Kling o3 text to video". */
-export function modelWords(app: string): string {
+/** What each hosted model that shares its name with another does, in words. Named alone, nobody could tell the two apart. */
+const SAME_NAME: ReadonlyMap<string, string> = new Map(
+  Object.entries(SESSION_APPS).flatMap(([app, { name, serves }]) => (Object.values(SESSION_APPS).filter((other) => other.name === name).length > 1 ? [[app, serves.replaceAll("-", " ")] as const] : [])),
+);
+
+/** The model's own name, without the size it is sold in. One that works from words and one that works from a picture may share it. */
+export function modelName(app: string): string {
   const model = modelOf(app);
   if (isSessionApp(model)) return SESSION_APPS[model].name;
   const name = lastPart(model).replace(/^fal-/, "");
   const words = TAKES.reduce((text, [end, said]) => text.replace(end, said), name).replace(/[_-]+/g, " ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/** An app's name in words, told apart from any other, without the size it is sold in: "storyboard/fal-kling-o3-t2v--720p5s" → "Kling o3 text to video". */
+export const modelWords = (app: string): string => [modelName(app), SAME_NAME.get(modelOf(app))].filter(Boolean).join(" ");
 
 /** The size an app is sold in, in words: "720p, 5 seconds". Null for one that isn't a size of a model. One that isn't understood is given as it is. */
 export function sizeWords(app: string): string | null {

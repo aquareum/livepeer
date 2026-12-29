@@ -103,7 +103,7 @@ function Figure({ row }: { row: FoundRow }) {
 }
 
 /** The figures under an answer. A job opens, and the last line leads to all of them. Where it is about jobs, the week is drawn over them with those jobs lit. */
-function Rows({ rows, jobs, more, chat, arriving }: Found & { chat: ChatState; arriving: boolean }) {
+function Rows({ rows, jobs, more, chat, last, arriving }: Found & { chat: ChatState; /** Whether a question it asks can still be answered. */ last: boolean; arriving: boolean }) {
   const { week, readWeek } = chat;
   const about = useMemo(() => new Set(jobs), [jobs]);
   const some = jobs.length > 0;
@@ -130,6 +130,8 @@ function Rows({ rows, jobs, more, chat, arriving }: Found & { chat: ChatState; a
           <motion.li key={index} initial={from} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE_OUT_EXPO, delay: 0.24 + index * 0.05 }} className={cn(!drawn && "first:[&>*]:rounded-t-card", !more && "last:[&>*]:rounded-b-card")}>
             {row.job ? (
               <a {...to(chat.jobHref(row.job))} className={cn(ROW, PRESSED)}><Figure row={row} /></a>
+            ) : row.says && last ? (
+              <button type="button" onClick={() => chat.send(row.says as string)} className={cn(ROW, PRESSED, "w-full text-left")}><Figure row={row} /><ArrowRight aria-hidden className="size-4 shrink-0 text-muted-foreground" /></button>
             ) : (
               <div className={ROW}><Figure row={row} /></div>
             )}
@@ -234,7 +236,7 @@ function Answer({ message, last, chat, onChange }: { message: AgentMessage; last
       ) : message.text && !settled ? (
         <Words text={message.text} arriving={arriving} />
       ) : null}
-      {message.found && message.found.rows.length > 0 ? <Rows {...message.found} chat={chat} arriving={arriving} /> : null}
+      {message.found && message.found.rows.length > 0 ? <Rows {...message.found} chat={chat} last={last} arriving={arriving} /> : null}
       {made.map((generation) => <div key={generation.id} className="max-w-[520px]">{chat.tile(generation)}</div>)}
       {kept && chat.library ? (
         <div className="flex max-w-[520px] flex-wrap items-center gap-2 text-[13px] text-muted-foreground">

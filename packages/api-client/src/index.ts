@@ -805,7 +805,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     const sample = resolveSource("sendMessage", env) !== "live" || !engine;
     const offered = (answer: DeskChange): AgentThought => {
       if ("change" in answer) return { route: { action: "reply", text: `I can ${answer.change.asks}. ${answer.change.effect}` }, app: null, change: answer.change, stays: true };
-      return { route: "said" in answer ? { action: "reply", text: answer.said } : { action: "ask", text: "ask" in answer ? answer.ask : answer.missing }, app: null, stays: true };
+      return { route: "said" in answer ? { action: "reply", text: answer.said } : { action: "ask", text: "ask" in answer ? answer.ask : answer.missing }, app: null, stays: true, ...("ask" in answer && answer.rows ? { found: { rows: answer.rows, jobs: [] } } : {}) };
     };
     const think: Think = async (history, say) => {
       // A change asked for in so many words needs no model to be understood, and works with none on offer.

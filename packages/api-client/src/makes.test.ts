@@ -50,6 +50,9 @@ it.each([
   ["storyboard/fal-kling-o3-t2v--720p5s", "Kling o3 text to video", "720p, 5 seconds"],
   ["storyboard/fal-seedance-25-ref2v--10s", "Seedance 25 references to video", "10 seconds"],
   ["storyboard/fal-ray-32-t2v--720p5s", "Luma Ray 3.2", "720p, 5 seconds"],
+  // Two models share this name, so each says what it does.
+  ["storyboard/fal-grok-imagine-lite-t2v", "Grok Imagine Lite text to video", null],
+  ["storyboard/fal-grok-imagine-lite-i2v", "Grok Imagine Lite image to video", null],
   ["storyboard/fal-flux-dev--1mp", "Flux dev", "1 megapixel"],
   ["storyboard/fal-flux-dev--8mp", "Flux dev", "8 megapixels"],
   ["storyboard/fal-grok-tts--long", "Grok text to speech", "long"],
