@@ -9,6 +9,10 @@ import { PUBLIC_RPC, addressOf } from "@livepeer/cli/lib/clearinghouse.mjs";
 
 import { PORTS, plan } from "./plan.mjs";
 
+/** Why this machine can't run them, or null. Checked before a wallet is made as well. */
+export const cannotRun = (platform = process.platform) =>
+  platform === "win32" ? "the signer can't open a wallet on Windows yet (R17 in docs/engine-requests.md). It runs on macOS and Linux" : null;
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The parts of our own environment a program is given: what any program needs to run and reach the network, and no keys. */
@@ -66,6 +70,7 @@ const lastLine = (file, from) => readFileSync(file).subarray(from).toString("utf
  * program stops by itself: the rest are stopped then, since half of them can't pay for a job.
  */
 export async function start({ dir, port = 8090, programs, say = () => {}, readyMs = 60_000 }) {
+  if (cannotRun()) throw new Error(cannotRun());
   const address = walletIn(dir);
   if (!address) throw new Error("there is no wallet to pay from yet");
   const runFolder = path.join(dir, "run");

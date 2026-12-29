@@ -1,5 +1,5 @@
 // The real programs, on a throwaway wallet with nothing in it. No job is run. It needs `livepeer-network build` first and
-// the network, so it is skipped where they aren't built; .github/workflows/network.yml runs it on Linux, macOS and Windows.
+// the network, so it is skipped where they aren't built; .github/workflows/network.yml runs it on Linux and macOS.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,10 +12,10 @@ import { walletFlags } from "@livepeer/cli/lib/clearinghouse.mjs";
 
 import { chainTool } from "../lib/chain.mjs";
 import { isBuilt, programsFolder, programsIn } from "../lib/programs.mjs";
-import { bareEnv, prepare, start, walletIn } from "../lib/run.mjs";
+import { bareEnv, cannotRun, prepare, start, walletIn } from "../lib/run.mjs";
 
 const bin = fileURLToPath(new URL("../bin/livepeer-network.mjs", import.meta.url));
-const skip = isBuilt() || process.env.LIVEPEER_NETWORK_REQUIRED ? false : "the programs aren't built";
+const skip = cannotRun() ? cannotRun() : isBuilt() || process.env.LIVEPEER_NETWORK_REQUIRED ? false : "the programs aren't built";
 const PORT = 18_090;
 
 const alive = (pid) => {

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { PORTS, plan, sqliteAddress } from "../lib/plan.mjs";
 import { pins } from "../lib/programs.mjs";
-import { bareEnv, parseEnv } from "../lib/run.mjs";
+import { bareEnv, cannotRun, parseEnv } from "../lib/run.mjs";
 
 const ports = Object.fromEntries([...PORTS, "engine"].map((name, index) => [name, 5000 + index]));
 const programs = { engine: "lpb", discovery: "discovery", clearinghouse: "clearinghouse", signer: "signer", chain: "chain" };
@@ -40,4 +40,10 @@ test("a repository named without an owner is the organisation's", () => {
 
 test("network.env is read as it is written", () => {
   assert.deepEqual(parseEnv("A=1\n# no\nLPB_SECRET_KEY=ab_-c=\r\n"), { A: "1", LPB_SECRET_KEY: "ab_-c=" });
+});
+
+test("Windows is refused before anything is made there", () => {
+  assert.match(cannotRun("win32"), /Windows/);
+  assert.equal(cannotRun("darwin"), null);
+  assert.equal(cannotRun("linux"), null);
 });

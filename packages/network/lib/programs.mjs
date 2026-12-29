@@ -10,6 +10,9 @@ const PACKAGE = path.join(ROOT, "packages/network");
 /** The change our discovery image makes as well (deploy/images/discovery/Dockerfile says why). */
 const DISCOVERY_PATCH = path.join(ROOT, "deploy/images/discovery/max-body.patch");
 
+/** With the line endings it was written with, which git changes when it checks this repository out on Windows. */
+const patch = () => readFileSync(DISCOVERY_PATCH, "utf8").replaceAll("\r\n", "\n");
+
 const windows = process.platform === "win32";
 const exe = windows ? ".exe" : "";
 
@@ -29,8 +32,8 @@ export function pins(release = JSON.parse(readFileSync(path.join(ROOT, "release.
   return { engine: pin(release.engine), clearinghouse: pin(release.provider), node: pin(release.signer) };
 }
 
-function run(command, args, { cwd, env } = {}) {
-  const done = spawnSync(command, args, { cwd, env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 64 << 20 });
+function run(command, args, { cwd, env, input } = {}) {
+  const done = spawnSync(command, args, { cwd, input, env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 64 << 20 });
   if (done.error?.code === "ENOENT") throw new Error(`${command} isn't installed. Building needs git, Go, a C compiler and uv (packages/network/README.md)`);
   if (done.status !== 0) throw new Error(`${command} ${args[0]} failed:\n${(done.stderr || done.error?.message || "").trim().split("\n").slice(-15).join("\n")}`);
   return done.stdout;
@@ -57,7 +60,7 @@ function source({ repo, ref }, name) {
 }
 
 /** What a build is made of. A build of anything else is made again. */
-const madeOf = () => JSON.stringify({ ...pins(), patch: readFileSync(DISCOVERY_PATCH, "utf8") });
+const madeOf = () => JSON.stringify({ ...pins(), patch: patch() });
 const builtFile = (folder) => path.join(folder, "built.json");
 
 export const isBuilt = (folder = programsFolder()) => existsSync(builtFile(folder)) && readFileSync(builtFile(folder), "utf8") === madeOf() && Object.values(programsIn(folder)).every((file) => existsSync(file));
@@ -79,7 +82,7 @@ export function build({ folder = programsFolder(), say = () => {} } = {}) {
   goBuild(programs.signer, "livepeer-signer");
   goBuild(programs.chain, "livepeer-chain");
   say("discovery");
-  run("git", ["apply", DISCOVERY_PATCH], { cwd: nodeSource });
+  run("git", ["apply", "-"], { cwd: nodeSource, input: patch() });
   goBuild(programs.discovery, "livepeer-discovery", "-maxbody");
 
   // SQLite is C, so this one needs a C compiler and is built on the kind of machine it runs on.

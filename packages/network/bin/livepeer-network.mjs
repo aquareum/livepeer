@@ -14,7 +14,7 @@ import { makeWallet, terminal } from "@livepeer/cli/lib/clearinghouse-setup.mjs"
 import { chainTool } from "../lib/chain.mjs";
 import { engineEnv, PORTS } from "../lib/plan.mjs";
 import { build, isBuilt, programsFolder, programsIn } from "../lib/programs.mjs";
-import { bareEnv, networkEnv, prepare, start, walletIn } from "../lib/run.mjs";
+import { bareEnv, cannotRun, networkEnv, prepare, start, walletIn } from "../lib/run.mjs";
 
 const USAGE = `livepeer-network <command> [options]
 
@@ -45,6 +45,7 @@ const commands = {
     say("Built. Next: livepeer-network wallet");
   },
   async wallet({ dir, rpcUrl }) {
+    if (cannotRun()) throw new Error(cannotRun());
     const { chain: program } = built();
     prepare(dir, rpcUrl);
     const there = walletIn(dir);

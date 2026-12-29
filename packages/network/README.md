@@ -2,7 +2,8 @@
 
 One command that runs what an instance needs for real jobs, on your own machine: the engine, discovery, the clearinghouse and
 the signer. The Docker bundle runs the same four (`deploy/compose.yaml`, the `network` profile). This is for where Docker
-isn't, such as a desktop Studio.
+isn't, such as a desktop Studio. It runs on macOS and Linux. On Windows the programs build, but the signer can't open a
+wallet there yet (R17 in `docs/engine-requests.md`).
 
 ```sh
 corepack pnpm install
@@ -64,4 +65,4 @@ After that: ready-made builds for each kind of machine, signed for macOS and Win
 ## Checking it
 
 `pnpm --filter @livepeer/network test` starts the real programs once they are built, on an empty wallet made for the test,
-and runs no job. `.github/workflows/network.yml` does that on Linux, macOS and Windows. No paid job has been run through it.
+and runs no job. `.github/workflows/network.yml` does that on Linux and macOS, and builds them on Windows. No paid job has been run through it.
