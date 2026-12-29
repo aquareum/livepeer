@@ -76,34 +76,36 @@ export interface JobOpenedProps {
 }
 
 /**
- * What a job's row opens to: what happened, in a sentence, the one thing to do about it, and how it got there. Never what
+ * What a job's row opens to: what happened, in a sentence where there is something to know, the one thing to do about it, and how it got there. Never what
  * was asked for or made, and no way to either.
  */
 export function JobOpened({ job, detail, again, account, agent, action, Link }: JobOpenedProps) {
   const failed = (job.state === "failed" || job.state === "uncertain") && !wasCancelled(job);
   const read = detail.state === "read" ? detail.detail : null;
   const owed = failed && account && read && giveBack(read.outcome, read.cost) === "operator";
+  // The row and the way it went already say that a job runs or finished. A sentence is for what they can't say.
+  const says = job.state === "running" || job.state === "succeeded" ? null : whatHappened(job);
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
-        <div className="min-w-0">
-          <p className="text-[15px] font-medium leading-[22px] tracking-[-0.01em] text-foreground">{whatHappened(job)}</p>
-          {failed && detail.state === "loading" ? <p className="text-[13px] leading-5">{breathing}</p> : null}
-          {failed && read ? <p className="text-[13px] leading-5 text-muted-foreground"><FeeStands detail={read} /></p> : null}
-          {detail.state === "failed" ? <p role="status" className="text-[13px] leading-5 text-muted-foreground">Its cost couldn’t be read. <button type="button" onClick={again} className="text-foreground underline underline-offset-2">Try again</button></p> : null}
-          {agent ? <p className="text-[13px] leading-5 text-muted-foreground">{agent} is looking into this.</p> : null}
-        </div>
-        {owed || action ? (
-          <div className="flex items-center gap-1.5">
-            {owed ? <Button size="sm" className={ON_OPEN_ROW} asChild><Link href={account}>Give it back</Link></Button> : null}
-            {action}
+    <div className={cn("flex flex-col gap-5", !says && "pt-2")}>
+      {says || detail.state === "failed" || agent || action ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+          <div className="min-w-0">
+            {says ? <p className="text-[15px] font-medium leading-[22px] tracking-[-0.01em] text-foreground">{says}</p> : null}
+            {failed && detail.state === "loading" ? <p className="text-[13px] leading-5">{breathing}</p> : null}
+            {failed && read ? <p className="text-[13px] leading-5 text-muted-foreground"><FeeStands detail={read} /></p> : null}
+            {detail.state === "failed" ? <p role="status" className="text-[13px] leading-5 text-muted-foreground">Its cost couldn’t be read. <button type="button" onClick={again} className="text-foreground underline underline-offset-2">Try again</button></p> : null}
+            {agent ? <p className="text-[13px] leading-5 text-muted-foreground">{agent} is looking into this.</p> : null}
           </div>
-        ) : null}
-      </div>
-      <div className="flex flex-col gap-5 pt-5">
-        <Journey job={job} />
-        <Closer job={job} detail={detail} />
-      </div>
+          {owed || action ? (
+            <div className="flex items-center gap-1.5">
+              {owed ? <Button size="sm" className={ON_OPEN_ROW} asChild><Link href={account}>Give it back</Link></Button> : null}
+              {action}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      <Journey job={job} />
+      <Closer job={job} detail={detail} />
     </div>
   );
 }
@@ -130,7 +132,7 @@ function stops(job: EngineJob): Stop[] {
 function Journey({ job }: { job: EngineJob }) {
   const way = stops(job);
   return (
-    <ol className="flex max-w-[560px] max-md:flex-col">
+    <ol className="flex max-md:flex-col">
       {way.map(({ name, when, tone }, index) => {
         const last = index === way.length - 1;
         return (
@@ -154,7 +156,8 @@ function Journey({ job }: { job: EngineJob }) {
 /** What someone looking into it needs: who had it, the engine's own error, what it cost, and its id to copy. */
 function Closer({ job, detail }: { job: EngineJob; detail: DetailState }) {
   const read = detail.state === "read" ? detail.detail : null;
-  const classes = read?.cost ? costClasses(read.cost) : [];
+  // Only what the cost beside it doesn't already say.
+  const classes = read?.cost ? costClasses(read.cost).filter((kind) => kind !== "delivered" && kind !== "pending") : [];
   return (
     <dl className="grid gap-x-6 text-[13px] leading-[18px] md:grid-cols-[auto_minmax(0,1fr)] md:gap-y-2">
       {job.attempts.map((attempt) => (
