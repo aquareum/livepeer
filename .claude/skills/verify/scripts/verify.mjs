@@ -462,6 +462,9 @@ const FLOWS = [
       await page.getByRole("button", { name: "Show more" }).click();
       await page.waitForURL(`${base}/console/jobs?show=100`);
       await details.nth(first).waitFor();
+      // One press opens all of it, down to the id.
+      await details.first().click();
+      await page.getByRole("button", { name: "Copy job id" }).waitFor();
       await page.getByRole("combobox", { name: /^Status/ }).click();
       await page.getByRole("option", { name: "Failed", exact: true }).click();
       await page.waitForURL(`${base}/console/jobs?status=failed`);

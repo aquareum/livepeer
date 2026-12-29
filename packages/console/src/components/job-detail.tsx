@@ -2,11 +2,10 @@
 
 import { costClasses, giveBack, ranMs, resultHold, waitedMs, wasCancelled, whatHappened, type EngineJob, type OperatorJobDetail } from "@livepeer/api-client";
 import { Button, cn, useCopied } from "@livepeer/ui";
-import { Check, ChevronDown, Copy } from "lucide-react";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
+import type { ComponentType, ReactNode } from "react";
 
 import { host, span, usd } from "./format";
-import { Unfold } from "./unfold";
 import { Waited, When } from "./when";
 
 /** What a job's row holds while its detail is on its way, and after. */
@@ -77,11 +76,10 @@ export interface JobOpenedProps {
 }
 
 /**
- * What a job's row opens to: what happened, in a sentence, and the one thing to do about it. How it got there is one more
- * press away. Never what was asked for or made, and no way to either.
+ * What a job's row opens to: what happened, in a sentence, the one thing to do about it, and how it got there. Never what
+ * was asked for or made, and no way to either.
  */
 export function JobOpened({ job, detail, again, account, agent, action, Link }: JobOpenedProps) {
-  const [closer, setCloser] = useState(false);
   const failed = (job.state === "failed" || job.state === "uncertain") && !wasCancelled(job);
   const read = detail.state === "read" ? detail.detail : null;
   const owed = failed && account && read && giveBack(read.outcome, read.cost) === "operator";
@@ -95,20 +93,17 @@ export function JobOpened({ job, detail, again, account, agent, action, Link }: 
           {detail.state === "failed" ? <p role="status" className="text-[13px] leading-5 text-muted-foreground">Its cost couldn’t be read. <button type="button" onClick={again} className="text-foreground underline underline-offset-2">Try again</button></p> : null}
           {agent ? <p className="text-[13px] leading-5 text-muted-foreground">{agent} is looking into this.</p> : null}
         </div>
-        <div className={cn("flex items-center gap-1.5 max-md:flex-row-reverse", !owed && !action && "max-md:-ml-3")}>
-          <Button size="sm" variant="ghost" aria-expanded={closer} onClick={() => setCloser(!closer)}>
-            Details<ChevronDown className={cn("transition-transform duration-300 ease-out-expo", closer && "rotate-180")} />
-          </Button>
-          {owed ? <Button size="sm" className={ON_OPEN_ROW} asChild><Link href={account}>Give it back</Link></Button> : null}
-          {action}
-        </div>
+        {owed || action ? (
+          <div className="flex items-center gap-1.5">
+            {owed ? <Button size="sm" className={ON_OPEN_ROW} asChild><Link href={account}>Give it back</Link></Button> : null}
+            {action}
+          </div>
+        ) : null}
       </div>
-      <Unfold open={closer}>
-        <div className="flex flex-col gap-5 pt-5">
-          <Journey job={job} />
-          <Closer job={job} detail={read} />
-        </div>
-      </Unfold>
+      <div className="flex flex-col gap-5 pt-5">
+        <Journey job={job} />
+        <Closer job={job} detail={detail} />
+      </div>
     </div>
   );
 }
@@ -157,8 +152,9 @@ function Journey({ job }: { job: EngineJob }) {
 }
 
 /** What someone looking into it needs: who had it, the engine's own error, what it cost, and its id to copy. */
-function Closer({ job, detail }: { job: EngineJob; detail: OperatorJobDetail | null }) {
-  const classes = detail?.cost ? costClasses(detail.cost) : [];
+function Closer({ job, detail }: { job: EngineJob; detail: DetailState }) {
+  const read = detail.state === "read" ? detail.detail : null;
+  const classes = read?.cost ? costClasses(read.cost) : [];
   return (
     <dl className="grid gap-x-6 text-[13px] leading-[18px] md:grid-cols-[auto_minmax(0,1fr)] md:gap-y-2">
       {job.attempts.map((attempt) => (
@@ -169,7 +165,8 @@ function Closer({ job, detail }: { job: EngineJob; detail: OperatorJobDetail | n
       ))}
       {job.failure && !wasCancelled(job) ? <Fact term="Error"><span className="font-mono text-[12px]">{job.failure.message}</span> <span className="text-muted-foreground">({job.failure.kind.replace(/_/g, " ")})</span></Fact> : null}
       {job.state === "succeeded" ? <Fact term="Result"><Result job={job} /></Fact> : null}
-      {detail && job.state !== "queued" ? <Fact term="Cost"><Cost job={job} detail={detail} />{classes.length > 0 ? <span className="text-muted-foreground"> · {classes.join(", ").replace(/_/g, " ")}</span> : null}</Fact> : null}
+      {/* Its line is there from the start, so nothing below it moves when the cost arrives. */}
+      {detail.state !== "failed" && job.state !== "queued" ? <Fact term="Cost">{read ? <Cost job={job} detail={read} /> : breathing}{classes.length > 0 ? <span className="text-muted-foreground"> · {classes.join(", ").replace(/_/g, " ")}</span> : null}</Fact> : null}
       <Fact term="Model"><span className="font-mono text-[12px]">{job.app}</span></Fact>
       <Fact term="Job id"><CopyId id={job.id} /></Fact>
     </dl>

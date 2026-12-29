@@ -59,8 +59,14 @@ const STATUS_NAMES: Readonly<Record<JobStatusChosen, string>> = { queued: "Waiti
 
 /** How wide each column is, the same in every day's table and in the names above the first. The model's takes what is left. */
 const COLUMN = { who: "w-[150px] @min-[1024px]/page:w-[230px]", status: "w-[124px] @min-[776px]/page:w-[150px]", ran: "w-[80px]", cost: "w-[110px]", asked: "w-[92px]", arrow: "w-[42px]" } as const;
-/** From where there is room for a column of its own. Below it, who asked, when and the cost are under the model and the status. */
-const ROOM = { cell: "hidden @min-[776px]/page:table-cell", ran: "hidden @min-[1024px]/page:table-cell" } as const;
+/**
+ * Below where there is room for a column of its own, it is there with no width: an opened row spans every column, and would
+ * bring one that was taken away back as an empty one. Who asked, when and the cost are then under the model and the status.
+ */
+const ROOM = {
+  cell: "@max-[776px]/page:invisible @max-[776px]/page:w-0! @max-[776px]/page:overflow-hidden @max-[776px]/page:p-0!",
+  ran: "@max-[1024px]/page:invisible @max-[1024px]/page:w-0! @max-[1024px]/page:overflow-hidden @max-[1024px]/page:p-0!",
+} as const;
 
 function duration(job: EngineJob): string {
   const ran = ranMs(job);
