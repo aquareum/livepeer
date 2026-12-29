@@ -5,7 +5,7 @@ import { VIDEO_RESOLUTIONS } from "@livepeer/config/session-apps";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
 import { MAX_SPENDING_LIMIT } from "@livepeer/api-client/spending";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
-import { PERMISSIONS, PERMISSION_KINDS, PROPOSALS, PROPOSAL_CHANGES, isPermission } from "@livepeer/api-client/proposals";
+import { PERMISSIONS, PERMISSION_KINDS, PROPOSALS, AGENT_CHANGES, isPermission } from "@livepeer/api-client/proposals";
 import { PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, preferencesPatch } from "@livepeer/api-client/preferences";
 import { MEMORY_LIMITS, MemoryLimited, MemoryRefused, memoriesFrom, memoryWindow, textsToEmbed } from "@livepeer/api-client/memory";
 
@@ -1995,7 +1995,7 @@ export const OPERATIONS: Operation[] = [
     path: "/operator/findings",
     output: "AgentFinding",
     input: object({ title: text("What is wrong, in one line of up to 140 characters, with no web address in it"), detail: text("Since when, how many jobs or accounts it reaches, the likely cause, what you checked and what you would do about it. Plain text, up to 2,000 characters") ,
-      change: { enum: [...PROPOSAL_CHANGES], description: "To propose a change: the one you want made. A person approves or declines it, unless an owner let you make this kind yourself: then it is made now, and decision says made. Leave out to only tell" },
+      change: { enum: [...AGENT_CHANGES], description: "To propose a change: the one you want made. A person approves or declines it, unless an owner let you make this kind yourself: then it is made now, and decision says made. Leave out to only tell" },
       target: text("With change: what it is made to. A model's app, an account's actor_id or a job's id"),
       amount: { type: "number", description: "With add_credit, US dollars. With set_markup, the multiple" },
     }, ["title", "detail"]),

@@ -88,6 +88,7 @@ describe("what the console's chat says of the server's log", () => {
     expect(found.said).toMatch(/^The engine couldn’t read the list of GPU operators\. It happened 8 times, last (yesterday )?at .+ One other thing went wrong too\.$/);
     expect(found.rows?.[0]).toMatchObject({ label: "The engine couldn’t read the list of GPU operators", note: expect.stringMatching(/^Engine, 8 times/) });
     expect(found.rows?.[0]?.lines).toHaveLength(3);
+    expect(found.rows?.at(-1)).toMatchObject({ label: "Restart the engine", says: "Restart the engine" });
     expect((await logs(true).run("Is the console showing errors?")).rows).toHaveLength(1);
   });
 

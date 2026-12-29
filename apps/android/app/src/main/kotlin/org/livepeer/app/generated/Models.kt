@@ -655,7 +655,7 @@ enum class ChangeOfferAnswer(val value: String) {
 @Serializable
 data class ChangeOffer(
     @SerialName("change") val change: AgentProposalChange,
-    /** A model's name on the network, an account's id or a job's. */
+    /** A model's name on the network, an account's id, a job's, or one of the instance's programs. */
     @SerialName("target") val target: String,
     @SerialName("amount") val amount: Double? = null,
     /** "switch off Text to video". */
@@ -669,7 +669,7 @@ data class ChangeOffer(
     @SerialName("answer") val answer: ChangeOfferAnswer? = null,
 )
 
-/** A change an agent on the team can propose. */
+/** A change that can be proposed: by an agent on the team, or in the console's chat. An agent proposes none that restarts something. */
 @Serializable(with = AgentProposalChange.Serializer::class)
 enum class AgentProposalChange(val value: String) {
     SwitchModelOff("switch_model_off"),
@@ -679,6 +679,7 @@ enum class AgentProposalChange(val value: String) {
     ResumeAccount("resume_account"),
     AddCredit("add_credit"),
     CancelJob("cancel_job"),
+    RestartProgram("restart_program"),
 
     /** A value this build doesn't know, from a newer instance. */
     Unknown("");

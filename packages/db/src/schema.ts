@@ -452,7 +452,7 @@ export const teamAgentFindings = pgTable(
     closedAt: time("closed_at"),
     closedBy: text("closed_by"),
     /** The change it proposes, what to and how much. Null for one that only tells. */
-    change: text("change", { enum: ["switch_model_off", "switch_model_on", "set_markup", "suspend_account", "resume_account", "add_credit", "cancel_job"] }),
+    change: text("change", { enum: ["switch_model_off", "switch_model_on", "set_markup", "suspend_account", "resume_account", "add_credit", "cancel_job", "restart_program"] }),
     target: text("target"),
     amount: doublePrecision("amount"),
     /** What became of the change. Null while it waits. */

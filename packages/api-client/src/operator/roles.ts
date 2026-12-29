@@ -29,6 +29,8 @@ export type OperatorAction =
   /** Instance settings, surfaces, appearance, sign-up. */
   | "change_settings"
   | "read_server_log"
+  /** Start the engine or the list of GPU operators again. */
+  | "restart_server"
   /** Invite, add, change a role, remove, and revoke someone else's phone. */
   | "manage_team";
 

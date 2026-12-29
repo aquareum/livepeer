@@ -680,7 +680,7 @@ enum ChangeOfferAnswer: String, Codable, Sendable, Hashable, CaseIterable {
 /// A change to the instance that the console's chat offers. What it is made to was found by the host and not by the model. Sent: it was put to the team by someone whose role doesn't allow it.
 struct ChangeOffer: Codable, Sendable, Hashable {
     var change: AgentProposalChange
-    /// A model's name on the network, an account's id or a job's.
+    /// A model's name on the network, an account's id, a job's, or one of the instance's programs.
     var target: String
     var amount: Double?
     /// "switch off Text to video".
@@ -694,7 +694,7 @@ struct ChangeOffer: Codable, Sendable, Hashable {
     var answer: ChangeOfferAnswer?
 }
 
-/// A change an agent on the team can propose.
+/// A change that can be proposed: by an agent on the team, or in the console's chat. An agent proposes none that restarts something.
 enum AgentProposalChange: String, Codable, Sendable, Hashable, CaseIterable {
     case switchModelOff = "switch_model_off"
     case switchModelOn = "switch_model_on"
@@ -703,6 +703,7 @@ enum AgentProposalChange: String, Codable, Sendable, Hashable, CaseIterable {
     case resumeAccount = "resume_account"
     case addCredit = "add_credit"
     case cancelJob = "cancel_job"
+    case restartProgram = "restart_program"
     /// A value this build doesn't know, from a newer instance.
     case unknown = "\u{0}unknown"
 

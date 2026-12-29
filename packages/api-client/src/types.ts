@@ -305,7 +305,7 @@ export interface Offer {
  */
 export interface ChangeOffer {
   change: AgentProposalChange;
-  /** A model's name on the network, an account's id or a job's. */
+  /** A model's name on the network, an account's id, a job's, or one of the instance's programs. */
   target: string;
   amount: number | null;
   /** "switch off Text to video". */
@@ -1093,13 +1093,13 @@ export interface AgentJobClaim {
   until: string;
 }
 
-/** A change an agent on the team can propose. */
-export type AgentProposalChange = "switch_model_off" | "switch_model_on" | "set_markup" | "suspend_account" | "resume_account" | "add_credit" | "cancel_job";
+/** A change that can be proposed: by an agent on the team, or in the console's chat. An agent proposes none that restarts something. */
+export type AgentProposalChange = "switch_model_off" | "switch_model_on" | "set_markup" | "suspend_account" | "resume_account" | "add_credit" | "cancel_job" | "restart_program";
 
 /** A change an agent on the team proposes with what it found. A person approves it first, unless an owner let the agent make it itself. */
 export interface AgentProposal {
   change: AgentProposalChange;
-  /** What it would be made to: a model's name on the network, an account's id or a job's. */
+  /** What it would be made to: a model's name on the network, an account's id, a job's, or one of the instance's programs. */
   target: string;
   /** For `add_credit`, US dollars. For `set_markup`, the multiple. Null for the others. */
   amount: number | null;

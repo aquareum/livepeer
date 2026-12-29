@@ -147,10 +147,35 @@ describe("the operator's job functions on the engine", () => {
 
   it("counts what is waiting to be collected, lost and stored, from the instance alone", async () => {
     const asked = serve({});
-    const generations = { outcomeOf: async () => null, tally: vi.fn(async () => ({ to_collect: 2, collect_by: at(90), lost: 1 })) };
+    const generations = { outcomeOf: async () => null, tally: vi.fn(async () => ({ to_collect: 2, collect_by: at(90), lost: 1 })), underWay: async () => 0 };
     const { data } = await client({ generations, media: { stored: async () => ({ files: 3, bytes: 900 }) } }).getGenerationTally();
     expect(data).toEqual({ to_collect: 2, collect_by: at(90), lost: 1, stored_files: 3, stored_bytes: 900 });
     expect(asked).toEqual([]);
+  });
+
+  it("counts what a restart would end: sessions, and jobs running for no longer than one can", async () => {
+    const running = (id: string, minutes: number) => engineJob({ id, state: "running", created_at: new Date(Date.now() - minutes * 60_000).toISOString() });
+    const asked = serve({
+      "GET /v1/jobs?limit=500": { body: [running("video", 3), running("call", 1), running("lost", 600), engineJob()] },
+      "GET /v1/sessions?limit=500": { body: [{ id: "video", state: "open" }, { id: "other", state: "opening" }, { id: "past", state: "closed" }] },
+    });
+    expect((await client().countUnderWay()).data).toBe(3);
+    expect(asked.every((line) => line.endsWith("Bearer reader-token"))).toBe(true);
+  });
+
+  it("counts from what the instance started when the engine doesn't answer", async () => {
+    serve({});
+    const generations = { outcomeOf: async () => null, tally: async () => ({ to_collect: 0, collect_by: null, lost: 0 }), underWay: async () => 2 };
+    expect((await client({ generations }).countUnderWay()).data).toBe(2);
+  });
+
+  it("restarts only what it was given a way to", async () => {
+    serve({});
+    expect((await client().listRestartable()).data).toEqual([]);
+    await expect(client().restartProgram("engine")).rejects.toThrow(/can't restart/);
+    const restart = vi.fn(async () => "restarted" as const);
+    expect((await client({ restarts: { programs: () => ["engine"], restart } }).restartProgram("engine")).data).toBe("restarted");
+    expect(restart).toHaveBeenCalledWith("engine");
   });
 
   it("reads each queue figure the engine gives", async () => {

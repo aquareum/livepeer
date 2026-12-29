@@ -96,6 +96,8 @@ export interface GenerationStore {
   outcomeOf(jobId: string): Promise<JobOutcome | null>;
   /** Across every account: how many the engine has finished that aren't copied yet, the first to be dropped, and how many have been lost since a moment. */
   tally(lostSince: Date): Promise<{ to_collect: number; collect_by: string | null; lost: number }>;
+  /** Across every account: how many haven't ended. */
+  underWay(): Promise<number>;
 }
 
 /** How many recent jobs "usually takes" is read from. */
@@ -193,6 +195,9 @@ export function memoryGenerations(): GenerationStore {
       const waiting = [...rows.values()].filter((row) => open(row) && row.result_expires_at !== null).map((row) => row.result_expires_at as string);
       const lost = [...rows.values()].filter((row) => row.state === "failed" && row.failure_code === "result_lost" && row.ended_at !== null && Date.parse(row.ended_at) >= lostSince.getTime());
       return { to_collect: waiting.length, collect_by: waiting.sort()[0] ?? null, lost: lost.length };
+    },
+    async underWay() {
+      return [...rows.values()].filter(open).length;
     },
   };
 }

@@ -218,8 +218,11 @@ extra defence.
   prompts and the paths of addresses are taken out first, and the filter can miss one, so it is for Owners alone and
   no language model sees a line. The lines shown stay in that Owner's own chat, also after their role changes.
 - The engine's and discovery's logs are read from a helper beside each, on the private network. It answers only a ticket the
-  console signed for that program within 30 seconds, which it checks by asking the console. It has no key, and nothing
-  that reaches it can start, stop or change a program.
+  console signed for that program within 30 seconds, which it checks by asking the console. It has no key.
+- An Owner with a recent sign-in can restart the engine or discovery from the chat. The ticket says it is for a restart, so one
+  for reading can't be used for it. The helper stops and starts the one program it was started with, at most once in
+  three minutes, and takes no command, argument or setting from the request. A restart ends videos being made, so the
+  console refuses while there are any. Agents can't propose it, and payments and the wallet can't be restarted.
 - Answers are paid by an account of their own, given $5 out of Funding at a time and at most once a day.
   Every role may use it, viewers included, so this is the one thing a viewer can spend.
 

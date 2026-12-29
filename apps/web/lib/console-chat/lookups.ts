@@ -236,7 +236,7 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
   const logs = async (words: string): Promise<DeskFinding> => {
     if (!mayReadLogs) return { title: "Nothing was read", detail: "The server’s log is for owners", text: "", said: "Only an owner can read what the server wrote. Ask one of them to look." };
     const named = [...(/\bengine\b/i.test(words) ? (["engine"] as const) : []), ...(/\b(console|studio|app)\b/i.test(words) ? (["console"] as const) : []), ...(/\bdiscovery\b|\blist of gpu/i.test(words) ? (["discovery"] as const) : [])];
-    const { data: { troubles, read, silent } } = await client.getServerTroubles(named);
+    const [{ data: { troubles, read, silent } }, { data: can }] = await Promise.all([client.getServerTroubles(named), client.listRestartable()]);
     const names = (programs: ReadonlyArray<ServerProgram>) => new Intl.ListFormat("en").format(programs.map((program) => SERVER_PROGRAMS[program].said));
     const clockOnly = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" });
     const day = new Intl.DateTimeFormat("en-US", { timeZone: zone, dateStyle: "short" });
@@ -251,12 +251,15 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
       const what = latest.means ?? `Something went wrong in ${SERVER_PROGRAMS[latest.program].said} that I don’t know. It’s below as it was written`;
       return `${what}. It happened ${often(latest)}.${over}${others.length > 0 ? ` ${others.length === 1 ? "One other thing" : `${others.length} other things`} went wrong too.` : ""}${unread}`;
     };
+    // Offered while it is still going wrong. Asking for it looks again at whether anything would be lost.
+    const again = latest && !over ? can.find((program) => program === latest.program) : undefined;
+    const restart: FoundRow[] = again ? [{ label: `Restart ${SERVER_PROGRAMS[again].said}`, note: "It may help", value: "", says: `Restart ${SERVER_PROGRAMS[again].said}` }] : [];
     return {
       title: read.length === 0 ? "Looked for the server’s log" : named.length === 1 && read[0] ? `Read what ${SERVER_PROGRAMS[read[0]].said} wrote` : "Read what the server wrote",
       detail: read.length === 0 ? "None could be read" : `The last 24 hours, from ${names(read)}`,
       text: "",
       said: said(),
-      rows: troubles.slice(0, ROWS).map((trouble): FoundRow => ({ label: trouble.means ?? `${trouble.text.charAt(0).toUpperCase()}${trouble.text.slice(1)}`, note: `${SERVER_PROGRAMS[trouble.program].label}, ${often(trouble)}`, value: "", lines: trouble.lines })),
+      rows: [...troubles.slice(0, ROWS).map((trouble): FoundRow => ({ label: trouble.means ?? `${trouble.text.charAt(0).toUpperCase()}${trouble.text.slice(1)}`, note: `${SERVER_PROGRAMS[trouble.program].label}, ${often(trouble)}`, value: "", lines: trouble.lines })), ...restart],
     };
   };
 
