@@ -22,10 +22,10 @@ export interface Week {
 }
 
 /** What a question is about, so its squares can be lit before it is asked. */
-export type Lit = "failed" | "top" | "now" | "video" | "image" | null;
+export type Lit = "failed" | "top" | "now" | "video" | null;
 
 export const isLit = (job: WeekJob, lit: Lit, top: string | null): boolean =>
-  lit === "failed" ? job.state === "failed" : lit === "top" ? job.who === top : lit === "now" ? job.state === "running" || job.state === "waiting" : lit === "video" || lit === "image" ? job.makes === lit : true;
+  lit === "failed" ? job.state === "failed" : lit === "top" ? job.who === top : lit === "now" ? job.state === "running" || job.state === "waiting" : lit === "video" ? job.makes === "video" : true;
 
 export interface Square {
   job: WeekJob;
@@ -112,9 +112,6 @@ export function litWords(week: Week, lit: Exclude<Lit, null>): string {
       return parts.length === 0 ? "Nothing is running or waiting" : `${parts.join(", ")} right now`;
     }
     case "video":
-    case "image": {
-      const kind = lit === "video" ? "video" : "picture";
-      return about.length === 0 ? `No ${kind} jobs this week` : `${about.length} ${kind} ${about.length === 1 ? "job" : "jobs"} this week`;
-    }
+      return about.length === 0 ? "No video jobs this week" : `${about.length} video ${about.length === 1 ? "job" : "jobs"} this week`;
   }
 }

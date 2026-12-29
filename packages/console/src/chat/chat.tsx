@@ -1,9 +1,9 @@
 "use client";
 
-import type { AgentMessage, ConversationSummary, FoundRow, Offer } from "@livepeer/api-client/types";
+import type { AgentMessage, ConversationSummary, Found, FoundRow, Offer } from "@livepeer/api-client/types";
 import { makes } from "@livepeer/api-client/makes";
 import { Button, EASE_OUT_EXPO, LAYOUT_SPRING, MakesIcon, Popover, PopoverContent, PopoverTrigger, cn } from "@livepeer/ui";
-import { ArrowUp, Check, ChevronDown, Clapperboard, ExternalLink, HeartPulse, Maximize2, ReceiptText, SquarePen, Trash2, Activity, Wallet, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUp, Check, ChevronDown, Clapperboard, ExternalLink, HeartPulse, History, Maximize2, ReceiptText, SquarePen, Trash2, Activity, Wallet, X, type LucideIcon } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -25,16 +25,10 @@ const IDEAS: readonly [Idea, ...Idea[]] = [
   { ask: "How much is left in Funding?", icon: Wallet, lit: null },
   { ask: "Make a video of a sailboat at golden hour", icon: Clapperboard, lit: "video" },
 ];
-/** What the field suggests in turn: other things to ask than the ones on show. */
-const EXAMPLES: readonly [Omit<Idea, "icon">, ...Array<Omit<Idea, "icon">>] = [
-  { ask: "Make a picture of a red fox", lit: "image" },
-  { ask: "Which model fails the most?", lit: "failed" },
-  { ask: "What is waiting right now?", lit: "now" },
-];
 /** What a page's own questions light. The rest light nothing. */
 const litBy = (ask: string): Lit => (/fail/i.test(ask) ? "failed" : /waiting|running/i.test(ask) ? "now" : /who spent/i.test(ask) ? "top" : null);
-/** How long each example stays in the field. */
-const EXAMPLE_MS = 3_200;
+/** What the field says when it is empty. It keeps still: what moves there looks like something typed. */
+const HINT = "Ask about jobs or spending";
 const YES = "Yes, make it.";
 const LONGEST = 2000;
 
@@ -89,8 +83,24 @@ function Read({ title, detail }: { title: string; detail: string }) {
   );
 }
 
-/** The figures under an answer. Where it is about jobs, the week is drawn over them with those jobs lit. */
-function Rows({ rows, jobs, chat, arriving }: { rows: ReadonlyArray<FoundRow>; jobs: ReadonlyArray<string>; chat: ChatState; arriving: boolean }) {
+const ROW = "flex min-h-11 items-center gap-3 px-4 py-2";
+const PRESSED = "outline-none transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring";
+
+function Figure({ row }: { row: FoundRow }) {
+  return (
+    <>
+      {row.app ? <MakesIcon makes={makes(row.app)} /> : null}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-foreground">{row.label}</span>
+        {row.note ? <span className="block text-[12px] text-muted-foreground">{row.note}</span> : null}
+      </span>
+      <span className="shrink-0 tabular-nums text-muted-foreground">{row.value}</span>
+    </>
+  );
+}
+
+/** The figures under an answer. A job opens, and the last line leads to all of them. Where it is about jobs, the week is drawn over them with those jobs lit. */
+function Rows({ rows, jobs, more, chat, arriving }: Found & { chat: ChatState; arriving: boolean }) {
   const { week, readWeek } = chat;
   const about = useMemo(() => new Set(jobs), [jobs]);
   const some = jobs.length > 0;
@@ -99,21 +109,31 @@ function Rows({ rows, jobs, chat, arriving }: { rows: ReadonlyArray<FoundRow>; j
   }, [some, week, readWeek]);
   const drawn = some && week !== null && week.jobs.some(({ id }) => about.has(id));
   const from = arriving ? { opacity: 0, y: 8 } : false;
+  const open = (job: string) => chat.go(chat.jobHref(job));
+  /** A link the app follows itself, that still opens in a new tab when asked to. */
+  const to = (href: string) => ({
+    href,
+    onClick: (event: React.MouseEvent) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      chat.go(href);
+    },
+  });
   return (
-    <motion.div initial={arriving ? { opacity: 0, y: 12 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.44, ease: EASE_OUT_EXPO, delay: 0.16 }} className="overflow-hidden rounded-card border border-hairline bg-card text-[13px]">
-      {drawn ? <Skyline week={week} jobs={about} className="h-[92px] border-b border-hairline px-4 pt-3" /> : null}
+    <motion.div initial={arriving ? { opacity: 0, y: 12 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.44, ease: EASE_OUT_EXPO, delay: 0.16 }} className="rounded-card border border-hairline bg-card text-[13px]">
+      {drawn ? <Skyline week={week} jobs={about} named onOpen={open} className="h-[124px] border-b border-hairline px-4 pb-2 pt-3 [&>div:first-child]:h-[calc(100%-26px)]" /> : null}
       <ul className="divide-y divide-hairline">
         {rows.map((row, index) => (
-          <motion.li key={index} initial={from} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE_OUT_EXPO, delay: 0.24 + index * 0.05 }} className="flex min-h-11 items-center gap-3 px-4 py-2">
-            {row.app ? <MakesIcon makes={makes(row.app)} /> : null}
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-foreground">{row.label}</span>
-              {row.note ? <span className="block text-[12px] text-muted-foreground">{row.note}</span> : null}
-            </span>
-            <span className="shrink-0 tabular-nums text-muted-foreground">{row.value}</span>
+          <motion.li key={index} initial={from} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.36, ease: EASE_OUT_EXPO, delay: 0.24 + index * 0.05 }} className={cn(!drawn && "first:[&>*]:rounded-t-card", !more && "last:[&>*]:rounded-b-card")}>
+            {row.job ? (
+              <a {...to(chat.jobHref(row.job))} className={cn(ROW, PRESSED)}><Figure row={row} /></a>
+            ) : (
+              <div className={ROW}><Figure row={row} /></div>
+            )}
           </motion.li>
         ))}
       </ul>
+      {more ? <a {...to(more.href)} className={cn(ROW, PRESSED, "justify-between rounded-b-card border-t border-hairline text-muted-foreground hover:text-foreground")}>{more.label}<ArrowRight aria-hidden className="size-4 shrink-0" /></a> : null}
     </motion.div>
   );
 }
@@ -143,6 +163,8 @@ function Answer({ message, last, chat, onChange }: { message: AgentMessage; last
   const running = message.steps.find((step) => step.state === "running");
   const made = message.generation_ids.flatMap((id) => chat.generations[id] ?? []);
   const kept = made.some((generation) => generation.state === "succeeded");
+  // "It shows here when it's made" is over once it is.
+  const settled = made.length > 0 && made.length === message.generation_ids.length && made.every(({ state }) => state !== "queued" && state !== "running");
   const offer = last ? message.offer : undefined;
   return (
     <div className="flex flex-col gap-3">
@@ -153,10 +175,10 @@ function Answer({ message, last, chat, onChange }: { message: AgentMessage; last
       ) : null}
       {offer ? (
         <OfferCard offer={offer} onYes={() => chat.send(YES)} onChange={onChange} />
-      ) : message.text ? (
+      ) : message.text && !settled ? (
         <Words text={message.text} arriving={arriving} />
       ) : null}
-      {message.found && message.found.rows.length > 0 ? <Rows rows={message.found.rows} jobs={message.found.jobs} chat={chat} arriving={arriving} /> : null}
+      {message.found && message.found.rows.length > 0 ? <Rows {...message.found} chat={chat} arriving={arriving} /> : null}
       {made.map((generation) => <div key={generation.id} className="max-w-[520px]">{chat.tile(generation)}</div>)}
       {kept && chat.library ? (
         <div className="flex max-w-[520px] flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
@@ -178,29 +200,36 @@ function Said({ children }: { children: ReactNode }) {
   );
 }
 
-/** The chat's name, which opens the ones before it. */
-function Earlier({ chat, small }: { chat: ChatState; small: boolean }) {
+/** The chats before this one. */
+function Earlier({ chat }: { chat: ChatState }) {
   const [open, setOpen] = useState(false);
+  /** The chat that was asked to be deleted, until that is answered. */
+  const [leaving, setLeaving] = useState<string | null>(null);
   const [list, setList] = useState<ConversationSummary[] | "failed" | null>(null);
   const { earlier } = chat;
   useEffect(() => {
     if (!open) return;
+    setLeaving(null);
     let gone = false;
     earlier().then((found) => !gone && setList(found), () => !gone && setList("failed"));
     return () => {
       gone = true;
     };
   }, [open, earlier]);
-  const Name = small ? "h2" : "h1";
+  const remove = (id: string) =>
+    void chat.remove(id).then(
+      () => {
+        setList((current) => (Array.isArray(current) ? current.filter((entry) => entry.id !== id) : current));
+        if (id === chat.conversation?.id) chat.fresh();
+      },
+      () => setList("failed"),
+    );
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`${chat.conversation?.title ?? "Chat"}. Earlier chats`} className="-ml-2.5 flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 outline-none transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring">
-          <Name className={cn("truncate font-semibold tracking-[-0.01em]", small ? "text-[15px] leading-6" : "text-[20px] leading-7")}>{chat.conversation?.title ?? "Chat"}</Name>
-          <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        </button>
+        <button type="button" aria-label="Earlier chats" title="Earlier chats" className={ROUND}><History aria-hidden /></button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[320px] max-w-[calc(100vw-32px)] p-1.5">
+      <PopoverContent align="end" className="w-[320px] max-w-[calc(100vw-32px)] p-1.5">
         {list === null ? (
           <p className="px-3 py-2.5 text-[13px] text-muted-foreground">Looking for earlier chats…</p>
         ) : list === "failed" ? (
@@ -209,7 +238,13 @@ function Earlier({ chat, small }: { chat: ChatState; small: boolean }) {
           <p className="px-3 py-2.5 text-[13px] text-muted-foreground">Your chats are kept here.</p>
         ) : (
           <ul aria-label="Earlier chats" className="max-h-[360px] overflow-y-auto">
-            {list.map((entry) => (
+            {list.map((entry) => entry.id === leaving ? (
+              <li key={entry.id} role="group" aria-label={`Delete ${entry.title}?`} className="flex min-h-[52px] items-center gap-1.5 rounded-[14px] bg-hover py-1.5 pl-3 pr-1.5 text-[13px]">
+                <span className="mr-auto">Delete this chat?</span>
+                <Button size="sm" variant="ghost" onClick={() => setLeaving(null)}>Keep</Button>
+                <Button size="sm" variant="destructive" autoFocus onClick={() => remove(entry.id)}>Delete</Button>
+              </li>
+            ) : (
               <li key={entry.id} className="group/chat flex items-center rounded-[14px] transition-colors focus-within:bg-hover hover:bg-hover">
                 <button
                   type="button"
@@ -227,15 +262,7 @@ function Earlier({ chat, small }: { chat: ChatState; small: boolean }) {
                   type="button"
                   aria-label={`Delete ${entry.title}`}
                   title="Delete"
-                  onClick={() =>
-                    void chat.remove(entry.id).then(
-                      () => {
-                        setList((current) => (Array.isArray(current) ? current.filter(({ id }) => id !== entry.id) : current));
-                        if (entry.id === chat.conversation?.id) chat.fresh();
-                      },
-                      () => setList("failed"),
-                    )
-                  }
+                  onClick={() => setLeaving(entry.id)}
                   className={cn(ROUND, "mr-1 size-8 opacity-0 focus-visible:opacity-100 group-hover/chat:opacity-100 [@media(hover:none)]:opacity-100 [&_svg]:size-3.5")}
                 >
                   <Trash2 aria-hidden />
@@ -249,7 +276,7 @@ function Earlier({ chat, small }: { chat: ChatState; small: boolean }) {
   );
 }
 
-function Composer({ chat, words, setWords, field, example }: { chat: ChatState; words: string; setWords: (words: string) => void; field: React.RefObject<HTMLTextAreaElement | null>; example: string }) {
+function Composer({ chat, words, setWords, field, hint }: { chat: ChatState; words: string; setWords: (words: string) => void; field: React.RefObject<HTMLTextAreaElement | null>; hint: string }) {
   const ready = words.trim() !== "" && !chat.busy;
   const [sent, setSent] = useState(0);
   const submit = () => {
@@ -266,14 +293,7 @@ function Composer({ chat, words, setWords, field, example }: { chat: ChatState; 
       }}
       className="flex items-end gap-1.5 rounded-[28px] border border-hairline bg-card p-2 shadow-float transition-colors focus-within:border-input"
     >
-      <div className="relative min-w-0 flex-1">
-        {words === "" ? (
-          <span aria-hidden className="pointer-events-none absolute inset-0 grid overflow-hidden px-3 py-2 text-[16px] leading-6 text-subtle-foreground">
-            <AnimatePresence initial={false}>
-              <motion.span key={example} initial={{ opacity: 0, y: 14, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -14, filter: "blur(4px)" }} transition={{ duration: 0.44, ease: EASE_OUT_EXPO }} className="col-start-1 row-start-1 truncate">{example}</motion.span>
-            </AnimatePresence>
-          </span>
-        ) : null}
+      <div className="min-w-0 flex-1">
         {/* As tall as what is written in it. A field under 16px would make a phone zoom in. */}
         <textarea
           ref={field}
@@ -287,7 +307,8 @@ function Composer({ chat, words, setWords, field, example }: { chat: ChatState; 
             event.preventDefault();
             submit();
           }}
-          className="relative block max-h-[140px] min-h-10 w-full resize-none bg-transparent px-3 py-2 text-[16px] leading-6 text-foreground outline-none [field-sizing:content]"
+          placeholder={hint}
+          className="block max-h-[140px] min-h-10 w-full resize-none bg-transparent px-3 py-2 text-[16px] leading-6 text-foreground outline-none [field-sizing:content] placeholder:text-subtle-foreground"
         />
       </div>
       <button type="submit" aria-label="Send" disabled={!ready} className="relative inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-primary-foreground outline-none transition-[background-color,color,transform] duration-200 enabled:active:scale-[0.92] focus-visible:ring-1 focus-visible:ring-ring disabled:bg-hover disabled:text-subtle-foreground">
@@ -298,17 +319,6 @@ function Composer({ chat, words, setWords, field, example }: { chat: ChatState; 
       </button>
     </form>
   );
-}
-
-/** Starts on the last example with the whole week in colour, shows each once, and stays there. Stops for good once someone starts on something. */
-function useExamples(count: number, on: boolean): { index: number; resting: boolean } {
-  const [at, setAt] = useState(0);
-  useEffect(() => {
-    if (!on || at > count || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setTimeout(() => setAt(at + 1), EXAMPLE_MS);
-    return () => clearTimeout(timer);
-  }, [at, count, on]);
-  return { index: at > 0 && at <= count ? at - 1 : count - 1, resting: at === 0 || at > count || !on };
 }
 
 /** The chat, as a page or beside one. It is the same conversation in both. */
@@ -324,8 +334,6 @@ export function Chat({ beside = false }: { beside?: boolean }) {
   const empty = messages.length === 0 && (chat?.sending ?? null) === null && (chat?.opening ?? null) === null;
   const pageIdeas = chat?.ideas;
   const ideas = useMemo<ReadonlyArray<Idea>>(() => (beside && pageIdeas && pageIdeas.length > 0 ? pageIdeas.map((ask) => ({ ask, icon: Activity, lit: litBy(ask) })) : IDEAS), [beside, pageIdeas]);
-  const example = useExamples(EXAMPLES.length, empty && words === "" && over === null);
-  const shown = EXAMPLES[example.index] ?? EXAMPLES[0];
   const moment = `${messages.length} ${last?.role === "agent" ? `${last.state} ${last.steps.length}` : ""} ${chat?.sending ?? ""} ${made}`;
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -341,7 +349,8 @@ export function Chat({ beside = false }: { beside?: boolean }) {
   if (!chat) return null;
 
   const { week } = chat;
-  const lit = over ? over.lit : example.resting ? null : shown.lit;
+  const Name = beside ? "h2" : "h1";
+  const lit = over?.lit ?? null;
   const start = (ask: string) => {
     setOver(null);
     chat.send(ask);
@@ -377,8 +386,8 @@ export function Chat({ beside = false }: { beside?: boolean }) {
     <MotionConfig reducedMotion="user">
       <div className="flex h-full min-h-0 flex-col">
         <header className={cn("flex shrink-0 items-center gap-1", beside ? "h-[60px] pl-5 pr-3" : "h-[68px] px-4 md:px-6")}>
-          <Earlier chat={chat} small={beside} />
-          <span className="ml-auto" />
+          <Name className={cn("mr-auto min-w-0 truncate font-semibold tracking-[-0.01em]", beside ? "text-[15px] leading-6" : "text-[20px] leading-7")}>{chat.conversation?.title ?? "Chat"}</Name>
+          <Earlier chat={chat} />
           {empty ? null : (
             <button type="button" onClick={() => { chat.fresh(); field.current?.focus(); }} aria-label="New chat" title="New chat" className={ROUND}><SquarePen aria-hidden /></button>
           )}
@@ -426,7 +435,7 @@ export function Chat({ beside = false }: { beside?: boolean }) {
           <motion.div layout="position" transition={{ layout: LAYOUT_SPRING }} className={cn("relative z-10 shrink-0", beside ? "px-3 pb-3" : "px-4 md:px-6", !beside && (empty ? "pb-0" : "pb-4 md:pb-5"))}>
             <div className="mx-auto w-full max-w-[720px]">
               {chat.error ? <p role="alert" className="mb-2 px-3 text-[13px] text-destructive">{chat.error}</p> : null}
-              <Composer chat={chat} words={words} setWords={setWords} field={field} example={empty ? shown.ask : "Ask a follow-up"} />
+              <Composer chat={chat} words={words} setWords={setWords} field={field} hint={empty ? HINT : "Ask a follow-up"} />
               {empty && beside ? <div className="px-3 pt-3">{pays}</div> : null}
             </div>
           </motion.div>

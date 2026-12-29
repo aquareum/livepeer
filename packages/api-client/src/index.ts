@@ -843,7 +843,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           app,
           can,
           apps,
-          ...(found ? { looked: steps, found: { rows: found.rows ?? [], jobs: found.jobs ?? [] } } : {}),
+          ...(found ? { looked: steps, found: { rows: found.rows ?? [], jobs: found.jobs ?? [], ...(found.more ? { more: found.more } : {}) } } : {}),
         };
       }
     };

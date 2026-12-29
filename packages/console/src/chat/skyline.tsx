@@ -90,11 +90,11 @@ export function Skyline({ week, lit = null, jobs = null, named = false, onOpen, 
         pen.roundRect(x, y, size, size, radius);
         pen.fill();
       };
-      // The ground, so a quiet week is still a week.
+      // The ground, so a quiet week is still a week. A line and not a square, which would read as a job.
       pen.fillStyle = colour.ground;
       pen.globalAlpha = 1;
       const taken = new Set(squares.filter(({ row }) => row === 0).map(({ column }) => column));
-      for (let column = 0; column < columns; column += 1) if (!taken.has(column)) put(left + column * pitch, top(0));
+      for (let column = 0; column < columns; column += 1) if (!taken.has(column)) pen.fillRect(left + column * pitch, box.height - 2, size, 2);
 
       for (const { job, column, row } of squares) {
         const chosen = jobs ? jobs.has(job.id) : isLit(job, lit, week?.top ?? null);
@@ -163,16 +163,30 @@ export function Skyline({ week, lit = null, jobs = null, named = false, onOpen, 
   );
 }
 
-const KINDS = [
-  { name: "Video", colour: "var(--makes-video)", has: (job: WeekJob) => job.makes === "video" },
-  { name: "Picture", colour: "var(--makes-image)", has: (job: WeekJob) => job.makes === "image" },
-  { name: "Audio", colour: "var(--makes-audio)", has: (job: WeekJob) => job.makes === "audio" },
-  { name: "Other", colour: "var(--subtle-foreground)", has: (job: WeekJob) => job.makes === "text" || job.makes === "other" },
-] as const;
+interface Kind {
+  name: string;
+  colour: string;
+  /** Drawn as an outline, as the squares are. */
+  hollow?: boolean;
+}
+
+/** The colours in use, named. Text and what has no kind of its own share one, so they share a name when both are there. */
+function kindsIn({ jobs }: Week): Kind[] {
+  const has = (test: (job: WeekJob) => boolean) => jobs.some(test);
+  const plain = [has(({ makes }) => makes === "text") ? "Text" : "", has(({ makes }) => makes === "other") ? "Other" : ""].filter(Boolean);
+  return [
+    ...(has(({ makes }) => makes === "video") ? [{ name: "Video", colour: "var(--makes-video)" }] : []),
+    ...(has(({ makes }) => makes === "image") ? [{ name: "Picture", colour: "var(--makes-image)" }] : []),
+    ...(has(({ makes }) => makes === "audio") ? [{ name: "Audio", colour: "var(--makes-audio)" }] : []),
+    ...(plain.length > 0 ? [{ name: plain.length > 1 ? "Text or other" : (plain[0] ?? ""), colour: "var(--subtle-foreground)" }] : []),
+    ...(has(({ state }) => state === "running") ? [{ name: "Running", colour: "var(--brand)" }] : []),
+    ...(has(({ state }) => state === "waiting") ? [{ name: "Waiting", colour: "var(--muted-foreground)", hollow: true }] : []),
+  ];
+}
 
 /** What a square is, and what its colours mean. While a question lights some of them it says which. */
 export function SkylineKey({ week, lit, className }: { week: Week | null; lit: Lit; className?: string }) {
-  const kinds = week ? KINDS.filter(({ has }) => week.jobs.some(has)) : [];
+  const kinds = week ? kindsIn(week) : [];
   return (
     <div aria-hidden className={cn("min-h-[18px] text-[12px] leading-[18px] text-muted-foreground", className)}>
       {week && week.jobs.length > 0 ? (
@@ -181,10 +195,10 @@ export function SkylineKey({ week, lit, className }: { week: Week | null; lit: L
             <span>{litWords(week, lit)}</span>
           ) : (
             <>
-              <span>Each square is a job</span>
-              {kinds.map(({ name, colour }) => (
+              <span>Each square is a job from the last 7 days</span>
+              {kinds.map(({ name, colour, hollow }) => (
                 <span key={name} className="inline-flex items-center gap-1.5">
-                  <span className="size-2 rounded-[2px] opacity-80" style={{ background: colour }} />
+                  <span className="size-2 rounded-[2px] opacity-80" style={hollow ? { boxShadow: `inset 0 0 0 1.5px ${colour}` } : { background: colour }} />
                   {name}
                 </span>
               ))}

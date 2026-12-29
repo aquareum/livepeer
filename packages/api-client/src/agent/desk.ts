@@ -1,4 +1,4 @@
-import type { FoundRow } from "../types";
+import type { Found, FoundRow } from "../types";
 import { parseRoute, type AgentRoute, type ChatMessage, type RouterTurn } from "./route";
 
 /**
@@ -29,6 +29,8 @@ export interface DeskFinding {
   /** The answer in a sentence or two, worked out here. The mock agent says it, and so does a turn whose model read it and then wrote nothing. */
   said: string;
   rows?: FoundRow[];
+  /** The page that has all of it. */
+  more?: Found["more"];
   /** The jobs it is about, by id, for the page beside the chat to point at. */
   jobs?: string[];
 }

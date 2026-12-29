@@ -551,9 +551,18 @@ data class VideoMoment(
     @SerialName("label") val label: String,
 )
 
+/** Where the rest of it is in the console, and what the way there is called. */
+@Serializable
+data class FoundMore(
+    @SerialName("label") val label: String,
+    @SerialName("href") val href: String,
+)
+
 @Serializable
 data class Found(
     @SerialName("rows") val rows: List<FoundRow>,
+    /** Where the rest of it is in the console, and what the way there is called. */
+    @SerialName("more") val more: FoundMore? = null,
     /** The jobs the answer is about, by id. */
     @SerialName("jobs") val jobs: List<String>,
 )
@@ -566,6 +575,8 @@ data class FoundRow(
     @SerialName("value") val value: String,
     /** The model it is about, for its mark. */
     @SerialName("app") val app: String? = null,
+    /** The job it is, by id, where it is one. */
+    @SerialName("job") val job: String? = null,
 )
 
 @Serializable(with = OfferKind.Serializer::class)
