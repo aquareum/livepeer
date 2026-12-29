@@ -15,7 +15,10 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 COPY apps ./apps
 COPY packages ./packages
 RUN pnpm install --frozen-lockfile --filter @livepeer/identity...
-RUN pnpm --filter @livepeer/identity build-keycloak-theme
+# Maven Central limits how much one address may fetch, and GitHub's runners share theirs with everyone, so it sometimes
+# answers 429 for longer than Maven keeps trying. Google's copy of it serves the same files.
+RUN pnpm --filter @livepeer/identity build-keycloak-theme || \
+    MAVEN_ARGS="-s /app/packages/identity/maven-mirror.xml" pnpm --filter @livepeer/identity build-keycloak-theme
 
 FROM ${KEYCLOAK_IMAGE}:${KEYCLOAK_VERSION} AS build
 # Served under /identity, so one domain can carry the app and its sign-in.
