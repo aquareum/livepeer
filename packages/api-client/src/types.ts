@@ -271,6 +271,8 @@ export interface FoundRow {
   app?: string;
   /** The job it is, by id, where it is one. */
   job?: string;
+  /** What pressing it says, where it is one of the things a question is about. */
+  says?: string;
 }
 
 export interface Found {

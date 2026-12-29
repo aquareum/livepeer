@@ -94,7 +94,9 @@ buttons: Not now, and one named for the change. Nothing happens until it is pres
   the wallet aren't on it.
 - **Where it comes from.** The person's own words, read by us (`changeFromWords`), or the model's `change` where those
   aren't plain enough. The console then finds the model, person or job, checks that the change would change something, and
-  writes the card. The model's words are never on it. A name that fits several asks which.
+  writes the card. The model's words are never on it. The kind of work or the network's price
+  tells models apart where the name alone doesn't. When it still fits several, each is a line with its price, and pressing
+  one asks for the change again by its whole name.
 - **Not after reading.** As with a video, `change` isn't offered once a turn has looked something up.
 - **Making it** (`makeChatChangeAction`). The browser sends which message, never the change: that is read from the stored
   chat. The person's role has to allow it, and the changes that ask for a recent sign-in ask here too. It is made once, and

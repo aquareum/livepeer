@@ -579,6 +579,8 @@ data class FoundRow(
     @SerialName("app") val app: String? = null,
     /** The job it is, by id, where it is one. */
     @SerialName("job") val job: String? = null,
+    /** What pressing it says, where it is one of the things a question is about. */
+    @SerialName("says") val says: String? = null,
 )
 
 @Serializable(with = OfferKind.Serializer::class)

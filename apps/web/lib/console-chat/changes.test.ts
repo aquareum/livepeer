@@ -89,6 +89,17 @@ describe("a change the console's chat offers", () => {
     expect(await offer("switch_model_off", "switch off text to image")).toEqual({ change: { change: "switch_model_off", target: MODEL, amount: null, asks: "switch off Text to image", did: "switched off Text to image", effect: "Nobody can use it until it’s switched on again.", state: "waiting" } });
     expect(await offer("switch_model_on", "switch on text to image")).toEqual({ said: "Text to image is on already." });
     expect(await offer("set_markup", "set the markup on text to image to 1.6")).toMatchObject({ change: { amount: 1.6, effect: expect.stringContaining("$1.60 for every $1.00") } });
+    // Two are called Grok Imagine Lite. Its price or what it does says which, and otherwise each is there to press.
+    expect(await offer("switch_model_off", "turn off the grok imagine lite model (the one for $0.01)")).toMatchObject({ change: { target: "storyboard/fal-grok-imagine-lite-i2v", asks: "switch off Grok Imagine Lite image to video" } });
+    expect(await offer("switch_model_off", "turn off the text to video grok imagine lite")).toMatchObject({ change: { target: "storyboard/fal-grok-imagine-lite-t2v" } });
+    const which = await offer("switch_model_off", "turn off grok imagine lite");
+    expect(which).toEqual({ ask: "Which one? I change one at a time.", rows: [
+      { label: "Grok Imagine Lite text to video", note: null, value: "$0.02", app: "storyboard/fal-grok-imagine-lite-t2v", says: "Switch off Grok Imagine Lite text to video" },
+      { label: "Grok Imagine Lite image to video", note: null, value: "$0.01", app: "storyboard/fal-grok-imagine-lite-i2v", says: "Switch off Grok Imagine Lite image to video" },
+    ] });
+    for (const { says, app } of (which as { rows: Array<{ says: string; app: string }> }).rows) expect(await offer("switch_model_off", says)).toMatchObject({ change: { target: app } });
+    expect(await offer("set_markup", "set the markup on grok imagine lite to 1.4")).toMatchObject({ rows: [{ says: "Set the markup on Grok Imagine Lite text to video to 1.4" }, {}] });
+    expect(await offer("switch_model_off", "turn off Wan 2.2 text to video")).toMatchObject({ change: { target: "storyboard/fal-wan-22-5b-t2v" } });
     // The number a model's name ends on isn't the markup, unless it is said to be.
     expect(await offer("set_markup", "set the markup on Wan 2.2")).toMatchObject({ ask: expect.stringContaining("What should the markup on Wan 2.2 be?") });
     expect(await offer("set_markup", "set the markup on Wan 2.2 to 1.4")).toMatchObject({ change: { amount: 1.4 } });

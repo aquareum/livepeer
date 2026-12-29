@@ -619,6 +619,8 @@ struct FoundRow: Codable, Sendable, Hashable {
     var app: String?
     /// The job it is, by id, where it is one.
     var job: String?
+    /// What pressing it says, where it is one of the things a question is about.
+    var says: String?
 }
 
 enum OfferKind: String, Codable, Sendable, Hashable, CaseIterable {

@@ -1,6 +1,6 @@
 import { sessionSettings, type Generation, type GenerationRequest, type ModelSettings, type Offering, type Quote } from "@livepeer/api-client";
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
-import { modelWords } from "@livepeer/api-client/makes";
+import { modelName } from "@livepeer/api-client/makes";
 import { capabilityOf, isSessionApp, studioRank } from "@livepeer/config/session-apps";
 
 /**
@@ -60,7 +60,7 @@ export function formatModels(offerings: ReadonlyArray<Pick<Offering, "app">>, us
       if (takes.last_frame === "needed") return [];
       const picture = takes.source === "image" ? ("source" as const) : takes.first_frame ? ("first_frame" as const) : null;
       const settings = isSessionApp(app) ? sessionSettings(app) : { seconds: kind === "video" ? usual.seconds : [], resolutions: kind === "video" ? usual.resolutions : [], aspects: usual.aspects };
-      return [{ id: app, name: modelWords(app), kind, picture, settings }];
+      return [{ id: app, name: modelName(app), kind, picture, settings }];
     })
     .sort((a, b) => studioRank(a.id) - studioRank(b.id) || 0);
 }

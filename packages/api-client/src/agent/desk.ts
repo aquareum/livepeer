@@ -40,7 +40,7 @@ export interface DeskFinding {
  * What came of a change being asked for. `missing`: nothing here goes by the name given. Whatever it is, nothing was
  * changed: a change is made by the host, once the person has pressed for it.
  */
-export type DeskChange = { change: ChangeOffer } | { ask: string } | { said: string } | { missing: string };
+export type DeskChange = { change: ChangeOffer } | { ask: string; rows?: FoundRow[] } | { said: string } | { missing: string };
 
 export interface Desk {
   lookups: ReadonlyArray<DeskLookup>;
