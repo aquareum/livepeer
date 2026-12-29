@@ -6,8 +6,19 @@ export const returnTo = (next: unknown): string => (typeof next === "string" && 
 
 export const signInHref = (next: string): string => `/studio/sign-in?next=${encodeURIComponent(next)}`;
 
+/** Home, with the box already asking. `next` is where they were. */
+export const signInOnHomeHref = (next: string): string => `/studio?${new URLSearchParams({ "sign-in": next })}`;
+
+/** Where someone chooses a gateway. `to` is one to fill in, and `notice` why they were sent here. */
+export const gatewayHref = (to?: string, notice?: GatewayNotice): string => {
+  const search = new URLSearchParams({ ...(to ? { to } : {}), ...(notice ? { notice } : {}) });
+  return `/studio/gateway${search.size > 0 ? `?${search}` : ""}`;
+};
+/** Why someone is back without being signed in: they need an invitation, or the gateway's owner hasn't let this Studio in. */
+export type GatewayNotice = "invitation" | "not-allowed";
+
 /** What someone who isn't signed in may look around: Home, Create, the shared characters, an empty library, and how to connect an agent. */
-const LOOK_AROUND = [/^\/studio$/, /^\/studio\/create(\/[^/]+)?$/, /^\/studio\/characters$/, /^\/studio\/characters\/(?!new$)[^/]+$/, /^\/studio\/library$/, /^\/studio\/connect$/];
+const LOOK_AROUND = [/^\/studio$/, /^\/studio\/create(\/[^/]+)?$/, /^\/studio\/characters$/, /^\/studio\/characters\/(?!new$)[^/]+$/, /^\/studio\/library$/, /^\/studio\/connect$/, /^\/studio\/gateway$/];
 /** The way in and out. */
 const DOORS = new Set(["/studio/sign-in", "/studio/callback", "/studio/sign-out", "/studio/signed-out", "/studio/ended"]);
 

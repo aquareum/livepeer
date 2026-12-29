@@ -2,6 +2,7 @@ import type { Me } from "@livepeer/api-client/types";
 import { composerDefaults, type ComposerDefaults, type MemoryChoices } from "@livepeer/user-app";
 import { redirect } from "next/navigation";
 
+import { addresses } from "./addresses";
 import { accessToken, instance, me, preferences, signedOut } from "./api";
 
 /** What pages read before they are drawn. */
@@ -21,7 +22,11 @@ export const person = async (): Promise<Me | null> => ((await accessToken()) ? r
  * Whose conversations on this device a page belongs with: the person, in the account they're working in. Two people on
  * one browser, or one person in two accounts, never see each other's.
  */
-export const deviceAccountOf = ({ id, account }: Me): string => `${id}:${account.kind === "workspace" ? account.id : "personal"}`;
+export async function deviceAccountOf({ id, account }: Me): Promise<string> {
+  const { instance: gateway, chosen } = await addresses();
+  // A gateway somebody chose says who a person is, so it is only ever believed about its own people.
+  return `${chosen ? `${gateway} ` : ""}${id}:${account.kind === "workspace" ? account.id : "personal"}`;
+}
 
 export interface Choices {
   /** The shape and length the composer starts at, and what Enter does. */

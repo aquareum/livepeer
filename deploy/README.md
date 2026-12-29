@@ -103,6 +103,9 @@ takes it:
 [{ "AllowedOrigins": ["https://your-instance.example"], "AllowedMethods": ["PUT", "GET"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
 ```
 
+If you let in a Studio at an address of its own (`docs/any-gateway.md`), add that address to `AllowedOrigins` too, or
+uploads from it are refused.
+
 If the app's server reaches storage at a different address than your users do (a storage server on a private
 network, published under a media domain), put the users' address in `S3_PUBLIC_ENDPOINT`. A proxy in front
 of storage must pass the `Host` header through unchanged, since the signature covers it.

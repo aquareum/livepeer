@@ -19,6 +19,13 @@ describe("role guard", () => {
     expect(checkAccess("/skill.md", null, { guests: false })).toBe("allow");
     expect(checkAccess("/skill.md/more", null)).toBe("sign-in");
     expect(checkAccess("/setup.md", null, { guests: false })).toBe("allow");
+    expect(checkAccess("/setup-by-hand", null, { guests: false })).toBe("allow");
+  });
+
+  it("leaves an app's way in to its own page, which sends someone signed out to sign in", () => {
+    expect(checkAccess("/connect/approve", null, { guests: false })).toBe("allow");
+    // Letting the hosted Studio in is an owner's, and asks for a sign-in first.
+    expect(checkAccess("/connect/studio", null)).toBe("sign-in");
   });
 
   it("lets anyone read an invitation to the team, and nothing else under it", () => {

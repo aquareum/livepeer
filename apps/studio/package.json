@@ -17,6 +17,7 @@
     "@livepeer/user-app": "workspace:*",
     "geist": "^1.7.2",
     "lucide-react": "catalog:",
+    "motion": "catalog:",
     "next": "16.4.6",
     "react": "19.2.1",
     "react-dom": "19.2.1"

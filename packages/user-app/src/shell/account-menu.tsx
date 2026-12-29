@@ -3,7 +3,7 @@
 import type { Accounts } from "@livepeer/api-client";
 import { can } from "@livepeer/api-client/workspaces";
 import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, Sheet, SIDEBAR, cn, useTheme } from "@livepeer/ui";
-import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, Coins, Globe, LogIn, LogOut, Moon, Plus, Settings2, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 
 import { useAccountBase } from "../settings/account-base";
@@ -11,7 +11,8 @@ import { ROLE_LABEL, WorkspaceMark, type Outcome } from "../workspace/shared";
 import { useAppAvailable } from "./app-available";
 import { useCredits } from "./credits";
 import { useLink } from "./link";
-import { useMoney } from "./money";
+import { balanceOf, useMoney, type MoneyShown } from "./money";
+import { useSignInDoor } from "./sign-in-door";
 
 export interface Account {
   name: string;
@@ -28,6 +29,17 @@ export interface AccountSwitching {
   createWorkspace: (name: string) => Promise<Outcome>;
 }
 
+/** The gateway someone is on, where they chose it. It takes the console's row, and the rest is in a panel of its own. */
+export interface AccountGateway {
+  name: string;
+  offline: boolean;
+  /** Someone has just come in, which their mark says once. */
+  arrived: boolean;
+  /** The one being switched to, once it has answered, so the corner changes with the menu. */
+  ahead?: { credits: number | null; money: MoneyShown } | null;
+  panel: (menu: { back: () => void; close: () => void }) => ReactNode;
+}
+
 export interface AccountMenuProps {
   /** The signed-in person, or null for a guest. */
   account: Account | null;
@@ -39,6 +51,8 @@ export interface AccountMenuProps {
   signInHref: string;
   /** Whether this person may open the console. This menu is the only way there from Studio. */
   consoleAvailable: boolean;
+  /** Null where there is one gateway and nobody has to know it. */
+  gateway?: AccountGateway | null;
   /** Pages with no room in the phone's tab bar, listed here above Settings. */
   more?: ReadonlyArray<{ href: string; label: string; icon: LucideIcon }>;
   side?: "top" | "bottom";
@@ -90,7 +104,7 @@ const RULE = <div className="my-1 h-px bg-hairline" />;
  * The account, at the foot of the sidebar: who you are, your credits, and the way to plans,
  * settings and sign-out. A guest gets the same place, with a way to sign in.
  */
-export function AccountMenu({ account, switching, expanded = false, signOutAction, signInHref, consoleAvailable, more = [], side = "top" }: AccountMenuProps) {
+export function AccountMenu({ account, switching, expanded = false, signOutAction, signInHref, consoleAvailable, gateway = null, more = [], side = "top" }: AccountMenuProps) {
   const app = useAppAvailable();
   const settings = useAccountBase();
   const { credits } = useCredits();
@@ -98,7 +112,10 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
   const { resolved, setPreference } = useTheme();
   const name = account?.name ?? "Guest";
   const Link = useLink();
+  const door = useSignInDoor();
   const [open, setOpen] = useState(false);
+  const ahead = gateway?.ahead ?? null;
+  const [atGateway, setAtGateway] = useState(false);
   const [creating, setCreating] = useState(false);
   const [workspaceName, setWorkspaceName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -129,28 +146,41 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
     });
   };
 
-  return (
+  // A page that asks someone to sign in itself is asked to. From anywhere else it is a link.
+  const signIn = (className: string, children: ReactNode) =>
+    door?.here ? (
+      <button type="button" className={className} onClick={() => { setOpen(false); door.ask("enter"); }}>{children}</button>
+    ) : (
+      <a href={signInHref} className={className}>{children}</a>
+    );
+
+  const menu = (
     <>
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) setAtGateway(false); }}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Account: ${name}`}
+          data-account-corner
+          aria-label={gateway ? `Account: ${name}, on ${gateway.name}${gateway.offline ? ", which is offline" : ""}` : `Account: ${name}`}
           className={cn(
             "flex items-center gap-2.5 rounded-full text-left transition-[background-color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.98] data-[state=open]:bg-hover",
-            expanded ? "w-full p-1.5 pr-3" : "p-1",
+            expanded && !(door && !account) ? "w-full p-1.5 pr-3" : "p-1",
           )}
         >
-          <Avatar account={account} {...(expanded ? { className: SIDEBAR.mark } : {})} />
-          {expanded ? (
+          <Avatar account={account} className={cn(expanded && SIDEBAR.mark, gateway?.arrived && "animate-settle")} />
+          {expanded && !(door && !account) ? (
             <span className="min-w-0 flex-1">
               <span className={SIDEBAR.name}>{name}</span>
               <span className={cn("flex items-center gap-1 font-mono", SIDEBAR.under)}>
                 {account ? (
                   <>
+                    {gateway ? <span className={cn("size-[7px] shrink-0 rounded-full transition-colors duration-400", gateway.offline ? "bg-destructive" : "bg-brand-fill")} aria-hidden /> : null}
+                    {gateway ? <span className="min-w-0 truncate font-sans text-[12px]">{gateway.name} ·</span> : null}
+                    {gateway?.offline ? <span className="font-sans text-[12px]">Offline</span> : <>
                     {workspace ? <span className="min-w-0 truncate font-sans text-[12px]">{workspace.name} ·</span> : null}
-                    {ownerPays ? null : <Coins className="size-3 shrink-0" aria-hidden />}
-                    <RollingNumber value={credits} format={balance} />
+                    {(ahead?.money.ownerPays ?? ownerPays) ? null : <Coins className="size-3 shrink-0" aria-hidden />}
+                    <RollingNumber value={ahead?.credits ?? credits} format={ahead ? (value) => balanceOf(value, ahead.money) : balance} />
+                    </>}
                   </>
                 ) : (
                   "Not signed in"
@@ -160,7 +190,9 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
           ) : null}
         </button>
       </PopoverTrigger>
-      <PopoverContent side={side} align="start" className="w-[272px]">
+      <PopoverContent side={side} align="start" className={cn("transition-[width] duration-300 ease-out-expo", atGateway ? "w-[304px]" : "w-[272px]")}>
+        {atGateway && gateway ? gateway.panel({ back: () => setAtGateway(false), close: () => setOpen(false) }) : (
+        <>
         {account && switching ? (
           <>
             {/* The accounts are the top of the menu: the person's own first, so it also says who is signed in. */}
@@ -246,8 +278,16 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
             {workspace ? <Item href={`${settings}/workspace`} icon={Users}>Members</Item> : null}
             <Item href={settings} icon={Settings2}>Settings</Item>
-            {consoleAvailable ? <Item href="/console" icon={Wrench}>Console</Item> : null}
+            {consoleAvailable && !gateway ? <Item href="/console" icon={Wrench}>Console</Item> : null}
           </>
+        ) : null}
+
+        {gateway ? (
+          <button type="button" className={ROW} onClick={() => setAtGateway(true)}>
+            <Lead icon={Globe} />
+            <span className="min-w-0 flex-1 truncate">Gateway, {gateway.name}</span>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+          </button>
         ) : null}
 
         {RULE}
@@ -261,10 +301,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
               </button>
             </form>
           ) : (
-            <a href={signInHref} className={cn(ROW, "min-w-0 flex-1")}>
-              <Lead icon={LogIn} />
-              Sign in or sign up
-            </a>
+            signIn(cn(ROW, "min-w-0 flex-1"), <><Lead icon={LogIn} />Sign in or sign up</>)
           )}
           <button
             type="button"
@@ -276,6 +313,8 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             {resolved === "dark" ? <Sun className="size-4" strokeWidth={1.75} /> : <Moon className="size-4" strokeWidth={1.75} />}
           </button>
         </div>
+        </>
+        )}
       </PopoverContent>
     </Popover>
 
@@ -294,5 +333,17 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
       </form>
     </Sheet>
     </>
+  );
+
+  // Where a guest can look around, the way in is in plain sight and not a step inside the menu.
+  if (!door || account || (side === "top" && !expanded)) return menu;
+  return (
+    <div className={cn("flex min-w-0 items-center gap-1", expanded && "w-full")}>
+      {signIn(
+        cn("inline-flex h-10 items-center justify-center rounded-full bg-active px-4 text-[13px] font-medium text-foreground transition-[background-color,scale] duration-200 ease-out-expo hover:bg-hover active:scale-[0.97]", expanded && "min-w-0 flex-1"),
+        <>Sign in<span className={cn(!expanded && "max-sm:sr-only")}>&nbsp;or sign up</span></>,
+      )}
+      {menu}
+    </div>
   );
 }

@@ -1,10 +1,13 @@
 export { AppShell, type AppShellProps } from "./shell/app-shell";
 export { SIDEBAR_COOKIE, sidebarOpenFrom } from "./shell/sidebar";
+export { SignInDoorProvider, useSignInDoor, type SignInReason } from "./shell/sign-in-door";
+export type { AccountGateway } from "./shell/account-menu";
 export { LinkProvider, useLink, type LinkProps } from "./shell/link";
+export { balanceOf } from "./shell/money";
 export { CreditsProvider, useCredits } from "./shell/credits";
 export { DataSourceBadge, type DataSourceBadgeProps } from "./shell/data-source-badge";
 export { HomeScreen, type HomeScreenProps } from "./home/home-screen";
-export { BackdropProvider } from "./home/home-backdrop";
+export { BackdropProvider, HomeBackdrop } from "./home/home-backdrop";
 export { messageFrom, type ComposerValue } from "./home/composer";
 export { COMPOSER_DEFAULTS, composerDefaults, type ComposerDefaults } from "./home/composer-defaults";
 export { StudioScreen, type StudioScreenProps } from "./studio/studio-screen";

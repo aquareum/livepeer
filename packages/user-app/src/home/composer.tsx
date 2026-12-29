@@ -59,6 +59,8 @@ export interface ComposerProps {
   chatUnavailable?: boolean;
   /** One line tall until typed in, for the foot of a conversation. */
   compact?: boolean;
+  /** Why nothing can be sent for now, in a few words. What is written stays. */
+  held?: string | null;
   /** The person's preference. Off, Enter adds a line and ⌘ Enter or Ctrl Enter sends. */
   enterSends?: boolean;
 }
@@ -113,6 +115,7 @@ export function Composer({
   loadCharacters,
   upload,
   guest,
+  held = null,
 }: ComposerProps) {
   const [picking, setPicking] = useState(false);
   const [library, setLibrary] = useState<MediaItem[] | null>(null);
@@ -181,7 +184,7 @@ export function Composer({
   };
   const localRef = useRef<HTMLTextAreaElement | null>(null);
   const needsModel = value.attachments.length === 0 && !value.cast && !/https?:\/\/\S+/.test(value.prompt);
-  const canSend = (value.prompt.trim().length > 0 || value.attachments.length > 0) && !(chatUnavailable && needsModel);
+  const canSend = (value.prompt.trim().length > 0 || value.attachments.length > 0) && !(chatUnavailable && needsModel) && held === null;
   const showVideoParams = value.app !== null && isVideoApp(value.app);
 
   useEffect(() => {
@@ -313,6 +316,7 @@ export function Composer({
           ) : null}
         </AnimatePresence>
         <div className="ml-auto flex items-center gap-1">
+          {held === null ? null : <span role="status" className="animate-[fade-in_360ms_var(--ease-out-expo)] whitespace-nowrap px-2 text-caption text-muted-foreground">{held}</span>}
           <button
             type="button"
             aria-label="Dictate"

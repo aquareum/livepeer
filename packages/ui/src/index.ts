@@ -38,3 +38,4 @@ export { ClaudeCodeMark, ClaudeMark, CodexMark, GrokMark, OpenAiMark, VsCodeMark
 export { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark } from "./components/provider-marks";
 export { SlackMark, TeamsMark } from "./components/service-marks";
 export { SIDEBAR } from "./lib/sidebar";
+export { Welcome, type WelcomeProps } from "./components/welcome";

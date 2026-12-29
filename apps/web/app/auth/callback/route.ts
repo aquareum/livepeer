@@ -1,14 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { mayOpenAdmin } from "@/lib/admin-paths";
+import { INVITE_PATH } from "@livepeer/api-client/person-invitations";
 import { agentConnections } from "@/lib/agents";
+import { answerTo } from "@/lib/agents/request";
+import { appBeyond } from "@/lib/agents/trusted";
 import { isFresh } from "@/lib/auth/fresh";
 import { seal, unseal } from "@/lib/auth/seal";
 import { admitted } from "@/lib/auth/sign-up";
 import { testSignInRefused } from "@/lib/auth/test-sign-in";
 import { signInChangeEnd, signInChangePath } from "@/lib/auth/sign-in-methods";
 import type { Identity, SignInChange } from "@/lib/auth/types";
-import { FLOW_COOKIE, SESSION_COOKIE, STUDIO_COOKIE, SESSION_COOKIE_OPTIONS, SIGNED_OUT_COOKIE, authProvider, readSessionValue, sessionSecret, startSession } from "@/lib/auth/session";
+import { FLOW_COOKIE, SESSION_COOKIE, STUDIO_COOKIE, SESSION_COOKIE_OPTIONS, SIGNED_OUT_COOKIE, SIGNED_OUT_COOKIE_OPTIONS, authProvider, readSessionValue, sessionSecret, startSession } from "@/lib/auth/session";
 import { browserSessions } from "@/lib/browser-sessions";
 import { builderKeyFor } from "@/lib/builder-keys";
 import { appCallback, devices, mobileEnabled } from "@/lib/devices";
@@ -98,7 +101,16 @@ export async function GET(request: NextRequest) {
   } catch {
     return fail("failed");
   }
-  if (!allowed) return fail("closed");
+  if (!allowed) {
+    // Someone on their way to an app the owner trusts is told there, where they can go on with another account or instance.
+    const app = flow.native ? null : await appBeyond(flow.next, origin);
+    if (!app) return fail("closed");
+    const state = new URL(flow.next, origin).searchParams.get("state");
+    const response = finish(NextResponse.redirect(answerTo({ redirectUri: app.redirect_uri, state }, origin, { error: "invitation_required" })));
+    // The provider still knows who this was, so the next try has to ask.
+    if (!before) response.cookies.set(SIGNED_OUT_COOKIE, "1", SIGNED_OUT_COOKIE_OPTIONS);
+    return response;
+  }
   // Someone who is no longer an operator keeps no console on a phone either.
   if (standing.role === "user") await operatorDevices().revokeUser(identity.userId, "operator role removed");
 
@@ -126,8 +138,8 @@ export async function GET(request: NextRequest) {
     return finish(returnToApp(callback, { code: handoff, state: flow.native.state }));
   }
 
-  // Someone who came through a link for new people has used it: they go to the front door, not back to the link.
-  const destination = flow.personInvitation ? "/" : identity.role === "operator" || !flow.next.startsWith("/console") || mayOpenAdmin(flow.next.split(/[?#]/)[0] ?? "", await instance(), false) ? flow.next : "/";
+  // Someone who came through a link for new people has used it: they go to the front door, not back to the link. An app that brought it is gone back to.
+  const destination = flow.next.startsWith(INVITE_PATH) ? "/" : identity.role === "operator" || !flow.next.startsWith("/console") || mayOpenAdmin(flow.next.split(/[?#]/)[0] ?? "", await instance(), false) ? flow.next : "/";
   const response = NextResponse.redirect(new URL(flow.change ? signInChangePath(destination, flow.change, signInChangeEnd(params)) : destination, origin));
   // Their own engine key, made for them the first time: what they run is paid for from their own budget.
   const builderKey = await builderKeyFor(identity);

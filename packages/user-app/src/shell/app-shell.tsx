@@ -5,7 +5,7 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
 
-import { AccountMenu, type Account, type AccountSwitching } from "./account-menu";
+import { AccountMenu, type Account, type AccountGateway, type AccountSwitching } from "./account-menu";
 import type { LinkProps } from "./link";
 import type { MoneyShown } from "./money";
 import { isActive, navItems } from "./nav";
@@ -35,6 +35,8 @@ export interface AppShellProps {
   signOutAction: string;
   signInHref: string;
   consoleAvailable: boolean;
+  /** The gateway someone chose, for the account menu. */
+  gateway?: AccountGateway | null;
   /** Whether the sidebar starts open, read by the host from the SIDEBAR_COOKIE cookie so the first paint is already right. */
   initialOpen: boolean;
   children: ReactNode;
@@ -84,9 +86,9 @@ function CreateUnderway({ className }: { className: string }) {
   );
 }
 
-export function AppShell({ brand, badge, pathname, Link, availableRoutes, features, money, recents, account, switching, signOutAction, signInHref, consoleAvailable, initialOpen, children }: AppShellProps) {
+export function AppShell({ brand, badge, pathname, Link, availableRoutes, features, money, recents, account, switching, signOutAction, signInHref, consoleAvailable, gateway = null, initialOpen, children }: AppShellProps) {
   const current = switching?.accounts.accounts.find((entry) => entry.id === switching.accounts.current) ?? null;
-  const menu = { account, switching, signOutAction, signInHref, consoleAvailable };
+  const menu = { account, switching, signOutAction, signInHref, consoleAvailable, gateway };
   const items = navItems(features);
   // With no app there is no Home: the mark leads to the API view.
   const home = features.app ? "/studio" : "/developers";

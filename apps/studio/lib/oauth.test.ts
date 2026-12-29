@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const INSTANCE = "https://video.example";
-const AT = { instance: INSTANCE, app: "https://studio.example", inside: null };
+const AT = { instance: INSTANCE, app: "https://studio.example", inside: null, chosen: false };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 let answers: Record<string, () => Response>;
 let sent: Array<{ path: string; body: string }>;
@@ -64,7 +64,7 @@ describe("signing in with an instance", () => {
 
   it("trades a code only for the sign-in it began, and only from this instance", async () => {
     const { finish } = await import("./oauth");
-    const flow = { state: "s", verifier: "v", clientId: "app-1", next: "/studio" };
+    const flow = { state: "s", verifier: "v", clientId: "app-1", next: "/studio", instance: INSTANCE };
     const back = (more: Record<string, string>) => finish(AT, new URLSearchParams({ state: "s", iss: INSTANCE, code: "c", ...more }), flow);
     await expect(back({ state: "other" })).rejects.toMatchObject({ code: "invalid_state" });
     await expect(back({ iss: "https://elsewhere.example" })).rejects.toMatchObject({ code: "invalid_state" });
@@ -75,7 +75,7 @@ describe("signing in with an instance", () => {
 
   it("says when the person declined, and tells a refusal from an instance that is down", async () => {
     const { SignInRefused, finish, renew } = await import("./oauth");
-    await expect(finish(AT, new URLSearchParams({ state: "s", iss: INSTANCE, error: "access_denied" }), { state: "s", verifier: "v", clientId: "app-1", next: "/studio" })).rejects.toMatchObject({ code: "access_denied" });
+    await expect(finish(AT, new URLSearchParams({ state: "s", iss: INSTANCE, error: "access_denied" }), { state: "s", verifier: "v", clientId: "app-1", next: "/studio", instance: INSTANCE })).rejects.toMatchObject({ code: "access_denied" });
     const tokens = { access: "a", refresh: "r", expiresAt: 0, clientId: "app-1" };
     answers["/api/oauth/token"] = () => json({ error: "invalid_grant" }, 400);
     await expect(renew(AT, tokens)).rejects.toBeInstanceOf(SignInRefused);
@@ -97,12 +97,12 @@ describe("where Studio and its instance are", () => {
   };
 
   it("goes by what it is told when it runs by itself, whatever a request says", async () => {
-    expect(await from({ LIVEPEER_URL: "https://video.example/", APP_URL: "https://studio.example" }, "https://elsewhere.example")).toEqual({ instance: "https://video.example", app: "https://studio.example", inside: null });
-    expect(await from({}, "https://elsewhere.example")).toEqual({ instance: "http://localhost:3100", app: "http://localhost:3300", inside: null });
+    expect(await from({ LIVEPEER_URL: "https://video.example/", APP_URL: "https://studio.example" }, "https://elsewhere.example")).toEqual({ instance: "https://video.example", app: "https://studio.example", inside: null, chosen: false });
+    expect(await from({}, "https://elsewhere.example")).toEqual({ instance: "http://localhost:3100", app: "http://localhost:3300", inside: null, chosen: false });
   });
 
   it("is at the instance's address when it runs beside it, and answers nothing that didn't come through it", async () => {
-    expect(await from({ LIVEPEER_INTERNAL_URL: "http://127.0.0.1:3000" }, "https://video.example")).toEqual({ instance: "https://video.example", app: "https://video.example", inside: "http://127.0.0.1:3000" });
+    expect(await from({ LIVEPEER_INTERNAL_URL: "http://127.0.0.1:3000" }, "https://video.example")).toEqual({ instance: "https://video.example", app: "https://video.example", inside: "http://127.0.0.1:3000", chosen: false });
     await expect(from({ LIVEPEER_INTERNAL_URL: "http://127.0.0.1:3000" })).rejects.toThrow("didn't come through it");
   });
 });

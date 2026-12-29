@@ -19,6 +19,6 @@ export default async function ChatPage({ params }: Props) {
     Promise.all([conversation(id), offerings("chat"), agentModels(), chatAvailability(), models(), me(), instance(), choices()]),
   );
   return (
-    <Chat id={id} conversation={found} offerings={offered} agentModels={agents} chatUnavailable={!chat.available} models={named} characters={content.characters} reportTo={name} deviceAccount={deviceAccountOf(who)} defaults={defaults} memory={memory} />
+    <Chat id={id} conversation={found} offerings={offered} agentModels={agents} chatUnavailable={!chat.available} models={named} characters={content.characters} reportTo={name} deviceAccount={await deviceAccountOf(who)} defaults={defaults} memory={memory} />
   );
 }

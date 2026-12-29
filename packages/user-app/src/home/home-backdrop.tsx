@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@livepeer/ui";
+import { AnimatePresence, motion } from "motion/react";
 import { createContext, useContext } from "react";
 
 import { AuroraSky } from "./aurora-sky";
@@ -13,6 +14,10 @@ export interface HomeBackdropProps {
   poster?: string | null;
   /** A photograph brought gently to life, used when there is no video. */
   image?: string | null;
+  /** A colour of the place itself, as #rrggbb, that the light takes on. One fades out before the next fades in: a blend of two is a third. */
+  tint?: string | null;
+  /** Out while nothing answers. */
+  lights?: "up" | "out";
   /** Draw a live aurora over the photograph, in place of any coloured glow in it. */
   aurora?: boolean;
 }
@@ -37,7 +42,7 @@ function LightField() {
  * life, or soft light when it has neither. A scrim keeps the headline and composer legible in both
  * themes, and it fades into the panel so the gallery below sits on a plain surface.
  */
-export function HomeBackdrop({ video, poster, image, aurora = false }: HomeBackdropProps) {
+export function HomeBackdrop({ video, poster, image, aurora = false, tint = null, lights = "up" }: HomeBackdropProps) {
   const media = Boolean(video || image);
   return (
     <div
@@ -45,6 +50,7 @@ export function HomeBackdrop({ video, poster, image, aurora = false }: HomeBackd
       className="pointer-events-none absolute inset-x-0 top-0 h-[min(86dvh,820px)] overflow-hidden md:rounded-t-card"
       style={{ maskImage: "linear-gradient(to bottom, black 62%, transparent)", WebkitMaskImage: "linear-gradient(to bottom, black 62%, transparent)" }}
     >
+      <div className={cn("absolute inset-0 transition-[filter] duration-900 ease-out-expo", lights === "out" && "brightness-[0.6] saturate-[0.1] light:brightness-[0.94]")}>
       {video ? (
         <>
           <video
@@ -69,6 +75,10 @@ export function HomeBackdrop({ video, poster, image, aurora = false }: HomeBackd
       ) : (
         <LightField />
       )}
+      <AnimatePresence initial={false} mode="wait">
+        {tint ? <motion.div key={tint} initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} exit={{ opacity: 0 }} transition={{ duration: 0.5 }} className="absolute inset-0 mix-blend-color" style={{ backgroundColor: tint }} /> : null}
+      </AnimatePresence>
+      </div>
       <div
         className={cn(
           "absolute inset-0",

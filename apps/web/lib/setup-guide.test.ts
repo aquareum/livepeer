@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import release from "../../../release.config.json";
+import { GET as byHand } from "../app/setup-by-hand/route";
 import { GET } from "../app/setup.md/route";
 
 const root = path.join(process.cwd(), "../..");
@@ -25,5 +26,14 @@ describe("/setup.md", () => {
       expect(link.startsWith(files), link).toBe(true);
       expect(existsSync(path.join(root, link.slice(files.length))), link).toBe(true);
     }
+  });
+});
+
+describe("/setup-by-hand", () => {
+  it("leads to the guide for a person, which is in the repository", () => {
+    const to = byHand().headers.get("location")!;
+    const files = `https://github.com/${release.org}/${release.repo}/blob/main/`;
+    expect(to.startsWith(files)).toBe(true);
+    expect(existsSync(path.join(root, to.slice(files.length)))).toBe(true);
   });
 });

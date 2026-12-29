@@ -15,6 +15,10 @@ in `apps/web/lib/public-api/operations.ts`.
 | Home, Chat, Create | Open a composer at the person's default shape and length, with their choice of what Enter does | `getPreferences` | Built (`docs/preferences.md`, slice 4): read on signing in, on coming to the front and on leaving Settings. Enter sends is a web setting, since a phone's Return key adds a line |
 | Home | Send a request | `createConversation` | Built (iOS sample) |
 | Home, Chat | Upload a photo or video from the device and attach it (the plus button; the file goes to the library first) | `requestUpload`, the file straight to the signed address it answers with, then `completeUpload` | Built on iOS and Android (decision 106): the system photo picker |
+| Home | As a guest, press the arrow: a window asks how to sign in, and what was written goes on once signed in | `quoteGeneration` for whether it is covered, then `createConversation` | iOS and Android ask on their own sign-in screen |
+| Home (any gateway) | See the gateways open to anyone, and pick one | None of the instance's functions: Studio's server reads `get_instance` from each | Not on mobile: a build belongs to one instance |
+| Choose a gateway | Check an address or invitation, sign in there, switch to one used before, remove one | None of them needs one: Studio's server reads `get_instance`, and OAuth does the rest (`apps/studio/lib/gateway/actions.ts`) | Not on mobile |
+| `/connect/studio` | Let the hosted Studio in, as an owner | `allowStudioAction`, which adds it under Your apps as `operator_trust_app` does (needs `manage_keys`) | Not on mobile |
 | Home | Attach or cast as a guest (the buttons are shown; using one asks to sign in) | none until signed in | Built on iOS and Android |
 | Home | Start from a starting point (its name is sent and the agent asks for the rest) | `createConversation` | Built on iOS and Android (decisions 103 and 104) |
 | Shell | List recent conversations (open sidebar) | `listConversations` | Built (slice 2): History, from Home, with search by title. It lists the instance's conversations and the phone's together |

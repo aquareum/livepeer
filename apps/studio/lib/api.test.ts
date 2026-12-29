@@ -4,7 +4,7 @@ const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }) }));
 
 import { Refused, characters, conversation, createConversation, library, quote, remove, report, signedOut, updateCharacter, wordsFor } from "./api";
-import { SESSION_COOKIE, sealed } from "./session";
+import { SESSION_COOKIE, sealedTokens } from "./session";
 
 let answer: () => Response;
 let sent: Array<{ method: string; path: string; token: string | null; body: unknown }>;
@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.stubEnv("LIVEPEER_URL", "https://video.example");
   vi.stubEnv("APP_SECRET", "a-secret-of-at-least-32-characters");
   jar.clear();
-  jar.set(SESSION_COOKIE, sealed({ access: "token", refresh: "r", expiresAt: Date.now() + 60_000, clientId: "app" }));
+  jar.set(SESSION_COOKIE, sealedTokens({ instance: "https://video.example", app: "http://localhost:3300", inside: null, chosen: false }, { access: "token", refresh: "r", expiresAt: Date.now() + 60_000, clientId: "app" }));
   sent = [];
   answer = () => Response.json([]);
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {

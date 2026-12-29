@@ -27,6 +27,8 @@ export interface Flow {
   clientId: string;
   /** The page to open once they are signed in. */
   next: string;
+  /** The instance they are away at. */
+  instance: string;
 }
 
 /** The instance said no, as opposed to not answering. `code` is OAuth's own. */
@@ -54,6 +56,7 @@ async function answered<T>(response: Response): Promise<T> {
 async function server(at: Addresses): Promise<Server> {
   const found = await answered<Server>(await reach(at, "/.well-known/oauth-authorization-server", { cache: "no-store" }));
   if (found.issuer !== at.instance) throw new Error(`${at.instance} says it is ${found.issuer}. Set LIVEPEER_URL to that address.`);
+  if (!URL.canParse(found.authorization_endpoint) || new URL(found.authorization_endpoint).origin !== at.instance) throw new Error(`${at.instance} sends people to sign in somewhere else.`);
   return found;
 }
 
@@ -62,30 +65,55 @@ const ask = (at: Addresses, endpoint: string, init: RequestInit) => reach(at, ne
 
 /** How long an id is used for. An instance whose own secret has changed no longer knows the one it gave. */
 const REGISTERED_FOR_MS = 3_600_000;
-/** This app's id on the instance, for each address people open it at. It is kept, so that signing in again replaces the last time. */
-const registrations = new Map<string, { id: Promise<string>; until: number }>();
+const MOST_REGISTERED = 500;
+interface Registered {
+  id: string;
+  /** Whether the instance's owner has let this app in. Undefined from an instance too old to say. */
+  trusted: boolean | undefined;
+}
+/** This app's id on each instance, for each address people open it at. It is kept, so that signing in again replaces the last time. */
+const registrations = new Map<string, { given: Promise<Registered>; until: number }>();
 
-function clientId(at: Addresses, { registration_endpoint }: Server): Promise<string> {
+function register(at: Addresses, { registration_endpoint }: Server): Promise<Registered> {
   const redirect = callback(at);
-  const known = registrations.get(redirect);
-  if (known && known.until > Date.now()) return known.id;
-  const id = ask(at, registration_endpoint, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_name: "Studio", redirect_uris: [redirect] }) })
-    .then((response) => answered<{ client_id: string }>(response))
-    .then(({ client_id }) => client_id)
+  const key = `${at.instance} ${redirect}`;
+  const known = registrations.get(key);
+  if (known && known.until > Date.now()) return known.given;
+  const given = ask(at, registration_endpoint, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_name: "Studio", redirect_uris: [redirect] }) })
+    .then((response) => answered<{ client_id: string; trusted?: boolean }>(response))
+    .then(({ client_id, trusted }) => {
+      // An owner may be letting it in right now, so a no is asked again.
+      if (trusted === false) registrations.delete(key);
+      return { id: client_id, trusted };
+    })
     .catch((cause: unknown) => {
-      registrations.delete(redirect);
+      registrations.delete(key);
       throw cause;
     });
-  registrations.set(redirect, { id, until: Date.now() + REGISTERED_FOR_MS });
-  return id;
+  registrations.delete(key);
+  registrations.set(key, { given, until: Date.now() + REGISTERED_FOR_MS });
+  const [oldest] = registrations.keys();
+  if (registrations.size > MOST_REGISTERED && oldest) registrations.delete(oldest);
+  return given;
+}
+
+/** Whether the instance's owner has let this app in. Undefined when it is too old to say. */
+export const introduced = async (at: Addresses): Promise<boolean | undefined> => (await register(at, await server(at))).trusted;
+
+/** What someone chose before they were sent to sign in. */
+export interface Chosen {
+  /** The button they pressed, so they aren't asked again. */
+  method?: string | undefined;
+  /** The token of the invitation they came with. */
+  invitation?: string | undefined;
 }
 
 /** The instance's page to send someone to, and what to remember until they are back. */
-export async function begin(at: Addresses, next: string): Promise<{ url: string; flow: Flow }> {
+export async function begin(at: Addresses, next: string, { method, invitation }: Chosen = {}): Promise<{ url: string; flow: Flow }> {
   const known = await server(at);
-  const flow: Flow = { state: randomBytes(16).toString("base64url"), verifier: randomBytes(32).toString("base64url"), clientId: await clientId(at, known), next };
+  const flow: Flow = { state: randomBytes(16).toString("base64url"), verifier: randomBytes(32).toString("base64url"), clientId: (await register(at, known)).id, next, instance: at.instance };
   const url = new URL(known.authorization_endpoint);
-  const asked = { response_type: "code", client_id: flow.clientId, redirect_uri: callback(at), state: flow.state, code_challenge: createHash("sha256").update(flow.verifier).digest("base64url"), code_challenge_method: "S256", resource: resource(at) };
+  const asked = { response_type: "code", client_id: flow.clientId, redirect_uri: callback(at), state: flow.state, code_challenge: createHash("sha256").update(flow.verifier).digest("base64url"), code_challenge_method: "S256", resource: resource(at), ...(method ? { login_method: method } : {}), ...(invitation ? { invitation } : {}) };
   for (const [name, value] of Object.entries(asked)) url.searchParams.set(name, value);
   return { url: url.toString(), flow };
 }
