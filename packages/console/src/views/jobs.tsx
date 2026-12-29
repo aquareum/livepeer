@@ -133,6 +133,13 @@ export function JobsView({ jobs: listed, filter, onFilter, waiting, people, mode
     read(id);
   };
 
+  // An address that names one job, as a square in the chat does, opens it.
+  const sought = jobs.length === 1 && jobs[0]?.id === filter.search ? filter.search : null;
+  useEffect(() => {
+    if (sought) toggle(sought);
+    // Once for each job named. After that the row is theirs to close.
+  }, [sought]);
+
   const onCancel = async () => {
     if (!asking) return;
     const { id, app } = asking;

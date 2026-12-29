@@ -9,7 +9,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 
 import { askChatAction, deleteChatAction } from "@/lib/console-chat/actions";
-import { activityHref, jobsHref } from "@/lib/operator/list-href";
+import { activityHref, jobHref, jobsHref } from "@/lib/operator/list-href";
 import { approveProposalAction, closeFindingAction, createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 
 export function ConsoleLink({ href, scroll = true, ...props }: ConsoleLinkProps) {
@@ -56,6 +56,7 @@ export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account
             earlier: () => readChat(`${CHAT}/earlier`),
             href: CHAT,
             go: (href) => router.push(href),
+            jobHref,
             tile: (generation) => <GenerationTile generation={generation} />,
             library,
           }

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { When } from "../components/when";
 import { useChat, type ChatState } from "./chat-state";
-import { Skyline } from "./skyline";
+import { Skyline, SkylineKey } from "./skyline";
 import { todayWords, type Lit } from "./week";
 
 interface Idea {
@@ -393,7 +393,8 @@ export function Chat({ beside = false }: { beside?: boolean }) {
           {empty ? (
             <div className={cn("flex flex-1 flex-col justify-end", beside ? "px-3" : "px-4 md:px-6")}>
               {/* On a phone and beside a page the week is over the words, and the field is at the foot from the start. */}
-              <Skyline week={week} lit={lit} className={cn("mb-6 max-h-[190px] min-h-[72px] flex-1", beside ? "mx-2" : "md:hidden")} />
+              <Skyline week={week} lit={lit} className={cn("max-h-[190px] min-h-[72px] flex-1", beside ? "mx-2" : "md:hidden")} />
+              <SkylineKey week={week} lit={lit} className={cn("mb-5 mt-3 min-h-9 px-2 [&>div>span:first-child]:w-full", !beside && "md:hidden")} />
               <div className={cn("mx-auto w-full max-w-[720px]", !beside && "md:text-center")}>
                 <motion.p initial={{ opacity: 0, y: 10, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.5, ease: EASE_OUT_EXPO }} className={cn("font-semibold tracking-[-0.022em]", beside ? "px-2 text-[22px] leading-[30px]" : "text-[36px] leading-[44px] max-md:px-2 max-md:text-[28px] max-md:leading-9")}>What do you need?</motion.p>
                 <p className={cn("min-h-6 text-muted-foreground transition-opacity duration-500", week ? "opacity-100" : "opacity-0", beside ? "mb-2 px-2 text-[13px] leading-6" : "mt-1 text-[15px] leading-6 max-md:mb-2 max-md:px-2 md:mb-7")}>{week ? todayWords(week) : null}</p>
@@ -433,7 +434,8 @@ export function Chat({ beside = false }: { beside?: boolean }) {
             <div className="flex flex-col px-4 pb-4 pt-3 text-center md:flex-[1.5] md:px-6 md:pb-5 md:pt-0">
               <div className="mx-auto hidden w-full max-w-[760px] md:block">{chips}</div>
               <div className="md:mt-5">{pays}</div>
-              <Skyline week={week} lit={lit} named className="mt-auto hidden h-[clamp(120px,27vh,280px)] pt-8 md:block [&>div:first-child]:h-[calc(100%-26px)]" />
+              <Skyline week={week} lit={lit} named onOpen={(job) => chat.go(chat.jobHref(job))} className="mt-auto hidden h-[clamp(120px,27vh,280px)] pt-8 md:block [&>div:first-child]:h-[calc(100%-26px)]" />
+              <SkylineKey week={week} lit={lit} className="mt-3 hidden md:block [&>div]:justify-center" />
             </div>
           ) : null}
         </div>

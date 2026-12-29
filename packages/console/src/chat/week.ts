@@ -71,3 +71,26 @@ export function todayWords(week: Week): string {
   const parts = [`${today.length} ${today.length === 1 ? "job" : "jobs"} today`, ...(count("failed") ? [`${count("failed")} failed`] : []), ...(count("running") ? [`${count("running")} running now`] : [])];
   return `${parts.join(", ")}.`;
 }
+
+/** What is lit, in a line under the squares: "32 jobs failed this week". */
+export function litWords(week: Week, lit: Exclude<Lit, null>): string {
+  const from = week.days[0] ?? 0;
+  const about = week.jobs.filter((job) => job.at >= from && isLit(job, lit, week.top));
+  const jobs = `${about.length} ${about.length === 1 ? "job" : "jobs"}`;
+  switch (lit) {
+    case "failed":
+      return about.length === 0 ? "No jobs failed this week" : `${jobs} failed this week`;
+    case "top":
+      return week.top === null ? "Nobody has spent anything this week" : `${jobs} from ${week.top}, who spent the most`;
+    case "now": {
+      const running = about.filter(({ state }) => state === "running").length;
+      const parts = [...(running > 0 ? [`${running} running`] : []), ...(about.length > running ? [`${about.length - running} waiting`] : [])];
+      return parts.length === 0 ? "Nothing is running or waiting" : `${parts.join(", ")} right now`;
+    }
+    case "video":
+    case "image": {
+      const kind = lit === "video" ? "video" : "picture";
+      return about.length === 0 ? `No ${kind} jobs this week` : `${about.length} ${kind} ${about.length === 1 ? "job" : "jobs"} this week`;
+    }
+  }
+}

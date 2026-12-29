@@ -712,6 +712,8 @@ const FLOWS = [
       await page.getByRole("list", { name: "Agents" }).getByRole("button", { name }).click();
       await page.getByRole("button", { name: "Remove from the team" }).click();
       await page.getByRole("button", { name: "Remove", exact: true }).click();
+      // While it is open the list behind it is hidden, which would pass for the agent being gone.
+      await page.getByRole("dialog").waitFor({ state: "detached" });
       await page.getByRole("list", { name: "Agents" }).getByRole("listitem").filter({ hasText: name }).waitFor({ state: "detached" });
       if ((await ask("status")) !== 401) throw new Error("its key worked after it was removed");
     },

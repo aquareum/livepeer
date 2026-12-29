@@ -24,6 +24,8 @@ export interface ConsoleChatProps {
   /** The chat's own page, and how it is opened. */
   href: string;
   go: (href: string) => void;
+  /** Where one job is seen, given its id. */
+  jobHref: (id: string) => string;
   /** Something made here, from waiting to finished. */
   tile: (generation: Generation) => ReactNode;
   /** Where what is made here is kept. Null where people have no Studio. */
@@ -164,7 +166,7 @@ export function ChatProvider({ chat, pathname, children }: { chat: ConsoleChatPr
   );
 
   const value = useMemo<ChatState | null>(
-    () => chat && { earlier: chat.earlier, remove: chat.remove, href: chat.href, go: chat.go, tile: chat.tile, library: chat.library, conversation, generations, sending, busy: sending !== null || answering, week, readWeek, opening, error, send, open, fresh, beside, setBeside, ideas, setIdeas },
+    () => chat && { earlier: chat.earlier, remove: chat.remove, href: chat.href, go: chat.go, jobHref: chat.jobHref, tile: chat.tile, library: chat.library, conversation, generations, sending, busy: sending !== null || answering, week, readWeek, opening, error, send, open, fresh, beside, setBeside, ideas, setIdeas },
     [chat, conversation, generations, sending, answering, week, readWeek, opening, error, send, open, fresh, beside, ideas],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;

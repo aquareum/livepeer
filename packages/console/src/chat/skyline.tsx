@@ -1,9 +1,10 @@
 "use client";
 
 import { cn } from "@livepeer/ui";
+import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { fit, isLit, type Lit, type Square, type Week } from "./week";
+import { fit, isLit, litWords, type Lit, type Square, type Week, type WeekJob } from "./week";
 
 const CLOCK = new Intl.DateTimeFormat("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
 const DAY = new Intl.DateTimeFormat("en-US", { weekday: "short" });
@@ -12,6 +13,9 @@ const FALL_MS = 620;
 const SPREAD_MS = 620;
 const REST = 0.78;
 const DIMMED = 0.2;
+
+/** How wide a square is, with the gap beside it left out. */
+const sizeOf = (pitch: number) => pitch - Math.max(2, Math.round(pitch * 0.2));
 
 /** Whether the squares have fallen once since the page was loaded. After that they are simply there. */
 let fallen = false;
@@ -28,6 +32,8 @@ export interface SkylineProps {
   jobs?: ReadonlySet<string> | null;
   /** Names the days along the ground, and says what a square is under the pointer. */
   named?: boolean;
+  /** What pressing a square opens, given its job. Only where squares are named. */
+  onOpen?: (job: string) => void;
   className?: string;
 }
 
@@ -35,7 +41,7 @@ export interface SkylineProps {
  * The last seven days, a square a job, stacked where its time falls and coloured by what it made. Squares light and dim
  * as a question is about them. It only shows what the words beside it say, so a screen reader is told nothing of it.
  */
-export function Skyline({ week, lit = null, jobs = null, named = false, className }: SkylineProps) {
+export function Skyline({ week, lit = null, jobs = null, named = false, onOpen, className }: SkylineProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState<{ width: number; height: number } | null>(null);
   const [under, setUnder] = useState<{ square: Square; x: number; y: number } | null>(null);
@@ -63,7 +69,7 @@ export function Skyline({ week, lit = null, jobs = null, named = false, classNam
     pen.setTransform(ratio, 0, 0, ratio, 0, 0);
     const colour = colours(node);
     const { pitch, columns, squares } = laid;
-    const size = pitch - Math.max(2, Math.round(pitch * 0.2));
+    const size = sizeOf(pitch);
     const radius = Math.max(1, size * 0.18);
     const left = (box.width - columns * pitch + (pitch - size)) / 2;
     const falls = !fallen && !still && squares.length > 0;
@@ -139,7 +145,8 @@ export function Skyline({ week, lit = null, jobs = null, named = false, classNam
   return (
     <div aria-hidden className={cn("relative", className)}>
       <div className="relative h-full">
-        <canvas ref={canvas} onPointerMove={point} onPointerLeave={() => setUnder(null)} className="block size-full" />
+        <canvas ref={canvas} onPointerMove={point} onPointerLeave={() => setUnder(null)} onClick={() => under && onOpen?.(under.square.job.id)} className={cn("absolute inset-0 block size-full", under && onOpen && "cursor-pointer")} />
+        {under && laid ? <span className="pointer-events-none absolute -translate-x-1/2 rounded-[3px] ring-[1.5px] ring-foreground" style={{ left: under.x, top: under.y + laid.pitch - sizeOf(laid.pitch), width: sizeOf(laid.pitch), height: sizeOf(laid.pitch) }} /> : null}
         {under && box ? (
           <div className="pointer-events-none absolute z-10 w-max -translate-x-1/2 -translate-y-full rounded-field border border-hairline bg-popover px-2.5 py-1.5 text-[12px] leading-[17px] shadow-float" style={{ left: Math.min(box.width - 110, Math.max(110, under.x)), top: under.y - 6 }}>
             <span className="block text-popover-foreground">{under.square.job.model}</span>
@@ -151,6 +158,39 @@ export function Skyline({ week, lit = null, jobs = null, named = false, classNam
         <div className="mt-2.5 grid h-4 grid-cols-7 text-center text-[11px] leading-4 text-subtle-foreground">
           {(week?.days.slice(0, 7) ?? []).map((day, index) => <span key={day}>{index === 6 ? "Today" : DAY.format(day + 43_200_000)}</span>)}
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+const KINDS = [
+  { name: "Video", colour: "var(--makes-video)", has: (job: WeekJob) => job.makes === "video" },
+  { name: "Picture", colour: "var(--makes-image)", has: (job: WeekJob) => job.makes === "image" },
+  { name: "Audio", colour: "var(--makes-audio)", has: (job: WeekJob) => job.makes === "audio" },
+  { name: "Other", colour: "var(--subtle-foreground)", has: (job: WeekJob) => job.makes === "text" || job.makes === "other" },
+] as const;
+
+/** What a square is, and what its colours mean. While a question lights some of them it says which. */
+export function SkylineKey({ week, lit, className }: { week: Week | null; lit: Lit; className?: string }) {
+  const kinds = week ? KINDS.filter(({ has }) => week.jobs.some(has)) : [];
+  return (
+    <div aria-hidden className={cn("min-h-[18px] text-[12px] leading-[18px] text-muted-foreground", className)}>
+      {week && week.jobs.length > 0 ? (
+        <motion.div key={lit ?? "all"} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }} className="flex flex-wrap items-center gap-x-3.5">
+          {lit ? (
+            <span>{litWords(week, lit)}</span>
+          ) : (
+            <>
+              <span>Each square is a job</span>
+              {kinds.map(({ name, colour }) => (
+                <span key={name} className="inline-flex items-center gap-1.5">
+                  <span className="size-2 rounded-[2px] opacity-80" style={{ background: colour }} />
+                  {name}
+                </span>
+              ))}
+            </>
+          )}
+        </motion.div>
       ) : null}
     </div>
   );

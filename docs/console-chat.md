@@ -65,6 +65,9 @@ squares fall into place once per visit. A quiet week is drawn with larger square
 readers, since the line under the heading and the answer say the same in words. Asked for less motion, all of it is
 simply there.
 
+A line under the squares says that each is a job and names the colours. While a question lights some, it says which:
+"32 jobs failed this week". Pointing at a square names its model, who asked and when, and pressing it opens that job.
+
 The field suggests three other questions in turn, once, and then rests. In a conversation it says "Ask a follow-up".
 
 ## 6. Not known yet

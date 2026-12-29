@@ -1,4 +1,4 @@
-import { fit, isLit, stack, todayWords, type Week, type WeekJob } from "@livepeer/console";
+import { fit, isLit, litWords, stack, todayWords, type Week, type WeekJob } from "@livepeer/console";
 import { describe, expect, it } from "vitest";
 
 const DAY = 86_400_000;
@@ -25,6 +25,15 @@ describe("the week as a skyline", () => {
     expect(isLit(job("a", 0, { state: "waiting" }), "now", "Jo")).toBe(true);
     expect(isLit(job("a", 0, { who: "Sam" }), "top", "Jo")).toBe(false);
     expect(isLit(job("a", 0), "image", "Jo")).toBe(false);
+  });
+
+  it("says what is lit", () => {
+    const jobs = [job("a", 0, { state: "failed" }), job("b", 1, { makes: "image", who: "Sam" }), job("c", 2, { state: "running" }), job("d", 3, { state: "waiting" })];
+    expect(litWords(week(jobs), "failed")).toBe("1 job failed this week");
+    expect(litWords(week(jobs), "top")).toBe("3 jobs from Jo, who spent the most");
+    expect(litWords(week(jobs), "now")).toBe("1 running, 1 waiting right now");
+    expect(litWords(week(jobs), "image")).toBe("1 picture job this week");
+    expect(litWords(week([]), "now")).toBe("Nothing is running or waiting");
   });
 
   it("says today in a line", () => {
