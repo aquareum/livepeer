@@ -200,10 +200,17 @@ extra defence.
 
 **The console's chat** (`docs/console-chat.md`)
 
-- It reads and changes nothing. What it may read is a set list, and each read holds the reader token whatever the
+- It changes nothing by itself. What it may read is a set list, and each read holds the reader token whatever the
   person's role. It has no tool for keys, the wallet, the server or a command.
-- Names and labels in what it reads can be anyone's words, so once a turn has read something it can't start a
-  video or a picture. One is only ever made after a price is shown and the person says yes, from their own budget.
+- It can offer a change from the same list an agent may propose from, and a person makes it by pressing its button or
+  typing yes. The change is said in our words with names we looked up. The browser sends which message, never the change, which is
+  read from that person's own stored chat. Their role, and a recent sign-in where the change needs one, are checked as
+  they press. It is made once, within a day, only while it is the newest thing said, and is on the record under their name.
+- Someone whose role doesn't allow it can send it to the owners instead, 10 in 24 hours, which changes nothing until
+  one approves it with their own role and sign-in. An agent on the team that lists findings
+  sees the change and the id it is for, as with any proposal, but not who asked or in what words.
+- Names and labels in what it reads can be anyone's words, so once a turn has read something it can't offer a
+  change, a video or a picture. One is only ever made after a price is shown and the person says yes, from their own budget.
 - The GPU operator that runs the language model sees the question, people's names, what they spent and why jobs failed.
   It is never sent an email address, a prompt, a result, a key, or a GPU operator's own error text.
 - Answers are paid by an account of their own, given $5 out of Funding at a time and at most once a day.

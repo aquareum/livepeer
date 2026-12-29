@@ -2,15 +2,15 @@
 
 import { ActivityView, ConsoleShell, type ConsoleChatProps, JobsView, UsersView, type ActivityViewProps, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
-import { GenerationTile } from "@livepeer/user-app";
+import { GenerationTile, downloadName } from "@livepeer/user-app";
 import type { Brand } from "@livepeer/ui";
 import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 
-import { askChatAction, deleteChatAction } from "@/lib/console-chat/actions";
+import { askChatAction, declineChatChangeAction, deleteChatAction, sendChatChangeAction } from "@/lib/console-chat/actions";
 import { activityHref, jobHref, jobsHref } from "@/lib/operator/list-href";
-import { approveProposalAction, closeFindingAction, createPersonInvitationAction, revokePersonInvitationAction } from "@/lib/operator/actions";
+import { approveProposalAction, closeFindingAction, createPersonInvitationAction, makeChatChangeAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 
 export function ConsoleLink({ href, scroll = true, ...props }: ConsoleLinkProps) {
   // Studio is another app, so its pages are opened and not fetched into this one.
@@ -59,6 +59,11 @@ export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account
             jobHref,
             tile: (generation) => <GenerationTile generation={generation} />,
             library,
+            file: (generation) => {
+              const href = generation.video ?? generation.image;
+              return href ? { href, name: downloadName({ words: generation.request.prompt, video: generation.video !== null }) } : null;
+            },
+            change: { make: makeChatChangeAction, decline: declineChatChangeAction, send: sendChatChangeAction },
           }
         : null,
     [chat, library, router],

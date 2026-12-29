@@ -17,7 +17,7 @@ import { namesOf } from "./users";
 const MODELS: ReadonlySet<string> = new Set(["updateCapability", "operator_set_capability", "operator_set_capability_enabled"]);
 const TO_A_PERSON: ReadonlySet<string> = new Set(["setUserStatus", "assignPlan", "topUpUser", "setOperatorRole", "removeOperator", "operator_set_user_status", "operator_assign_plan", "operator_top_up_user", "operator_add_operator", "operator_set_operator_role", "operator_remove_operator"]);
 /** Made to a model, a person or a job, which only what was proposed says. */
-const BY_AN_AGENT: ReadonlySet<string> = new Set(["agent_change", "approveProposal", "operator_approve_proposal", "decline_proposal"]);
+const BY_AN_AGENT: ReadonlySet<string> = new Set(["agent_change", "chat_change", "approveProposal", "operator_approve_proposal", "decline_proposal"]);
 
 const under = (page: string, id: string) => `${page}/${encodeURIComponent(id)}`;
 

@@ -98,7 +98,7 @@ const engineUp = async (alerts: ReturnType<typeof setup>["alerts"]) => {
 };
 
 describe("what an agent on the team found", () => {
-  const found = { agent: "Night watch", title: "Eight <b>video</b> jobs failed at one GPU operator", proposal: null };
+  const found = { agent: "Night watch", by: "agent" as const, title: "Eight <b>video</b> jobs failed at one GPU operator", proposal: null };
 
   it("goes to the webhook and to whoever asked for it by email, as the agent's words, and to no phone", async () => {
     const { alerts, enrol, sent, emails, emailed, calls, receiver, mail, team } = setup();
@@ -123,7 +123,7 @@ describe("what an agent on the team found", () => {
     receiver.connected = mail.connected = true;
     await team.add(sam, "owner", "setup");
     await emails.choose(sam.userId, ["agent_finding"]);
-    alerts.agentFound({ agent: "Night watch", title: "300 jobs in 10 minutes.", proposal: { change: "suspend_account", target: "usr_ines", amount: null, asks: "suspend Inés Castellanos", did: "suspended Dana", effect: "", decision: null } });
+    alerts.agentFound({ agent: "Night watch", by: "agent", title: "300 jobs in 10 minutes.", proposal: { change: "suspend_account", target: "usr_ines", amount: null, asks: "suspend Inés Castellanos", did: "suspended Dana", effect: "", decision: null } });
     await alerts.settled();
     expect(emailed[0]?.message.subject).toBe("Livepeer: Night watch wants to suspend an account");
     expect(emailed[0]?.message.text).toContain("It says: 300 jobs in 10 minutes. Nothing changes until someone approves it.");

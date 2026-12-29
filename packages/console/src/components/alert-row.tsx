@@ -3,7 +3,7 @@
 import { PROPOSALS } from "@livepeer/api-client/proposals";
 import type { AgentFinding, AgentProposalChange, ServiceAlert } from "@livepeer/api-client";
 import { Button, Sheet, cn } from "@livepeer/ui";
-import { Ban, Bot, Check, Clock, Flag, KeyRound, Percent, Power, PowerOff, ServerCrash, TriangleAlert, UserCheck, UserX, WalletMinimal, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Check, Clock, Flag, KeyRound, Percent, Power, PowerOff, ServerCrash, TriangleAlert, UserCheck, UserRound, UserX, WalletMinimal, type LucideIcon } from "lucide-react";
 import { useState, type ComponentType } from "react";
 
 import type { ConsoleLinkProps } from "../shell/console-shell";
@@ -11,7 +11,7 @@ import { useOperatorCan } from "../shell/role";
 import { span } from "./format";
 import { Ago } from "./when";
 
-/** Something that needs someone on the team, or did: wrong with the service, or found by one of the team's agents. */
+/** Something that needs someone on the team, or did: wrong with the service, found by one of the team's agents, or asked for in Chat. */
 export type ConsoleAlert = {
   id: string;
   title: string;
@@ -64,7 +64,9 @@ function Ending({ finding, at }: { finding: AgentFinding; at: string }) {
   return <>{finding.proposal?.decision ? DECIDED[finding.proposal.decision] : "Done"} {finding.closed_by ? `by ${finding.closed_by} ` : ""}<Ago at={at} /></>;
 }
 
-const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+const authorIcon = ({ by }: AgentFinding): LucideIcon => (by === "person" ? UserRound : Bot);
+
+export const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 const ROW = "flex w-full items-start gap-3 text-left outline-none transition-colors duration-150 hover:bg-hover focus-visible:bg-hover";
 
@@ -84,7 +86,7 @@ export function AlertRow({ alert, Link, onOpen, onFollow, onDone, busy = false, 
   className?: string;
 }) {
   const over = alert.ended_at !== null;
-  const { icon: Icon, name } = alert.from === "agent" ? { icon: Bot, name: alert.finding.agent } : ABOUT[alert.kind];
+  const { icon: Icon, name } = alert.from === "agent" ? { icon: authorIcon(alert.finding), name: alert.finding.agent } : ABOUT[alert.kind];
   const proposal = alert.from === "agent" ? alert.finding.proposal : null;
   const quick = alert.from === "agent" && !proposal && !over && onDone ? onDone : null;
   const body = (
@@ -129,7 +131,7 @@ export function AlertRow({ alert, Link, onOpen, onFollow, onDone, busy = false, 
 }
 
 /** Each change an agent can propose: its picture, and what the button that makes it says before, during and after. */
-const CHANGE: Record<AgentProposalChange, { icon: LucideIcon; ask: string; doing: string; done: string }> = {
+export const CHANGE: Record<AgentProposalChange, { icon: LucideIcon; ask: string; doing: string; done: string }> = {
   switch_model_off: { icon: PowerOff, ask: "Switch off", doing: "Switching off…", done: "Switched off" },
   switch_model_on: { icon: Power, ask: "Switch on", doing: "Switching on…", done: "Switched on" },
   set_markup: { icon: Percent, ask: "Set markup", doing: "Setting…", done: "Markup set" },
@@ -151,6 +153,7 @@ export function FindingSheet({ finding, open, onOpenChange, answers }: { finding
   const proposal = finding?.proposal ?? null;
   const waiting = proposal !== null && !proposal.decision;
   const Mark = proposal ? CHANGE[proposal.change].icon : null;
+  const Author = finding ? authorIcon(finding) : Bot;
   return (
     <Sheet
       open={open}
@@ -163,7 +166,7 @@ export function FindingSheet({ finding, open, onOpenChange, answers }: { finding
         <>
           {proposal ? (
             <div className="mt-1 rounded-card bg-muted p-4">
-              <p className="flex items-center gap-2 text-caption text-muted-foreground"><Bot aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="truncate">{finding.agent}</span><span className="ml-auto shrink-0 text-subtle-foreground"><Ago at={finding.created_at} /></span></p>
+              <p className="flex items-center gap-2 text-caption text-muted-foreground"><Author aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /><span className="truncate">{finding.agent}</span><span className="ml-auto shrink-0 text-subtle-foreground"><Ago at={finding.created_at} /></span></p>
               <p className="mt-3 break-words text-body font-medium">{finding.title}</p>
               <p className="mt-1 max-h-[32dvh] overflow-y-auto whitespace-pre-line break-words text-body text-muted-foreground">{finding.detail}</p>
             </div>

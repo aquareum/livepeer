@@ -121,6 +121,11 @@ const filledIn = (words: string, it: Made["it"]): ReadonlyArray<string | Named> 
   const found = /\ban? (?:model|account)\b/.exec(words);
   return found ? [words.slice(0, found.index), it(found[0]), words.slice(found.index + found[0].length)] : [words];
 };
+/** A change told by what was written of it: "switched off a model". */
+const madeWords: Words["say"] = ({ it, detail }) => {
+  const [, verb = "changed", rest = "something"] = /^(\w+(?: (?:on|off)\b)?) (.*)$/.exec(detail ?? "") ?? [];
+  return { did: [verb, "change"], rest: filledIn(rest, it) };
+};
 const answered = (past: string, tried: string, start: RegExp): Words => ({
   kind: "agents",
   say: ({ it, detail }) => {
@@ -181,7 +186,9 @@ export const ACTIVITY_WORDS: Readonly<Record<string, Words>> = {
   addTeamAgent: agentAdded, operator_add_team_agent: agentAdded, setTeamAgentPaused: agentStanding, operator_set_team_agent_status: agentStanding,
   setTeamAgentPermissions: agentMay, operator_set_team_agent_permissions: agentMay, replaceTeamAgentKey: agentKey, operator_replace_team_agent_key: agentKey,
   removeTeamAgent: agentRemoved, operator_remove_team_agent: agentRemoved,
-  agent_change: { kind: "agents", say: ({ it, detail }) => { const [, verb = "changed", rest = "something"] = /^(\w+(?: (?:on|off)\b)?) (.*)$/.exec(detail ?? "") ?? []; return { did: [verb, "change"], rest: filledIn(rest, it) }; } },
+  agent_change: { kind: "agents", say: madeWords },
+  makeChatChange: simple("service", "made", "make", "a change from Chat"),
+  chat_change: { kind: "service", say: madeWords },
   approveProposal: approved, operator_approve_proposal: approved, decline_proposal: answered("declined", "decline", /: declined to /),
   closeFinding: doneWith, operator_close_finding: doneWith,
 
@@ -224,7 +231,7 @@ export function storyOf(entry: OperatorAuditEntry, names: Names): Story {
   const about = entry.target ? (names.get(entry.target) ?? null) : null;
   // One an agent was behind says what was tried after "failed: ", not why it failed.
   const tried = failure !== null && /^.+: approved to /.test(failure) ? failure : null;
-  const byAgent = operation === "agent_change" && failure !== null;
+  const byAgent = (operation === "agent_change" || operation === "chat_change") && failure !== null;
   const detail = failure === null ? entry.detail : tried;
   const made: Made = { it: (otherwise) => about ?? otherwise, detail, names, target: entry.target };
   const said: Said = byAgent ? { did: ["", ""], rest: filledIn(failure, made.it) } : words ? words.say(made) : { did: ["made", "make"], rest: [`a change: ${plainly(operation)}`] };
@@ -245,7 +252,7 @@ export function storyOf(entry: OperatorAuditEntry, names: Names): Story {
   };
 }
 
-const PROPOSED: ReadonlySet<string> = new Set(["agent_change", "approveProposal", "operator_approve_proposal", "decline_proposal"]);
+const PROPOSED: ReadonlySet<string> = new Set(["agent_change", "chat_change", "approveProposal", "operator_approve_proposal", "decline_proposal"]);
 
 /** What an agent's change was really to, so that its mark says that. It is still found under agents. */
 const changedByAgent = (operation: string, detail: string | null): ActivityKind | null => (!PROPOSED.has(operation) || !detail ? null : /\$/.test(detail) ? "money" : /\ban account\b/.test(detail) ? "people" : /\ba (?:model|job)\b/.test(detail) ? "service" : null);

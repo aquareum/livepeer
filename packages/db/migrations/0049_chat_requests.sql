@@ -1,0 +1,1 @@
+ALTER TABLE "team_agent_findings" ADD COLUMN "by_person" boolean DEFAULT false NOT NULL;

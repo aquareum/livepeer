@@ -145,6 +145,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Developers | With no user app: see the credit balance on the first page, with a link to Usage | `getCreditBalance` | Not on mobile |
 | Operator · Chat | Ask a question on the Chat page, or beside Jobs, Costs, Models, Compute or System from Ask | `createConversation` / `sendMessage` with a `desk` (`askChatAction`), then `getConversation`. What it looks up: `listJobs`, `listActors`, `getCostSummary`, `getAccountCosts`, `provider.budgets.getAllocation`, `getEngineHealth`, `listComputeOperators`, and the models list | Not on mobile |
 | Operator · Chat | Say yes to a video or a picture at the price shown, or change it first | `sendMessage`, then `getGeneration` | Not on mobile |
+| Operator · Chat | Make a change the chat offers, by its button or by typing yes, or turn it down | `settleChange`, then `updateCapabilitySetting`, `setActorStatus`, `topUpAllocation` or `cancelGeneration` as the change needs (`makeChatChangeAction`, `declineChatChangeAction`) | Not on mobile |
+| Operator · Chat | Send a change to the owners where the person's role doesn't allow it | `agentFindings().request`, `settleChange` (`sendChatChangeAction`) | Not on mobile |
+| Operator · Chat | Download a video or picture it made, where Studio is off | Client only: the file's own address | Not on mobile |
 | Operator · Chat | See the last seven days of jobs, what a square is under the pointer, and open its job | `listJobs`, `listActors`, `getAccountCosts` (`/console/chat/week`), then `getJobDetail` on Jobs | Not on mobile |
 | Operator · Chat | Open a job in an answer, or everything the answer is about on its own page | A link: Jobs, Costs, Models or Compute | Not on mobile |
 | Operator · Chat | Open or delete an earlier chat | `listConversations`, `getConversation`, `deleteConversation`, for the console's chats | Not on mobile |
@@ -266,7 +269,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Team | Remove an agent, confirmed in a sheet | `operator_remove_team_agent` (`removeTeamAgentAction`); owners only | Not on mobile |
 | Console · every page | See behind the bell what is wrong now and what the agents on the team found | `operator_list_service_alerts` and `operator_list_findings`, through `openAlerts` at `/console/alerts/open`; any role | Status shows what is wrong now |
 | Operator · Alerts | See every open alert, and those of the last 90 days that are over | The same two, through `openAlerts` and `doneAlerts`; any role | Not on mobile |
-| Console · the bell, and Alerts | Approve a change an agent on the team proposes, in its sheet. It is made at once | `operator_approve_proposal` (`approveProposalAction`); whoever may make the change themselves | Not on mobile |
+| Console · the bell, and Alerts | Approve a change an agent on the team proposes, or one someone asked for in Chat, in its sheet. It is made at once | `operator_approve_proposal` (`approveProposalAction`); whoever may make the change themselves | Not on mobile |
 | Console · the bell, and Alerts | Decline a change an agent proposes | `operator_close_finding` (`closeFindingAction`); owners and members | Not on mobile |
 | Console · the bell, and Alerts | Mark something an agent found as done, for everyone | `operator_close_finding` (`closeFindingAction`); owners and members | Not on mobile |
 | Set up this instance (`/setup`) | Become the owner of an instance nobody runs yet | `claimInstanceAction` (`operators().claim`), offered while `firstOwnerOpen` | Not on mobile |

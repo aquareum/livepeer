@@ -189,6 +189,9 @@ Stripe, Vercel and AWS let an agent change something: reading is its own to do, 
 - **Not asked twice.** The same change is refused while it waits, and for 7 days after someone declined it.
 - **It ends after 7 days** if nobody answers. What was right a week ago may not be now.
 - The agent reads what became of it in `operator_list_findings`.
+- **People ask this way too.** Someone whose role doesn't allow a change can send it from the console's chat
+  (`docs/console-chat.md`, section 6). It is the same row with `by_person`, and reads "Ola Nilsen wants to switch off Text to
+  video". An agent that lists findings sees the change, but not who asked or in what words.
 - It is in `apps/web/lib/team-agents/proposals.ts` and `findings.ts`, and made by `apps/web/lib/operator/carry-out.ts`.
 
 ## 11. What an owner lets it do

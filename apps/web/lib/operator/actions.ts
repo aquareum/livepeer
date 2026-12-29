@@ -1,6 +1,6 @@
 "use server";
 
-import { OPERATOR_ROLES, PROPOSALS, readClearinghouseFunds } from "@livepeer/api-client";
+import { OPERATOR_ROLES, PROPOSALS, madeInPublic, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
 import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
@@ -14,6 +14,8 @@ import { headers } from "next/headers";
 import { clearSession } from "../auth/session";
 import type { Session } from "../auth/types";
 import { alertEmails, alertWebhooks } from "../alerts";
+import { consoleChat } from "../console-chat";
+import { CHANGE_ANSWERED, changeIn } from "../console-chat/offered";
 import { instance } from "../instance";
 import { afterLeavingTeam } from "../surfaces";
 import { moderation, resultReports } from "../moderation";
@@ -22,7 +24,7 @@ import { agentFindings } from "../team-agents/findings";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
-import { addMoney, explain, setAccountStatus } from "./carry-out";
+import { addMoney, carryOut, explain, setAccountStatus } from "./carry-out";
 import { readCardPayment, startCardPayment } from "./cards";
 import { change, finishPausedChange, type AskAgain } from "./change";
 import { arbitrum, chooseFirstLimit, chooseTopUp, ownClearinghouse, readTakingBack, readTopUp, startPayments, takeEthBack } from "./clearinghouse";
@@ -39,7 +41,7 @@ import { newAccountsChosen } from "../builder-keys";
 import { origin } from "../origin";
 import { personInvitationRows } from "./invitations";
 import { reportsForConsole } from "./reports";
-import { noteDetail } from "../operator-devices/recording";
+import { FAILED, noteDetail } from "../operator-devices/recording";
 import { currentSettings, resetSettings, saveSettings, settingsChange } from "./settings";
 import { settingsStore } from "./settings-store";
 import { sharedKeyRows } from "./shared-keys";
@@ -681,6 +683,26 @@ export const approveProposalAction = change("approveProposal", { doing: "Making 
   // It can have been to an account, a model or a job.
   revalidatePath("/console", "layout");
   return approved.ok ? { ok: true } : approved;
+});
+
+/**
+ * Makes a change the console's chat offered. What it is, and to what, is read from the conversation as the server keeps
+ * it: the browser says only which message was pressed on, and only someone's own chats can be named.
+ */
+export const makeChatChangeAction = change("makeChatChange", { doing: "Making the change", done: "The change is made." }, async (at: { chat: string; message: string }): Promise<{ ok: true } | { ok: false; error: string }> => {
+  const [chat, message] = [String(at.chat), String(at.message)];
+  const client = await consoleChat();
+  const offered = changeIn((await client.getConversation(chat)).data, message);
+  if (!offered) return { ok: false, error: CHANGE_ANSWERED };
+  const { session } = await requireOperator(PROPOSALS[offered.change].needs);
+  // Taken before it is carried out, so two presses at once make it once.
+  const taken = (await client.settleChange(chat, message, "made")).data;
+  if (!taken) return { ok: false, error: CHANGE_ANSWERED };
+  const made = await carryOut(await buildOperatorClient(), taken, `chat-${message}`);
+  if (!made.ok) await client.settleChange(chat, message, made.gone ? "gone" : "waiting");
+  await operatorAudit().write("change", actorOf(session), { operation: "chat_change", target: taken.target, detail: made.ok ? madeInPublic(taken) : `${FAILED}${proposalInPublic(taken)}` });
+  revalidatePath("/console", "layout");
+  return made.ok ? { ok: true } : { ok: false, error: made.error };
 });
 
 /** Closes something an agent on the team found, for everyone. Closing a proposal declines it. */

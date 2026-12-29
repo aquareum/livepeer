@@ -63,6 +63,7 @@ export function agentFindingsOver(db: Database, now: () => number, admin: () => 
     return rows.map((row) => ({
       id: row.id,
       agent: row.agentName,
+      by: row.byPerson ? "person" : "agent",
       title: row.title,
       detail: row.detail,
       created_at: row.createdAt.toISOString(),
@@ -138,6 +139,21 @@ export function agentFindingsOver(db: Database, now: () => number, admin: () => 
       const [ended = row] = done.ok ? [row] : await db.update(findings).set(done.gone ? { decision: "expired" } : { closedAt: null, decision: null }).where(eq(findings.id, row.id)).returning();
       await operatorAudit().write("change", { userId: agentId, name: row.agentName, deviceId: null, deviceName: null }, { operation: "agent_change", target: change.target, detail: done.ok ? madeInPublic(change) : `${FAILED}${proposalInPublic(change)}` });
       return (await shown([ended]))[0] ?? null;
+    },
+
+    async request(actor, { change, target, amount }, detail, id) {
+      await expire();
+      const at = now();
+      const row = await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('team_agent_findings'))`);
+        const [same] = await tx.select({ id: findings.id }).from(findings).where(and(isNull(findings.closedAt), eq(findings.change, change), eq(findings.target, target))).limit(1);
+        if (same) throw new FindingRefused("This was asked for already, and nobody has answered yet.", "already_reported");
+        const today = await tx.select({ id: findings.id }).from(findings).where(and(eq(findings.agentId, actor.userId), eq(findings.byPerson, true), gt(findings.createdAt, new Date(at - DAY_MS))));
+        if (today.length >= FINDINGS_PER_DAY) throw new FindingRefused(`You can ask for up to ${FINDINGS_PER_DAY} changes a day.`, "finding_limit");
+        const [made] = await tx.insert(findings).values({ id, agentId: actor.userId, agentName: line(actor.name), byPerson: true, title: "Asked in Chat", detail: lines(detail).slice(0, DETAIL_MAX), createdAt: new Date(at), change, target, amount }).returning();
+        return made;
+      });
+      return (await shown(row ? [row] : []))[0] as AgentFinding;
     },
 
     async close(actor, id) {

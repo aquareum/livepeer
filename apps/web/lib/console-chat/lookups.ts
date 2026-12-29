@@ -27,6 +27,7 @@ import { jobsHref } from "../operator/list-href";
 import { matchesJob } from "../operator/job-filter";
 import { actorNames } from "../operator/names";
 import { namesOf } from "../operator/users";
+import { plain } from "./plain";
 
 /** The most jobs the engine lists. */
 const WINDOW = 500;
@@ -37,8 +38,6 @@ const LISTED = 8;
 /** To the cent, as a sentence says it. Less than a cent is said in full. */
 const money = (usd: number): string => dollarWords(usd >= 0.01 ? Math.round(usd * 100) / 100 : usd);
 const many = (count: number, one: string, more = `${one}s`): string => `${count} ${count === 1 ? one : more}`;
-/** A name as the model is given it: short, on one line, and without an address. Emails never leave. */
-const plain = (name: string): string => name.replace(/[\s\u0000-\u001f]+/g, " ").replace(/@\S*/g, "").trim().slice(0, 60) || "someone";
 
 interface Period {
   days: 1 | 7 | 30;
