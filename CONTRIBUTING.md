@@ -9,7 +9,7 @@ commits. So every title follows [Conventional Commits](https://www.conventionalc
 type(scope): what changed
 ```
 
-- Lower-case after the colon, in the imperative, with no full stop: `feat(studio): hide modes the instance
+- Lower-case after the colon, in the imperative, with no full stop: `feat(web): hide modes the instance
   doesn't offer`.
 - The scope is optional; use one when the change sits in one area.
 - A `!` after the type or scope marks a breaking change, one an operator has to act on when upgrading:
