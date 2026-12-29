@@ -152,6 +152,7 @@ packages/user-app         User-app screens
 packages/console          The console's screens
 packages/cli              livepeer setup | doctor | upgrade | invite-operator | connect-engine | clearinghouse | grant-names
 deploy/                   Compose bundle and deploy templates
+brand/                    Livepeer's logo and its animations, how to use them, and the code that makes them
 docs/                     Brief, research, design brief, route map, architecture, data sources
 release.config.json       The GitHub organisation, registry and pinned engine/provider/signer versions
 ```

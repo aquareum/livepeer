@@ -1,0 +1,67 @@
+# The Livepeer logo
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/livepeer-logo-white.svg">
+  <img src="logo/livepeer-logo-black.svg" alt="Livepeer" width="535" height="60">
+</picture>
+
+A small creature and the name, drawn on one grid of squares. The creature is a screen on four legs, and its eyes
+are a pause button. When it winks, the eyes slide together into a play button.
+
+This is Livepeer's own logo. An instance shows the logo in its config, and nothing here changes that.
+
+## Which file
+
+| File | Use it |
+|---|---|
+| `logo/livepeer-logo-*.svg` | The creature and the name. The usual choice |
+| `logo/livepeer-wordmark-*.svg` | The name alone, where the creature would be too small or too much, such as a site's header |
+| `logo/livepeer-icon-*.svg` | The creature alone, where the name is already nearby, such as a profile picture |
+
+Each comes in white, for dark backgrounds, and black, for light ones.
+
+## Spacing
+
+- The creature is as tall as the letters. Don't enlarge it.
+- The gap between the creature and the L is 9 squares, three times the gap between letters. Any closer and the
+  creature reads as a letter: "Alivepeer".
+- Keep at least 8 squares clear on every side, the width of the L. The logo is 12 squares tall, so that is two
+  thirds of its height.
+
+## Sizes
+
+- The logo and the icon: 24px tall or more. The wordmark: 12px tall or more.
+- Prefer heights that divide by 12: 12, 24, 36, 48. Each square is then a whole number of pixels and every line is
+  equally thick. In between, some lines come out a pixel thicker than others. If a small logo needs another height,
+  draw it for that size and check it on 1x, 2x and 3x screens.
+
+## Colour
+
+- The logo is white or black, all one colour. Never green, and never a gradient, shadow or outline.
+- Want colour? Put it around the logo: a Livepeer green background, or a film behind it.
+- The one exception is a second of the network animation, below. Its last frame is white again.
+
+## The animations
+
+Both are 1920 by 1080 with sound, on a near-black background (`#080808`), and end on the finished logo.
+
+| File | What happens | Use it |
+|---|---|---|
+| `animation/livepeer-walk.mp4` (7 seconds) | The creature walks in along the letters, each playing a note, hops into place and winks a play button | Short, everyday spots: the end of a product video, a social post |
+| `animation/livepeer-walk-network.mp4` (8 seconds) | The same walk, then we zoom out: the creature is one of hundreds, and play spreads from one to the next | Bigger moments that should say what Livepeer is: a launch video, the start of a talk, an event screen |
+
+Avoid the network one in small spots, as the creatures get tiny. As play reaches each creature, its white splits
+into green, red and blue for a moment, as on an old colour television: separate colours make one picture, as
+separate peers make one network. In the walk, only the creature moves at the end, and the letters hold still.
+
+## Changing them
+
+The files are made by code. Change the code and run it again; don't edit the files by hand.
+
+```bash
+python3 brand/source/marks.py      # the SVG files, from the grid of squares
+python3 brand/source/animate.py    # both animations, picture and sound
+```
+
+`marks.py` needs only Python 3.10 or later. `animate.py` also needs numpy, Pillow and ffmpeg. The sound is made in
+`sound.py` from scratch, with no samples, so there is nothing to license.
