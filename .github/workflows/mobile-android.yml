@@ -101,6 +101,12 @@ jobs:
           disable-animations: true
           working-directory: apps/android
           script: ./gradlew connectedDebugAndroidTest
+      # Gradle says only that there were failing tests, and names a report that goes with the runner.
+      - name: Tests that failed, and why
+        if: failure()
+        run: |
+          find apps/android/app/build -name 'TEST-*.xml' -exec grep -h -B1 -A12 -E '<(failure|error)[ >]' {} + ||
+            echo "No test failed. Look at the step that did."
       - name: Instance log
         if: failure()
         run: tail -n 200 instance.log
