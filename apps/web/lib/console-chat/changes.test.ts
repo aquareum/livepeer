@@ -89,6 +89,10 @@ describe("a change the console's chat offers", () => {
     expect(await offer("switch_model_off", "switch off text to image")).toEqual({ change: { change: "switch_model_off", target: MODEL, amount: null, asks: "switch off Text to image", did: "switched off Text to image", effect: "Nobody can use it until it’s switched on again.", state: "waiting" } });
     expect(await offer("switch_model_on", "switch on text to image")).toEqual({ said: "Text to image is on already." });
     expect(await offer("set_markup", "set the markup on text to image to 1.6")).toMatchObject({ change: { amount: 1.6, effect: expect.stringContaining("$1.60 for every $1.00") } });
+    // The number a model's name ends on isn't the markup, unless it is said to be.
+    expect(await offer("set_markup", "set the markup on Wan 2.2")).toMatchObject({ ask: expect.stringContaining("What should the markup on Wan 2.2 be?") });
+    expect(await offer("set_markup", "set the markup on Wan 2.2 to 1.4")).toMatchObject({ change: { amount: 1.4 } });
+    expect(await offer("set_markup", "set the markup on Wan 2.2 to 2.2")).toMatchObject({ change: { amount: 2.2 } });
     expect(await offer("set_markup", "set the markup on text to image to 40")).toMatchObject({ ask: expect.stringContaining("40%") });
     expect(await offer("switch_model_off", "switch it off", "reply\n3 of 9 jobs failed. All were Text to image.")).toMatchObject({ change: { target: MODEL } });
     expect(await offer("switch_model_off", "switch it off")).toEqual({ ask: "Which model?" });

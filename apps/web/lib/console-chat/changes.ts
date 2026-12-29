@@ -90,6 +90,12 @@ export function markupIn(words: string): number | null {
   return number(/(?:^|\s)(\d+(?:\.\d+)?)x?\s*[.!]?$/i.exec(words.trim())?.[1]);
 }
 
+/** The words without a number at the end that is part of the model's name, so "the markup on Wan 2.2" isn't a markup of 2.2. After "to" it is one. */
+const withoutNamed = (words: string, { id, name, also }: Candidate): string => {
+  const parts = new Set([name, id, ...also].flatMap((each) => (each ? spaced(each).trim().split(" ") : [])));
+  return words.replace(/(\S+)\s+(\d+(?:\.\d+)?)\s*[.!?]?\s*$/, (all, before: string, last: string) => (parts.has(last) && !/^(?:to|at|=)$/i.test(before) ? before : all));
+};
+
 const money = (amount: number): string => `$${amount.toFixed(2)}`;
 
 const ALREADY: Readonly<Record<AgentProposalChange, (name: string) => string>> = {
@@ -118,7 +124,7 @@ export async function offerChange(client: OperatorClient, change: AgentProposalC
   }
 
   const { id, name } = found.one;
-  const amount = change === "add_credit" ? dollarsIn(words) : change === "set_markup" ? markupIn(words) : null;
+  const amount = change === "add_credit" ? dollarsIn(words) : change === "set_markup" ? markupIn(withoutNamed(words, found.one)) : null;
   if (amount === "credits") return { ask: `How much is that in dollars? I add to ${name}’s budget in dollars.` };
   if (takesAmount(change) && amount === null) return { ask: change === "add_credit" ? `How many dollars should I add to ${name}?` : `What should the markup on ${name} be? 1.4 adds 40% to what it costs you.` };
   if (change === "add_credit" && ((amount ?? 0) < 0.01 || (amount ?? 0) > CREDIT_MAX_USD)) return { said: `I can add from ${money(0.01)} to ${money(CREDIT_MAX_USD)} at a time.` };
