@@ -25,7 +25,7 @@ export const count = (value: number): string => new Intl.NumberFormat("en").form
 
 /** In the zone given, or where this runs. On a page use `When`, which knows where the reader is. */
 export const dateTime = (value: string | null | undefined, timeZone?: string): string =>
-  value ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", ...(timeZone ? { timeZone } : {}) }).format(new Date(value)) : "—";
+  value ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(timeZone ? { timeZone } : {}) }).format(new Date(value)) : "—";
 
 export function ago(value: string | null | undefined, now = Date.now()): string {
   if (!value) return "never";
