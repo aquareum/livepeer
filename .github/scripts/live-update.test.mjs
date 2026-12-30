@@ -69,8 +69,11 @@ test("services are ready together, and one that failed is named", () => {
   assert.equal(progress([service("app", "WAITING"), service("paid", "DEPLOYING")]), "waiting");
 });
 
-/** Runs the plan step with a stand-in for Railway's command that saves `saved` and exits as the real one does. */
-function runPlan(saved, more = {}) {
+/**
+ * Runs the plan step with a stand-in for Railway's command that saves `saved` and exits as the real one does, and one
+ * for its API, where the volumes named in `full` have no room for another backup.
+ */
+function runPlan(saved, more = {}, full = []) {
   const folder = mkdtempSync(join(tmpdir(), "live-update-"));
   const command = (name, body) => {
     writeFileSync(join(folder, name), `#!/usr/bin/env node\n${body}`);
@@ -85,6 +88,22 @@ const saved = ${JSON.stringify(saved)};
 if (saved) writeFileSync(process.argv[process.argv.indexOf("--out") + 1], JSON.stringify(saved));
 process.exit(saved ? 2 : 0);`,
   );
+  const api = join(folder, "api.mjs");
+  writeFileSync(
+    api,
+    `const full = ${JSON.stringify(full)};
+globalThis.fetch = async (_url, { body }) => {
+  const { query, variables } = JSON.parse(body);
+  if (query.startsWith("mutation")) throw new Error("A plan changes nothing");
+  if (query.includes("projectToken")) return Response.json({ data: { projectToken: { environmentId: "env" } } });
+  if (query.includes("volumeInstances")) {
+    const edges = ["engine-data", "paid-state", "db-volume"].map((name) => ({ node: { id: name, volume: { name } } }));
+    return Response.json({ data: { environment: { volumeInstances: { edges } } } });
+  }
+  const made = Array.from({ length: full.includes(variables.id) ? ${BACKUPS_KEPT} : ${BACKUPS_KEPT - 1} }, () => ({ scheduleId: null }));
+  return Response.json({ data: { volumeInstanceBackupList: [...made, { scheduleId: "s" }] } });
+};`,
+  );
   command("docker", `process.exit(process.argv[4].endsWith(":missing") ? 1 : 0);`);
   const env = {
     PATH: `${folder}:${process.env.PATH}`,
@@ -98,7 +117,7 @@ process.exit(saved ? 2 : 0);`,
     ORG: "o",
     ...more,
   };
-  const { status, stdout } = spawnSync(process.execPath, [fileURLToPath(new URL("live-update.mjs", import.meta.url)), "plan"], { env, encoding: "utf8" });
+  const { status, stdout } = spawnSync(process.execPath, ["--import", api, fileURLToPath(new URL("live-update.mjs", import.meta.url)), "plan"], { env, encoding: "utf8" });
   const text = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
   return { status, stdout, summary: text(env.GITHUB_STEP_SUMMARY), output: text(env.GITHUB_OUTPUT), sealed: existsSync(env.PLAN) ? readFileSync(env.PLAN) : null };
 }
@@ -112,6 +131,17 @@ test("a plan is shown and passed on whole, and what it hides stays hidden", () =
   assert.equal(run.output, "changes=true\n");
   assert.deepEqual(JSON.parse(open(run.sealed, "key")), change("new"));
   assert.doesNotMatch(run.stdout + run.summary, /a-secret/);
+});
+
+test("every volume with no room for a backup is named before the changes are approved", () => {
+  const run = runPlan(change("new"), {}, ["paid-state", "db-volume"]);
+  assert.equal(run.status, 0, run.stdout);
+  assert.match(run.stdout, /::warning::paid-state and db-volume have no room/);
+  assert.match(run.summary, /Before you approve\n\npaid-state and db-volume have no room/);
+  assert.doesNotMatch(run.summary, /engine-data/);
+  // The plan is still passed on, so making room and approving is enough.
+  assert.equal(run.output, "changes=true\n");
+  assert.doesNotMatch(runPlan(change("new")).summary, /no room/);
 });
 
 test("nothing is passed on when there is nothing to change, or it must stop", () => {
@@ -130,8 +160,8 @@ test("nothing is passed on when there is nothing to change, or it must stop", ()
   assert.equal(runPlan({ ...change("new"), destructive: true }, { ALLOW_REMOVALS: "true" }).output, "changes=true\n");
 });
 
-/** Stands in for Railway's API: two volumes, the first with `kept` backups made by hand. Returns what was made. */
-function fakeRailway(t, kept) {
+/** Stands in for Railway's API: two volumes, those in `full` with `kept` backups made by hand. Returns what was made. */
+function fakeRailway(t, kept, full = ["paid-state"]) {
   const made = [];
   const byHand = Array.from({ length: kept }, (_, i) => ({ name: `old-${i}`, usedMB: 1, scheduleId: null }));
   t.mock.method(console, "log", () => {});
@@ -147,7 +177,7 @@ function fakeRailway(t, kept) {
         return { volumeInstanceBackupCreate: { workflowId: "w" } };
       }
       const mine = made.filter((one) => one.id === variables.id).map((one) => ({ name: one.name, usedMB: 1, scheduleId: null }));
-      return { volumeInstanceBackupList: [...(variables.id === "paid-state" ? byHand : []), { name: "daily", usedMB: 1, scheduleId: "s" }, ...mine] };
+      return { volumeInstanceBackupList: [...(full.includes(variables.id) ? byHand : []), { name: "daily", usedMB: 1, scheduleId: "s" }, ...mine] };
     };
     return Response.json({ data: answer() });
   });
@@ -162,7 +192,13 @@ test("every volume is backed up", async (t) => {
 
 test("no backup is made when one volume has no room for it", async (t) => {
   const made = fakeRailway(t, BACKUPS_KEPT);
-  await assert.rejects(backup({ BACKUP_NAME: "before-update-1-1" }), /paid-state already has 10/);
+  await assert.rejects(backup({ BACKUP_NAME: "before-update-1-1" }), /paid-state has no room/);
+  assert.deepEqual(made, []);
+});
+
+test("every full volume is named at once", async (t) => {
+  const made = fakeRailway(t, BACKUPS_KEPT, ["paid-state", "db-volume"]);
+  await assert.rejects(backup({ BACKUP_NAME: "before-update-1-1" }), /paid-state and db-volume have no room/);
   assert.deepEqual(made, []);
 });
 
