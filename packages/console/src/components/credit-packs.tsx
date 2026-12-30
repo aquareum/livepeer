@@ -76,7 +76,7 @@ export function CreditPacks({ initial, editable, providerName, creditsPerUsd, sa
         columns={[
           {
             key: "credits",
-            header: "Credits",
+            header: "Credits", sort: (pack) => pack.credits,
             cell: (pack) => (
               <span className="inline-flex items-center gap-2">
                 {editable ? (
@@ -90,10 +90,10 @@ export function CreditPacks({ initial, editable, providerName, creditsPerUsd, sa
               </span>
             ),
           },
-          { key: "price", header: "Price", cell: (pack) => usd(pack.price.amount, 0), mono: true, align: "right" },
-          { key: "rate", header: "Per 1,000", cell: (pack) => usd((Number(pack.price.amount) / pack.credits) * 1000), mono: true, align: "right", wide: true },
-          { key: "bonus", header: "Bonus", cell: (pack) => bonusText(packBonus(pack, creditsPerUsd)), mono: true, align: "right" },
-          { key: "active", header: "Offered", cell: (pack) => (pack.active ? "Yes" : "No"), align: "right" },
+          { key: "price", header: "Price", sort: (pack) => Number(pack.price.amount), cell: (pack) => usd(pack.price.amount, 0), mono: true, align: "right" },
+          { key: "rate", header: "Per 1,000", sort: (pack) => Number(pack.price.amount) / pack.credits, cell: (pack) => usd((Number(pack.price.amount) / pack.credits) * 1000), mono: true, align: "right", wide: true },
+          { key: "bonus", header: "Bonus", sort: (pack) => packBonus(pack, creditsPerUsd), cell: (pack) => bonusText(packBonus(pack, creditsPerUsd)), mono: true, align: "right" },
+          { key: "active", header: "Offered", sort: (pack) => (pack.active ? "Yes" : "No"), cell: (pack) => (pack.active ? "Yes" : "No"), align: "right" },
         ]}
       />
       {children}

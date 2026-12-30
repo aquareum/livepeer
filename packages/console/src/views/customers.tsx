@@ -5,7 +5,7 @@ import { Badge, Button, Field, Input, Sheet } from "@livepeer/ui";
 import { ArrowLeft, Plus } from "lucide-react";
 import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 
-import { ago, count, usd } from "../components/format";
+import { ago, count, label, moment, usd } from "../components/format";
 import { Amount, ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -67,7 +67,7 @@ export function CustomersView({ customers: initial, supported, create, Link, sou
           empty="No customers yet. Your backend makes one the first time it runs something for someone."
           columns={[
             {
-              key: "name", header: "Customer",
+              key: "name", header: "Customer", sort: (customer) => nameOf(customer),
               cell: (customer) => (
                 <>
                   <Link href={`/console/customers/${encodeURIComponent(customer.id)}`} className="font-medium text-foreground underline-offset-2 hover:underline">{nameOf(customer)}</Link>
@@ -75,11 +75,11 @@ export function CustomersView({ customers: initial, supported, create, Link, sou
                 </>
               ),
             },
-            { key: "email", header: "Email", cell: (customer) => <span className="text-muted-foreground">{customer.email ?? "—"}</span>, wide: true },
-            { key: "status", header: "Status", cell: (customer) => <Badge tone={customer.status === "active" ? "live" : "neutral"}>{customer.status}</Badge> },
-            { key: "jobs", header: "Jobs", cell: (customer) => count(customer.jobs), mono: true, align: "right", wide: true },
-            { key: "spent", header: "Spent", cell: (customer) => spentWords(customer), mono: true, align: "right" },
-            { key: "seen", header: "Last job", cell: (customer) => ago(customer.last_used_at), mono: true, align: "right", wide: true },
+            { key: "email", header: "Email", sort: (customer) => customer.email, cell: (customer) => <span className="text-muted-foreground">{customer.email ?? "—"}</span>, wide: true },
+            { key: "status", header: "Status", sort: (customer) => customer.status, cell: (customer) => <Badge tone={customer.status === "active" ? "live" : "neutral"}>{customer.status}</Badge> },
+            { key: "jobs", header: "Jobs", sort: (customer) => customer.jobs, cell: (customer) => count(customer.jobs), mono: true, align: "right", wide: true },
+            { key: "spent", header: "Spent", sort: (customer) => Number(customer.spent.amount), cell: (customer) => spentWords(customer), mono: true, align: "right" },
+            { key: "seen", header: "Last job", sort: (customer) => moment(customer.last_used_at), cell: (customer) => ago(customer.last_used_at), mono: true, align: "right", wide: true },
           ]}
         />
       ) : (
@@ -199,9 +199,9 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
           rowKey={(key) => key.id}
           empty="They have no key of their own."
           columns={[
-            { key: "label", header: "Key", cell: (key) => <><span className="font-medium">{key.label}</span><span className="block font-mono text-[11px] text-subtle-foreground">{key.prefix}…</span></> },
-            { key: "status", header: "Status", cell: (key) => <Status value={key.revoked_at ? "revoked" : active ? "active" : "refused"} /> },
-            { key: "created", header: "Made", cell: (key) => <When at={key.created_at} />, mono: true, align: "right", wide: true },
+            { key: "label", header: "Key", sort: (key) => key.label, cell: (key) => <><span className="font-medium">{key.label}</span><span className="block font-mono text-[11px] text-subtle-foreground">{key.prefix}…</span></> },
+            { key: "status", header: "Status", sort: (key) => (key.revoked_at ? "revoked" : active ? "active" : "refused"), cell: (key) => <Status value={key.revoked_at ? "revoked" : active ? "active" : "refused"} /> },
+            { key: "created", header: "Made", sort: (key) => moment(key.created_at), cell: (key) => <When at={key.created_at} />, mono: true, align: "right", wide: true },
             ...(manages ? [{ key: "act", header: "", align: "right" as const, cell: (key: CustomerKey) => (key.revoked_at ? null : <Button size="sm" variant="ghost" onClick={() => setSheet({ revoking: key })}>Revoke</Button>) }] : []),
           ]}
         />
@@ -214,10 +214,10 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
           rowKey={(entry) => entry.id}
           empty="They haven't run anything yet."
           columns={[
-            { key: "app", header: "Model", cell: (entry) => <ModelName app={entry.app} /> },
-            { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} /> },
-            { key: "cost", header: selling ? "Network cost" : "Cost", cell: (entry) => <Amount value={entry.wholesale.amount} />, mono: true, align: "right" },
-            { key: "when", header: "When", cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right", wide: true },
+            { key: "app", header: "Model", sort: (entry) => label(entry.app), cell: (entry) => <ModelName app={entry.app} /> },
+            { key: "status", header: "Status", sort: (entry) => entry.status, cell: (entry) => <Status value={entry.status} /> },
+            { key: "cost", header: selling ? "Network cost" : "Cost", sort: (entry) => Number(entry.wholesale.amount), cell: (entry) => <Amount value={entry.wholesale.amount} />, mono: true, align: "right" },
+            { key: "when", header: "When", sort: (entry) => moment(entry.created_at), cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right", wide: true },
           ]}
         />
       </Panel>

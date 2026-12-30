@@ -123,9 +123,9 @@ export function SystemView({ health, healthError, tally, provider, versions, che
           rowKey={(row) => `${row.area}:${row.name}`}
           empty="No functions registered."
           columns={[
-            { key: "name", header: "Function", cell: (row) => row.name, code: true },
-            { key: "area", header: "Area", cell: (row) => row.area },
-            { key: "source", header: "Source", cell: (row) => row.source, mono: true, align: "right" },
+            { key: "name", header: "Function", sort: (row) => row.name, cell: (row) => row.name, code: true },
+            { key: "area", header: "Area", sort: (row) => row.area, cell: (row) => row.area },
+            { key: "source", header: "Source", sort: (row) => row.source, cell: (row) => row.source, mono: true, align: "right" },
           ]}
         />
       </Panel>

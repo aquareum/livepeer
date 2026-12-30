@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
-import { ago, count, day, usd } from "../components/format";
+import { ago, count, day, label, moment, usd } from "../components/format";
 import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
 import { ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
@@ -37,14 +37,14 @@ export function WorkspacesView({ workspaces, supported, Link, sources }: Workspa
           rowKey={(workspace) => workspace.id}
           empty="No workspaces yet. One appears here when someone creates it from their account menu."
           columns={[
-            { key: "name", header: "Workspace", cell: (workspace) => <Link href={`/console/workspaces/${encodeURIComponent(workspace.id)}`} className={LINK}>{workspace.name}</Link> },
-            { key: "owner", header: "Owner", cell: (workspace) => <Link href={userHref(workspace.owner_id)} className="whitespace-nowrap text-muted-foreground underline-offset-2 hover:underline">{workspace.owner_name}</Link>, wide: true },
-            { key: "members", header: "Members", cell: (workspace) => count(workspace.member_count), mono: true, align: "right" },
-            { key: "status", header: "Status", cell: (workspace) => <Status value={workspace.status} /> },
-            { key: "plan", header: "Plan", cell: (workspace) => workspace.plan ?? "—", wide: true },
-            { key: "budget", header: "Budget", cell: (workspace) => (workspace.budget === null ? "—" : usd(workspace.budget)), mono: true, align: "right", wide: true },
-            { key: "spent", header: "Spent", cell: (workspace) => (workspace.spent === null ? "—" : usd(workspace.spent)), mono: true, align: "right" },
-            { key: "left", header: "Remaining", cell: (workspace) => (workspace.remaining === null ? "—" : usd(workspace.remaining)), mono: true, align: "right" },
+            { key: "name", header: "Workspace", sort: (workspace) => workspace.name, cell: (workspace) => <Link href={`/console/workspaces/${encodeURIComponent(workspace.id)}`} className={LINK}>{workspace.name}</Link> },
+            { key: "owner", header: "Owner", sort: (workspace) => workspace.owner_name, cell: (workspace) => <Link href={userHref(workspace.owner_id)} className="whitespace-nowrap text-muted-foreground underline-offset-2 hover:underline">{workspace.owner_name}</Link>, wide: true },
+            { key: "members", header: "Members", sort: (workspace) => workspace.member_count, cell: (workspace) => count(workspace.member_count), mono: true, align: "right" },
+            { key: "status", header: "Status", sort: (workspace) => workspace.status, cell: (workspace) => <Status value={workspace.status} /> },
+            { key: "plan", header: "Plan", sort: (workspace) => workspace.plan, cell: (workspace) => workspace.plan ?? "—", wide: true },
+            { key: "budget", header: "Budget", sort: (workspace) => workspace.budget, cell: (workspace) => (workspace.budget === null ? "—" : usd(workspace.budget)), mono: true, align: "right", wide: true },
+            { key: "spent", header: "Spent", sort: (workspace) => workspace.spent, cell: (workspace) => (workspace.spent === null ? "—" : usd(workspace.spent)), mono: true, align: "right" },
+            { key: "left", header: "Remaining", sort: (workspace) => workspace.remaining, cell: (workspace) => (workspace.remaining === null ? "—" : usd(workspace.remaining)), mono: true, align: "right" },
           ]}
         />
       ) : (
@@ -150,12 +150,12 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
           rowKey={(member) => member.user_id}
           empty="This workspace has no members."
           columns={[
-            { key: "name", header: "Member", cell: (member) => <Link href={userHref(member.user_id)} className={LINK}>{member.name}</Link> },
-            { key: "email", header: "Email", cell: (member) => <span className="whitespace-nowrap text-muted-foreground">{member.email ?? "—"}</span>, wide: true },
-            { key: "role", header: "Role", cell: (member) => <span className="capitalize">{member.role}</span> },
-            { key: "credits", header: "Credits used", cell: (member) => count(member.credits), mono: true, align: "right" },
-            { key: "jobs", header: "Jobs", cell: (member) => count(member.jobs), mono: true, align: "right", wide: true },
-            { key: "active", header: "Last active", cell: (member) => ago(member.last_used_at), mono: true, align: "right", wide: true },
+            { key: "name", header: "Member", sort: (member) => member.name, cell: (member) => <Link href={userHref(member.user_id)} className={LINK}>{member.name}</Link> },
+            { key: "email", header: "Email", sort: (member) => member.email, cell: (member) => <span className="whitespace-nowrap text-muted-foreground">{member.email ?? "—"}</span>, wide: true },
+            { key: "role", header: "Role", sort: (member) => member.role, cell: (member) => <span className="capitalize">{member.role}</span> },
+            { key: "credits", header: "Credits used", sort: (member) => member.credits, cell: (member) => count(member.credits), mono: true, align: "right" },
+            { key: "jobs", header: "Jobs", sort: (member) => member.jobs, cell: (member) => count(member.jobs), mono: true, align: "right", wide: true },
+            { key: "active", header: "Last active", sort: (member) => moment(member.last_used_at), cell: (member) => ago(member.last_used_at), mono: true, align: "right", wide: true },
           ]}
         />
         {workspace.other_usage.length > 0 ? (
@@ -191,10 +191,10 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
             rowKey={(invitation) => invitation.id}
             empty="Nobody is waiting on an invitation."
             columns={[
-              { key: "email", header: "Email", cell: (invitation) => invitation.email },
-              { key: "role", header: "Role", cell: (invitation) => <span className="capitalize">{invitation.role}</span> },
-              { key: "status", header: "Status", cell: (invitation) => <Status value={invitation.status} /> },
-              { key: "expires", header: "Expires", cell: (invitation) => day(invitation.expires_at), mono: true, align: "right" },
+              { key: "email", header: "Email", sort: (invitation) => invitation.email, cell: (invitation) => invitation.email },
+              { key: "role", header: "Role", sort: (invitation) => invitation.role, cell: (invitation) => <span className="capitalize">{invitation.role}</span> },
+              { key: "status", header: "Status", sort: (invitation) => invitation.status, cell: (invitation) => <Status value={invitation.status} /> },
+              { key: "expires", header: "Expires", sort: (invitation) => moment(invitation.expires_at), cell: (invitation) => day(invitation.expires_at), mono: true, align: "right" },
             ]}
           />
         </Panel>
@@ -207,9 +207,9 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
           rowKey={(key) => key.id}
           empty="This workspace has no API keys."
           columns={[
-            { key: "label", header: "Key", cell: (key) => key.label || key.id },
-            { key: "state", header: "Status", cell: (key) => <Status value={key.revoked ? "revoked" : "active"} /> },
-            { key: "created", header: "Created", cell: (key) => <When at={key.created} />, mono: true, align: "right" },
+            { key: "label", header: "Key", sort: (key) => key.label || key.id, cell: (key) => key.label || key.id },
+            { key: "state", header: "Status", sort: (key) => (key.revoked ? "revoked" : "active"), cell: (key) => <Status value={key.revoked ? "revoked" : "active"} /> },
+            { key: "created", header: "Created", sort: (key) => moment(key.created), cell: (key) => <When at={key.created} />, mono: true, align: "right" },
           ]}
         />
       </Panel>
@@ -221,12 +221,12 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
           rowKey={(entry) => entry.id}
           empty="Nothing has been made in this workspace yet."
           columns={[
-            { key: "app", header: "Capability", cell: (entry) => <ModelName app={entry.app} /> },
-            { key: "by", header: "Run by", cell: (entry) => <span className="whitespace-nowrap text-muted-foreground">{ranBy(entry)}</span> },
-            { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} />, wide: true },
-            { key: "cost", header: "Network cost", cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: true },
-            { key: "credits", header: "Credits", cell: (entry) => count(entry.credits), mono: true, align: "right" },
-            { key: "when", header: "When", cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
+            { key: "app", header: "Capability", sort: (entry) => label(entry.app), cell: (entry) => <ModelName app={entry.app} /> },
+            { key: "by", header: "Run by", sort: (entry) => ranBy(entry), cell: (entry) => <span className="whitespace-nowrap text-muted-foreground">{ranBy(entry)}</span> },
+            { key: "status", header: "Status", sort: (entry) => entry.status, cell: (entry) => <Status value={entry.status} />, wide: true },
+            { key: "cost", header: "Network cost", sort: (entry) => Number(entry.wholesale.amount), cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: true },
+            { key: "credits", header: "Credits", sort: (entry) => entry.credits, cell: (entry) => count(entry.credits), mono: true, align: "right" },
+            { key: "when", header: "When", sort: (entry) => moment(entry.created_at), cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
           ]}
         />
       </Panel>

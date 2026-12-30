@@ -4,6 +4,7 @@ import type { PersonApiKey } from "@livepeer/api-client";
 import { Button, Sheet } from "@livepeer/ui";
 import { useState, type ComponentType, type ReactNode } from "react";
 
+import { moment } from "../components/format";
 import { Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -54,7 +55,7 @@ export function PeopleKeys({ keys: initial, revoke, title, description, empty, L
         empty={empty}
         columns={[
           {
-            key: "label", header: "Key",
+            key: "label", header: "Key", sort: (key) => key.label,
             cell: (key) => (
               <>
                 <span className="font-medium">{key.label}</span>
@@ -64,10 +65,10 @@ export function PeopleKeys({ keys: initial, revoke, title, description, empty, L
               </>
             ),
           },
-          ...(Link ? [{ key: "person", header: "Person", wide: true, cell: (key: PersonKeyRow) => <Link href={`/console/customers/${encodeURIComponent(key.user_id)}`} className="whitespace-nowrap text-foreground underline underline-offset-2">{key.person ?? key.user_id}</Link> }] : []),
-          { key: "status", header: "Status", cell: (key) => <span className="whitespace-nowrap"><Status value={statusOf(key)} /></span> },
-          { key: "created", header: "Made", cell: (key) => <When at={key.created_at} />, mono: true, align: "right", wide: true },
-          { key: "used", header: "Last used", cell: (key) => (key.last_used_at ? <When at={key.last_used_at} /> : "Never"), mono: true, align: "right", wide: true },
+          ...(Link ? [{ key: "person", header: "Person", sort: (key: PersonKeyRow) => key.person ?? key.user_id, wide: true, cell: (key: PersonKeyRow) => <Link href={`/console/customers/${encodeURIComponent(key.user_id)}`} className="whitespace-nowrap text-foreground underline underline-offset-2">{key.person ?? key.user_id}</Link> }] : []),
+          { key: "status", header: "Status", sort: (key) => statusOf(key), cell: (key) => <span className="whitespace-nowrap"><Status value={statusOf(key)} /></span> },
+          { key: "created", header: "Made", sort: (key) => moment(key.created_at), cell: (key) => <When at={key.created_at} />, mono: true, align: "right", wide: true },
+          { key: "used", header: "Last used", sort: (key) => moment(key.last_used_at), cell: (key) => (key.last_used_at ? <When at={key.last_used_at} /> : "Never"), mono: true, align: "right", wide: true },
           ...(can("manage_keys") ? [{ key: "act", header: "", align: "right" as const, cell: (key: PersonKeyRow) => (key.status === "revoked" ? null : <Button size="sm" variant="ghost" onClick={() => setRevoking(key)}>Revoke</Button>) }] : []),
         ]}
       />

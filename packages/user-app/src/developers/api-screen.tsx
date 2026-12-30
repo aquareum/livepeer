@@ -1,7 +1,7 @@
 "use client";
 
 import type { ApiKey, CreatedApiKey } from "@livepeer/api-client/types";
-import { Badge, Button, Card, EmptyState, MakesRoom, RollingNumber, Sheet, cn, lift } from "@livepeer/ui";
+import { Badge, Button, Card, EmptyState, MakesRoom, RollingNumber, Sheet, SortHeading, cn, lift, pressed, sortRows, type Sorting, type SortValue } from "@livepeer/ui";
 import { KeyRound, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -30,6 +30,15 @@ interface KeyOwner {
   name: string;
   href: string;
 }
+
+/** What pressing a column's name orders the keys by. */
+const SORTS: Readonly<Record<string, (key: KeyRow) => SortValue>> = {
+  key: (key) => key.label,
+  owner: (key) => key.owner?.name ?? "You",
+  spent: (key) => key.spending?.spent_credits,
+  made: (key) => Date.parse(key.created_at),
+  used: (key) => (key.last_used_at ? Date.parse(key.last_used_at) : null),
+};
 
 /** The keys someone sees, and what they may do with them. */
 export interface KeyList {
@@ -131,6 +140,11 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const [error, setError] = useState<string | null>(null);
   const [limiting, setLimiting] = useState<KeyRow | null>(null);
 
+  const [sorting, setSorting] = useState<Sorting | null>(null);
+  const by = sorting && SORTS[sorting.key];
+  const listed = by ? sortRows(keys, by, sorting.descending) : keys;
+  const heading = (name: string) => ({ name, sorting, onSort: () => setSorting(pressed(sorting, name, keys.map((key) => SORTS[name]?.(key)))) });
+
   // A key that was just made is put on the list when its surface closes, which is when it goes there.
   const add = useRef<() => void>(() => {});
   const landing = useRef<{ id: string; land: (to: HTMLElement | null) => void } | null>(null);
@@ -217,16 +231,16 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
               <caption className="sr-only">API keys</caption>
               <thead>
                 <tr className="border-b border-hairline text-[11px] uppercase tracking-[0.04em] text-subtle-foreground">
-                  <th scope="col" className="h-9 px-4 font-medium">Key</th>
-                  {everyone ? <th scope="col" className="hidden h-9 px-4 font-medium md:table-cell">Belongs to</th> : null}
-                  <th scope="col" className="hidden h-9 w-[190px] px-4 font-medium sm:table-cell">Spent</th>
-                  <th scope="col" className="hidden h-9 w-[124px] px-4 font-medium lg:table-cell">Made</th>
-                  <th scope="col" className="hidden h-9 w-[124px] px-4 font-medium md:table-cell">Last used</th>
+                  <SortHeading {...heading("key")} className="h-9 px-4 font-medium">Key</SortHeading>
+                  {everyone ? <SortHeading {...heading("owner")} className="hidden h-9 px-4 font-medium md:table-cell">Belongs to</SortHeading> : null}
+                  <SortHeading {...heading("spent")} className="hidden h-9 w-[190px] px-4 font-medium sm:table-cell">Spent</SortHeading>
+                  <SortHeading {...heading("made")} className="hidden h-9 w-[124px] px-4 font-medium lg:table-cell">Made</SortHeading>
+                  <SortHeading {...heading("used")} className="hidden h-9 w-[124px] px-4 font-medium md:table-cell">Last used</SortHeading>
                   <th scope="col" className="h-9 w-[104px] px-4 sm:w-[156px]"><span className="sr-only">Change</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-hairline">
-                {keys.map((key) => {
+                {listed.map((key) => {
                   const spent = key.spending ? spentLines(key.spending, money).map((line) => <span key={line} className="block whitespace-nowrap">{line}</span>) : null;
                   const owner = key.owner ? <Link href={key.owner.href} className="underline-offset-2 hover:underline">{key.owner.name}</Link> : "You";
                   return (

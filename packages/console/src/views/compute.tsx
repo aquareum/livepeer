@@ -40,7 +40,7 @@ export function ComputeView({ operators: initial, setBlocked, sources }: Compute
           empty="No jobs have been served yet, so there are no operators to show."
           columns={[
             OPERATOR,
-            { key: "apps", header: "Served", cell: (operator) => <span className="line-clamp-1 text-muted-foreground">{operator.apps.map(label).join(", ")}</span>, wide: true },
+            { key: "apps", header: "Served", sort: (operator) => operator.apps.map(label).join(", "), cell: (operator) => <span className="line-clamp-1 text-muted-foreground">{operator.apps.map(label).join(", ")}</span>, wide: true },
             ...PERFORMANCE,
             { key: "status", header: "Routing", cell: (operator) => <Status value={operator.status} /> },
             ...(can("block_compute") ? [{ key: "act", header: "", align: "right" as const, cell: (operator: ComputeOperator) => <Button size="sm" variant="ghost" disabled={busy === operator.orchestrator_url} onClick={() => toggle(operator)}>{operator.status === "blocked" ? "Allow" : "Block"}</Button> }] : []),

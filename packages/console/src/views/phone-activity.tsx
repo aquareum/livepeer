@@ -2,7 +2,7 @@ import type { OperatorAuditEntry, OperatorPhone } from "@livepeer/api-client";
 import { X } from "lucide-react";
 import type { ComponentType } from "react";
 
-import { ago } from "../components/format";
+import { ago, moment } from "../components/format";
 import { Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -20,11 +20,11 @@ export function PhoneActivityPanel({ entries }: { entries: OperatorAuditEntry[] 
         rowKey={(entry) => entry.id}
         empty="Nothing yet. Activity from the team's phones appears here."
         columns={[
-          { key: "at", header: "When", cell: (entry) => <When at={entry.at} />, mono: true },
-          { key: "event", header: "What", cell: (entry) => <Status value={EVENT[entry.event]} /> },
+          { key: "at", header: "When", sort: (entry) => moment(entry.at), cell: (entry) => <When at={entry.at} />, mono: true },
+          { key: "event", header: "What", sort: (entry) => EVENT[entry.event], cell: (entry) => <Status value={EVENT[entry.event]} /> },
           {
             key: "who",
-            header: "Team member",
+            header: "Team member", sort: (entry) => entry.user_name,
             cell: (entry) => (
               <span className="flex flex-col whitespace-nowrap">
                 <span>{entry.user_name}</span>
@@ -32,9 +32,9 @@ export function PhoneActivityPanel({ entries }: { entries: OperatorAuditEntry[] 
               </span>
             ),
           },
-          { key: "operation", header: "Operation", cell: (entry) => entry.operation ?? <span className="text-subtle-foreground">—</span>, code: true, wide: true },
-          { key: "target", header: "On", cell: (entry) => entry.target ?? <span className="text-subtle-foreground">—</span>, code: true, wide: true },
-          { key: "detail", header: "Detail", cell: (entry) => entry.detail?.replace(/_/g, " ") ?? <span className="text-subtle-foreground">—</span>, wide: true },
+          { key: "operation", header: "Operation", sort: (entry) => entry.operation, cell: (entry) => entry.operation ?? <span className="text-subtle-foreground">—</span>, code: true, wide: true },
+          { key: "target", header: "On", sort: (entry) => entry.target, cell: (entry) => entry.target ?? <span className="text-subtle-foreground">—</span>, code: true, wide: true },
+          { key: "detail", header: "Detail", sort: (entry) => entry.detail, cell: (entry) => entry.detail?.replace(/_/g, " ") ?? <span className="text-subtle-foreground">—</span>, wide: true },
         ]}
       />
     </Panel>

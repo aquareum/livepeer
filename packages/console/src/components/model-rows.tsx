@@ -2,12 +2,12 @@
 
 import type { CapabilitySetting } from "@livepeer/api-client";
 import { modelWords, sizeWords, type ModelEntry } from "@livepeer/api-client/makes";
-import { Badge, cn, Input, Switch } from "@livepeer/ui";
+import { Badge, cn, Input, pressed, SortHeading, Switch, type Sorting, type SortValue } from "@livepeer/ui";
 import { ChevronRight } from "lucide-react";
 import { Fragment, useState, type ComponentType, type ReactNode } from "react";
 
 import type { CapabilityRow } from "../views/models";
-import { networkPrice } from "./format";
+import { networkAmount, networkPrice } from "./format";
 import { ModelName } from "./parts";
 
 const FIGURE = "px-3 text-right tabular-nums text-muted-foreground";
@@ -22,19 +22,27 @@ interface RowsProps {
   maySwitch: boolean;
 }
 
+/** What pressing a column's name orders the models by. Markup and Offered are changed in their rows, which would then jump away. */
+export const MODEL_SORTS: Readonly<Record<string, (entry: ModelEntry<CapabilityRow>) => SortValue>> = {
+  model: ({ model }) => modelWords(model),
+  runners: ({ items }) => fullest(items).offering.runner_count,
+  price: ({ items: [cheapest] }) => networkAmount(cheapest.offering),
+};
+
 /** One row for each model, with one markup and one switch for every size it is sold in. The sizes open under it. */
-export function ModelRows({ models, defaultMarkup, networkOnly, ...props }: RowsProps & { models: ReadonlyArray<ModelEntry<CapabilityRow>> }) {
+export function ModelRows({ models, sorting, onSort, defaultMarkup, networkOnly, ...props }: RowsProps & { models: ReadonlyArray<ModelEntry<CapabilityRow>>; sorting: Sorting | null; onSort: (sorting: Sorting) => void }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const toggle = (key: string) => setOpen((current) => new Set(current.has(key) ? [...current].filter((entry) => entry !== key) : [...current, key]));
+  const heading = (name: string) => ({ name, sorting, onSort: () => onSort(pressed(sorting, name, models.map((entry) => MODEL_SORTS[name]?.(entry)))) });
   return (
     <div className="overflow-x-auto rounded-card border border-hairline bg-card">
       <table className="w-full border-collapse text-[13px] leading-[18px]">
         <caption className="sr-only">Models</caption>
         <thead>
           <tr className="border-b border-hairline text-left text-[12px] text-subtle-foreground">
-            <th scope="col" className="h-9 pl-4 pr-1 font-medium sm:pr-3">Model</th>
-            <th scope="col" className="hidden h-9 px-3 text-right font-medium md:table-cell">Runners</th>
-            <th scope="col" className="hidden h-9 px-3 text-right font-medium sm:table-cell">{networkOnly ? "Price" : "Network price"}</th>
+            <SortHeading {...heading("model")} className="h-9 pl-4 pr-1 font-medium sm:pr-3">Model</SortHeading>
+            <SortHeading {...heading("runners")} align="right" className="hidden h-9 px-3 text-right font-medium md:table-cell">Runners</SortHeading>
+            <SortHeading {...heading("price")} align="right" className="hidden h-9 px-3 text-right font-medium sm:table-cell">{networkOnly ? "Price" : "Network price"}</SortHeading>
             {defaultMarkup === null ? null : <th scope="col" className="h-9 px-1 text-right font-medium sm:px-3">Markup</th>}
             <th scope="col" className="h-9 pl-1 pr-4 text-right font-medium sm:pl-3">Offered</th>
           </tr>
@@ -115,8 +123,10 @@ function ModelRow({ entry: { model, items }, open, onToggle, defaultMarkup, netw
 }
 
 /** The same operators sell every size, so a model's runners are its fullest size's and not the sum. */
+const fullest = (items: ReadonlyArray<CapabilityRow>): CapabilityRow => items.reduce((best, item) => (item.offering.runner_count > best.offering.runner_count ? item : best));
+
 function runners(items: ReadonlyArray<CapabilityRow>): string {
-  const most = items.reduce((best, item) => (item.offering.runner_count > best.offering.runner_count ? item : best));
+  const most = fullest(items);
   return `${most.offering.ready_count}/${most.offering.runner_count}`;
 }
 

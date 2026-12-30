@@ -2,7 +2,7 @@
 
 import type { KeyNoticesState } from "@livepeer/api-client";
 import type { ApiKey } from "@livepeer/api-client/types";
-import { Badge, Button, Card, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
+import { Badge, Button, Card, Field, Input, pressed, Sheet, SortHeading, sortRows, useOperationRefs, type Sorting, type SortValue } from "@livepeer/ui";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { useLink } from "../shell/link";
@@ -35,6 +35,13 @@ export interface SharedKeysProps {
   } & NoticeChanges | null;
 }
 
+/** What pressing a column's name orders the keys by. */
+const SORTS: Readonly<Record<string, (key: SharedKeyRow) => SortValue>> = {
+  key: (key) => key.label,
+  spent: (key) => key.budget?.spent,
+  used: (key) => (key.last_used_at ? Date.parse(key.last_used_at) : null),
+};
+
 const dollars = (value: number) => new Intl.NumberFormat("en", { style: "currency", currency: "USD" }).format(value);
 const day = (value: string) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value));
 const FAILED = "That didn’t go through. Reload the page to see how the key stands before trying again.";
@@ -62,6 +69,11 @@ export function SharedKeys({ keys, change, onChange, newKey }: Omit<SharedKeysPr
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [sorting, setSorting] = useState<Sorting | null>(null);
+  const by = sorting && SORTS[sorting.key];
+  const listed = by ? sortRows(keys, by, sorting.descending) : keys;
+  const heading = (name: string) => ({ name, sorting, onSort: () => setSorting(pressed(sorting, name, keys.map((key) => SORTS[name]?.(key)))) });
 
   const ask = (about: SharedKeyRow, what: Ask) => {
     setError(null);
@@ -106,14 +118,14 @@ export function SharedKeys({ keys, change, onChange, newKey }: Omit<SharedKeysPr
             <caption className="sr-only">Shared keys</caption>
             <thead>
               <tr className="border-b border-hairline text-[11px] uppercase tracking-[0.04em] text-subtle-foreground">
-                <th scope="col" className="h-9 px-4 font-medium">Key</th>
-                <th scope="col" className="hidden h-9 px-4 font-medium sm:table-cell">Spent</th>
-                <th scope="col" className="hidden h-9 w-[140px] px-4 font-medium md:table-cell">Last used</th>
+                <SortHeading {...heading("key")} className="h-9 px-4 font-medium">Key</SortHeading>
+                <SortHeading {...heading("spent")} className="hidden h-9 px-4 font-medium sm:table-cell">Spent</SortHeading>
+                <SortHeading {...heading("used")} className="hidden h-9 w-[140px] px-4 font-medium md:table-cell">Last used</SortHeading>
                 <th scope="col" className="h-9 w-[112px] px-4 sm:w-[280px]"><span className="sr-only">Change</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline">
-              {keys.map((key) => {
+              {listed.map((key) => {
                 const spent = key.budget ? `${dollars(key.budget.spent)}${key.status === "revoked" ? "" : ` of ${dollars(key.budget.granted)}`}` : "See its jobs";
                 const jobs = <Link href={key.jobs} className="underline-offset-2 hover:underline" aria-label={`${spent}. See the jobs ${key.label} ran`}>{spent}</Link>;
                 const used = key.last_used_at ? day(key.last_used_at) : "Never";

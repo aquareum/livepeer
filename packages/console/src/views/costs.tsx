@@ -102,18 +102,19 @@ export function CostsTable({ by, rows, selling, hrefOf, note, Link }: CostsTable
         rows={rows}
         rowKey={(row) => row.id}
         empty={empty}
+        sorted={{ key: "spent", descending: true }}
         columns={[
-          { key: "name", header, cell: (row) => {
+          { key: "name", header, sort: (row) => row.name, cell: (row) => {
             const link = <Link href={hrefOf(row.id)} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link>;
             // On a phone there is room for one figure a line, so the rest of a line that sells is under its name.
             const name = selling ? <>{link}<span className="block text-[12px] tabular-nums text-subtle-foreground md:hidden">{count(row.jobs)} {row.jobs === 1 ? "job" : "jobs"}, <Amount value={row.spent} /> cost</span></> : link;
             return by === "model" ? <ModelName app={row.id}>{name}</ModelName> : name;
           } },
-          { key: "jobs", header: "Jobs", cell: (row) => count(row.jobs), mono: true, align: "right", wide: selling },
-          ...(selling ? [{ key: "revenue", header: "Revenue", cell: (row: CostRow) => <Amount value={row.revenue} />, mono: true, align: "right" as const, wide: true }] : []),
-          { key: "spent", header: selling ? "Cost" : "Spent", cell: (row) => <Amount value={row.spent} />, mono: true, align: "right", wide: selling },
-          { key: "failed", header: "Failed", cell: (row) => <Amount value={row.failed} />, mono: true, align: "right", wide: true },
-          ...(selling ? [{ key: "margin", header: "Margin", cell: (row: CostRow) => <span className="text-foreground"><Amount value={row.margin} /></span>, mono: true, align: "right" as const }] : []),
+          { key: "jobs", header: "Jobs", sort: (row) => row.jobs, cell: (row) => count(row.jobs), mono: true, align: "right", wide: selling },
+          ...(selling ? [{ key: "revenue", header: "Revenue", sort: (row: CostRow) => row.revenue, cell: (row: CostRow) => <Amount value={row.revenue} />, mono: true, align: "right" as const, wide: true }] : []),
+          { key: "spent", header: selling ? "Cost" : "Spent", sort: (row) => row.spent, cell: (row) => <Amount value={row.spent} />, mono: true, align: "right", wide: selling },
+          { key: "failed", header: "Failed", sort: (row) => row.failed, cell: (row) => <Amount value={row.failed} />, mono: true, align: "right", wide: true },
+          ...(selling ? [{ key: "margin", header: "Margin", sort: (row: CostRow) => row.margin, cell: (row: CostRow) => <span className="text-foreground"><Amount value={row.margin} /></span>, mono: true, align: "right" as const }] : []),
         ]}
       />
       {note ? <GapNote className="mt-3">{note}</GapNote> : null}

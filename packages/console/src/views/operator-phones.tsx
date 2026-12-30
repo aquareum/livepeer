@@ -4,7 +4,7 @@ import type { OperatorPhone } from "@livepeer/api-client";
 import { Badge, Button, Sheet } from "@livepeer/ui";
 import { useEffect, useState } from "react";
 
-import { ago, day } from "../components/format";
+import { ago, day, moment } from "../components/format";
 import { Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -94,7 +94,7 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
           columns={[
             {
               key: "phone",
-              header: "Phone",
+              header: "Phone", sort: (phone) => phone.name,
               cell: (phone) => (
                 <span className="flex flex-col gap-0.5">
                   <span className="flex items-center gap-2 font-medium">
@@ -108,12 +108,12 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
                 </span>
               ),
             },
-            { key: "person", header: "Team member", cell: (phone) => phone.user_name },
-            { key: "added", header: "Added", cell: (phone) => <When at={phone.created_at} />, mono: true, wide: true },
-            { key: "used", header: "Last used", cell: (phone) => <Ago at={phone.last_used_at} />, mono: true },
-            { key: "unlocked", header: "Last unlocked", cell: (phone) => (phone.last_unlocked_at ? <Ago at={phone.last_unlocked_at} /> : "never"), mono: true, wide: true },
-            { key: "expires", header: "Signs in again", cell: (phone) => <When at={phone.expires_at} />, mono: true, wide: true },
-            { key: "alerts", header: "Alerts", cell: (phone) => <Alerts phone={phone} />, wide: true },
+            { key: "person", header: "Team member", sort: (phone) => phone.user_name, cell: (phone) => phone.user_name },
+            { key: "added", header: "Added", sort: (phone) => moment(phone.created_at), cell: (phone) => <When at={phone.created_at} />, mono: true, wide: true },
+            { key: "used", header: "Last used", sort: (phone) => moment(phone.last_used_at), cell: (phone) => <Ago at={phone.last_used_at} />, mono: true },
+            { key: "unlocked", header: "Last unlocked", sort: (phone) => moment(phone.last_unlocked_at), cell: (phone) => (phone.last_unlocked_at ? <Ago at={phone.last_unlocked_at} /> : "never"), mono: true, wide: true },
+            { key: "expires", header: "Signs in again", sort: (phone) => moment(phone.expires_at), cell: (phone) => <When at={phone.expires_at} />, mono: true, wide: true },
+            { key: "alerts", header: "Alerts", sort: (phone) => alertsInWords(phone), cell: (phone) => <Alerts phone={phone} />, wide: true },
             { key: "act", header: "", align: "right", cell: (phone) => (anyones || phone.user_id === me ? <Button size="sm" variant="ghost" onClick={() => setAsking(phone)}>Revoke</Button> : null) },
           ]}
         />

@@ -7,11 +7,14 @@ export const usd = (value: number | string | null | undefined, digits = 2): stri
   return new Intl.NumberFormat("en", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount);
 };
 
+/** The figure in `networkPrice`, to sort by: dollars a run, or an hour. Null when no price is known. */
+export const networkAmount = ({ rate_low: low }: Pick<Offering, "rate_low">): number | null => (low?.price_usd ? Number(low.price_usd) * (low.unit === "seconds" ? 3600 : 1) : null);
+
 /** What the network asks for a model: "$0.04" a run, or "$1.20/hr" for one billed by the time it takes. */
 export function networkPrice({ rate_low: low }: Pick<Offering, "rate_low">): string {
   if (!low?.price_usd) return "—";
   const perSecond = low.unit === "seconds";
-  const amount = Number(low.price_usd) * (perSecond ? 3600 : 1);
+  const amount = networkAmount({ rate_low: low }) ?? 0;
   return `$${amount < 0.01 ? amount.toPrecision(1) : amount.toFixed(3).replace(/0$/, "")}${perSecond ? "/hr" : ""}`;
 }
 
@@ -22,6 +25,9 @@ export function changeName(operation: string): string {
 }
 
 export const count = (value: number): string => new Intl.NumberFormat("en").format(value);
+
+/** A time as a number, to sort by. Null when there is none. */
+export const moment = (value: string | null | undefined): number | null => (value ? Date.parse(value) : null);
 
 /** In the zone given, or where this runs. On a page use `When`, which knows where the reader is. */
 export const dateTime = (value: string | null | undefined, timeZone?: string): string =>

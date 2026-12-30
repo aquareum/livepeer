@@ -180,12 +180,12 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, by
             rowKey={(plan) => plan.id}
             empty="No plans yet. Create one to offer a monthly allowance."
             columns={[
-              { key: "name", header: "Plan", cell: (plan) => <button type="button" className="font-medium underline-offset-2 hover:underline" onClick={() => setEditing({ id: plan.id, value: plan })}>{plan.name}</button> },
-              { key: "price", header: "Price", cell: (plan) => `${usd(plan.price.amount, 0)} / ${plan.interval}`, mono: true, align: "right" },
-              { key: "allowance", header: "Allowance", cell: (plan) => `${count(plan.allowance.credits)} / ${plan.allowance.period}`, mono: true, align: "right" },
-              { key: "rollover", header: "Rollover", cell: (plan) => (plan.allowance.rollover_months ? `${plan.allowance.rollover_months} mo` : "none"), mono: true, align: "right", wide: true },
-              { key: "markup", header: "Markup", cell: (plan) => (plan.markup ? `${plan.markup.toFixed(2)}×` : "default"), mono: true, align: "right", wide: true },
-              { key: "active", header: "Offered", cell: (plan) => (plan.active ? "Yes" : "No"), align: "right" },
+              { key: "name", header: "Plan", sort: (plan) => plan.name, cell: (plan) => <button type="button" className="font-medium underline-offset-2 hover:underline" onClick={() => setEditing({ id: plan.id, value: plan })}>{plan.name}</button> },
+              { key: "price", header: "Price", sort: (plan) => Number(plan.price.amount), cell: (plan) => `${usd(plan.price.amount, 0)} / ${plan.interval}`, mono: true, align: "right" },
+              { key: "allowance", header: "Allowance", sort: (plan) => plan.allowance.credits, cell: (plan) => `${count(plan.allowance.credits)} / ${plan.allowance.period}`, mono: true, align: "right" },
+              { key: "rollover", header: "Rollover", sort: (plan) => plan.allowance.rollover_months, cell: (plan) => (plan.allowance.rollover_months ? `${plan.allowance.rollover_months} mo` : "none"), mono: true, align: "right", wide: true },
+              { key: "markup", header: "Markup", sort: (plan) => plan.markup, cell: (plan) => (plan.markup ? `${plan.markup.toFixed(2)}×` : "default"), mono: true, align: "right", wide: true },
+              { key: "active", header: "Offered", sort: (plan) => (plan.active ? "Yes" : "No"), cell: (plan) => (plan.active ? "Yes" : "No"), align: "right" },
             ]}
           />
         ) : (

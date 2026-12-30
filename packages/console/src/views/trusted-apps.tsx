@@ -4,6 +4,7 @@ import type { TrustedApp } from "@livepeer/api-client";
 import { Button, Field, Input, Sheet } from "@livepeer/ui";
 import { useState, type FormEvent } from "react";
 
+import { moment } from "../components/format";
 import { Panel } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -60,7 +61,7 @@ export function TrustedApps({ apps: initial, add, remove }: TrustedAppsProps) {
         empty="None yet. An app with its own accounts doesn’t need to be here. It uses an API key."
         columns={[
           {
-            key: "name", header: "App",
+            key: "name", header: "App", sort: (app) => app.name,
             cell: (app) => (
               <>
                 <span className="font-medium">{app.name}</span>
@@ -68,7 +69,7 @@ export function TrustedApps({ apps: initial, add, remove }: TrustedAppsProps) {
               </>
             ),
           },
-          { key: "added", header: "Added", cell: (app) => <When at={app.created_at} />, mono: true, align: "right", wide: true },
+          { key: "added", header: "Added", sort: (app) => moment(app.created_at), cell: (app) => <When at={app.created_at} />, mono: true, align: "right", wide: true },
           ...(can("manage_keys") ? [{ key: "act", header: "", align: "right" as const, cell: (app: TrustedApp) => <Button size="sm" variant="ghost" aria-label={`Remove ${app.name}`} onClick={() => setRemoving(app)}>Remove</Button> }] : []),
         ]}
       />

@@ -2,6 +2,7 @@ export { cn } from "./lib/cn";
 export { DURATION, EASE_OUT_EXPO, LAYOUT_SPRING, PANEL_VARIANTS, STAGGER } from "./lib/motion";
 export { seeUnderway, startUnderway, useUnderway, type Underway } from "./lib/underway";
 export { lift } from "./lib/lift";
+export { pressed, sortRows, type Sorting, type SortValue } from "./lib/sorting";
 export { useCopied } from "./lib/use-copied";
 export { createOperationRefs, useOperationRefs, type OperationRefs } from "./lib/operation-ref";
 export { Button, type ButtonProps } from "./components/button";
@@ -25,6 +26,7 @@ export { THEME_INIT_SCRIPT, ThemeProvider, useTheme, type ThemePreference } from
 export { browserLabel } from "./lib/browser-label";
 export { Day } from "./components/day";
 export { Line, LineList, type LineProps } from "./components/line-list";
+export { SortHeading, type SortHeadingProps } from "./components/sort-heading";
 export { Switch } from "./components/switch";
 export { Sheet, type SheetProps } from "./components/sheet";
 export { OutdatedPage } from "./components/outdated-page";

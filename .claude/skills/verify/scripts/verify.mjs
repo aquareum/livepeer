@@ -222,6 +222,22 @@ const FLOWS = [
     },
   },
   {
+    name: "pressing a column's name on Costs sorts by it, and pressing again turns it round",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/costs`);
+      await settle(page);
+      const heading = page.getByRole("columnheader", { name: "Jobs" });
+      const jobs = async () => (await page.getByRole("table").locator("tbody tr td:nth-child(2)").allInnerTexts()).map((text) => Number(text.replaceAll(",", "")));
+      for (const [order, way] of [["descending", -1], ["ascending", 1]]) {
+        await heading.getByRole("button").click();
+        await page.locator(`th[aria-sort="${order}"]`, { hasText: "Jobs" }).waitFor({ timeout: 5_000 });
+        const shown = await jobs();
+        if (shown.join() !== [...shown].sort((a, b) => way * (a - b)).join()) throw new Error(`Jobs ${order} reads ${shown.join(", ")}`);
+      }
+    },
+  },
+  {
     name: "chat answers a message",
     role: "user",
     async run(page) {
