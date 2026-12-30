@@ -66,6 +66,15 @@ describe("what the console's chat looks up", () => {
     expect(await said("Which jobs crashed?")).toBe(await said("Which jobs failed?"));
   });
 
+  it("leads to where an update is started, and says so in words of its own", async () => {
+    const { said, update } = await look("updates");
+    expect(said).toBe("Yes, for the engine. The console and Studio update themselves.");
+    expect(update).toEqual({ title: "An engine update is ready", effect: "Start it on GitHub and approve it there. Everything is backed up first. Videos being made are lost.", href: "https://github.com/" });
+    const chosen = (words: string) => lookups.find(({ asked }) => asked.test(words))?.name;
+    for (const words of ["Is there an update?", "Update the engine", "Are we up to date?", "Is there a newer version of Studio?"]) expect(chosen(words), words).toBe("updates");
+    for (const words of ["Any update on the failed jobs?", "Update the markup on Kling to 2", "What went wrong?", "Which version is it?"]) expect(chosen(words), words).not.toBe("updates");
+  });
+
   it("names what fails the most first", async () => {
     const { said, rows } = await look("operators");
     expect(said).toContain(rows?.[0]?.label);

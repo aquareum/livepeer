@@ -209,6 +209,19 @@ const FLOWS = [
     },
   },
   {
+    name: "the console's chat says an update is ready, and leads to GitHub",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/chat`);
+      await settle(page);
+      await page.getByRole("textbox", { name: "Message" }).fill("Is there an update?");
+      await page.keyboard.press("Enter");
+      await page.getByText("An engine update is ready").waitFor({ timeout: 20_000 });
+      const href = await page.getByRole("link", { name: "Open GitHub" }).getAttribute("href");
+      if (!href?.startsWith("https://github.com/")) throw new Error(`Open GitHub leads to ${href}`);
+    },
+  },
+  {
     name: "chat answers a message",
     role: "user",
     async run(page) {

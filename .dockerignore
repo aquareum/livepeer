@@ -7,8 +7,14 @@
 !**/.env.example
 .data
 deploy
-# One file of it. Never the folder: an instance keeps its wallet and passwords in deploy/secrets.
+# A few files of it. Never the folder: an instance keeps its wallet and passwords in deploy/secrets.
 !deploy/images/wallet/entrypoint.sh
+# And what the versions of the instance's other parts are worked out from, for the app to know them (deploy/images/tags.mjs).
+!deploy/images/tags.mjs
+!deploy/images/tags.d.mts
+!deploy/images/*/Dockerfile
+!deploy/helper/go.mod
+!deploy/helper/main.go
 instance.config.json
 
 # Dependencies and build output

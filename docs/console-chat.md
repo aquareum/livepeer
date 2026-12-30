@@ -3,12 +3,12 @@
 Someone who runs an instance asks how it is doing in plain words, and can make a video in the same place. It is one
 conversation in two sizes: the Chat page, and a panel beside a page, opened with Ask.
 
-Built in three parts. The first two are built, and the third is begun.
+Built in three parts, all of them built.
 
 1. **Answers and videos** (built).
 2. **Changes that wait for a yes** (built, section 6). A set list of actions by role. Someone whose role doesn't allow
    one sends it to the owners' Alerts, as an agent's proposal is (`docs/team-agents.md`, section 10).
-3. **Logs and restarts** (built, sections 7 and 8), then **updates**. They need a small helper beside each program.
+3. **Logs, restarts and updates** (built, sections 7 to 9). The first two need a small helper beside each program.
 
 Never: an open command line, or anything that reads or moves the wallet's keys.
 
@@ -127,7 +127,13 @@ taken out of them, is `docs/server-logs.md`.
 many are, and to try again. Asked to restart the console, payments or the wallet, it says it can't. What happens then is
 `docs/server-logs.md`, section 5.
 
-## 9. Not known yet
+## 9. Updates
+
+"Is there an update?", "Update the engine". The answer says which part has a newer version, with a card that opens GitHub or
+gives the command to paste. Everyone who may use the chat gets the same answer, since it reads and starts nothing: whoever
+approves it on GitHub, or is on the server, is who can. How it can tell is `docs/updates.md`.
+
+## 10. Not known yet
 
 Changes have been made on sample data only. How often the network's models name one well isn't known; plain requests
 don't depend on it.

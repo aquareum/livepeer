@@ -1,8 +1,12 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 
+import { parts } from "../../deploy/images/tags.mjs";
+
 const config: NextConfig = {
   reactStrictMode: true,
+  // The versions of the engine, payments and sign-in this release goes with, for lib/updates to compare with what runs.
+  env: { RELEASE_PARTS: JSON.stringify(parts) },
   transpilePackages: ["@livepeer/api-client", "@livepeer/config", "@livepeer/db", "@livepeer/console", "@livepeer/storage", "@livepeer/ui", "@livepeer/user-app"],
   // The instance's secrets live in one root .env for the app and the Compose bundle alike.
   output: "standalone",

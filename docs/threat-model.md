@@ -223,6 +223,8 @@ extra defence.
   for reading can't be used for it. The helper stops and starts the one program it was started with, at most once in
   three minutes, and takes no command, argument or setting from the request. A restart ends videos being made, so the
   console refuses while there are any. Agents can't propose it, and payments and the wallet can't be restarted.
+- Chat says when an update is ready and leads to where a person starts it (`docs/updates.md`). It holds no key to the host and
+  starts none. The Compose bundle asks GitHub, only when someone asks Chat, and sends it the commit it runs.
 - Answers are paid by an account of their own, given $5 out of Funding at a time and at most once a day.
   Every role may use it, viewers included, so this is the one thing a viewer can spend.
 

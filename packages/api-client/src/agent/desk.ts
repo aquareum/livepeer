@@ -37,6 +37,7 @@ export interface DeskFinding {
   rows?: FoundRow[];
   /** The page that has all of it. */
   more?: Found["more"];
+  update?: Found["update"];
   /** The jobs it is about, by id, for the page beside the chat to point at. */
   jobs?: string[];
 }
@@ -161,7 +162,7 @@ export function parseDeskRoute(answer: string, lookups: ReadonlyArray<DeskLookup
 }
 
 /** To make something, to change something, or to be told where: none of these is a question a lookup answers. */
-const NOT_A_QUESTION = /^\W*(?:please\s+|can you\s+|could you\s+)?(?:make|create|generate|draw|film|shoot|animate|switch|turn|suspend|add|refund|invite|remove|restart|update|change|cancel|send|transfer|withdraw|delete)\b|\b(?:where|how) (?:do|can|would|should) (?:i|we)\b/i;
+const NOT_A_QUESTION = /^\W*(?:please\s+|can you\s+|could you\s+)?(?:make|create|generate|draw|film|shoot|animate|switch|turn|suspend|add|refund|invite|remove|restart|update(?!\s+(?:the\s+|my\s+|this\s+)?(?:engine|server|console|studio|instance|livepeer|everything)\b)|change|cancel|send|transfer|withdraw|delete)\b|\b(?:where|how) (?:do|can|would|should) (?:i|we)\b/i;
 
 const QUESTION = /\?\s*$|^\W*(?:why|who|what|which|how|is|are|did|does|do|has|have|was|were|show|list|tell)\b/i;
 

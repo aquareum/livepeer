@@ -608,6 +608,8 @@ struct Found: Codable, Sendable, Hashable {
     var more: FoundMore?
     /// The jobs the answer is about, by id.
     var jobs: [String]
+    /// Where a newer version is started from, when the question was about that.
+    var update: UpdateOffer?
 }
 
 /// A line of what the console's chat found: a job, a person or a model, with its figure.
@@ -629,6 +631,16 @@ struct FoundRow: Codable, Sendable, Hashable {
 struct FoundLine: Codable, Sendable, Hashable {
     var at: String
     var text: String
+}
+
+/// A newer version of a part of the instance. It is started somewhere else, so this only leads there.
+struct UpdateOffer: Codable, Sendable, Hashable {
+    var title: String
+    var effect: String
+    /// Where it is started, on GitHub.
+    var href: String?
+    /// What to paste on the server, where it is started there.
+    var command: String?
 }
 
 enum OfferKind: String, Codable, Sendable, Hashable, CaseIterable {

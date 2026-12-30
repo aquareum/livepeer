@@ -289,6 +289,18 @@ export interface Found {
   more?: { label: string; href: string };
   /** The jobs the answer is about, by id. */
   jobs: string[];
+  /** Where a newer version is started from, when the question was about that. */
+  update?: UpdateOffer;
+}
+
+/** A newer version of a part of the instance. It is started somewhere else, so this only leads there. */
+export interface UpdateOffer {
+  title: string;
+  effect: string;
+  /** Where it is started, on GitHub. */
+  href?: string;
+  /** What to paste on the server, where it is started there. */
+  command?: string;
 }
 
 /** What a picture or a video would be, and its price in words. */

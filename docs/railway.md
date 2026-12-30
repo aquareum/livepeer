@@ -171,6 +171,8 @@ and each approval can be given from a phone. It never starts by itself: a merge 
 - **Removals.** It stops if a setting would be removed, unless it was started with "Allow settings to be
   removed". It never deletes a service, a volume or a database: do that in Railway.
 - **The flags** the live instance was made with are written in the workflow. Change them there.
+- **Chat says when there is one.** "Is there an update?" in the console compares what the last run set with what `main` asks for,
+  and leads here (`docs/updates.md`).
 - **"Only back up"** makes the backups and nothing else.
 - **What is public.** The repository is, so a run's page is too. It shows names of services and settings, and
   hides every value. The saved plan may hold values, so it is encrypted with the key between the two steps.
