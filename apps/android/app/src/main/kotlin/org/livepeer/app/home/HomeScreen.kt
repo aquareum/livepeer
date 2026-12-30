@@ -9,11 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -62,11 +62,13 @@ import org.livepeer.app.composer.AttachTray
 import org.livepeer.app.composer.CastTray
 import org.livepeer.app.composer.ComposerSupport
 import org.livepeer.app.composer.ComposerTray
+import org.livepeer.app.design.BrandSymbol
 import org.livepeer.app.design.Chip
 import org.livepeer.app.design.LoadFailure
 import org.livepeer.app.design.LocalDarkTheme
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.Tray
+import org.livepeer.app.design.VectorMark
 import org.livepeer.app.design.glass
 import org.livepeer.app.design.pressable
 import org.livepeer.app.design.rememberMotion
@@ -83,7 +85,7 @@ private val STARTER_ICONS = mapOf("make-video" to Icons.Rounded.Movie, "animate-
  * The page doesn't scroll.
  */
 @Composable
-fun HomeScreen(model: HomeViewModel, account: Account, support: ComposerSupport, instance: InstanceDescription?, composerModifier: Modifier, accountButton: @Composable () -> Unit, openHistory: () -> Unit, onOpen: (Conversation) -> Unit) {
+fun HomeScreen(model: HomeViewModel, account: Account, support: ComposerSupport, instance: InstanceDescription?, mark: VectorMark?, composerModifier: Modifier, accountButton: @Composable () -> Unit, openHistory: () -> Unit, onOpen: (Conversation) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val models by support.models.collectAsStateWithLifecycle()
     val chatUnavailable by support.chatUnavailable.collectAsStateWithLifecycle()
@@ -147,14 +149,15 @@ fun HomeScreen(model: HomeViewModel, account: Account, support: ComposerSupport,
                 castCharacter = { scope.launch { if (account.requireSignIn("Sign in to put a character in it.")) tray = ComposerTray.Cast } },
             ), modifier = composerModifier.padding(horizontal = ComposerInset).padding(bottom = 8.dp), sending = state.sending, focus = focus)
         }
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 4.dp).heightIn(min = 48.dp)) {
+            // In the middle of the page whether or not the button on the left is there.
+            Box(Modifier.align(Alignment.Center).clearAndSetSemantics {}) { BrandSymbol(mark, instance?.name.orEmpty(), palette.foreground, 24.dp) }
             if (signedIn) {
-                Box(Modifier.size(48.dp).pressable(round = true, label = "Your conversations", onClick = openHistory).semantics { contentDescription = "Your conversations" }, contentAlignment = Alignment.Center) {
+                Box(Modifier.align(Alignment.CenterStart).size(48.dp).pressable(round = true, label = "Your conversations", onClick = openHistory).semantics { contentDescription = "Your conversations" }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.History, contentDescription = null, tint = palette.foreground, modifier = Modifier.glass(CircleShape).padding(7.dp).size(20.dp))
                 }
             }
-            Spacer(Modifier.weight(1f))
-            accountButton()
+            Box(Modifier.align(Alignment.CenterEnd)) { accountButton() }
         }
     }
 

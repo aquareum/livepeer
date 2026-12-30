@@ -1,21 +1,13 @@
 import SwiftUI
 
-/// The instance's mark and CONSOLE in small mono capitals: the standing label that says this is not the user app.
+/// The instance's mark where the user app has its title. Read out as "Console".
 struct ConsoleLabel: View {
-    @Environment(\.palette) private var palette
-
     var body: some View {
-        HStack(spacing: 8) {
-            BrandSymbol(height: 24)
-            Text("CONSOLE")
-                .text(.caption, weight: .medium, mono: true)
-                .tracking(1.6)
-                .foregroundStyle(palette.mutedForeground)
-        }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Console")
-        .accessibilityAddTraits(.isHeader)
+        BrandSymbol(height: 24)
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Console")
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

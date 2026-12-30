@@ -261,7 +261,8 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
             NavHost(navigation, startDestination = Tab.Home.route, enterTransition = { fadeIn(motion.enter()) }, exitTransition = { fadeOut(motion.exit()) }) {
                 composable(Tab.Home.route) {
                     val model = viewModel<HomeViewModel>(factory = viewModelFactory { initializer { HomeViewModel(container.api, account, container.composer) } })
-                    HomeScreen(model, account, container.composer, description, Modifier.sharedBounds(rememberSharedContentState("composer"), this, boundsTransform = { _, _ -> motion.layout() }), accountButton, openHistory = { navigation.navigate("history") }) { conversation ->
+                    val mark by container.instance.symbol.collectAsStateWithLifecycle()
+                    HomeScreen(model, account, container.composer, description, mark, Modifier.sharedBounds(rememberSharedContentState("composer"), this, boundsTransform = { _, _ -> motion.layout() }), accountButton, openHistory = { navigation.navigate("history") }) { conversation ->
                         container.conversations[conversation.id] = conversation
                         navigation.navigate("conversation/${conversation.id}")
                     }

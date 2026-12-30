@@ -62,7 +62,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -249,7 +248,6 @@ private fun ConsoleGate(container: AppContainer, back: (() -> Unit)?, openBrowse
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BrandSymbol(LocalInstanceMark.current, LocalInstanceName.current, palette.foreground, 36.dp)
-            BasicText("CONSOLE", style = TypeSize.Caption.style(FontWeight.Medium, mono = true).copy(color = palette.mutedForeground, letterSpacing = 1.6.sp), modifier = Modifier.clearAndSetSemantics {})
             BasicText(
                 if (signedOut) "Sign in to run ${LocalInstanceName.current}" else "Unlock the console",
                 style = TypeSize.Title.style(FontWeight.SemiBold).copy(color = palette.foreground, textAlign = TextAlign.Center),
