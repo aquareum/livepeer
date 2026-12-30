@@ -57,6 +57,7 @@ jobs:
       actions: read
     outputs:
       changes: ${{ steps.plan.outputs.changes }}
+      old_backups: ${{ steps.plan.outputs.old_backups }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,6 +138,8 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           BACKUP_NAME: before-update-${{ github.run_number }}-${{ github.run_attempt }}
+          # What the plan said it would delete to make room, shown before this job was approved.
+          OLD_BACKUPS: ${{ needs.plan.outputs.old_backups }}
         run: node .github/scripts/live-update.mjs backup
       - name: Make the changes and wait for every service
         if: ${{ !inputs.backup_only }}

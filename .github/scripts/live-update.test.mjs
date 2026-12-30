@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { BACKUPS_KEPT, backup, finished, held, images, open, progress, removals, seal, unprotected } from "./live-update.mjs";
+import { BACKUPS_KEPT, backup, finished, held, images, open, progress, removals, replaced, seal, unprotected, UPDATES_KEPT } from "./live-update.mjs";
 import { DISCOVERY_FILES, HELPER_FILES, WALLET_FILES, parts } from "../../deploy/images/tags.mjs";
 
 const reviewed = {
@@ -71,9 +71,9 @@ test("services are ready together, and one that failed is named", () => {
 
 /**
  * Runs the plan step with a stand-in for Railway's command that saves `saved` and exits as the real one does, and one
- * for its API, where the volumes named in `full` have no room for another backup.
+ * for its API, where the volumes named in `full` have no room for another backup, and those in `mine` hold only updates' own.
  */
-function runPlan(saved, more = {}, full = []) {
+function runPlan(saved, more = {}, full = [], mine = []) {
   const folder = mkdtempSync(join(tmpdir(), "live-update-"));
   const command = (name, body) => {
     writeFileSync(join(folder, name), `#!/usr/bin/env node\n${body}`);
@@ -92,6 +92,7 @@ process.exit(saved ? 2 : 0);`,
   writeFileSync(
     api,
     `const full = ${JSON.stringify(full)};
+const mine = ${JSON.stringify(mine)};
 globalThis.fetch = async (_url, { body }) => {
   const { query, variables } = JSON.parse(body);
   if (query.startsWith("mutation")) throw new Error("A plan changes nothing");
@@ -100,8 +101,11 @@ globalThis.fetch = async (_url, { body }) => {
     const edges = ["engine-data", "paid-state", "db-volume"].map((name) => ({ node: { id: name, volume: { name } } }));
     return Response.json({ data: { environment: { volumeInstances: { edges } } } });
   }
-  const made = Array.from({ length: full.includes(variables.id) ? ${BACKUPS_KEPT} : ${BACKUPS_KEPT - 1} }, () => ({ scheduleId: null }));
-  return Response.json({ data: { volumeInstanceBackupList: [...made, { scheduleId: "s" }] } });
+  const name = (i) => (mine.includes(variables.id) ? \`before-update-\${i}-1\` : \`mine-\${i}\`);
+  const made = Array.from({ length: full.includes(variables.id) ? ${BACKUPS_KEPT} : ${BACKUPS_KEPT - 1} }, (_, i) => ({
+    id: \`b\${i}\`, name: name(i), createdAt: new Date(i * 1000).toISOString(), scheduleId: null,
+  }));
+  return Response.json({ data: { volumeInstanceBackupList: [...made.reverse(), { name: "daily", scheduleId: "s" }] } });
 };`,
   );
   command("docker", `process.exit(process.argv[4].endsWith(":missing") ? 1 : 0);`);
@@ -128,7 +132,7 @@ test("a plan is shown and passed on whole, and what it hides stays hidden", () =
   const run = runPlan(change("new"));
   assert.equal(run.status, 0, run.stdout);
   assert.match(run.summary, /paid {2}image changes/);
-  assert.equal(run.output, "changes=true\n");
+  assert.equal(run.output, "changes=true\nold_backups=\n");
   assert.deepEqual(JSON.parse(open(run.sealed, "key")), change("new"));
   assert.doesNotMatch(run.stdout + run.summary, /a-secret/);
 });
@@ -140,8 +144,32 @@ test("every volume with no room for a backup is named before the changes are app
   assert.match(run.summary, /Before you approve\n\npaid-state and db-volume have no room/);
   assert.doesNotMatch(run.summary, /engine-data/);
   // The plan is still passed on, so making room and approving is enough.
-  assert.equal(run.output, "changes=true\n");
+  assert.equal(run.output, "changes=true\nold_backups=\n");
   assert.doesNotMatch(runPlan(change("new")).summary, /no room/);
+});
+
+test("the old backups an update would delete are listed before it is approved", () => {
+  const run = runPlan(change("new"), {}, ["paid-state", "db-volume"], ["paid-state", "engine-data"]);
+  assert.equal(run.status, 0, run.stdout);
+  assert.match(run.stdout, /::notice::Approving the next step also deletes these old backups: paid-state\/before-update-0-1\./);
+  assert.match(run.summary, /can't be undone\.\n\n- `paid-state\/before-update-0-1`\n\n/);
+  assert.match(run.summary, /Before you approve\n\ndb-volume has no room/);
+  assert.equal(run.output, "changes=true\nold_backups=paid-state/before-update-0-1\n");
+});
+
+test("only the oldest backups made by updates are ever replaced, and the newest are kept", () => {
+  const at = (day) => `2026-12-${String(day).padStart(2, "0")}T00:00:00Z`;
+  const update = (n, day) => ({ id: `u${n}`, name: `before-update-${n}-1`, createdAt: at(day), scheduleId: null });
+  const others = (count) => Array.from({ length: count }, (_, i) => ({ id: `m${i}`, name: `mine-${i}`, createdAt: at(1), scheduleId: null }));
+  const scheduled = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, name: null, createdAt: at(1), scheduleId: "s" }));
+  // By date, not by number or place in the list: 10 comes before 9 as text.
+  const four = [update(10, 9), update(9, 8), update(11, 10), update(12, 11)];
+  assert.deepEqual(replaced([...others(5), ...four, ...scheduled]), []);
+  assert.deepEqual(replaced([...others(6), ...four, ...scheduled]).map((one) => one.id), ["u9"]);
+  assert.equal(replaced([...others(BACKUPS_KEPT - UPDATES_KEPT), ...four.slice(0, UPDATES_KEPT)]), null);
+  assert.equal(replaced([...others(9), { ...update(1, 1), name: "before-update-keep" }]), null);
+  // One with no date can't be placed, so it is left alone.
+  assert.equal(replaced([...others(6), ...four.slice(1), { ...four[0], createdAt: null }]), null);
 });
 
 test("nothing is passed on when there is nothing to change, or it must stop", () => {
@@ -157,13 +185,14 @@ test("nothing is passed on when there is nothing to change, or it must stop", ()
     assert.equal(run.output, "");
     assert.equal(run.sealed, null);
   }
-  assert.equal(runPlan({ ...change("new"), destructive: true }, { ALLOW_REMOVALS: "true" }).output, "changes=true\n");
+  assert.equal(runPlan({ ...change("new"), destructive: true }, { ALLOW_REMOVALS: "true" }).output, "changes=true\nold_backups=\n");
 });
 
 /** Stands in for Railway's API: two volumes, those in `full` with `kept` backups made by hand. Returns what was made. */
-function fakeRailway(t, kept, full = ["paid-state"]) {
+function fakeRailway(t, kept, full = ["paid-state"], name = (i) => `old-${i}`) {
   const made = [];
-  const byHand = Array.from({ length: kept }, (_, i) => ({ name: `old-${i}`, usedMB: 1, scheduleId: null }));
+  made.deleted = [];
+  const byHand = Array.from({ length: kept }, (_, i) => ({ id: `b${i}`, name: name(i), createdAt: new Date(i * 1000).toISOString(), usedMB: 1, scheduleId: null }));
   t.mock.method(console, "log", () => {});
   t.mock.method(globalThis, "fetch", async (_url, { body }) => {
     const { query, variables } = JSON.parse(body);
@@ -176,8 +205,13 @@ function fakeRailway(t, kept, full = ["paid-state"]) {
         made.push(variables);
         return { volumeInstanceBackupCreate: { workflowId: "w" } };
       }
+      if (query.includes("volumeInstanceBackupDelete")) {
+        assert.equal(made.length, 0, "room is made before the first backup");
+        made.deleted.push(`${variables.id}/${variables.backup}`);
+        return { volumeInstanceBackupDelete: { workflowId: "w" } };
+      }
       const mine = made.filter((one) => one.id === variables.id).map((one) => ({ name: one.name, usedMB: 1, scheduleId: null }));
-      return { volumeInstanceBackupList: [...(full.includes(variables.id) ? byHand : []), { name: "daily", usedMB: 1, scheduleId: "s" }, ...mine] };
+      return { volumeInstanceBackupList: [...(full.includes(variables.id) ? byHand : []).filter((one) => !made.deleted.includes(`${variables.id}/${one.id}`)), { name: "daily", usedMB: 1, scheduleId: "s" }, ...mine] };
     };
     return Response.json({ data: answer() });
   });
@@ -193,13 +227,41 @@ test("every volume is backed up", async (t) => {
 test("no backup is made when one volume has no room for it", async (t) => {
   const made = fakeRailway(t, BACKUPS_KEPT);
   await assert.rejects(backup({ BACKUP_NAME: "before-update-1-1" }), /paid-state has no room/);
-  assert.deepEqual(made, []);
+  assert.deepEqual([...made, ...made.deleted], []);
 });
 
 test("every full volume is named at once", async (t) => {
   const made = fakeRailway(t, BACKUPS_KEPT, ["paid-state", "db-volume"]);
   await assert.rejects(backup({ BACKUP_NAME: "before-update-1-1" }), /paid-state and db-volume have no room/);
-  assert.deepEqual(made, []);
+  assert.deepEqual([...made, ...made.deleted], []);
+});
+
+test("a full volume's oldest update backup makes room, once a person has seen it named", async (t) => {
+  const made = fakeRailway(t, BACKUPS_KEPT, ["paid-state"], (i) => `before-update-${i}-1`);
+  await backup({ BACKUP_NAME: "before-update-20-1", OLD_BACKUPS: "paid-state/before-update-0-1" });
+  assert.deepEqual(made.deleted, ["paid-state/b0"]);
+  assert.deepEqual(made.map((one) => one.id), ["paid-state", "db-volume"]);
+});
+
+test("a backup nobody saw named is never deleted", async (t) => {
+  const made = fakeRailway(t, BACKUPS_KEPT, ["paid-state"], (i) => `before-update-${i}-1`);
+  for (const OLD_BACKUPS of [undefined, "", "db-volume/before-update-0-1", "paid-state/before-update-1-1"]) {
+    await assert.rejects(backup({ BACKUP_NAME: "before-update-20-1", OLD_BACKUPS }), /paid-state\/before-update-0-1, which wasn't shown/);
+  }
+  assert.deepEqual([...made, ...made.deleted], []);
+});
+
+test("one volume that is stuck keeps the others' old backups", async (t) => {
+  const made = fakeRailway(t, BACKUPS_KEPT, ["paid-state", "db-volume"], (i) => (i < UPDATES_KEPT ? `before-update-${i}-1` : `mine-${i}`));
+  await assert.rejects(backup({ BACKUP_NAME: "before-update-20-1", OLD_BACKUPS: "paid-state/before-update-0-1" }), /paid-state and db-volume have no room/);
+  assert.deepEqual([...made, ...made.deleted], []);
+});
+
+test("the workflow names its backups as the script expects, and hands over what was shown", () => {
+  const workflow = readFileSync(new URL("../workflows/live-update.yml", import.meta.url), "utf8");
+  assert.match(workflow, /BACKUP_NAME: before-update-\$\{\{ github\.run_number \}\}-\$\{\{ github\.run_attempt \}\}\n/);
+  assert.match(workflow, /old_backups: \$\{\{ steps\.plan\.outputs\.old_backups \}\}/);
+  assert.match(workflow, /OLD_BACKUPS: \$\{\{ needs\.plan\.outputs\.old_backups \}\}/);
 });
 
 test("the live project asks for the images that are published for the same files, and says so to the app", () => {
