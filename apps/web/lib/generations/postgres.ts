@@ -137,8 +137,8 @@ export function postgresGenerationStore(db: Database): GenerationStore {
       const [lost] = await db.select({ total: count() }).from(rows).where(and(eq(rows.state, "failed"), eq(rows.failureCode, "result_lost"), gte(rows.endedAt, lostSince)));
       return { to_collect: waiting?.total ?? 0, collect_by: iso(waiting?.first ?? null), lost: lost?.total ?? 0 };
     },
-    async underWay() {
-      const [held] = await db.select({ total: count() }).from(rows).where(open);
+    async underWay(since) {
+      const [held] = await db.select({ total: count() }).from(rows).where(and(open, gte(rows.createdAt, since)));
       return held?.total ?? 0;
     },
   };
