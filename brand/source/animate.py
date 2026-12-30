@@ -52,7 +52,6 @@ class Times:
 
     network: bool
     unwink: float
-    blinks: tuple
     beat: float = 0.23  # seconds
     start: float = 0.3  # seconds
     land: float = 14
@@ -73,10 +72,16 @@ class Times:
     def seconds(self):
         return self.at(self.blinks[1]) + 1.1
 
+    @property
+    def blinks(self):
+        """The one blink, once the eyes are back: when it starts, and its second note as they open."""
+        start = self.unwink + 0.82 / self.beat
+        return start, start + 0.6
+
 
 ANIMATIONS = {
-    "walk": Times(network=False, unwink=21.4, blinks=(22.9, 23.5)),
-    "network": Times(network=True, unwink=28, blinks=(29.5, 30.1)),
+    "walk": Times(network=False, unwink=22.2),
+    "network": Times(network=True, unwink=28),
 }
 
 
@@ -87,6 +92,32 @@ def ease(x):
 
 def ramp(beat, start, length):
     return ease((beat - start) / length)
+
+
+def ease_in_out(x):
+    x = min(1, max(0, x))
+    return 4 * x**3 if x < 0.5 else 1 - (2 - 2 * x) ** 3 / 2
+
+
+def follow(t, points):
+    """The value at t, moving gently from each (time, value) to the next."""
+    for (t0, v0), (t1, v1) in zip(points, points[1:]):
+        if t < t1:
+            return v0 + (v1 - v0) * (1 - math.cos(math.pi * max(0, t - t0) / (t1 - t0))) / 2
+    return points[-1][1]
+
+
+def turn(t, there, back=math.inf):
+    """The move into the play button at `there` seconds, and out of it at `back`: how far along it is, 0 to 1, and how
+    far the head has risen, in cells. The creature crouches, springs a little too high, then settles."""
+    along = min(1, max(0, (t - there) / 0.45)) - min(1, max(0, (t - back) / 0.45))
+    up = [(there - 0.13, 0), (there + 0.02, -0.5), (there + 0.31, 2.5), (there + 0.5, 2)]
+    down = [(back - 0.08, 2), (back + 0.02, 2.25), (back + 0.37, -0.25), (back + 0.52, 0)]
+    return along, follow(t, up + down)
+
+
+def to_quarter(cells):
+    return round(cells * 4) / 4
 
 
 def to_cell(x):
@@ -104,11 +135,11 @@ def rectangle(draw, x0, y0, x1, y1, color):
         draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=color)
 
 
-def draw_creature(draw, x, foot, *, cell=CELL, lift=0, legs=(1, 1, 1, 1), forward=0, squash=0, look=0, eyes=1, play=0):
+def draw_creature(draw, x, foot, *, cell=CELL, lift=0, legs=(1, 1, 1, 1), forward=0, squash=0, look=0, eyes=1, play=0, rise=0):
     """The creature with its left edge at x, standing on foot.
 
-    look moves the eyes, -1 to 1. eyes is how open they are. play, 0 to 1, slides the eyes, which are a pause
-    button, together into a play button; the head lifts to give it room.
+    look moves the eyes, -1 to 1. eyes is how open they are. play, 0 to 1, turns the eyes, which are a pause button,
+    into a play button. rise is how far the head lifts, in cells: a play button needs 2 for its room.
     """
     stretch, height = 1 + squash * 0.16, 1 - squash * 0.22
     middle, body = x + CREATURE_WIDTH / 2 * cell, 2 + lift * 2
@@ -116,21 +147,22 @@ def draw_creature(draw, x, foot, *, cell=CELL, lift=0, legs=(1, 1, 1, 1), forwar
     up = lambda u: foot - u * cell * height
     box = lambda x0, y0, x1, y1, color: rectangle(draw, across(x0), up(y1), across(x1), up(y0), color)
 
-    taller = 2 * play
-    box(2, body + 7 + taller, 15, body + 10 + taller, WHITE)
-    box(0, body, 17, body + 8 + taller, WHITE)
-    box(2, body + 2, 15, body + 8 + taller, GROUND_COLOR)
+    box(2, body + 7 + rise, 15, body + 10 + rise, WHITE)
+    box(0, body, 17, body + 8 + rise, WHITE)
+    box(2, body + 2, 15, body + 8 + rise, GROUND_COLOR)
     for i, leg in enumerate(legs):
         swing = forward * 2 if leg < 1 + lift - 0.01 else 0
         rectangle(draw, across(5 * i + swing), up(body) - 1, across(5 * i + 2 + swing), up(body - leg * 2), WHITE)
 
-    # Four columns a cell wide. As eyes they are 4 cells tall; as a play button they step down 4, 3, 2 and 1, with
-    # 2 cells free above and below. The columns start at 7 so that the button's weight is in the middle of the screen.
-    centre = body + 5 + taller / 2
-    for eye, column, tall in ((5, 7, 4), (6, 8, 3), (10, 9, 2), (11, 10, 1)):
-        half = (4 + (tall - 4) * play) * eyes / 2
-        left = eye + (column - eye) * play + look * 3 * (1 - play)
-        box(left, centre - half, left + 1, centre + half, WHITE)
+    # Eight columns half a cell wide, four to an eye. They sharpen into the play button's slope while they slide together:
+    # from 4 cells tall down to half a cell. It starts at 7, so that its weight is in the middle of the screen, and has
+    # 2 cells free above and below. Everything moves by quarters of a cell, to keep the look of squares.
+    centre = body + 5 + rise / 2
+    slid, sharp = ease_in_out(play / 0.85), ease_in_out((play - 0.2) / 0.8)
+    for i in range(8):
+        left = (5 + to_quarter(2 * slid) if i < 4 else 8 - to_quarter(slid)) + i / 2 + look * 3
+        half = (4 - 2 * to_quarter(i / 4 * sharp)) * eyes / 2
+        box(left, centre - half, left + 0.5, centre + half, WHITE)
 
 
 def walking(steps):
@@ -159,11 +191,8 @@ class Scene:
         return pressed + shaken + lifted
 
     def eyes_open(self, t):
-        for beat in self.times.blinks:
-            since = t - self.times.at(beat)
-            if 0 <= since < 0.11:
-                return 0.25 if 0.02 < since < 0.09 else 0.5
-        return 1
+        blink = self.times.at(self.times.blinks[0])
+        return follow(t, [(blink, 1), (blink + 0.07, 0.25), (blink + 0.11, 0.25), (blink + 0.2, 1)])
 
     def logo(self, t):
         """The walk itself, before any zooming out."""
@@ -227,10 +256,10 @@ class Scene:
     def at_home(self, draw, beat, t):
         times = self.times
         landed = t - times.at(times.land)
-        squash = wobble(landed, 1.25, 9, 24) + wobble(t - times.at(times.play), 0.45, 11, 24)
+        squash = wobble(landed, 1.25, 9, 24)
         look = -0.5 if beat < 14.6 else 0.5 if 15.3 <= beat < 16.5 else 0
-        play = ramp(beat, times.wink, 0.7) - ramp(beat, times.unwink, 0.7)
-        draw_creature(draw, HOME, FLOOR, squash=squash, look=look, eyes=self.eyes_open(t), play=play)
+        play, rise = turn(t, times.at(times.wink), times.at(times.unwink))
+        draw_creature(draw, HOME, FLOOR, squash=squash, look=look, eyes=self.eyes_open(t), play=play, rise=rise)
         if landed < 0.3:
             self.dust(draw, landed / 0.3)
 
@@ -270,12 +299,14 @@ class Scene:
             apart = 1.5 if 0 <= since < 0.34 else 0.75 if 0.34 <= since < 0.46 else 0
             layer = layers.setdefault(apart, Image.new("RGB", (WIDTH, HEIGHT), GROUND_COLOR))
             cell = CELL * zoom * size
+            play, rise = turn(since, -0.2)  # crouching before play arrives, so that it hops off on the note
             draw_creature(
                 ImageDraw.Draw(layer),
                 sx + CREATURE_WIDTH / 2 * (CELL * zoom - cell),
                 sy + (12 * CELL - hop) * zoom,
                 cell=cell,
-                play=ramp(beat, reached, 0.5),
+                play=play,
+                rise=rise,
             )
         if len(layers) == 1:
             return plain

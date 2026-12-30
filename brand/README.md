@@ -65,7 +65,7 @@ All three have sound and end on the finished logo. The first two are 1920 by 108
 | File | What happens | Use it |
 |---|---|---|
 | `animation/livepeer-walk.mp4` (7 seconds) | The creature walks in along the letters, each playing a note, hops into place and winks a play button | Short, everyday spots: the end of a product video, a social post |
-| `animation/livepeer-walk-network.mp4` (8 seconds) | The same walk, then we zoom out: the creature is one of hundreds, and play spreads from one to the next | Bigger moments that should say what Livepeer is: a launch video, the start of a talk, an event screen |
+| `animation/livepeer-walk-network.mp4` (9 seconds) | The same walk, then we zoom out: the creature is one of hundreds, and play spreads from one to the next | Bigger moments that should say what Livepeer is: a launch video, the start of a talk, an event screen |
 | `animation/livepeer-cinematic.mp4` (19 seconds) | Stripes of green, red and blue light become the creature's eyes. We pull back over more than a thousand creatures as they light up and all press play, then two deep hits light the logo in solid metal. At the end its eyes go out last | The biggest moments, with the lights down and the sound up: opening a keynote or an event, before a film |
 
 Avoid the network one in small spots, as the creatures get tiny. As play reaches each creature, its white splits
