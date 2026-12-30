@@ -8,7 +8,7 @@
 A small creature and the name, drawn on one grid of squares. The creature is a screen on four legs, and its eyes
 are a pause button. When it winks, the eyes slide together into a play button.
 
-This is Livepeer's own logo. An instance shows the logo in its config, and nothing here changes that.
+This is Livepeer's own logo. An instance shows the logo in its config, which is this one until its owner sets their own.
 
 ## Which file
 
@@ -17,6 +17,8 @@ This is Livepeer's own logo. An instance shows the logo in its config, and nothi
 | `logo/livepeer-logo-*.svg` | The creature and the name. The usual choice |
 | `logo/livepeer-wordmark-*.svg` | The name alone, where the creature would be too small or too much, such as a site's header |
 | `logo/livepeer-icon-*.svg` | The creature alone, where the name is already nearby, such as a profile picture |
+| `logo/livepeer-tab-icon.svg` | A browser's tab. One square narrower, so it is sharp at 16 pixels, and it turns white in a dark browser |
+| `logo/livepeer-home-screen-icon.svg` | A phone's home screen: white on a black square |
 
 Each comes in white, for dark backgrounds, and black, for light ones.
 
@@ -73,11 +75,11 @@ separate peers make one network. In the walk, only the creature moves at the end
 The files are made by code. Change the code and run it again; don't edit the files by hand.
 
 ```bash
-python3 brand/source/marks.py      # the SVG files, the token's too, from the grid of squares
+python3 brand/source/marks.py      # the SVG files, the token's and the apps' copies too, from the grid of squares
 python3 brand/source/animate.py    # both animations, picture and sound
 ```
 
-The token's PNG files are the SVG files saved at each size. The coins are finished pictures, made in Blender; the
+The PNG files, the token's and the apps' home screen icons, are the SVG files saved at each size. The coins are finished pictures, made in Blender; the
 code for them isn't kept here.
 
 `marks.py` needs only Python 3.10 or later. `animate.py` also needs numpy, Pillow and ffmpeg. The sound is made in

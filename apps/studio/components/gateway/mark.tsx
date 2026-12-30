@@ -18,7 +18,7 @@ export function GatewayMark({ gateway: { name, symbol, tint, color }, className 
       {symbol && !missing ? (
         // A one-colour mark is turned black or white here. The usual mask isn't let into another site's file.
         // eslint-disable-next-line @next/next/no-img-element -- a small vector mark from the gateway itself
-        <img src={symbol} alt="" onError={() => setMissing(true)} className={cn("h-[52%] w-auto max-w-[64%] object-contain", tint && (color ? "brightness-0 invert" : "brightness-0 dark:invert"))} />
+        <img src={symbol} alt="" onError={() => setMissing(true)} className={cn("h-1/2 w-auto max-w-[72%] object-contain", tint && (color ? "brightness-0 invert" : "brightness-0 dark:invert"))} />
       ) : (
         Array.from(name.trim())[0]?.toUpperCase()
       )}

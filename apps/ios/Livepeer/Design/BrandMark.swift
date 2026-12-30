@@ -102,17 +102,19 @@ struct VectorMarkView: View {
     }
 }
 
-/// The instance's square mark: its own symbol when there is one, the first letter of its name otherwise.
+/// The instance's mark, as tall as it is told: its own symbol when there is one, the first letter of its name otherwise.
+/// At heights that divide by 12 Livepeer's squares are whole points.
 struct BrandSymbol: View {
+    let height: CGFloat
     @Environment(InstanceStore.self) private var instance
     @Environment(\.palette) private var palette
 
     var body: some View {
         Group {
             if let mark = instance.symbol {
-                VectorMarkView(mark: mark)
+                VectorMarkView(mark: mark).frame(width: height * min(mark.viewBox.width / mark.viewBox.height, 2), height: height)
             } else {
-                Text(String(instance.name.prefix(1))).font(.system(size: 13, weight: .semibold))
+                Text(String(instance.name.prefix(1))).font(.system(size: 13, weight: .semibold)).frame(width: height, height: height)
             }
         }
         .foregroundStyle(palette.foreground)

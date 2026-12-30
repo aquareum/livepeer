@@ -24,7 +24,7 @@ export function InvitationBadge({ role }: { /** Null for someone who only uses t
         </AnimatePresence>
       </span>
       {/* A logo in colours of its own may not show on metal, so then it is the name in type. */}
-      <span className="absolute bottom-4 right-[18px] flex max-w-[190px] overflow-hidden opacity-75"><BrandWordmark brand={brand.tint ? brand : { name: brand.name, tint: true }} className="h-[9px] text-[11px]" /></span>
+      <span className="absolute bottom-4 right-[18px] flex max-w-[190px] overflow-hidden opacity-75"><BrandWordmark brand={brand.tint ? brand : { name: brand.name, tint: true }} className="h-3 text-[11px]" /></span>
     </span>
   );
 }

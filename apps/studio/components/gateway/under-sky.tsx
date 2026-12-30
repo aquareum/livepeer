@@ -14,7 +14,7 @@ export function UnderSky({ tint = null, children }: { tint?: string | null; chil
       <HomeBackdrop {...STUDIO_SKY} tint={tint} />
       <header className="relative z-10 flex h-16 items-center px-4 md:px-5">
         <Link href="/studio" aria-label="Livepeer Studio home" className="inline-flex h-10 items-center gap-2.5 rounded-full">
-          <BrandWordmark brand={STUDIO_BRAND} className="h-[14px] w-auto shrink-0" />
+          <BrandWordmark brand={STUDIO_BRAND} className="h-3 w-auto shrink-0" />
           <BrandBadge label="Studio" />
         </Link>
       </header>

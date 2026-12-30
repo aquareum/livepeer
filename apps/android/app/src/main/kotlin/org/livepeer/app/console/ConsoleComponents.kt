@@ -153,7 +153,7 @@ fun StandIn(content: @Composable () -> Unit) {
 fun ConsoleLabel(modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
     Row(modifier.clearAndSetSemantics { contentDescription = "Console"; heading() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BrandSymbol(LocalInstanceMark.current, LocalInstanceName.current, palette.foreground, Modifier.size(18.dp))
+        BrandSymbol(LocalInstanceMark.current, LocalInstanceName.current, palette.foreground, 24.dp)
         BasicText("CONSOLE", style = barStyle(TypeSize.Caption, FontWeight.Medium, mono = true).copy(color = palette.mutedForeground, letterSpacing = 1.6.sp))
     }
 }
