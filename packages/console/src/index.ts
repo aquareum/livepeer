@@ -1,3 +1,4 @@
+export type { EthBuying } from "./components/buy-eth";
 export { isCurrent, type AdminEntry, type AdminNavItem } from "./shell/admin-nav";
 export type { NoticesProps } from "./shell/notices";
 export { ChatView } from "./chat/chat";

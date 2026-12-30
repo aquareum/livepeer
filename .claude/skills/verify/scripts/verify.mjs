@@ -843,7 +843,7 @@ const FLOWS = [
     },
   },
   {
-    name: "an operator takes the ETH back, and starts payments again",
+    name: "an operator buys ETH with a pretend payment, takes it back, and starts payments again",
     role: "operator",
     async run(page) {
       await page.goto(`${base}/console/funding`);
@@ -855,6 +855,20 @@ const FLOWS = [
         await page.waitForLoadState("networkidle");
         await again.click();
       }
+      await page.getByRole("button", { name: "Add ETH" }).click();
+      await page.getByRole("button", { name: "Buy with Apple Pay" }).click();
+      await page.getByLabel("Email").fill("jo@example.com");
+      await page.getByLabel("US cell phone").fill("(415) 555-0132");
+      await page.getByRole("button", { name: "Continue" }).click();
+      const code = (from) => page.getByLabel(`Code from your ${from}`);
+      await code("email").fill("000000");
+      await page.getByText("That isn’t the code").waitFor();
+      await code("email").fill("123456");
+      await code("texts").fill("123456");
+      await page.getByText("$52.84").waitFor();
+      await page.getByRole("button", { name: "Pay with Apple Pay" }).click();
+      await page.getByText("Your ETH was added").waitFor({ timeout: 20_000 });
+      await page.getByRole("button", { name: "Done" }).click();
       await manage.click();
       await page.getByRole("button", { name: "Take your ETH back" }).click();
       await page.getByRole("button", { name: "Stop jobs and take it back" }).click();

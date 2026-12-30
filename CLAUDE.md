@@ -25,6 +25,7 @@ reading them through.
 | The engine: what it does, or something it lacks | `docs/research/engine.md`, `docs/research/capabilities-and-discovery.md`, `docs/engine-requests.md` (requests and questions for Mike, the engine maintainer) |
 | Payments, grants, plans, or selling and not selling | `docs/research/payment-providers.md`, `docs/owner-and-merchant.md` |
 | Paying by card, or `apps/card-payments` | `docs/card-payments.md` |
+| An owner buying ETH in the console | `docs/buying-eth.md` |
 | The database | `docs/database.md` |
 | Requests in OpenAI's format (`/api/v1/models`, `/images`, `/videos`) | `docs/openai-format.md` |
 | Requests in fal's format (`/api/fal`) | `docs/switching-from-fal.md` |

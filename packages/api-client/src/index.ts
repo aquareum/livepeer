@@ -142,6 +142,7 @@ export { EXTRACT_MAX_TOKENS, MEMORY_LIMITS, MemoryLimited, MemoryRefused, extrac
 export { clockIn, dateIn, hereZone, isTimeZone, lastDays, momentIn, stepsOf } from "./calendar";
 export * from "./operator";
 export { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseFunds, readClearinghouseWallet, readEthPrice, type ArbitrumRpc, type ClearinghouseWallet } from "./operator/clearinghouse";
+export { LEAST_BUY_USD, MOST_BUY_USD, buyerContact, mockEthSeller, type BuyerChecks, type BuyerContact, type EthQuote, type EthSeller } from "./operator/eth-seller";
 export { memoryConversations, type ConversationOwner, type ConversationRecord, type ConversationStore } from "./mock/conversations";
 export { DirectoryRefused, keycloakDirectory, keycloakRealm, keycloakSearch, type PeopleDirectory, type Person } from "./identity/keycloak";
 export { DEFAULT_PREFERENCES, PREFERENCE_ASPECTS, PREFERENCE_DURATIONS, PreferenceRefused, createPreferences, memoryPreferenceStore, preferencesFrom, preferencesPatch, type KeptPreferences, type PreferenceStore, type StoredPreferences } from "./preferences";

@@ -1,7 +1,7 @@
 "use server";
 
-import { OPERATOR_ROLES, PROPOSALS, madeInPublic, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
+import { OPERATOR_ROLES, PROPOSALS, buyerContact, madeInPublic, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
+import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, BuyerChecks, BuyerContact, EthQuote, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
@@ -27,8 +27,9 @@ import { capabilityRows } from "./capability-rows";
 import { addMoney, carryOut, explain, setAccountStatus } from "./carry-out";
 import { readCardPayment, startCardPayment } from "./cards";
 import { change, finishPausedChange, type AskAgain } from "./change";
-import { arbitrum, chooseFirstLimit, chooseTopUp, ownClearinghouse, readTakingBack, readTopUp, startPayments, takeEthBack } from "./clearinghouse";
+import { arbitrum, buyEth, chooseFirstLimit, chooseTopUp, ownClearinghouse, readTakingBack, readTopUp, startPayments, takeEthBack } from "./clearinghouse";
 import { buildOperatorClient, operatorApi, requireOperator } from "./client";
+import { ethSeller, toBuy } from "./eth-seller";
 import { forgetStanding } from "./funding";
 import { passkeyAddress, passkeys, type Passkey } from "../passkeys";
 import { pausedChanges } from "./paused-changes";
@@ -207,6 +208,47 @@ export async function readTopUpAction(): Promise<EthTopUp | null> {
   if (topUp?.step === "done" || topUp?.step === "reserve") fundingChanged();
   return topUp;
 }
+
+/** What buying an amount of ETH costs. Null when the seller doesn't say. A price, so an old sign-in may read it. */
+export async function quoteEthAction(usd: number): Promise<EthQuote | null> {
+  await requireOperator();
+  return toBuy(usd) === usd ? ((await ethSeller()?.quote(usd).catch(() => null)) ?? null) : null;
+}
+
+/** Has the seller send a code to whoever is buying. Where it went isn't kept here. */
+export async function sendBuyerCodeAction(contact: BuyerContact, typed: string): Promise<{ ok: true; check: string } | { ok: false; error: string }> {
+  await requireOperator("manage_grants");
+  const seller = ethSeller();
+  const to = buyerContact(contact, typed);
+  if (!seller || !to) return { ok: false, error: contact === "email" ? "Type your email address." : "Type a US phone number." };
+  try {
+    return { ok: true, check: await seller.sendCode(contact, to) };
+  } catch {
+    return { ok: false, error: "The code wasn\u2019t sent. Try again." };
+  }
+}
+
+/** Whether that is the code the seller sent. */
+export async function checkBuyerCodeAction(check: string, code: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireOperator("manage_grants");
+  try {
+    if (/^\d{6}$/.test(code) && (await ethSeller()?.checkCode(check, code))) return { ok: true };
+    return { ok: false, error: "That isn\u2019t the code. Check it, or send a new one." };
+  } catch {
+    return { ok: false, error: "The code couldn\u2019t be checked. Try again." };
+  }
+}
+
+/** Buys ETH for the instance's own wallet, once the buyer has pressed the button to pay. */
+export const buyEthAction = change("buyEth", { doing: (usd) => `Buying ${dollars(usd)} of ETH`, done: (usd) => `${dollars(usd)} of ETH bought. It\u2019s on its way.` }, async (usd: number, checks: BuyerChecks): Promise<{ ok: true } | { ok: false; error: string }> => {
+  await requireOperator("manage_grants");
+  try {
+    await buyEth(usd, checks);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});
 
 /** Opens Stripe's page to pay on, for an amount to add to the funding. Nothing is charged by asking. */
 export const startCardPaymentAction = change("startCardPayment", { doing: (amountUsd) => `Opening the page to pay ${dollars(amountUsd)}`, done: "Press Add money again to go to the payment page.", record: (amountUsd) => `Went to pay ${dollars(amountUsd)} by card.` }, async (amountUsd: number, requestRef: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> => {

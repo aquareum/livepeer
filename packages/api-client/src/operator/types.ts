@@ -380,6 +380,8 @@ export interface ClearinghouseSetup {
   reserve_usd: number | null;
   /** What has arrived so far, when it wasn't enough. */
   arrived_eth: string | null;
+  /** What to buy for that, in US dollars. Null where no ETH is sold, or not as much, and while the amount isn't known. */
+  buy_usd: number | null;
 }
 
 /** ETH its owner has asked for back, in the console or with `livepeer clearinghouse withdraw`. */
@@ -419,6 +421,8 @@ export interface EthTopUp {
   address: string | null;
   /** Not here yet, in the wallet but not set aside, there to be spent, or all of it in the reserve, which was short. */
   step: "waiting" | "arriving" | "done" | "reserve";
+  /** What to buy for that, in US dollars. Null where no ETH is sold, or not as much. */
+  buy_usd: number | null;
 }
 
 /** What a clearinghouse's wallet has set aside on the network to pay for jobs. */

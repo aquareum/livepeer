@@ -9,6 +9,7 @@ import { chooseTopUpAction, createGrantAction, fundGrantAction, readClearinghous
 import { cardLimits, paysByCard } from "@/lib/operator/cards";
 import { operatorApi, requireOperator } from "@/lib/operator/client";
 import { backed, canAddEth, canTakeBack, countArrival, knowsWallet, ownClearinghouse, payingWallet } from "@/lib/operator/clearinghouse";
+import { ethBuying } from "@/lib/operator/eth-buying";
 import { knowsSales } from "@/lib/operator/sales";
 import { cardSales } from "@/lib/sales";
 
@@ -51,7 +52,7 @@ export default async function FundingPage({ searchParams }: { searchParams: Prom
       // Keys are only given where the instance can open a budget on the engine.
       newAccountsLive={(await builderAccess()) !== null}
       clearinghouse={{ setUp: own.open ? { href: CLEARINGHOUSE_SETUP_PATH, begun: own.setup !== null, unpaid: own.unpaid, sample: own.sample } : null, address: operatorCan(role, "manage_grants") ? own.address : null, takingBack: own.taking_back, readFunds: readClearinghouseFundsAction, back: (await canTakeBack()) ? { take: takeEthBackAction, start: startPaymentsAction, read: readTakingBackAction } : null }}
-      wallet={knowsWallet() ? { has: wallet, canAdd: canAddEth(), choose: chooseTopUpAction, read: readTopUpAction } : null}
+      wallet={knowsWallet() ? { has: wallet, canAdd: canAddEth(), buying: ethBuying(), choose: chooseTopUpAction, read: readTopUpAction } : null}
       card={paysByCard() ? { limits, start: startCardPaymentAction, read: readCardPaymentAction, returned: typeof returned === "string" ? returned : null } : null}
       justConnected={clearinghouse === "connected" && own.address !== null}
       sources={[{ name: "budgets.listGrants", source: provider.id === "mock" ? "mock" : "live" }, ...(paysByCard() ? [{ name: "cards", source: provider.id === "mock" ? "mock" as const : "live" as const }] : []), ...(spent ? [{ name: "getOverview", source: spent.source }] : [])]}

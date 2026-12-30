@@ -7,6 +7,7 @@ import { ClearinghouseSetupPage } from "@/components/clearinghouse-setup-page";
 import { ADMIN_PATHS, CLEARINGHOUSE_SETUP_PATH } from "@/lib/admin-paths";
 import { chooseFirstLimitAction } from "@/lib/operator/actions";
 import { ownClearinghouse } from "@/lib/operator/clearinghouse";
+import { ethBuying } from "@/lib/operator/eth-buying";
 import { requireOperator } from "@/lib/operator/client";
 
 export const metadata: Metadata = { title: "Set up payments" };
@@ -17,5 +18,5 @@ export default async function Page() {
   if (address) redirect(ADMIN_PATHS.funding);
   if (!open || !operatorCan(role, "manage_grants")) notFound();
   if (sample) return <MakeWalletView back={ADMIN_PATHS.funding} />;
-  return <ClearinghouseSetupPage path={CLEARINGHOUSE_SETUP_PATH} back={ADMIN_PATHS.funding} setup={setup} choose={chooseFirstLimitAction} reserveEth={CLEARINGHOUSE_RESERVE_ETH} feesEth={CLEARINGHOUSE_FEES_ETH} />;
+  return <ClearinghouseSetupPage path={CLEARINGHOUSE_SETUP_PATH} back={ADMIN_PATHS.funding} setup={setup} choose={chooseFirstLimitAction} buying={ethBuying()} reserveEth={CLEARINGHOUSE_RESERVE_ETH} feesEth={CLEARINGHOUSE_FEES_ETH} />;
 }
