@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="logo/livepeer-logo-white.svg">
-  <img src="logo/livepeer-logo-black.svg" alt="Livepeer" width="565" height="60">
+  <img src="logo/livepeer-logo-black.svg" alt="Livepeer" width="530" height="60">
 </picture>
 
 A small creature and the name, drawn on one grid of squares. The creature is a screen on four legs, and its eyes
@@ -23,7 +23,7 @@ Each comes in white, for dark backgrounds, and black, for light ones.
 ## Spacing
 
 - The creature is as tall as the letters. Don't enlarge it.
-- The gap between the creature and the L is 7 squares, and the gap between letters is 3. Bring the creature any
+- The gap between the creature and the L is 7 squares, and the gap between letters is 2, as wide as their strokes. Bring the creature any
   closer and it reads as a letter: "Alivepeer".
 - Keep at least 9 squares clear on every side, the width of the L. The logo is 12 squares tall, so that is three
   quarters of its height.
@@ -40,6 +40,20 @@ Each comes in white, for dark backgrounds, and black, for light ones.
 - The logo is white or black, all one colour. Never green, and never a gradient, shadow or outline.
 - Want colour? Put it around the logo: a Livepeer green background, or a film behind it.
 - The one exception is a second of the network animation, below. Its last frame is white again.
+
+## The token
+
+The Livepeer Token uses the same creature, on a circle. It has no symbol of its own.
+
+| File | Use it |
+|---|---|
+| `token/livepeer-token-black.*` | The usual choice: exchanges, wallets, price sites and token lists |
+| `token/livepeer-token-white.*` | On black or very dark pages, where the black circle would disappear |
+| `token/special-edition/livepeer-coin-2018-*.png` | For fun and for occasions, such as an anniversary post. A silver and a gold coin, each from the front and at an angle, marking the year the token went live on Ethereum |
+
+- The flat logo comes as SVG and as PNG at 200, 256 and 1000 pixels, with a transparent background.
+- The coins go alongside the flat logo and never replace it. Don't use them in a token list: their detail is lost at
+  small sizes.
 
 ## The animations
 
@@ -59,9 +73,12 @@ separate peers make one network. In the walk, only the creature moves at the end
 The files are made by code. Change the code and run it again; don't edit the files by hand.
 
 ```bash
-python3 brand/source/marks.py      # the SVG files, from the grid of squares
+python3 brand/source/marks.py      # the SVG files, the token's too, from the grid of squares
 python3 brand/source/animate.py    # both animations, picture and sound
 ```
+
+The token's PNG files are the SVG files saved at each size. The coins are finished pictures, made in Blender; the
+code for them isn't kept here.
 
 `marks.py` needs only Python 3.10 or later. `animate.py` also needs numpy, Pillow and ffmpeg. The sound is made in
 `sound.py` from scratch, with no samples, so there is nothing to license.
