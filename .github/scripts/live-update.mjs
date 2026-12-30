@@ -106,6 +106,26 @@ async function environmentId() {
 
 const nodes = (connection) => connection.edges.map((edge) => edge.node);
 
+async function volumesOf() {
+  return nodes((await railwayApi(VOLUMES, { id: await environmentId() })).environment.volumeInstances);
+}
+
+async function backupsOf(volume) {
+  return (await railwayApi(BACKUPS, { id: volume.id })).volumeInstanceBackupList;
+}
+
+/** What to say about every volume with no room for one more backup made by hand. Empty when each has room. */
+async function noRoom(volumes) {
+  const full = [];
+  for (const volume of volumes) {
+    const kept = (await backupsOf(volume)).filter((made) => !made.scheduleId).length;
+    if (kept >= BACKUPS_KEPT) full.push(volume.volume.name);
+  }
+  if (full.length === 0) return "";
+  const names = new Intl.ListFormat("en").format(full);
+  return `${names} ${full.length === 1 ? "has" : "have"} no room for another backup: Railway keeps ${BACKUPS_KEPT} made by hand for each volume. In Railway, delete an old one from each volume named here`;
+}
+
 function railway(args, allowed = [0]) {
   // Railway's SDK asks whatever `_` names for its version, taking it for Railway's command. The shell set it to node.
   const env = { ...process.env, NO_COLOR: "1", _: "railway" };
@@ -167,27 +187,29 @@ async function plan({ RAILWAY_TOKEN, PLAN, GITHUB_OUTPUT, ALLOW_REMOVALS, REGIST
         throw new Error(`${image} isn't published yet. Wait for the Images workflow on main to finish, then start again.`);
       }
     }
+    const full = await noRoom(await volumesOf());
     writeFileSync(PLAN, seal(text, RAILWAY_TOKEN));
     appendFileSync(GITHUB_OUTPUT, "changes=true\n");
+    if (full) {
+      // Not a failure: once there is room, this same plan can be approved, with no need to start again.
+      console.log(`::warning::${full}, before approving the next step.`);
+      summary(`## Before you approve\n\n${full}. The next step stops before changing anything until there is room.\n`);
+    }
     summary("Nothing has changed yet. **Approve the next step to back up and make exactly these changes**, or reject it to leave the live site as it is.");
   });
 }
 
 export async function backup({ BACKUP_NAME: name }) {
-  const volumes = nodes((await railwayApi(VOLUMES, { id: await environmentId() })).environment.volumeInstances);
+  const volumes = await volumesOf();
   if (volumes.length === 0) throw new Error("Railway listed no volumes, so there is nothing to back up. Nothing was changed.");
-  const list = async (id) => (await railwayApi(BACKUPS, { id })).volumeInstanceBackupList;
-  // Every volume is checked before the first backup is made, so a full one doesn't leave half a set.
-  for (const volume of volumes) {
-    const kept = (await list(volume.id)).filter((made) => !made.scheduleId).length;
-    if (kept >= BACKUPS_KEPT) {
-      throw new Error(`${volume.volume.name} already has ${kept} backups made by hand, the most Railway keeps. Delete an old one in Railway, then start again. Nothing was changed.`);
-    }
-  }
+  // Checked again, since backups may have been made since the plan. Every volume comes before the first backup, so a
+  // full one doesn't leave half a set.
+  const full = await noRoom(volumes);
+  if (full) throw new Error(`${full}, then run this step again. Nothing was changed.`);
   for (const volume of volumes) await railwayApi(BACK_UP, { id: volume.id, name });
   for (const volume of volumes) {
     const until = Date.now() + 10 * 60_000;
-    while (!finished((await list(volume.id)).find((made) => made.name === name))) {
+    while (!finished((await backupsOf(volume)).find((made) => made.name === name))) {
       if (Date.now() > until) throw new Error(`The backup of ${volume.volume.name} didn't finish in ten minutes. Nothing was changed.`);
       await sleep(5_000);
     }

@@ -176,8 +176,10 @@ and each approval can be given from a phone. It never starts by itself: a merge 
 - **"Only back up"** makes the backups and nothing else.
 - **What is public.** The repository is, so a run's page is too. It shows names of services and settings, and
   hides every value. The saved plan may hold values, so it is encrypted with the key between the two steps.
-- **Backups made by hand are limited** to ten for each volume. The run stops before changing anything when one is
-  full, and someone deletes an old one in Railway. The run deletes none.
+- **Backups made by hand are limited** to ten for each volume, and each update adds one. Before it asks for the second
+  approval, the run names every volume that is full. Someone deletes an old one from each in Railway, then approves.
+  Approved too soon, it stops before changing anything; make room, then choose "Re-run failed jobs". The run
+  deletes none.
 
 **Setting it up, once, by an admin of the repository.** In GitHub, Settings, Environments, make `live`:
 
