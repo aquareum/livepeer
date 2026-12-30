@@ -81,6 +81,7 @@ import org.livepeer.app.InstanceStore
 import org.livepeer.app.R
 import org.livepeer.app.account.SignInOptions
 import org.livepeer.app.alerts.Alert
+import org.livepeer.app.design.BrandBadge
 import org.livepeer.app.design.BrandSymbol
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.PrimaryButton
@@ -249,7 +250,7 @@ private fun ConsoleGate(container: AppContainer, back: (() -> Unit)?, openBrowse
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BrandSymbol(LocalInstanceMark.current, LocalInstanceName.current, palette.foreground, 36.dp)
-            BasicText("CONSOLE", style = TypeSize.Caption.style(FontWeight.Medium, mono = true).copy(color = palette.mutedForeground, letterSpacing = 1.6.sp), modifier = Modifier.clearAndSetSemantics {})
+            BrandBadge("Console", Modifier.clearAndSetSemantics {})
             BasicText(
                 if (signedOut) "Sign in to run ${LocalInstanceName.current}" else "Unlock the console",
                 style = TypeSize.Title.style(FontWeight.SemiBold).copy(color = palette.foreground, textAlign = TextAlign.Center),

@@ -1,16 +1,11 @@
 import SwiftUI
 
-/// The instance's mark and CONSOLE in small mono capitals: the standing label that says this is not the user app.
+/// The instance's mark and a glowing CONSOLE badge, as on the web: the standing label that says this is not the user app.
 struct ConsoleLabel: View {
-    @Environment(\.palette) private var palette
-
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             BrandSymbol(height: 24)
-            Text("CONSOLE")
-                .text(.caption, weight: .medium, mono: true)
-                .tracking(1.6)
-                .foregroundStyle(palette.mutedForeground)
+            BrandBadge(label: "Console")
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)

@@ -121,3 +121,38 @@ struct BrandSymbol: View {
         .accessibilityHidden(true)
     }
 }
+
+/// The product's name beside the mark: the web's glowing pill (`.brand-badge` in tokens.css), at rest. It says where
+/// you are and does nothing, so it may be green.
+struct BrandBadge: View {
+    let label: String
+    @Environment(\.palette) private var palette
+    @Environment(\.colorScheme) private var scheme
+
+    /// The far end of its light: paler than the brand's colour on the dark theme, deeper on the light one.
+    private var far: Color {
+        scheme == .dark ? palette.brand.mix(with: .white, by: 0.6) : palette.brand.mix(with: Color(red: 0.043, green: 0.239, blue: 0.149), by: 0.45)
+    }
+
+    var body: some View {
+        Text(label.uppercased())
+            .font(.system(size: 10, weight: .semibold))
+            .tracking(1)
+            .foregroundStyle(LinearGradient(colors: [far, palette.brand], startPoint: .top, endPoint: .bottom))
+            .padding(.leading, 8.5)
+            .padding(.trailing, 7.5) // The last letter brings its own space.
+            .frame(height: 19)
+            .background {
+                Capsule()
+                    .fill(palette.background.mix(with: palette.brand, by: 0.09))
+                    .shadow(color: palette.brand.opacity(scheme == .dark ? 0.45 : 0.3), radius: 5)
+            }
+            .overlay {
+                Capsule().strokeBorder(
+                    AngularGradient(colors: [palette.brand, far, palette.brand, palette.brand.opacity(0.55), palette.brand], center: .center, angle: .degrees(45)),
+                    lineWidth: 1.5
+                )
+            }
+            .fixedSize()
+    }
+}

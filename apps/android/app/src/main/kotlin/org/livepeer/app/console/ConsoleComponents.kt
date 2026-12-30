@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.livepeer.app.design.BrandBadge
 import org.livepeer.app.design.BrandSymbol
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.VectorMark
@@ -148,13 +149,13 @@ fun StandIn(content: @Composable () -> Unit) {
     }
 }
 
-/** The instance's mark and CONSOLE in small mono capitals: the standing label that says this is not the user app. */
+/** The instance's mark and a glowing CONSOLE badge, as on the web: the standing label that says this is not the user app. */
 @Composable
 fun ConsoleLabel(modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
-    Row(modifier.clearAndSetSemantics { contentDescription = "Console"; heading() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.clearAndSetSemantics { contentDescription = "Console"; heading() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BrandSymbol(LocalInstanceMark.current, LocalInstanceName.current, palette.foreground, 24.dp)
-        BasicText("CONSOLE", style = barStyle(TypeSize.Caption, FontWeight.Medium, mono = true).copy(color = palette.mutedForeground, letterSpacing = 1.6.sp))
+        BrandBadge("Console")
     }
 }
 

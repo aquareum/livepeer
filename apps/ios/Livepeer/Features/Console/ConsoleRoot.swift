@@ -48,11 +48,7 @@ private struct ConsoleGate: View {
             Spacer(minLength: 24)
             VStack(spacing: 20) {
                 BrandSymbol(height: 36)
-                Text("CONSOLE")
-                    .text(.caption, weight: .medium, mono: true)
-                    .tracking(1.6)
-                    .foregroundStyle(palette.mutedForeground)
-                    .accessibilityHidden(true)
+                BrandBadge(label: "Console").accessibilityHidden(true)
                 Text(signedOut ? "Sign in to run \(instance.name)" : "Unlock the console")
                     .text(.title, weight: .semibold)
                     .foregroundStyle(palette.foreground)
