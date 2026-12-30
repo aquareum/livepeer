@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="logo/livepeer-logo-white.svg">
-  <img src="logo/livepeer-logo-black.svg" alt="Livepeer" width="535" height="60">
+  <img src="logo/livepeer-logo-black.svg" alt="Livepeer" width="565" height="60">
 </picture>
 
 A small creature and the name, drawn on one grid of squares. The creature is a screen on four legs, and its eyes
@@ -23,10 +23,10 @@ Each comes in white, for dark backgrounds, and black, for light ones.
 ## Spacing
 
 - The creature is as tall as the letters. Don't enlarge it.
-- The gap between the creature and the L is 9 squares, three times the gap between letters. Any closer and the
-  creature reads as a letter: "Alivepeer".
-- Keep at least 8 squares clear on every side, the width of the L. The logo is 12 squares tall, so that is two
-  thirds of its height.
+- The gap between the creature and the L is 7 squares, and the gap between letters is 3. Bring the creature any
+  closer and it reads as a letter: "Alivepeer".
+- Keep at least 9 squares clear on every side, the width of the L. The logo is 12 squares tall, so that is three
+  quarters of its height.
 
 ## Sizes
 
