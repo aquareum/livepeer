@@ -4,7 +4,7 @@
     python3 brand/source/cinematic/make.py 150 330  only those frames, as pictures, to check a change
 
 Needs Python 3.13, ffmpeg, and: pip install bpy==5.3.1 numpy scipy openexr pillow
-bpy is Blender, and rendering takes one to two hours on four cores. Finished frames are kept in
+bpy is Blender, and rendering takes three to four hours on four cores. Finished frames are kept in
 brand/source/cinematic/frames, so it can be stopped and started again. Delete that folder after changing shots.py,
 marks.py or timing.py. Changing only the grade or the music renders nothing again.
 """

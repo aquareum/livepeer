@@ -7,9 +7,8 @@ import bpy
 from mathutils import Euler, Vector
 
 from marks import CREATURE, LOGO_GAP, WORDMARK, letters
-from timing import BLINK, FIRST_HIT, FIRST_STRIPE, FPS, LENS, NOTES, PLAY, SECOND_HIT, ease, field_camera
+from timing import BLINK, FIRST_HIT, FIRST_STRIPE, FPS, HEIGHT, LENS, NOTES, PLAY, SECOND_HIT, WIDTH, ease, field_camera
 
-SIZE = 1280, 536  # rendered small and enlarged: the grain hides it, and it takes a third of the time
 WIDE, TALL, DEEP = len(CREATURE[0]), len(CREATURE), 10
 LETTERS_DEEP = 5
 GREEN, RED, BLUE = (0.02, 0.62, 0.25), (1, 0.05, 0.07), (0.04, 0.14, 1)
@@ -305,7 +304,7 @@ class Shot:
         render.engine, cycles.device, cycles.samples = "CYCLES", "CPU", samples
         cycles.use_adaptive_sampling, cycles.adaptive_threshold, cycles.use_denoising = True, 0.03, True
         cycles.max_bounces, cycles.diffuse_bounces, cycles.glossy_bounces, cycles.sample_clamp_indirect = 4, 2, 3, 8
-        render.resolution_x, render.resolution_y = SIZE
+        render.resolution_x, render.resolution_y = WIDTH, HEIGHT
         render.use_persistent_data = True
         render.image_settings.file_format, render.image_settings.color_depth = "OPEN_EXR", "16"
         SCENE.view_settings.view_transform = "Raw"
@@ -464,6 +463,12 @@ class Ending(Shot):
         self.camera.rotation_euler = (math.radians(90), 0, turn)
         self.camera.data.lens = 36
         self.camera.data.shift_y = -(height - look) / distance
+        # Seen from one side, the nearer end looks longer. Keep the whole logo in the middle of the picture.
+        sides = []
+        for x, y in itertools.product((-self.WIDTH / 2, self.WIDTH / 2), (-DEEP / 2, LETTERS_DEEP - DEEP / 2)):
+            x, y = x - self.camera.location.x, y - self.camera.location.y
+            sides.append((x * math.cos(turn) + y * math.sin(turn)) / (y * math.cos(turn) - x * math.sin(turn)))
+        self.camera.data.shift_x = (min(sides) + max(sides)) / 2
 
     def show_eyes(self, chosen, light):
         for name, eyes in self.eyes.items():
@@ -481,7 +486,7 @@ class Ending(Shot):
             return math.exp(-max(0, after) / length)
 
         def lit(after):
-            return ease(after / 0.5) * (0.80 + 1.2 * settling(after - 0.4, 0.5))
+            return ease(after / 0.5) * (1.5 + 0.5 * settling(after - 0.4, 0.5))
 
         # The sweep crosses first and the edges catch it, then each piece glows.
         x = (-0.12 + 1.25 * ease(since / 1.25) - 0.5) * self.WIDTH
