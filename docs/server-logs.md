@@ -49,6 +49,12 @@ because whoever has that has the server.
 repeat a line we don't know, since a chat's earlier answers are read back to the model. It also means this still
 answers when the engine is down, which the language model runs on.
 
+A line that gives no reason under a name we know is shown with its other fields, cleaned the same way. The same words are
+shown once, however often they were written.
+
+The list of GPU operators reads each of them again every half minute, so one that doesn't answer is written down over and
+over. Chat says that it keeps trying and that the others still work, and offers no restart, which would only ask once more.
+
 The lines shown, three for each thing at most, are kept with the chat they were asked in.
 
 ## 4. Settings

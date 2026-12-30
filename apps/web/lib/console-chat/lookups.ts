@@ -260,10 +260,10 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
       if (read.length === 0) return silent.length > 0 ? `I couldn’t reach the log of ${names(silent)}. It may be down, or not updated yet.` : "Nothing here keeps the server’s log, so I can’t read it.";
       if (!latest) return `Nothing went wrong in the last 24 hours, by what ${names(read)} wrote.${unread}`;
       const what = latest.means ?? `Something went wrong in ${SERVER_PROGRAMS[latest.program].said} that I don’t know. It’s below as it was written`;
-      return `${what}. It happened ${often(latest)}.${over}${others.length > 0 ? ` ${others.length === 1 ? "One other thing" : `${others.length} other things`} went wrong too.` : ""}${unread}`;
+      return `${what}. It happened ${often(latest)}.${over || (latest.meanwhile ? ` ${latest.meanwhile}` : "")}${others.length > 0 ? ` ${others.length === 1 ? "One other thing" : `${others.length} other things`} went wrong too.` : ""}${unread}`;
     };
-    // Offered while it is still going wrong. Asking for it looks again at whether anything would be lost.
-    const again = latest && !over ? can.find((program) => program === latest.program) : undefined;
+    // Offered while it is still going wrong and starting it again could help. Asking for it looks again at whether anything would be lost.
+    const again = latest && !over && !latest.meanwhile ? can.find((program) => program === latest.program) : undefined;
     const restart: FoundRow[] = again ? [{ label: `Restart ${SERVER_PROGRAMS[again].said}`, note: "It may help", value: "", says: `Restart ${SERVER_PROGRAMS[again].said}` }] : [];
     return {
       title: read.length === 0 ? "Looked for the server’s log" : named.length === 1 && read[0] ? `Read what ${SERVER_PROGRAMS[read[0]].said} wrote` : "Read what the server wrote",
