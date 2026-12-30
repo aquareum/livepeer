@@ -62,21 +62,6 @@ struct RootView: View {
     var body: some View {
         let palette = instance.palette(for: scheme)
         Group {
-            if let shot = ProcessInfo.processInfo.environment["LIVEPEER_SHOT"], shot != "home" {
-                if shot == "gate" { ConsoleRoot() } else {
-                    TabView {
-                        Tab("Status", systemImage: "waveform.path.ecg") {
-                            NavigationStack {
-                                ScrollView {
-                                    HStack { StateDot(tone: .good); Text("Everything is running.").text(.title, weight: .semibold).foregroundStyle(palette.foreground); Spacer() }.padding(16)
-                                }
-                                .background(palette.background)
-                                .toolbar { ConsoleToolbar() }
-                            }
-                        }
-                    }
-                }
-            } else {
             switch instance.availability {
             case .available where !instance.settled:
                 // A first launch that hasn't heard from the instance: it may serve the app, the console or both.
@@ -96,7 +81,6 @@ struct RootView: View {
                 Unavailable(symbol: "iphone.slash", title: "Not on phones right now", message: "\(instance.name) doesn't offer its app on phones right now. You can still use it on the web.")
             case .updateRequired:
                 Unavailable(symbol: "arrow.down.app", title: "Update to carry on", message: "This version of the app is too old for \(instance.name). Update it from the App Store, then open it again.")
-            }
             }
         }
         .environment(\.palette, palette)
