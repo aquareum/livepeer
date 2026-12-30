@@ -101,13 +101,19 @@ describe("what the console's chat says of the server's log", () => {
     expect((await logs(true).run("Is the console showing errors?")).rows).toHaveLength(1);
   });
 
-  it("offers no restart for a GPU operator that doesn't answer, and says what still works", async () => {
-    const lines = ["https://one.example", "https://two.example"].map((node) => line(`level=WARN msg="discovery refresh failed" node=${node}`));
-    const operators = createOperatorClient({ env: {}, provider: createMockProvider(), pricing: { creditsPerUsd: 100, default: 1 }, serverLogs: async () => [{ program: "discovery", state: "read", started_at: null, lines }], restarts: { programs: () => ["engine", "discovery"] } });
-    const found = await logs(true, operators).run("What went wrong?");
-    expect(found.said).toMatch(/^Part of the list of GPU operators couldn’t be refreshed\. It happened 2 times, .+ It keeps trying, and the operators that answer still work\.$/);
-    expect(found.rows).toHaveLength(1);
-    expect(found.rows?.[0]?.lines).toHaveLength(2);
+  it("names the GPU operators that don't answer, says nothing is wrong here, and offers no restart", async () => {
+    const failed = (place: number, kind: string) => line(`level=WARN msg="discovery refresh failed" source_index=${place} error_kind=${kind}`);
+    const asked = async (lines: ServerLog["lines"]) => {
+      const operators = createOperatorClient({ env: {}, provider: createMockProvider(), pricing: { creditsPerUsd: 100, default: 1 }, serverLogs: async () => [{ program: "discovery", state: "read", started_at: null, lines, operators: ["https://one.example", "https://two.example", "https://three.example"] }], restarts: { programs: () => ["engine", "discovery"] } });
+      return logs(true, operators).run("What went wrong?");
+    };
+    const both = await asked([failed(0, "timeout"), failed(1, "dns")]);
+    expect(both.said).toBe("2 GPU operators aren’t answering. Nothing is wrong here: the others still work, and they’re asked again every half minute.");
+    expect(both.rows?.map(({ label }) => label).sort()).toEqual(["one.example isn’t answering", "two.example isn’t answering"]);
+    expect((await asked([failed(0, "dns"), failed(1, "dns"), failed(2, "dns")])).said).toBe("None of the GPU operators is answering, so nothing can be made. They’re asked again every half minute.");
+    const one = await asked([failed(1, "dns")]);
+    expect(one.said).toBe("two.example isn’t answering. Nothing is wrong here: the others still work, and it’s asked again every half minute.");
+    expect(one.rows?.[0]?.note).toMatch(/^Its address can’t be found, once, at /);
   });
 
   it("is told to nobody else, and nothing is read for them", async () => {

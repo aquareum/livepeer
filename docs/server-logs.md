@@ -23,7 +23,8 @@ everything it writes and every signal it is sent, and ends with its exit code. I
 gets out of the way entirely.
 
 It is built into two images: `livepeer-engine`, which is the engine's own image unchanged with this in front of it, and
-`livepeer-discovery`. Their tags name the helper's files too, so an update shows that they changed.
+`livepeer-discovery`. Their tags name the helper's files too, so an update shows that they changed. Discovery's
+also names its list of GPU operators, so a new list restarts discovery and leaves the engine alone.
 
 **Who it answers.** Only the console, with no key to share out. The console sends a ticket: which program it is for, whether it is to read
 the log or to restart, a time 30 seconds off, and a signature made with `SESSION_SECRET`. The helper can't check that, so it asks the console, at the
@@ -49,11 +50,14 @@ because whoever has that has the server.
 repeat a line we don't know, since a chat's earlier answers are read back to the model. It also means this still
 answers when the engine is down, which the language model runs on.
 
-A line that gives no reason under a name we know is shown with its other fields, cleaned the same way. The same words are
+A line of that list's that gives no reason under a name we know is shown with its other fields, cleaned the same way. The
+engine's aren't, since they may be about people. The same words are
 shown once, however often they were written.
 
-The list of GPU operators reads each of them again every half minute, so one that doesn't answer is written down over and
-over. Chat says that it keeps trying and that the others still work, and offers no restart, which would only ask once more.
+The list of GPU operators asks each of them again every half minute, so one that doesn't answer is written down over and
+over, by its place in the list. The app is given the same list (`GPU_OPERATORS`, set by `.railway/railway.ts` and
+`./livepeer`), so Chat names each and says why. It comes after anything wrong here, says that the others still work, and
+offers no restart, which would only ask once more.
 
 The lines shown, three for each thing at most, are kept with the chat they were asked in.
 

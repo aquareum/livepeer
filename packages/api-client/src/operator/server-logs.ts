@@ -67,12 +67,25 @@ const KNOWN: Record<string, string> = {
   "sessions.stop_refused": "A GPU operator refused to stop",
 };
 /**
- * What the list of GPU operators writes, which has no names for its events. It reads each operator's list again every half
- * minute, so what fails there is most often an operator that doesn't answer, and starting it again only asks once more.
+ * The list of GPU operators asks each of them again every half minute, and writes this each time one doesn't answer, with
+ * its place in the list (`source_index`, from 0) and what kind of failure it was.
  */
-const KNOWN_WORDS: Partial<Record<ServerProgram, Array<{ said: RegExp; means: string; meanwhile: string }>>> = {
-  discovery: [{ said: /^discovery refresh failed\b/i, means: "Part of the list of GPU operators couldn’t be refreshed", meanwhile: "It keeps trying, and the operators that answer still work." }],
+const UNANSWERED = /^discovery refresh failed\b/i;
+const WHY_UNANSWERED: Record<string, string> = {
+  timeout: "It takes too long to answer",
+  dns: "Its address can’t be found",
 };
+
+/** The operator a line is about, by its place in the list. Null: the list isn't known, or has no such place. */
+function operatorAt(place: unknown, operators: ReadonlyArray<string> | undefined): string | null {
+  const address = /^\d+$/.test(String(place)) ? operators?.[Number(place)] : undefined;
+  if (!address) return null;
+  try {
+    return new URL(address).hostname;
+  } catch {
+    return null;
+  }
+}
 /** Written as warnings, and nothing anyone need do anything about. */
 const ORDINARY = new Set(["discovery.inventory_skipped", "sessions.address_in_memory", "sessions.recovered", "jobs.recovered", "jobs.finish_missed", "costs.usage_redelivered", "sessions.held_by_keepalive"]);
 
@@ -81,7 +94,7 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 
 /** Fields that say when and where a line was written, not what happened. */
 const ABOUT_THE_LINE = new Set(["time", "ts", "timestamp", "level", "logger", "caller", "event", "message", "msg", "service", "version"]);
-/** The rest of what a line says, for one that gives no reason under a name we know. */
+/** The rest of what a line says, for one that gives no reason under a name we know. Only for a log that holds nothing about people. */
 const theRest = (fields: Record<string, unknown>): string =>
   Object.entries(fields)
     .filter(([name, value]) => !ABOUT_THE_LINE.has(name.toLowerCase()) && (typeof value === "string" || typeof value === "number") && value !== "" && !/\.go:\d+$/.test(String(value)))
@@ -93,18 +106,20 @@ interface Entry {
   wrong: boolean;
   event: string | null;
   text: string;
+  fields: Record<string, unknown>;
 }
 
 /** One line as it was written: a line of JSON, `level=error msg="…"`, or plain words. */
-function entryOf(line: ServerLog["lines"][number]): Entry | null {
+function entryOf(program: ServerProgram, line: ServerLog["lines"][number]): Entry | null {
+  const more = (fields: Record<string, unknown>): string => (program === "discovery" ? theRest(fields) : "");
   const raw = line.text.trim();
   if (raw.startsWith("{")) {
     try {
       const fields = JSON.parse(raw) as Record<string, unknown>;
       const said = text(fields.message) || text(fields.msg);
-      const why = [fields.error, fields.err, fields.detail, fields.reason, fields.code].map(text).find((each) => each && !said.includes(each)) ?? (text(fields.exception).trim().split("\n").at(-1) || theRest(fields));
+      const why = [fields.error, fields.err, fields.detail, fields.reason, fields.code].map(text).find((each) => each && !said.includes(each)) ?? (text(fields.exception).trim().split("\n").at(-1) || more(fields));
       const event = text(fields.event) || null;
-      return { wrong: WRONG.test(text(fields.level)), event, text: [said || event || "", why].filter(Boolean).join(": ") };
+      return { wrong: WRONG.test(text(fields.level)), event, text: [said || event || "", why].filter(Boolean).join(": "), fields };
     } catch {
       // A line cut short, or one that only looks like it. It is read as words.
     }
@@ -113,19 +128,19 @@ function entryOf(line: ServerLog["lines"][number]): Entry | null {
   if (level) {
     const fields = Object.fromEntries([...raw.matchAll(/(?<=^|\s)([\w.-]+)=(?:"((?:[^"\\]|\\.)*)"|(\S+))/g)].map(([, name = "", quoted, bare]) => [name, quoted ?? bare ?? ""]));
     const field = (name: string) => fields[name] ?? "";
-    return { wrong: WRONG.test(level), event: null, text: [field("msg"), field("error") || field("err") || (field("msg") && theRest(fields))].filter(Boolean).join(": ") || raw };
+    return { wrong: WRONG.test(level), event: null, text: [field("msg"), field("error") || field("err") || (field("msg") && more(fields))].filter(Boolean).join(": ") || raw, fields };
   }
   // More of the line before it: where in a program something happened.
   if (/^(?:at |\^|\||File "|Traceback)/.test(raw)) return null;
-  return { wrong: line.error ?? /\b(?:error|fatal|panic|exception|failed|failure)\b/i.test(raw), event: null, text: raw.replace(/^[^\p{L}\p{N}["'(<{]+/u, "").replace(/^\[[\w -]+\]\s*/, "") };
+  return { wrong: line.error ?? /\b(?:error|fatal|panic|exception|failed|failure)\b/i.test(raw), event: null, text: raw.replace(/^[^\p{L}\p{N}["'(<{]+/u, "").replace(/^\[[\w -]+\]\s*/, ""), fields: {} };
 }
 
 export interface Trouble {
   program: ServerProgram;
   /** What it means, in words of our own. Null: it isn't one we know, so only its own words say what it is. */
   means: string | null;
-  /** What still works, for one that puts itself right. Starting the program again wouldn't help. */
-  meanwhile: string | null;
+  /** For a GPU operator that doesn't answer: who it is, if that is known, why, and how many are asked. Nothing here is broken, and a restart wouldn't help. */
+  unanswered: { operator: string | null; why: string | null; of: number | null } | null;
   /** What was written, cleaned. */
   text: string;
   count: number;
@@ -137,25 +152,27 @@ export interface Trouble {
 /** The same thing however often it happened: without the ids, amounts and times that differ. */
 const alike = (written: string): string => written.toLowerCase().replace(/[0-9a-f]{8,}(?:-[0-9a-f]{4,})*|\d+(?:\.\d+)?/g, "#");
 
-/** What went wrong since then, the same thing once, the most recent first. */
+/** What went wrong since then, the same thing once: the most recent first, and GPU operators that don't answer after the rest. */
 export function troublesIn(logs: ReadonlyArray<ServerLog>, since = 0): Trouble[] {
   const found = new Map<string, Trouble>();
-  for (const { program, lines } of logs) {
+  for (const { program, lines, operators } of logs) {
     for (const line of lines) {
       if (Date.parse(line.at) < since) continue;
-      const entry = entryOf(line);
+      const entry = entryOf(program, line);
       if (!entry?.wrong || !entry.text || (entry.event && ORDINARY.has(entry.event))) continue;
       const written = cleaned(entry.text);
-      const known = KNOWN_WORDS[program]?.find(({ said }) => said.test(entry.text));
-      const means = known?.means ?? ((entry.event && KNOWN[entry.event]) || null);
-      const key = `${program} ${means ?? entry.event ?? alike(written)}`;
+      const place = entry.fields.source_index;
+      const operator = operatorAt(place, operators);
+      const unanswered = program === "discovery" && UNANSWERED.test(entry.text) ? { operator, why: WHY_UNANSWERED[text(entry.fields.error_kind)] ?? null, of: operators?.length || null } : null;
+      const means = unanswered ? `${operator ?? "A GPU operator"} isn’t answering` : (entry.event && KNOWN[entry.event]) || null;
+      const key = `${program} ${unanswered ? `unanswered ${String(place)}` : (means ?? entry.event ?? alike(written))}`;
       const before = found.get(key);
       // The same words again say nothing more: only the last time they were written is shown.
       const shown = [{ at: line.at, text: written }, ...(before?.lines ?? []).filter((each) => each.text !== written)].slice(0, LINES_SHOWN);
-      found.set(key, { program, means, meanwhile: known?.meanwhile ?? null, text: written, count: (before?.count ?? 0) + 1, first: before?.first ?? line.at, last: line.at, lines: shown });
+      found.set(key, { program, means, unanswered, text: written, count: (before?.count ?? 0) + 1, first: before?.first ?? line.at, last: line.at, lines: shown });
     }
   }
-  return [...found.values()].sort((a, b) => b.last.localeCompare(a.last));
+  return [...found.values()].sort((a, b) => Number(Boolean(a.unanswered)) - Number(Boolean(b.unanswered)) || b.last.localeCompare(a.last));
 }
 
 /** A log on sample data, with the end of it a moment ago. */

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prints release.config.json's registry, organisation and pins as NAME=value lines, the variables
 // deploy/images/docker-bake.hcl reads. In a shell: export $(node deploy/images/pins.mjs)
-import { config, helperTag, walletTag } from "./tags.mjs";
+import { config, discoveryTag, helperTag, walletTag } from "./tags.mjs";
 
 // A repository named without an owner is the organisation's own, so the organisation stays in one value.
 const repository = (name) => (typeof name === "string" && name !== "" && !name.includes("/") ? `${config.org}/${name}` : name);
@@ -18,6 +18,7 @@ const pins = {
   SIGNER_REF: config.signer.ref,
   WALLET_TAG: walletTag,
   HELPER_TAG: helperTag,
+  DISCOVERY_TAG: discoveryTag,
   IDENTITY_IMAGE: config.identity.image,
   IDENTITY_VERSION: config.identity.version,
 };

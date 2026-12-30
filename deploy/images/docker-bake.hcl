@@ -14,6 +14,7 @@ variable "SIGNER_REPO" {}
 variable "SIGNER_REF" {}
 variable "WALLET_TAG" {}
 variable "HELPER_TAG" {}
+variable "DISCOVERY_TAG" {}
 variable "IDENTITY_IMAGE" {}
 variable "IDENTITY_VERSION" {}
 # Railway and most hosts run amd64. Set to "linux/arm64" to try an image on an Apple silicon Mac.
@@ -92,7 +93,7 @@ target "discovery" {
   dockerfile = "images/discovery/Dockerfile"
   contexts   = { node = "https://github.com/${SIGNER_REPO}.git#${SIGNER_REF}" }
   platforms  = [PLATFORM]
-  tags       = ["${REGISTRY}/${ORG}/livepeer-discovery:${substr(SIGNER_REF, 0, 12)}-${HELPER_TAG}"]
+  tags       = ["${REGISTRY}/${ORG}/livepeer-discovery:${DISCOVERY_TAG}"]
 }
 
 # Keycloak with the instance's realm and its sign-in pages built in (docs/sign-in-keycloak.md). The pages

@@ -45,7 +45,12 @@ const walletTag = `${pins.signer.ref.slice(0, 12)}-${walletProgram.digest("hex")
 // So is the helper that lets the console read the engine's log and discovery's (docs/server-logs.md).
 const helperProgram = createHash("sha256");
 for (const file of ["deploy/helper/go.mod", "deploy/helper/main.go", "deploy/images/engine/Dockerfile", "deploy/images/discovery/Dockerfile"]) helperProgram.update(read(`../${file}`));
-const helperTag = helperProgram.digest("hex").slice(0, 12);
+const helperTag = helperProgram.copy().digest("hex").slice(0, 12);
+// Discovery's image also has the list of GPU operators it asks. The app is given the same list, because the log only says
+// which place in it didn't answer.
+const operatorList = read("../deploy/config/discovery.toml");
+const discoveryTag = `${pins.signer.ref.slice(0, 12)}-${helperProgram.update(operatorList).digest("hex").slice(0, 12)}`;
+const operators = [...(/^Nodes = \[([^\]]*)\]/m.exec(operatorList)?.[1] ?? "").matchAll(/^\s*"([^"]+)"/gm)].map(([, address]) => address).join(",");
 
 const network = process.env.LIVEPEER_NETWORK === "1";
 // The app stays on sample data until the instance has its place on the engine (`ENGINE_ADMIN_TOKEN` and
@@ -66,7 +71,7 @@ if (setAside !== undefined && setAside !== "on" && setAside !== "off") throw new
 const cards = appOnEngine && process.env.LIVEPEER_CARDS === "1";
 /** The versions of the parts this instance has, under the names the app knows them by (deploy/images/tags.mjs). */
 const running = JSON.stringify({
-  ...(network ? { engine: `${pins.engine.ref}-${helperTag}`, discovery: `${pins.signer.ref.slice(0, 12)}-${helperTag}`, payments: paidTag } : {}),
+  ...(network ? { engine: `${pins.engine.ref}-${helperTag}`, discovery: discoveryTag, payments: paidTag } : {}),
   ...(setAside ? { wallet: walletTag } : {}),
   ...(identity ? { identity: pins.identity.version } : {}),
 });
@@ -127,6 +132,7 @@ export default defineRailway(() => {
             // Where the helpers beside these two answer, so an owner can ask Chat what went wrong (docs/server-logs.md).
             ENGINE_LOG_URL: internal("engine", 8079),
             DISCOVERY_LOG_URL: internal("discovery", 8079),
+            GPU_OPERATORS: operators,
             ENGINE_ADMIN_TOKEN: preserve(),
             ENGINE_READER_TOKEN: preserve(),
             // Optional: lets an Owner add to the instance's grant from the console.
@@ -243,7 +249,7 @@ export default defineRailway(() => {
 
   // livepeer/node's discovery service, with the bundle's list of orchestrators built into the image.
   const discovery = service("discovery", {
-    source: image(`${registry}/livepeer-discovery:${pins.signer.ref.slice(0, 12)}-${helperTag}`),
+    source: image(`${registry}/livepeer-discovery:${discoveryTag}`),
     env: { HELPER_APP_URL: "https://${{app.RAILWAY_PUBLIC_DOMAIN}}" },
   });
 

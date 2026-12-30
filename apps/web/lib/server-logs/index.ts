@@ -27,7 +27,7 @@ async function helperLog(program: RestartableProgram): Promise<ServerLog> {
     const { started_at, lines } = (await answer.json()) as { started_at: string; lines: Array<{ at: string; text: string }> };
     // Only what is expected of it is taken: a program is not a part of this one.
     const read = lines.filter(({ at, text }) => typeof text === "string" && !Number.isNaN(Date.parse(at))).map(({ at, text }) => ({ at: new Date(at).toISOString(), text }));
-    return { program, state: "read", started_at, lines: read };
+    return { program, state: "read", started_at, lines: read, ...(program === "discovery" ? { operators: (env("GPU_OPERATORS") ?? "").split(",").filter(Boolean) } : {}) };
   } catch (cause) {
     console.error(`[server-logs] ${program} couldn't be read: ${cause instanceof Error ? cause.message : "unknown error"}`);
     return none(program, "silent");

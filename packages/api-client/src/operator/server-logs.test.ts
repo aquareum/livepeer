@@ -61,21 +61,34 @@ describe("what went wrong", () => {
     ]);
   });
 
-  it("says which GPU operator couldn't be read, once for each, and that it puts itself right", () => {
-    const failed = (node: string) => `time=x level=WARN source=refresh.go:12 msg="discovery refresh failed" node=${node} cause="dial tcp: i/o timeout"`;
-    const [trouble, ...others] = troublesIn([log("discovery", failed("https://one.example:8936/a?b=c"), failed("https://two.example"), failed("https://one.example:8936/a?b=c"), failed("https://two.example"))]);
-    expect(others).toEqual([]);
-    expect(trouble).toMatchObject({ count: 4, means: "Part of the list of GPU operators couldn’t be refreshed", meanwhile: expect.stringContaining("still work") });
-    expect(trouble?.lines.map(({ text }) => text)).toEqual([
-      'discovery refresh failed: node=https://two.example, cause="dial tcp: i/o timeout"',
-      'discovery refresh failed: node=https://one.example:8936/…, cause="dial tcp: i/o timeout"',
-    ]);
-    expect(troublesIn([log("discovery", JSON.stringify({ level: "warn", msg: "discovery refresh failed", node: "https://one.example" }))])[0]?.text).toBe("discovery refresh failed: node=https://one.example");
+  describe("a GPU operator that doesn't answer", () => {
+    const failed = (place: number, kind: string) => `time=x level=WARN msg="discovery refresh failed" component=discovery source_index=${place} error_kind=${kind}`;
+    const operators = ["https://zero.example:8936", "https://one.example/list", "https://two.example"];
+
+    it("is named by its place in the list, each on its own, with why", () => {
+      const troubles = troublesIn([{ ...log("discovery", failed(1, "timeout"), failed(2, "dns"), failed(1, "timeout"), failed(2, "dns"), failed(0, "odd")), operators }]);
+      expect(troubles.map(({ means, count, unanswered }) => [means, count, unanswered?.why])).toEqual([
+        ["zero.example isn’t answering", 1, null],
+        ["two.example isn’t answering", 2, "Its address can’t be found"],
+        ["one.example isn’t answering", 2, "It takes too long to answer"],
+      ]);
+      expect(troubles[1]?.lines.map(({ text }) => text)).toEqual(["discovery refresh failed: component=discovery, source_index=2, error_kind=dns"]);
+    });
+
+    it("isn't given a name that isn't known", () => {
+      expect(troublesIn([log("discovery", failed(1, "dns"), failed(2, "dns"))]).map(({ means, unanswered }) => [means, unanswered?.operator])).toEqual([["A GPU operator isn’t answering", null], ["A GPU operator isn’t answering", null]]);
+      expect(troublesIn([{ ...log("discovery", failed(9, "dns")), operators }])[0]?.unanswered?.operator).toBeNull();
+    });
+
+    it("comes after what is wrong here, however recent it is", () => {
+      expect(troublesIn([log("engine", JSON.stringify({ level: "error", message: "no room" })), { ...log("discovery", failed(1, "dns"), failed(1, "dns")), operators }]).map(({ program }) => program)).toEqual(["engine", "discovery"]);
+    });
   });
 
-  it("hides what a field it doesn't know should never have held", () => {
-    const [trouble] = troublesIn([log("discovery", JSON.stringify({ level: "error", msg: "stopped", api_key: "abc def ghi", owner: "sam@example.com", attempt: 2 }))]);
-    expect(trouble?.text).toBe("stopped: api_key=[hidden], owner=[email], attempt=2");
+  it("shows the rest of a line only where nothing is about people, and hides what should never be there", () => {
+    const line = JSON.stringify({ level: "error", msg: "stopped", api_key: "abc def ghi", owner: "sam@example.com", attempt: 2 });
+    expect(troublesIn([log("discovery", line)])[0]?.text).toBe("stopped: api_key=[hidden], owner=[email], attempt=2");
+    expect(troublesIn([log("engine", line)])[0]?.text).toBe("stopped");
   });
 
   it("forgets what is older than asked for", () => {
