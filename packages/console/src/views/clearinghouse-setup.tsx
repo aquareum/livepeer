@@ -2,14 +2,16 @@
 
 import type { ClearinghouseSetup } from "@livepeer/api-client";
 import { Button, cn, GrowingSurface, PillChoice, RollingNumber, StatusPill, SurfacePart, Travels, useCopied, type StatusPillProps } from "@livepeer/ui";
-import { ArrowLeft, Check, Copy } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Copy } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { CardMark } from "../components/card-mark";
 import { CarriesAcross, PAYMENTS_MARK, PAYMENTS_SURFACE } from "../components/carries-across";
 import { EthMark } from "../components/eth-mark";
 import { MoneyArrives } from "../components/money-arrives";
 import { ConsolePage } from "../components/parts";
+import { CARD_NOTE, openPayTab, PAY_WORDS, PayActions, type PayTab } from "../components/pay-tab";
 import { QrCode } from "../components/qr-code";
 
 const LIMITS = [25, 50, 100, 250];
@@ -73,7 +75,7 @@ function Command({ command }: { command: string }) {
   return <SurfacePart><Exactly value={command} what="command" {...useCopied(command)} /></SurfacePart>;
 }
 
-function SendEth({ setup }: { setup: ClearinghouseSetup }) {
+function SendEth({ setup, opened }: { setup: ClearinghouseSetup; /** They pay by card instead, in the tab their press opened. */ opened: () => void }) {
   const { address, limit_usd: limit } = setup;
   const { copied, copy } = useCopied(address);
   const more = setup.arrived_eth !== null;
@@ -103,6 +105,19 @@ function SendEth({ setup }: { setup: ClearinghouseSetup }) {
         <p className="mt-3 text-balance text-[13px] text-muted-foreground"><span className="font-medium text-foreground">Send it on Arbitrum One.</span> Any wallet can, multisig and hardware ones too. Anyone who gets into your server could take all of it, reserve included.</p>
       </SurfacePart>
       <Status first>{more ? "Waiting for the rest" : "Waiting for your ETH"}</Status>
+      {setup.card_url ? <SurfacePart><Button variant="ghost" className="mt-3" asChild><a href={setup.card_url} target="_blank" rel="noopener" onClick={opened}>Pay by card instead<ArrowUpRight /></a></Button></SurfacePart> : null}
+    </>
+  );
+}
+
+/** It is being bought by card, in another tab. */
+function PayByCard({ tab, url, sendInstead }: { tab: PayTab; url: string; sendInstead: () => void }) {
+  return (
+    <>
+      <Travels name="mark" resizes className="mx-auto size-28"><CardMark className="size-full" /></Travels>
+      <Heading about={PAY_WORDS[tab].about}>{PAY_WORDS[tab].title}</Heading>
+      <Status first>Waiting for your ETH</Status>
+      <SurfacePart className="mt-[18px]"><PayActions tab={tab} url={url} sendInstead={sendInstead} /></SurfacePart>
     </>
   );
 }
@@ -126,6 +141,8 @@ export interface ClearinghouseSetupViewProps {
   read: () => Promise<ClearinghouseProgress>;
   /** Keeps the amount, and answers with what to send for it. */
   choose: (limitUsd: number) => Promise<{ ok: true; setup: ClearinghouseSetup } | { ok: false; error: string }>;
+  /** Whether the ETH can be bought by card. */
+  byCard: boolean;
   /** Goes on to Funding, once jobs can be paid for and that has been seen. */
   finished: () => void;
   /** What has to be in the wallet besides what jobs may spend, in ETH: the reserve, and the network's fees. */
@@ -159,11 +176,13 @@ export function MakeWalletView({ back }: Pick<ClearinghouseSetupViewProps, "back
  * Setting up payments: choose an amount, send the ETH for it, and see it arrive. The wallet was made when the instance was
  * installed and its ETH is set aside on the server, so nothing here asks for a key or a password.
  */
-export function ClearinghouseSetupView({ setup: initial, read, choose, finished, reserveEth, feesEth, back }: ClearinghouseSetupViewProps) {
+export function ClearinghouseSetupView({ setup: initial, read, choose, byCard, finished, reserveEth, feesEth, back }: ClearinghouseSetupViewProps) {
   const [{ setup, eth_usd }, setProgress] = useState<Omit<ClearinghouseProgress, "eth_usd"> & { eth_usd?: number | null }>({ setup: initial });
   const [chosen, setChosen] = useState(initial?.limit_usd ?? 50);
   /** Going back to the amount, while nothing has arrived for the one before. */
   const [again, setAgain] = useState(false);
+  /** The tab it is being paid for in. Null for someone who sends ETH, and for one who comes back to this page. */
+  const [tab, setTab] = useState<PayTab | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [long, setLong] = useState(false);
@@ -175,6 +194,9 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, finished,
   const limit = setup?.limit_usd ?? chosen;
   const step: StepName = again || !setup ? "amount" : setup.step;
   const ready = step === "ready";
+  /** Set while they are paying by card, which has the same place among the steps as sending. */
+  const paying = step === "eth" && tab && setup?.card_url && setup.arrived_eth === null ? { tab, url: setup.card_url } : null;
+  const shown = paying ? "card" : step;
   useEffect(() => {
     if (ready) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -199,14 +221,15 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, finished,
   }, [step]);
 
   // Each step is read from its heading, whoever moved it on. The one that is leaving is still there, before the new one.
-  const before = useRef(step);
+  const before = useRef<string>(shown);
   useEffect(() => {
-    if (before.current === step) return;
-    before.current = step;
+    if (before.current === shown) return;
+    before.current = shown;
     [...(surface.current?.querySelectorAll<HTMLElement>("h2") ?? [])].at(-1)?.focus({ preventScroll: true });
-  }, [step]);
+  }, [shown]);
 
-  const pick = async () => {
+  const pick = async (way: "card" | "eth") => {
+    const opening = way === "card" ? openPayTab() : null;
     setSaving(true);
     setError(null);
     choice.current += 1;
@@ -214,9 +237,13 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, finished,
     choice.current += 1;
     setSaving(false);
     if (!result.ok) {
+      opening?.close();
       setError(result.error);
       return;
     }
+    const { card_url: url } = result.setup;
+    setTab(opening && url ? opening.go(url) : null);
+    if (!url) opening?.close();
     setProgress((now) => ({ ...now, setup: result.setup }));
     setAgain(false);
   };
@@ -238,7 +265,13 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, finished,
               </p>
             </SurfacePart>
             <SurfacePart>
-              <Button size="lg" variant="primary" className="mt-[18px] w-full" disabled={saving} onClick={() => void pick()}>Continue</Button>
+              <Button size="lg" variant="primary" className="mt-[18px] w-full" disabled={saving} onClick={() => void pick(byCard ? "card" : "eth")}>{byCard ? <>Pay by card<ArrowUpRight /></> : "Continue"}</Button>
+              {byCard ? (
+                <>
+                  <Button size="lg" variant="ghost" className="mt-1.5 w-full" disabled={saving} onClick={() => void pick("eth")}>I already have ETH</Button>
+                  <p className="mt-2 text-balance text-[13px] text-muted-foreground">{CARD_NOTE}</p>
+                </>
+              ) : null}
               {error ? <p role="alert" className="mt-3 text-balance text-[13px] text-destructive">{error}</p> : null}
             </SurfacePart>
           </>
@@ -247,7 +280,7 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, finished,
         return (
           <>
             <Top step={step} back={setup?.arrived_eth ? back : () => setAgain(true)} />
-            {setup ? <SendEth setup={setup} /> : null}
+            {!setup ? null : paying ? <PayByCard {...paying} sendInstead={() => setTab(null)} /> : <SendEth setup={setup} opened={() => setTab("opened")} />}
           </>
         );
       case "starting":
@@ -275,7 +308,7 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, finished,
     <ConsolePage title="Set up payments">
       <CarriesAcross />
       <div ref={surface} className="pt-2 text-[14px] leading-5 md:pt-6">
-        <GrowingSurface step={step} style={PAYMENTS_SURFACE}>
+        <GrowingSurface step={shown} style={PAYMENTS_SURFACE}>
           <div className={cn("px-6 pb-6 text-center", step !== "ready" && "pt-3.5")}>{content()}</div>
         </GrowingSurface>
       </div>

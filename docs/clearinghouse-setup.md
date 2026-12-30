@@ -29,6 +29,8 @@ move with the price while someone is sending it. The page then reads the wallet 
 enough, set aside. Once it is set aside the app raises the engine's limit to the amount chosen
 (`apps/web/lib/operator/clearinghouse.ts`). That happens at whichever visit to the console finds it so, so the page can be closed.
 
+Where the instance knows a page that sells ETH, the amount can be paid by card instead (`docs/buying-eth.md`).
+
 It is served only in the bundle (`LIVEPEER_BUNDLE=1`, which Compose sets), on an instance that doesn't sell, to whoever may
 manage grants. On sample data it shows the command instead, and never an address.
 

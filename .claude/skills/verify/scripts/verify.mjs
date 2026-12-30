@@ -20,6 +20,7 @@ const SCREENS = [
   "/developers", "/developers/models", "/developers/models/text-to-video",
   "/console", "/console/chat", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/account/security", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
+  "/buy-eth", "/buy-eth/done",
 ];
 const THEMES = ["dark", "light"];
 const SIZES = { desktop: { width: 1280, height: 900 }, mobile: { width: 390, height: 844 } };
@@ -843,7 +844,7 @@ const FLOWS = [
     },
   },
   {
-    name: "an operator takes the ETH back, and starts payments again",
+    name: "an operator adds ETH by card with a pretend payment, takes it back, and starts payments again",
     role: "operator",
     async run(page) {
       await page.goto(`${base}/console/funding`);
@@ -855,6 +856,15 @@ const FLOWS = [
         await page.waitForLoadState("networkidle");
         await again.click();
       }
+      await page.getByRole("button", { name: "Add ETH" }).click();
+      const opening = page.context().waitForEvent("page");
+      await page.getByRole("button", { name: "Pay by card" }).click();
+      const paying = await opening;
+      await paying.getByRole("button", { name: "Pretend to pay" }).click();
+      await paying.getByText("Your ETH is on its way").waitFor();
+      await paying.close();
+      await page.getByText("Your ETH was added").waitFor({ timeout: 20_000 });
+      await page.getByRole("button", { name: "Done" }).click();
       await manage.click();
       await page.getByRole("button", { name: "Take your ETH back" }).click();
       await page.getByRole("button", { name: "Stop jobs and take it back" }).click();

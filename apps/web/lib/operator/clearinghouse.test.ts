@@ -22,7 +22,7 @@ vi.mock("@livepeer/api-client", async (original) => ({
 import { eq, inArray, schema } from "@livepeer/db";
 
 import { testDatabase, useTestDatabase } from "../data/testing";
-import { backed, canAddEth, canTakeBack, chooseFirstLimit, chooseTopUp, countArrival, forgetWallet, ownClearinghouse, payingWallet, readTakingBack, readTopUp, startPayments, takeEthBack, walletOrder } from "./clearinghouse";
+import { backed, canAddEth, canTakeBack, chooseFirstLimit, chooseTopUp, countArrival, forgetWallet, ownClearinghouse, payingWallet, payPretend, readTakingBack, readTopUp, startPayments, takeEthBack, walletOrder } from "./clearinghouse";
 
 const eth = (amount: number) => (BigInt(Math.round(amount * 10_000)) * WEI) / 10_000n;
 const EMPTY = { balance: 0n, deposit: 0n, reserve: 0n, returns_at: null as string | null };
@@ -43,6 +43,7 @@ beforeEach(async () => {
   vi.stubEnv("LIVEPEER_BUNDLE", "1");
   vi.stubEnv("MOCK_ONLY", "");
   vi.stubEnv("PAYER_ADDRESS", ADDRESS);
+  vi.stubEnv("ETH_CARD_URL", "");
   chain.price = 2000;
   budgets.funded = 0.01;
   budgets.spent = 0;
@@ -51,7 +52,7 @@ beforeEach(async () => {
   budgets.fundGrant.mockReset().mockImplementation(async (_id: string, { amount }: { amount: string }) => {
     budgets.funded += Number(amount);
   });
-  await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up", "eth_back", "eth_back_sample", "wallet_program"]));
+  await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up", "eth_top_up_sample", "eth_back", "eth_back_sample", "wallet_program"]));
 });
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -64,7 +65,7 @@ describe("setting up payments", () => {
 
   it("says what to send for the amount: that, the reserve and the network's fees", async () => {
     await now({});
-    expect(await chooseFirstLimit(50)).toEqual({ step: "eth", limit_usd: 50, address: ADDRESS, send_eth: "0.0755", send_usd: 151, reserve_usd: 100, arrived_eth: null });
+    expect(await chooseFirstLimit(50)).toEqual({ step: "eth", limit_usd: 50, address: ADDRESS, send_eth: "0.0755", send_usd: 151, reserve_usd: 100, arrived_eth: null, card_url: null });
     // The price moving doesn't change what was asked for, while someone is sending it.
     chain.price = 1000;
     expect((await now({})).setup).toMatchObject({ send_eth: "0.0755", send_usd: 76 });
@@ -444,7 +445,7 @@ describe("adding ETH", () => {
 
   it("lets jobs spend what arrives, once", async () => {
     await look(before);
-    expect(await chooseTopUp(25)).toEqual({ usd: 25, send_eth: "0.0125", reserve_eth: null, address: ADDRESS, step: "waiting" });
+    expect(await chooseTopUp(25)).toEqual({ usd: 25, send_eth: "0.0125", reserve_eth: null, address: ADDRESS, step: "waiting", card_url: null });
     expect((await readTopUp())?.step).toBe("waiting");
     await look({ ...before, balance: eth(0.0205) });
     expect((await readTopUp())?.step).toBe("arriving");
@@ -520,7 +521,32 @@ describe("adding ETH", () => {
 
   it("never gives an address on sample data", async () => {
     vi.stubEnv("MOCK_ONLY", "1");
-    expect(await chooseTopUp(50)).toEqual({ usd: 50, send_eth: "0.0250", reserve_eth: null, address: null, step: "waiting" });
+    expect(await chooseTopUp(50)).toEqual({ usd: 50, send_eth: "0.0250", reserve_eth: null, address: null, step: "waiting", card_url: "/buy-eth?usd=50" });
+  });
+
+  it("can be tried by card on sample data: nothing comes until it is paid for, and it is added once", async () => {
+    vi.stubEnv("MOCK_ONLY", "1");
+    await chooseTopUp(50);
+    expect((await readTopUp())?.step).toBe("waiting");
+    await payPretend(25);
+    expect((await readTopUp())?.step).toBe("waiting");
+    const paid = Date.now();
+    await payPretend(50, paid);
+    expect((await readTopUp(paid + 1000))?.step).toBe("arriving");
+    expect(budgets.fundGrant).not.toHaveBeenCalled();
+    await payPretend(50, paid + 60_000);
+    expect((await readTopUp(paid + 4000))?.step).toBe("done");
+    await readTopUp(paid + 6000);
+    expect(new Set(budgets.fundGrant.mock.calls.map((call) => JSON.stringify(call))).size).toBe(1);
+  });
+
+  it("is bought for this wallet and for what is to be sent, the reserve included when it is short", async () => {
+    vi.stubEnv("ETH_CARD_URL", "https://seller.example/buy-eth");
+    await look(before);
+    expect((await chooseTopUp(25)).card_url).toBe(`https://seller.example/buy-eth?usd=25&address=${ADDRESS}`);
+    await look({ ...before, balance: 0n, reserve: eth(0.03) });
+    // 0.0125 for jobs, 0.02 for the reserve and 0.0005 for fees, at $2000.
+    expect((await chooseTopUp(25)).card_url).toContain("usd=66&");
   });
 });
 

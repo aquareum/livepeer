@@ -1,11 +1,13 @@
 "use client";
 
-import type { EthTopUp, PayingWallet } from "@livepeer/api-client";
+import { LEAST_CARD_USD, type EthTopUp, type PayingWallet } from "@livepeer/api-client";
 import { Button, Input, PillChoice, Sheet, StatusPill, useCopied } from "@livepeer/ui";
-import { Check, Copy } from "lucide-react";
+import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { CardMark } from "./card-mark";
 import { EthMark } from "./eth-mark";
+import { CARD_NOTE, openPayTab, PAY_WORDS, PayActions, type PayTab } from "./pay-tab";
 import { QrCode } from "./qr-code";
 
 export interface FundingWallet {
@@ -13,6 +15,8 @@ export interface FundingWallet {
   has: PayingWallet | null;
   /** Whether ETH sent to it ends up paying for jobs with nobody doing anything more. */
   canAdd: boolean;
+  /** Whether ETH can be bought by card. */
+  byCard: boolean;
   /** Works out the ETH for an amount, and starts looking out for it. */
   choose: (amountUsd: number) => Promise<{ ok: true; topUp: EthTopUp } | { ok: false; error: string }>;
   /** Where the ETH has got to. One that fails is just asked again. */
@@ -44,7 +48,6 @@ function Send({ topUp: { address, send_eth, reserve_eth, usd: amount, step } }: 
     const timer = setTimeout(() => setLong(true), LONG_MS);
     return () => clearTimeout(timer);
   }, [step]);
-  if (address === null) return <p className="rounded-card border border-hairline p-4">This is where the amount and the address to send it to are shown. There is no wallet here, since this instance is on sample data.</p>;
   // Once it has come the address goes, so that nobody sends it twice.
   if (step !== "waiting") {
     return (
@@ -55,6 +58,7 @@ function Send({ topUp: { address, send_eth, reserve_eth, usd: amount, step } }: 
       </div>
     );
   }
+  if (address === null) return <p className="rounded-card border border-hairline p-4">This is where the amount and the address to send it to are shown. There is no wallet here, since this instance is on sample data.</p>;
   return (
     <div className="flex flex-col items-center text-center">
       <QrCode value={address} label="Copy the wallet’s address" onPress={copy}><EthMark className="size-full" on="white" /></QrCode>
@@ -75,16 +79,18 @@ function Send({ topUp: { address, send_eth, reserve_eth, usd: amount, step } }: 
 const OVER: ReadonlySet<EthTopUp["step"]> = new Set(["done", "reserve"]);
 
 /** Choose an amount, send the ETH for it, and see it arrive. */
-export function AddEth({ wallet: { choose, read }, open, close }: { wallet: FundingWallet; open: boolean; close: () => void }) {
+export function AddEth({ wallet: { byCard, choose, read }, open, close }: { wallet: FundingWallet; open: boolean; close: () => void }) {
   const [choice, setChoice] = useState<Amount>(50);
   const [other, setOther] = useState("");
   const amount = choice === "other" ? wholeDollars(other) : choice;
   const [topUp, setTopUp] = useState<EthTopUp | null>(null);
+  /** The tab it is being paid for in. Null for someone who sends ETH. */
+  const [tab, setTab] = useState<PayTab | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Which opening of the sheet an answer is for, so that one that comes after it was closed isn't shown in the next. */
   const opening = useRef(0);
-  const following = open && topUp !== null && topUp.address !== null && !OVER.has(topUp.step);
+  const following = open && topUp !== null && (topUp.address !== null || tab !== null) && !OVER.has(topUp.step);
   useEffect(() => {
     if (!following) return;
     let left = false;
@@ -103,31 +109,50 @@ export function AddEth({ wallet: { choose, read }, open, close }: { wallet: Fund
     opening.current += 1;
     close();
     setTopUp(null);
+    setTab(null);
     setBusy(false);
     setError(null);
   };
-  const go = async (event: FormEvent) => {
-    event.preventDefault();
-    if (amount === null) return;
+  const go = async (way: "card" | "eth") => {
+    if (amount === null || (way === "card" && amount < LEAST_CARD_USD)) return;
+    const paying = way === "card" ? openPayTab() : null;
     const mine = opening.current;
     setBusy(true);
     setError(null);
     const result = await choose(amount).catch(() => ({ ok: false as const, error: NO_ANSWER }));
-    if (mine !== opening.current) return;
+    if (mine !== opening.current) {
+      paying?.close();
+      return;
+    }
     setBusy(false);
-    if (result.ok) setTopUp(result.topUp);
-    else setError(result.error);
+    if (!result.ok) {
+      paying?.close();
+      setError(result.error);
+      return;
+    }
+    const { card_url: url } = result.topUp;
+    if (paying && url) setTab(paying.go(url));
+    else paying?.close();
+    setTopUp(result.topUp);
   };
   return (
     <Sheet open={open} onOpenChange={(now) => !now && shut()} title="Add ETH" description={topUp ? undefined : "It goes into the wallet that pays for your jobs."}>
       <div className="text-[13px]">
         {topUp ? (
           <>
-            <Send topUp={topUp} />
-            {OVER.has(topUp.step) || topUp.address === null ? <Button variant="primary" className="mt-5 w-full" onClick={shut}>Done</Button> : null}
+            {tab && topUp.step === "waiting" && topUp.card_url ? (
+              <div className="flex flex-col items-center text-center">
+                <CardMark className="size-28" />
+                <p className="text-[17px] font-semibold leading-6 tracking-[-0.014em]">{PAY_WORDS[tab].title}</p>
+                <p className="mt-1 text-balance text-muted-foreground">{PAY_WORDS[tab].about}</p>
+                <div className="my-5"><StatusPill>{SAYS.waiting}</StatusPill></div>
+                <PayActions tab={tab} url={topUp.card_url} sendInstead={() => setTab(null)} />
+              </div>
+            ) : <Send topUp={topUp} />}
+            {OVER.has(topUp.step) || (topUp.address === null && tab === null) ? <Button variant="primary" className="mt-5 w-full" onClick={shut}>Done</Button> : null}
           </>
         ) : (
-          <form onSubmit={(event) => void go(event)}>
+          <form onSubmit={(event: FormEvent) => { event.preventDefault(); void go(byCard ? "card" : "eth"); }}>
             <PillChoice<Amount> legend="How much to add" options={[...AMOUNTS.map((value) => ({ value, label: `$${value}` })), { value: "other", label: "Other" }]} value={choice} onValueChange={setChoice} />
             {choice === "other" ? (
               <div className="relative mt-2.5">
@@ -137,7 +162,14 @@ export function AddEth({ wallet: { choose, read }, open, close }: { wallet: Fund
               </div>
             ) : null}
             {choice === "other" && other.trim() !== "" && amount === null ? <p role="status" className="mt-2 text-muted-foreground">Type a whole number of dollars, up to ${MOST.toLocaleString("en-US")}.</p> : null}
-            <Button type="submit" variant="primary" className="mt-4 w-full" disabled={busy || amount === null}>Continue</Button>
+            {byCard && amount !== null && amount < LEAST_CARD_USD ? <p role="status" className="mt-2 text-muted-foreground">The least you can buy by card is ${LEAST_CARD_USD}.</p> : null}
+            {byCard ? (
+              <>
+                <Button type="submit" variant="primary" className="mt-4 w-full" disabled={busy || amount === null || amount < LEAST_CARD_USD}>Pay by card<ArrowUpRight /></Button>
+                <Button variant="ghost" className="mt-1.5 w-full" disabled={busy || amount === null} onClick={() => void go("eth")}>I already have ETH</Button>
+                <p className="mt-2 text-balance text-center text-muted-foreground">{CARD_NOTE}</p>
+              </>
+            ) : <Button type="submit" variant="primary" className="mt-4 w-full" disabled={busy || amount === null}>Continue</Button>}
             {error ? <p role="alert" className="mt-3 text-destructive">{error}</p> : null}
           </form>
         )}

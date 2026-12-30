@@ -20,6 +20,7 @@ describe("role guard", () => {
     expect(checkAccess("/skill.md/more", null)).toBe("sign-in");
     expect(checkAccess("/setup.md", null, { guests: false })).toBe("allow");
     expect(checkAccess("/setup-by-hand", null, { guests: false })).toBe("allow");
+    for (const path of ["/buy-eth", "/buy-eth/pay", "/buy-eth/done"]) expect(checkAccess(path, null, { guests: false })).toBe("allow");
   });
 
   it("leaves an app's way in to its own page, which sends someone signed out to sign in", () => {
