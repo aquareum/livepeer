@@ -76,9 +76,26 @@ def svg(grid, color):
     )
 
 
+def token(color, background):
+    """The creature centred on a circle, for the token. It fills 17 of the circle's 27 squares."""
+    size = 27
+    left, top = (size - len(CREATURE[0])) / 2, (size - len(CREATURE)) / 2
+    path = "".join(f"M{x + left:g} {y + top:g}h{w}v{h}h-{w}z" for x, y, w, h in rectangles(CREATURE))
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" role="img" aria-label="Livepeer Token">'
+        f'<circle cx="{size / 2}" cy="{size / 2}" r="{size / 2}" fill="{background}"/>'
+        f'<path fill="{color}" d="{path}"/></svg>\n'
+    )
+
+
 if __name__ == "__main__":
     folder = Path(__file__).parent.parent / "logo"
     folder.mkdir(exist_ok=True)
     for name, grid in {"logo": LOGO, "icon": CREATURE, "wordmark": WORDMARK}.items():
         for color, value in COLORS.items():
             (folder / f"livepeer-{name}-{color}.svg").write_text(svg(grid, value))
+
+    folder = folder.parent / "token"
+    folder.mkdir(exist_ok=True)
+    (folder / "livepeer-token-black.svg").write_text(token(COLORS["white"], COLORS["black"]))
+    (folder / "livepeer-token-white.svg").write_text(token(COLORS["black"], COLORS["white"]))
