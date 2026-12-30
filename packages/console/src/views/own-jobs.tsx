@@ -2,7 +2,7 @@ import type { DataSource, OwnJob } from "@livepeer/api-client";
 import { Badge } from "@livepeer/ui";
 import type { ReactNode } from "react";
 
-import { span } from "../components/format";
+import { label, moment, span } from "../components/format";
 import { Amount, ConsolePage, Done, ModelName } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -28,11 +28,11 @@ export function OwnJobsTable({ jobs }: { jobs: OwnJob[] }) {
       rowKey={(job) => job.id}
       empty="You haven't run anything yet. Jobs run with your keys appear here."
       columns={[
-        { key: "app", header: "Model", cell: (job) => <ModelName app={job.app} /> },
-        { key: "state", header: "Status", cell: (job) => job.state === "succeeded" ? <Done>{STATE.succeeded.name}</Done> : <Badge tone={STATE[job.state].tone} className="whitespace-nowrap">{STATE[job.state].name}</Badge> },
-        { key: "ran", header: "Ran", cell: (job) => ran(job), mono: true, align: "right", wide: true },
-        { key: "cost", header: "Cost", cell: (job) => cost(job), mono: true, align: "right" },
-        { key: "when", header: "Asked for", cell: (job) => <When at={job.created_at} />, mono: true, align: "right", wide: true },
+        { key: "app", header: "Model", sort: (job) => label(job.app), cell: (job) => <ModelName app={job.app} /> },
+        { key: "state", header: "Status", sort: (job) => STATE[job.state].name, cell: (job) => job.state === "succeeded" ? <Done>{STATE.succeeded.name}</Done> : <Badge tone={STATE[job.state].tone} className="whitespace-nowrap">{STATE[job.state].name}</Badge> },
+        { key: "ran", header: "Ran", sort: (job) => (job.started_at && job.completed_at ? Date.parse(job.completed_at) - Date.parse(job.started_at) : null), cell: (job) => ran(job), mono: true, align: "right", wide: true },
+        { key: "cost", header: "Cost", sort: (job) => (job.cost_usd === null ? null : Number(job.cost_usd)), cell: (job) => cost(job), mono: true, align: "right" },
+        { key: "when", header: "Asked for", sort: (job) => moment(job.created_at), cell: (job) => <When at={job.created_at} />, mono: true, align: "right", wide: true },
       ]}
     />
   );

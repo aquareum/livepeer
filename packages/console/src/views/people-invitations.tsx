@@ -5,7 +5,7 @@ import { Badge, Button, Field, Input, Sheet, useCopied } from "@livepeer/ui";
 import { Check, Copy, UserPlus } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
-import { count, day } from "../components/format";
+import { count, day, moment } from "../components/format";
 import { GapNote, Panel } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -164,7 +164,7 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
             empty="No invitations."
             columns={[
               {
-                key: "label", header: "Invitation",
+                key: "label", header: "Invitation", sort: (invitation) => invitation.label,
                 cell: (invitation) => (
                   <>
                     <span className="font-medium">{invitation.label}</span>
@@ -174,7 +174,7 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
                 ),
               },
               {
-                key: "joined", header: "Joined",
+                key: "joined", header: "Joined", sort: (invitation) => invitation.used,
                 cell: (invitation) =>
                   invitation.used > 0 ? (
                     <button type="button" className="whitespace-nowrap text-foreground underline underline-offset-2" onClick={() => setShowing(invitation)}>{joinedOf(invitation)}</button>
@@ -182,9 +182,9 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
                     <span className="whitespace-nowrap text-muted-foreground">{joinedOf(invitation)}</span>
                   ),
               },
-              { key: "status", header: "Status", cell: (invitation) => <Badge tone={STATUS[invitation.status].tone} className="whitespace-nowrap">{STATUS[invitation.status].label}</Badge>, wide: true },
-              { key: "made", header: "Made", cell: (invitation) => <When at={invitation.created_at} />, mono: true, align: "right", wide: true },
-              { key: "expires", header: "Runs out", cell: (invitation) => <When at={invitation.expires_at} />, mono: true, align: "right", wide: true },
+              { key: "status", header: "Status", sort: (invitation) => STATUS[invitation.status].label, cell: (invitation) => <Badge tone={STATUS[invitation.status].tone} className="whitespace-nowrap">{STATUS[invitation.status].label}</Badge>, wide: true },
+              { key: "made", header: "Made", sort: (invitation) => moment(invitation.created_at), cell: (invitation) => <When at={invitation.created_at} />, mono: true, align: "right", wide: true },
+              { key: "expires", header: "Runs out", sort: (invitation) => moment(invitation.expires_at), cell: (invitation) => <When at={invitation.expires_at} />, mono: true, align: "right", wide: true },
               ...(can("invite_people")
                 ? [{ key: "act", header: "", align: "right" as const, cell: (invitation: PersonInvitationRow) => (invitation.status === "waiting" || invitation.status === "full" ? <Button size="sm" variant="ghost" onClick={() => { setError(null); setRevoking(invitation); }}>Withdraw</Button> : null) }]
                 : []),

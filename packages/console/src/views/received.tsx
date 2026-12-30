@@ -4,7 +4,7 @@ import type { Payment } from "@livepeer/api-client";
 import { Button, Sheet } from "@livepeer/ui";
 import { useState } from "react";
 
-import { usd } from "../components/format";
+import { moment, usd } from "../components/format";
 import { Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -31,10 +31,10 @@ export function Received({ payments: initialPayments, refund }: ReceivedProps) {
             rowKey={(payment) => payment.id}
             empty=""
             columns={[
-              { key: "user", header: "Customer", cell: (payment) => payment.user_name },
-              { key: "what", header: "For", cell: (payment) => payment.description },
-              { key: "amount", header: "Amount", cell: (payment) => usd(payment.amount.amount), mono: true, align: "right" },
-              { key: "when", header: "Attempted", cell: (payment) => <When at={payment.created_at} />, mono: true, align: "right" },
+              { key: "user", header: "Customer", sort: (payment) => payment.user_name, cell: (payment) => payment.user_name },
+              { key: "what", header: "For", sort: (payment) => payment.description, cell: (payment) => payment.description },
+              { key: "amount", header: "Amount", sort: (payment) => Number(payment.amount.amount), cell: (payment) => usd(payment.amount.amount), mono: true, align: "right" },
+              { key: "when", header: "Attempted", sort: (payment) => moment(payment.created_at), cell: (payment) => <When at={payment.created_at} />, mono: true, align: "right" },
             ]}
           />
         </Panel>
@@ -47,12 +47,12 @@ export function Received({ payments: initialPayments, refund }: ReceivedProps) {
           rowKey={(payment) => payment.id}
           empty="No payments yet."
           columns={[
-            { key: "user", header: "Customer", cell: (payment) => payment.user_name },
-            { key: "what", header: "For", cell: (payment) => payment.description, wide: true },
-            { key: "status", header: "Status", cell: (payment) => <Status value={payment.status} /> },
-            { key: "invoice", header: "Invoice", cell: (payment) => payment.invoice_id ?? "—", code: true, wide: true },
-            { key: "amount", header: "Amount", cell: (payment) => usd(payment.amount.amount), mono: true, align: "right" },
-            { key: "when", header: "Date", cell: (payment) => <When at={payment.created_at} />, mono: true, align: "right", wide: true },
+            { key: "user", header: "Customer", sort: (payment) => payment.user_name, cell: (payment) => payment.user_name },
+            { key: "what", header: "For", sort: (payment) => payment.description, cell: (payment) => payment.description, wide: true },
+            { key: "status", header: "Status", sort: (payment) => payment.status, cell: (payment) => <Status value={payment.status} /> },
+            { key: "invoice", header: "Invoice", sort: (payment) => payment.invoice_id, cell: (payment) => payment.invoice_id ?? "—", code: true, wide: true },
+            { key: "amount", header: "Amount", sort: (payment) => Number(payment.amount.amount), cell: (payment) => usd(payment.amount.amount), mono: true, align: "right" },
+            { key: "when", header: "Date", sort: (payment) => moment(payment.created_at), cell: (payment) => <When at={payment.created_at} />, mono: true, align: "right", wide: true },
             ...(can("adjust_account") ? [{ key: "act", header: "", align: "right" as const, cell: (payment: Payment) => (payment.status === "paid" ? <Button size="sm" variant="ghost" onClick={() => setRefunding(payment)}>Refund</Button> : null) }] : []),
           ]}
         />

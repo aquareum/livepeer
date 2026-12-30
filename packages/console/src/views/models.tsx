@@ -2,11 +2,11 @@
 
 import type { CapabilitySetting, DataSource, Offering } from "@livepeer/api-client";
 import { byModel, modelMatches, modelOf, modelTabs, type ModelGroup } from "@livepeer/api-client/makes";
-import { Badge, Button, Input, Segmented, Sheet } from "@livepeer/ui";
+import { Badge, Button, Input, Segmented, Sheet, sortRows, type Sorting } from "@livepeer/ui";
 import { Search } from "lucide-react";
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 
-import { ModelRows } from "../components/model-rows";
+import { MODEL_SORTS, ModelRows } from "../components/model-rows";
 import { ConsolePage } from "../components/parts";
 import { useOperatorCan } from "../shell/role";
 
@@ -61,7 +61,12 @@ export function ModelsView({ rows: initial, defaultMarkup, oneMarkup, Link, upda
 
   const models = useMemo(() => byModel(rows, ({ offering }) => offering), [rows]);
   const found = useMemo(() => models.filter((entry) => modelMatches(entry, query) && (show === "all" || entry.items.some(isOffered) === (show === "offered"))), [models, query, show]);
-  const listed = group === "All" ? found : found.filter((entry) => entry.group === group);
+  const [sorting, setSorting] = useState<Sorting | null>(null);
+  const listed = useMemo(() => {
+    const kind = group === "All" ? found : found.filter((entry) => entry.group === group);
+    const by = sorting && MODEL_SORTS[sorting.key];
+    return by ? sortRows(kind, by, sorting.descending) : kind;
+  }, [found, group, sorting]);
   /** A different list starts from its top. */
   const from = <T,>(set: (value: T) => void) => (value: T) => {
     set(value);
@@ -131,7 +136,7 @@ export function ModelsView({ rows: initial, defaultMarkup, oneMarkup, Link, upda
             </div>
           ) : (
             <>
-              <ModelRows key={drawn} networkOnly={oneMarkup === null && defaultMarkup === null} models={listed.slice(0, limit)} defaultMarkup={defaultMarkup} Link={Link} save={(app, patch) => void save(app, patch)} mayPrice={prices} maySwitch={can("switch_capability")} />
+              <ModelRows key={drawn} networkOnly={oneMarkup === null && defaultMarkup === null} models={listed.slice(0, limit)} sorting={sorting} onSort={from(setSorting)} defaultMarkup={defaultMarkup} Link={Link} save={(app, patch) => void save(app, patch)} mayPrice={prices} maySwitch={can("switch_capability")} />
               <div className="mt-3 flex min-h-8 items-center justify-between gap-3 text-[12px] text-muted-foreground">
                 <p role="status">Showing {Math.min(limit, listed.length)} of {listed.length} {listed.length === 1 ? "model" : "models"}</p>
                 {listed.length > limit ? <Button variant="secondary" size="sm" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, listed.length - limit)} more</Button> : null}

@@ -5,6 +5,7 @@ import { Button, Chip, Field, Input, Sheet } from "@livepeer/ui";
 import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { moment } from "../components/format";
 import { Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -74,15 +75,16 @@ export function EngineKeysPanel({ keys: initial, issue, revoke }: EngineKeysProp
       >
         <Table
           caption="Engine keys"
-          rows={all ? sorted : sorted.slice(0, SHOWN)}
+          rows={sorted}
+          first={all ? undefined : SHOWN}
           rowKey={(key) => key.key_id}
           empty="No keys have been issued."
           columns={[
-            { key: "label", header: "Key", cell: (key) => <span className="font-medium">{key.label || key.key_id}</span> },
-            { key: "kind", header: "Kind", cell: (key) => KIND_LABEL[key.kind], mono: true },
-            { key: "actor", header: "Account", cell: (key) => key.actor_id, code: true, wide: true },
-            { key: "status", header: "Status", cell: (key) => <Status value={key.revoked_at ? "revoked" : "active"} /> },
-            { key: "created", header: "Created", cell: (key) => <When at={key.created_at} />, mono: true, align: "right", wide: true },
+            { key: "label", header: "Key", sort: (key) => key.label || key.key_id, cell: (key) => <span className="font-medium">{key.label || key.key_id}</span> },
+            { key: "kind", header: "Kind", sort: (key) => KIND_LABEL[key.kind], cell: (key) => KIND_LABEL[key.kind], mono: true },
+            { key: "actor", header: "Account", sort: (key) => key.actor_id, cell: (key) => key.actor_id, code: true, wide: true },
+            { key: "status", header: "Status", sort: (key) => (key.revoked_at ? "revoked" : "active"), cell: (key) => <Status value={key.revoked_at ? "revoked" : "active"} /> },
+            { key: "created", header: "Created", sort: (key) => moment(key.created_at), cell: (key) => <When at={key.created_at} />, mono: true, align: "right", wide: true },
             ...(can("manage_keys") ? [{ key: "act", header: "", align: "right" as const, cell: (key: AccessKey) => (key.revoked_at ? null : <Button size="sm" variant="ghost" onClick={() => setRevoking(key)}>Revoke</Button>) }] : []),
           ]}
         />

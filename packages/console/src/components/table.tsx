@@ -1,5 +1,7 @@
-import { cn } from "@livepeer/ui";
+import type { Sorting, SortValue } from "@livepeer/ui";
 import type { ReactNode } from "react";
+
+import { SortableTable } from "./sortable-table";
 
 export interface Column<T> {
   key: string;
@@ -12,6 +14,8 @@ export interface Column<T> {
   code?: boolean;
   /** Hidden below the medium breakpoint. */
   wide?: boolean;
+  /** What pressing the column's name orders the rows by: words, or an amount or a time as a number. Without it the name can't be pressed. */
+  sort?: (row: T) => SortValue;
 }
 
 export interface TableProps<T> {
@@ -20,48 +24,31 @@ export interface TableProps<T> {
   rowKey: (row: T) => string;
   caption: string;
   empty: ReactNode;
+  /** The order the rows come in, where it is one of the columns'. */
+  sorted?: Sorting;
+  /** How many of the rows to show, once they are in order. All of them unless said. */
+  first?: number | undefined;
 }
 
-/** The console's table: dense, hairline-divided, set into a card. Same tokens as the user app. */
-export function Table<T>({ columns, rows, rowKey, caption, empty }: TableProps<T>) {
+/**
+ * The console's table: dense, hairline-divided, set into a card. Same tokens as the user app. The cells are drawn here, since a
+ * page on the server can't hand a function to the browser, and `SortableTable` puts them in order.
+ */
+export function Table<T>({ columns, rows, rowKey, caption, empty, sorted, first }: TableProps<T>) {
   if (rows.length === 0) {
     return <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">{empty}</div>;
   }
   return (
-    <div className="overflow-x-auto rounded-card border border-hairline bg-card">
-      <table className="w-full border-collapse text-[13px] leading-[18px]">
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="border-b border-hairline text-left text-[12px] text-subtle-foreground">
-            {columns.map((column) => (
-              <th key={column.key} scope="col" className={cn("h-9 whitespace-nowrap px-3 font-medium first:pl-4 last:pr-4", column.align === "right" && "text-right", column.wide && "hidden md:table-cell")}>
-                {column.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-hairline">
-          {rows.map((row) => (
-            <tr key={rowKey(row)} className="transition-colors duration-150 hover:bg-hover">
-              {columns.map((column) => (
-                <td
-                  key={column.key}
-                  className={cn(
-                    // The height keeps one-line rows dense; the padding is what a two-line cell gets to breathe.
-                    "h-10 px-3 py-2 align-middle first:pl-4 last:pr-4",
-                    column.align === "right" && "text-right",
-                    column.mono && "whitespace-nowrap tabular-nums text-muted-foreground",
-                    column.code && "whitespace-nowrap font-mono text-[12px] text-muted-foreground",
-                    column.wide && "hidden md:table-cell",
-                  )}
-                >
-                  {column.cell(row)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <SortableTable
+      caption={caption}
+      sorted={sorted ?? null}
+      first={first}
+      columns={columns.map(({ cell: _cell, sort, ...column }) => ({ ...column, sorts: sort !== undefined }))}
+      rows={rows.map((row) => ({
+        id: rowKey(row),
+        cells: Object.fromEntries(columns.map((column) => [column.key, column.cell(row)])),
+        values: Object.fromEntries(columns.flatMap((column) => (column.sort ? [[column.key, column.sort(row)]] : []))),
+      }))}
+    />
   );
 }

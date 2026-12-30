@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
-import { ago, count, day, usd } from "../components/format";
+import { ago, count, day, label, moment, usd } from "../components/format";
 import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
 import { ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
 import { SearchField } from "../components/search-field";
@@ -70,15 +70,15 @@ export function UsersView({ users, search, shownAtMost, names, signIn = null, se
           rowKey={(user) => user.id}
           empty={search ? `Nobody matches “${search}”.` : "No customers yet. They appear here when they sign up, or when your backend makes them."}
           columns={[
-            { key: "name", header: "Customer", cell: (user) => <Link href={`/console/customers/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link> },
-            { key: "email", header: "Email", cell: (user) => <span className="whitespace-nowrap text-muted-foreground">{user.email ?? "—"}</span>, wide: true },
-            { key: "status", header: "Status", cell: (user) => <Status value={user.status} /> },
-            { key: "signin", header: "Signs in", cell: (user) => <span className="text-muted-foreground">{user.madeByBackend ? "No" : "Yes"}</span>, wide: true },
-            { key: "plan", header: "Plan", cell: (user) => user.plan ?? "—", wide: true },
-            { key: "budget", header: "Budget", cell: (user) => (user.budget === null ? "—" : usd(user.budget)), mono: true, align: "right", wide: true },
-            { key: "spent", header: "Spent", cell: (user) => (user.spent === null ? "—" : usd(user.spent)), mono: true, align: "right" },
-            { key: "left", header: "Remaining", cell: (user) => (user.remaining === null ? "—" : usd(user.remaining)), mono: true, align: "right" },
-            { key: "seen", header: "Last seen", cell: (user) => ago(user.lastSeen), mono: true, align: "right", wide: true },
+            { key: "name", header: "Customer", sort: (user) => user.name, cell: (user) => <Link href={`/console/customers/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link> },
+            { key: "email", header: "Email", sort: (user) => user.email, cell: (user) => <span className="whitespace-nowrap text-muted-foreground">{user.email ?? "—"}</span>, wide: true },
+            { key: "status", header: "Status", sort: (user) => user.status, cell: (user) => <Status value={user.status} /> },
+            { key: "signin", header: "Signs in", sort: (user) => (user.madeByBackend ? "No" : "Yes"), cell: (user) => <span className="text-muted-foreground">{user.madeByBackend ? "No" : "Yes"}</span>, wide: true },
+            { key: "plan", header: "Plan", sort: (user) => user.plan, cell: (user) => user.plan ?? "—", wide: true },
+            { key: "budget", header: "Budget", sort: (user) => user.budget, cell: (user) => (user.budget === null ? "—" : usd(user.budget)), mono: true, align: "right", wide: true },
+            { key: "spent", header: "Spent", sort: (user) => user.spent, cell: (user) => (user.spent === null ? "—" : usd(user.spent)), mono: true, align: "right" },
+            { key: "left", header: "Remaining", sort: (user) => user.remaining, cell: (user) => (user.remaining === null ? "—" : usd(user.remaining)), mono: true, align: "right" },
+            { key: "seen", header: "Last seen", sort: (user) => moment(user.lastSeen), cell: (user) => ago(user.lastSeen), mono: true, align: "right", wide: true },
           ]}
         />
       </div>
@@ -208,9 +208,9 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
             rowKey={(workspace) => workspace.id}
             empty="This person belongs to no workspace."
             columns={[
-              { key: "name", header: "Workspace", cell: (workspace) => <Link href={`/console/workspaces/${encodeURIComponent(workspace.id)}`} className="font-medium text-foreground underline-offset-2 hover:underline">{workspace.name}</Link> },
-              { key: "role", header: "Role", cell: (workspace) => <span className="capitalize">{workspace.role}</span> },
-              { key: "status", header: "Status", cell: (workspace) => <Status value={workspace.status} /> },
+              { key: "name", header: "Workspace", sort: (workspace) => workspace.name, cell: (workspace) => <Link href={`/console/workspaces/${encodeURIComponent(workspace.id)}`} className="font-medium text-foreground underline-offset-2 hover:underline">{workspace.name}</Link> },
+              { key: "role", header: "Role", sort: (workspace) => workspace.role, cell: (workspace) => <span className="capitalize">{workspace.role}</span> },
+              { key: "status", header: "Status", sort: (workspace) => workspace.status, cell: (workspace) => <Status value={workspace.status} /> },
             ]}
           />
         </Panel>
@@ -246,9 +246,9 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
           rowKey={(key) => key.id}
           empty="This account has no engine keys."
           columns={[
-            { key: "label", header: "Key", cell: (key) => key.label || key.id },
-            { key: "state", header: "Status", cell: (key) => <Status value={key.revoked ? "revoked" : "active"} /> },
-            { key: "created", header: "Created", cell: (key) => <When at={key.created} />, mono: true, align: "right" },
+            { key: "label", header: "Key", sort: (key) => key.label || key.id, cell: (key) => key.label || key.id },
+            { key: "state", header: "Status", sort: (key) => (key.revoked ? "revoked" : "active"), cell: (key) => <Status value={key.revoked ? "revoked" : "active"} /> },
+            { key: "created", header: "Created", sort: (key) => moment(key.created), cell: (key) => <When at={key.created} />, mono: true, align: "right" },
           ]}
         />
       </Panel>
@@ -260,11 +260,11 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
           rowKey={(entry) => entry.id}
           empty="No usage yet."
           columns={[
-            { key: "app", header: "Model", cell: (entry) => <ModelName app={entry.app} /> },
-            { key: "status", header: "Status", cell: (entry) => <Status value={entry.status} /> },
-            { key: "cost", header: selling ? "Network cost" : "Cost", cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: selling },
-            ...(selling ? [{ key: "credits", header: "Credits", cell: (entry: UsageEntry) => count(entry.credits), mono: true, align: "right" as const }] : []),
-            { key: "when", header: "When", cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
+            { key: "app", header: "Model", sort: (entry) => label(entry.app), cell: (entry) => <ModelName app={entry.app} /> },
+            { key: "status", header: "Status", sort: (entry) => entry.status, cell: (entry) => <Status value={entry.status} /> },
+            { key: "cost", header: selling ? "Network cost" : "Cost", sort: (entry) => Number(entry.wholesale.amount), cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: selling },
+            ...(selling ? [{ key: "credits", header: "Credits", sort: (entry: UsageEntry) => entry.credits, cell: (entry: UsageEntry) => count(entry.credits), mono: true, align: "right" as const }] : []),
+            { key: "when", header: "When", sort: (entry) => moment(entry.created_at), cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
           ]}
         />
       </Panel>

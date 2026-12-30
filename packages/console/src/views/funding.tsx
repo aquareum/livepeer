@@ -225,11 +225,11 @@ export function FundingView({ grants: initial, standing, selling, cover, unavail
             rowKey={(grant) => grant.id}
             empty={null}
             columns={[
-              { key: "label", header: "Fund", cell: (grant) => <span className="inline-flex items-center gap-2 font-medium">{grant.label}{start?.grantId === grant.id ? <Badge tone="live" className="shrink-0 whitespace-nowrap">Starting budget</Badge> : null}</span> },
-              { key: "left", header: "Left", cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.spent.amount)), mono: true, align: "right" },
-              { key: "spent", header: "Spent", cell: (grant) => usd(grant.spent.amount), mono: true, align: "right" },
-              { key: "allocated", header: "Given to people", cell: (grant) => usd(grant.allocated.amount), mono: true, align: "right", wide: true },
-              { key: "free", header: "Free to give", cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.allocated.amount)), mono: true, align: "right", wide: true },
+              { key: "label", header: "Fund", sort: (grant) => grant.label, cell: (grant) => <span className="inline-flex items-center gap-2 font-medium">{grant.label}{start?.grantId === grant.id ? <Badge tone="live" className="shrink-0 whitespace-nowrap">Starting budget</Badge> : null}</span> },
+              { key: "left", header: "Left", sort: (grant) => Number(grant.funded.amount) - Number(grant.spent.amount), cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.spent.amount)), mono: true, align: "right" },
+              { key: "spent", header: "Spent", sort: (grant) => Number(grant.spent.amount), cell: (grant) => usd(grant.spent.amount), mono: true, align: "right" },
+              { key: "allocated", header: "Given to people", sort: (grant) => Number(grant.allocated.amount), cell: (grant) => usd(grant.allocated.amount), mono: true, align: "right", wide: true },
+              { key: "free", header: "Free to give", sort: (grant) => Number(grant.funded.amount) - Number(grant.allocated.amount), cell: (grant) => usd(Number(grant.funded.amount) - Number(grant.allocated.amount)), mono: true, align: "right", wide: true },
               ...(mayManage && canFund && !wallet && !card ? [{ key: "act", header: "", align: "right" as const, cell: (grant: Grant) => <Button size="sm" variant="ghost" onClick={() => setSheet({ mode: "fund", grant })}>Raise limit</Button> }] : []),
             ]}
           />

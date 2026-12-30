@@ -4,7 +4,7 @@ import type { CharacterReport, ReportedKind, ReportedResult, ReportReason } from
 import { Button, Sheet, VideoPlayer } from "@livepeer/ui";
 import { useState } from "react";
 
-import { label } from "../components/format";
+import { label, moment } from "../components/format";
 import { ConsolePage, Panel, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { Ago, When } from "../components/when";
@@ -111,10 +111,10 @@ export function ReportsView({ reports: initial, resolveCharacter, resolveResult 
           rowKey={(entry) => entry.report.id}
           empty="Nothing waiting. New reports appear here, and the App Store and Google Play expect each one decided within the time in your terms."
           columns={[
-            { key: "what", header: "Reported", cell: what },
-            { key: "reason", header: "Reason", cell: (entry) => REASON_LABEL[entry.report.reason], wide: true },
+            { key: "what", header: "Reported", sort: (entry) => nameOf(entry), cell: what },
+            { key: "reason", header: "Reason", sort: (entry) => REASON_LABEL[entry.report.reason], cell: (entry) => REASON_LABEL[entry.report.reason], wide: true },
             { key: "note", header: "Their words", cell: (entry) => entry.report.note ?? <span className="text-subtle-foreground">—</span>, wide: true },
-            { key: "created", header: "Waiting", cell: reported, mono: true, align: "right", wide: true },
+            { key: "created", header: "Waiting", sort: (entry) => -Date.parse(entry.report.created_at), cell: reported, mono: true, align: "right", wide: true },
             ...(can("resolve_report") ? [{ key: "act", header: "", align: "right" as const, cell: actions }] : []),
           ]}
         />
@@ -127,10 +127,10 @@ export function ReportsView({ reports: initial, resolveCharacter, resolveResult 
             rowKey={(entry) => entry.report.id}
             empty=""
             columns={[
-              { key: "what", header: "Reported", cell: what },
-              { key: "reason", header: "Reason", cell: (entry) => REASON_LABEL[entry.report.reason], wide: true },
-              { key: "created", header: "When", cell: (entry) => <When at={entry.report.created_at} />, mono: true, wide: true },
-              { key: "state", header: "Decision", align: "right", cell: (entry) => <Status value={entry.about === "result" && entry.report.kind === "reply" ? "closed" : STATE_LABEL[entry.report.state]} /> },
+              { key: "what", header: "Reported", sort: (entry) => nameOf(entry), cell: what },
+              { key: "reason", header: "Reason", sort: (entry) => REASON_LABEL[entry.report.reason], cell: (entry) => REASON_LABEL[entry.report.reason], wide: true },
+              { key: "created", header: "When", sort: (entry) => moment(entry.report.created_at), cell: (entry) => <When at={entry.report.created_at} />, mono: true, wide: true },
+              { key: "state", header: "Decision", sort: (entry) => STATE_LABEL[entry.report.state], align: "right", cell: (entry) => <Status value={entry.about === "result" && entry.report.kind === "reply" ? "closed" : STATE_LABEL[entry.report.state]} /> },
             ]}
           />
         </Panel>
