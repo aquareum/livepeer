@@ -2,7 +2,8 @@
 //
 //   node live-update.mjs guard    the environment that holds the key still asks for approval, and only for main
 //   node live-update.mjs plan     what would change, changing nothing; sealed in $PLAN for the next job
-//   node live-update.mjs backup   a backup of every volume, finished before this returns
+//   node live-update.mjs backup   a backup of every volume, finished before this returns, in place of the old ones
+//                                 the plan named where a volume is full
 //   node live-update.mjs apply    exactly the plan that was sealed, then waits for every service to be running
 //
 // The repository is public, and so are a run's log and files. Railway's own plan hides the value of every
@@ -18,10 +19,15 @@ import { pathToFileURL } from "node:url";
 const RAILWAY_API = "https://backboard.railway.com/graphql/v2";
 /** Railway keeps ten backups made by hand for each volume and refuses the next. */
 export const BACKUPS_KEPT = 10;
+/** The newest backups made by updates that are never deleted to make room for another, for each volume. */
+export const UPDATES_KEPT = 3;
+/** The names this workflow gives its backups (BACKUP_NAME in live-update.yml). No other backup is ever deleted. */
+const MADE_BY_AN_UPDATE = /^before-update-\d+-\d+$/;
 
 const VOLUMES = `query ($id: String!) { environment(id: $id) { volumeInstances(first: 100) { edges { node { id volume { name } } } } } }`;
-const BACKUPS = `query ($id: String!) { volumeInstanceBackupList(volumeInstanceId: $id) { name usedMB referencedMB scheduleId } }`;
+const BACKUPS = `query ($id: String!) { volumeInstanceBackupList(volumeInstanceId: $id) { id name createdAt usedMB referencedMB scheduleId } }`;
 const BACK_UP = `mutation ($id: String!, $name: String) { volumeInstanceBackupCreate(volumeInstanceId: $id, name: $name) { workflowId } }`;
+const DELETE_BACKUP = `mutation ($id: String!, $backup: String!) { volumeInstanceBackupDelete(volumeInstanceId: $id, volumeInstanceBackupId: $backup) { workflowId } }`;
 const SERVICES = `query ($id: String!) { environment(id: $id) { serviceInstances(first: 100) { edges { node { serviceName latestDeployment { status } } } } } }`;
 
 /** What is wrong with how the environment is protected, as GitHub describes it. Empty when nothing is. */
@@ -114,16 +120,35 @@ async function backupsOf(volume) {
   return (await railwayApi(BACKUPS, { id: volume.id })).volumeInstanceBackupList;
 }
 
-/** What to say about every volume with no room for one more backup made by hand. Empty when each has room. */
-async function noRoom(volumes) {
+/**
+ * The backups to delete so that a volume has room for one more: none when it has room, the oldest made by updates
+ * when it doesn't, and null when that would leave fewer than UPDATES_KEPT of those.
+ */
+export function replaced(backups) {
+  const byHand = backups.filter((made) => !made.scheduleId);
+  const over = Math.max(0, byHand.length - BACKUPS_KEPT + 1);
+  if (over === 0) return [];
+  const ours = byHand
+    .filter((made) => MADE_BY_AN_UPDATE.test(made.name ?? "") && made.createdAt)
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  return ours.length - over < UPDATES_KEPT ? null : ours.slice(0, over);
+}
+
+/** What each volume needs before it can be backed up: `old` to delete, as `label`s a person can read, and what to say about those that are stuck. */
+async function room(volumes) {
+  const old = [];
   const full = [];
   for (const volume of volumes) {
-    const kept = (await backupsOf(volume)).filter((made) => !made.scheduleId).length;
-    if (kept >= BACKUPS_KEPT) full.push(volume.volume.name);
+    const found = replaced(await backupsOf(volume));
+    if (!found) full.push(volume.volume.name);
+    else old.push(...found.map((made) => ({ volume, id: made.id, label: `${volume.volume.name}/${made.name}` })));
   }
-  if (full.length === 0) return "";
   const names = new Intl.ListFormat("en").format(full);
-  return `${names} ${full.length === 1 ? "has" : "have"} no room for another backup: Railway keeps ${BACKUPS_KEPT} made by hand for each volume. In Railway, delete an old one from each volume named here`;
+  const stuck =
+    full.length === 0
+      ? ""
+      : `${names} ${full.length === 1 ? "has" : "have"} no room for another backup: Railway keeps ${BACKUPS_KEPT} made by hand for each volume, and too few of these were made by updates to delete one. In Railway, delete an old one from each volume named here`;
+  return { old, stuck };
 }
 
 function railway(args, allowed = [0]) {
@@ -187,25 +212,44 @@ async function plan({ RAILWAY_TOKEN, PLAN, GITHUB_OUTPUT, ALLOW_REMOVALS, REGIST
         throw new Error(`${image} isn't published yet. Wait for the Images workflow on main to finish, then start again.`);
       }
     }
-    const full = await noRoom(await volumesOf());
+    const { old, stuck } = await room(await volumesOf());
     writeFileSync(PLAN, seal(text, RAILWAY_TOKEN));
-    appendFileSync(GITHUB_OUTPUT, "changes=true\n");
-    if (full) {
+    appendFileSync(GITHUB_OUTPUT, `changes=true\nold_backups=${old.map((one) => one.label).join(",")}\n`);
+    if (old.length > 0) {
+      console.log(`::notice::Approving the next step also deletes these old backups: ${old.map((one) => one.label).join(", ")}.`);
+      summary(`## Old backups that make room\n\nApproving also deletes these, the oldest that updates made. It can't be undone.\n\n${old.map((one) => `- \`${one.label}\``).join("\n")}\n`);
+    }
+    if (stuck) {
       // Not a failure: once there is room, this same plan can be approved, with no need to start again.
-      console.log(`::warning::${full}, before approving the next step.`);
-      summary(`## Before you approve\n\n${full}. The next step stops before changing anything until there is room.\n`);
+      console.log(`::warning::${stuck}, before approving the next step.`);
+      summary(`## Before you approve\n\n${stuck}. The next step stops before changing anything until there is room.\n`);
     }
     summary("Nothing has changed yet. **Approve the next step to back up and make exactly these changes**, or reject it to leave the live site as it is.");
   });
 }
 
-export async function backup({ BACKUP_NAME: name }) {
+export async function backup({ BACKUP_NAME: name, OLD_BACKUPS = "" }) {
   const volumes = await volumesOf();
   if (volumes.length === 0) throw new Error("Railway listed no volumes, so there is nothing to back up. Nothing was changed.");
-  // Checked again, since backups may have been made since the plan. Every volume comes before the first backup, so a
-  // full one doesn't leave half a set.
-  const full = await noRoom(volumes);
-  if (full) throw new Error(`${full}, then run this step again. Nothing was changed.`);
+  // Checked again, since backups may have been made since the plan. Every volume comes before the first deletion or
+  // backup, so a full one doesn't leave half a set.
+  const { old, stuck } = await room(volumes);
+  if (stuck) throw new Error(`${stuck}, then run this step again. Nothing was changed.`);
+  // Only what a person saw before approving is deleted. "Only back up" shows no plan, so it deletes nothing.
+  const approved = OLD_BACKUPS.split(",");
+  const unseen = old.filter((one) => !approved.includes(one.label)).map((one) => one.label);
+  if (unseen.length > 0) {
+    throw new Error(`Making room would delete ${unseen.join(", ")}, which wasn't shown for approval. Delete it in Railway and run this step again, or start a new update. Nothing was changed.`);
+  }
+  for (const { volume, id, label } of old) {
+    await railwayApi(DELETE_BACKUP, { id: volume.id, backup: id });
+    const until = Date.now() + 5 * 60_000;
+    while ((await backupsOf(volume)).some((made) => made.id === id)) {
+      if (Date.now() > until) throw new Error(`Railway hadn't deleted the old backup ${label} after five minutes. The live site wasn't changed.`);
+      await sleep(5_000);
+    }
+    console.log(`Deleted the old backup ${label}`);
+  }
   for (const volume of volumes) await railwayApi(BACK_UP, { id: volume.id, name });
   for (const volume of volumes) {
     const until = Date.now() + 10 * 60_000;
