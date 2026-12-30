@@ -66,11 +66,28 @@ const KNOWN: Record<string, string> = {
   "sessions.stop_failed": "The engine couldn’t tell a GPU operator to stop",
   "sessions.stop_refused": "A GPU operator refused to stop",
 };
+/**
+ * What the list of GPU operators writes, which has no names for its events. It reads each operator's list again every half
+ * minute, so what fails there is most often an operator that doesn't answer, and starting it again only asks once more.
+ */
+const KNOWN_WORDS: Partial<Record<ServerProgram, Array<{ said: RegExp; means: string; meanwhile: string }>>> = {
+  discovery: [{ said: /^discovery refresh failed\b/i, means: "Part of the list of GPU operators couldn’t be refreshed", meanwhile: "It keeps trying, and the operators that answer still work." }],
+};
 /** Written as warnings, and nothing anyone need do anything about. */
 const ORDINARY = new Set(["discovery.inventory_skipped", "sessions.address_in_memory", "sessions.recovered", "jobs.recovered", "jobs.finish_missed", "costs.usage_redelivered", "sessions.held_by_keepalive"]);
 
 const WRONG = /^(?:warn|warning|error|err|critical|fatal|panic)$/i;
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+/** Fields that say when and where a line was written, not what happened. */
+const ABOUT_THE_LINE = new Set(["time", "ts", "timestamp", "level", "logger", "caller", "event", "message", "msg", "service", "version"]);
+/** The rest of what a line says, for one that gives no reason under a name we know. */
+const theRest = (fields: Record<string, unknown>): string =>
+  Object.entries(fields)
+    .filter(([name, value]) => !ABOUT_THE_LINE.has(name.toLowerCase()) && (typeof value === "string" || typeof value === "number") && value !== "" && !/\.go:\d+$/.test(String(value)))
+    // In quotes where it has spaces, so that `cleaned` hides all of what a key or a password is.
+    .map(([name, value]) => `${name}=${/\s/.test(String(value)) ? JSON.stringify(value) : value}`)
+    .join(", ");
 
 interface Entry {
   wrong: boolean;
@@ -85,7 +102,7 @@ function entryOf(line: ServerLog["lines"][number]): Entry | null {
     try {
       const fields = JSON.parse(raw) as Record<string, unknown>;
       const said = text(fields.message) || text(fields.msg);
-      const why = [fields.error, fields.err, fields.detail, fields.reason, fields.code].map(text).find((each) => each && !said.includes(each)) ?? text(fields.exception).trim().split("\n").at(-1) ?? "";
+      const why = [fields.error, fields.err, fields.detail, fields.reason, fields.code].map(text).find((each) => each && !said.includes(each)) ?? (text(fields.exception).trim().split("\n").at(-1) || theRest(fields));
       const event = text(fields.event) || null;
       return { wrong: WRONG.test(text(fields.level)), event, text: [said || event || "", why].filter(Boolean).join(": ") };
     } catch {
@@ -94,8 +111,9 @@ function entryOf(line: ServerLog["lines"][number]): Entry | null {
   }
   const level = /\blevel=(\w+)/i.exec(raw)?.[1];
   if (level) {
-    const field = (name: string) => new RegExp(`\\b${name}=(?:"((?:[^"\\\\]|\\\\.)*)"|(\\S+))`).exec(raw)?.slice(1).find(Boolean) ?? "";
-    return { wrong: WRONG.test(level), event: null, text: [field("msg"), field("error") || field("err")].filter(Boolean).join(": ") || raw };
+    const fields = Object.fromEntries([...raw.matchAll(/(?<=^|\s)([\w.-]+)=(?:"((?:[^"\\]|\\.)*)"|(\S+))/g)].map(([, name = "", quoted, bare]) => [name, quoted ?? bare ?? ""]));
+    const field = (name: string) => fields[name] ?? "";
+    return { wrong: WRONG.test(level), event: null, text: [field("msg"), field("error") || field("err") || (field("msg") && theRest(fields))].filter(Boolean).join(": ") || raw };
   }
   // More of the line before it: where in a program something happened.
   if (/^(?:at |\^|\||File "|Traceback)/.test(raw)) return null;
@@ -106,6 +124,8 @@ export interface Trouble {
   program: ServerProgram;
   /** What it means, in words of our own. Null: it isn't one we know, so only its own words say what it is. */
   means: string | null;
+  /** What still works, for one that puts itself right. Starting the program again wouldn't help. */
+  meanwhile: string | null;
   /** What was written, cleaned. */
   text: string;
   count: number;
@@ -126,11 +146,13 @@ export function troublesIn(logs: ReadonlyArray<ServerLog>, since = 0): Trouble[]
       const entry = entryOf(line);
       if (!entry?.wrong || !entry.text || (entry.event && ORDINARY.has(entry.event))) continue;
       const written = cleaned(entry.text);
-      const means = (entry.event && KNOWN[entry.event]) || null;
+      const known = KNOWN_WORDS[program]?.find(({ said }) => said.test(entry.text));
+      const means = known?.means ?? ((entry.event && KNOWN[entry.event]) || null);
       const key = `${program} ${means ?? entry.event ?? alike(written)}`;
       const before = found.get(key);
-      const shown = [{ at: line.at, text: written }, ...(before?.lines ?? [])].slice(0, LINES_SHOWN);
-      found.set(key, { program, means, text: written, count: (before?.count ?? 0) + 1, first: before?.first ?? line.at, last: line.at, lines: shown });
+      // The same words again say nothing more: only the last time they were written is shown.
+      const shown = [{ at: line.at, text: written }, ...(before?.lines ?? []).filter((each) => each.text !== written)].slice(0, LINES_SHOWN);
+      found.set(key, { program, means, meanwhile: known?.meanwhile ?? null, text: written, count: (before?.count ?? 0) + 1, first: before?.first ?? line.at, last: line.at, lines: shown });
     }
   }
   return [...found.values()].sort((a, b) => b.last.localeCompare(a.last));

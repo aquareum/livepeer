@@ -61,6 +61,23 @@ describe("what went wrong", () => {
     ]);
   });
 
+  it("says which GPU operator couldn't be read, once for each, and that it puts itself right", () => {
+    const failed = (node: string) => `time=x level=WARN source=refresh.go:12 msg="discovery refresh failed" node=${node} cause="dial tcp: i/o timeout"`;
+    const [trouble, ...others] = troublesIn([log("discovery", failed("https://one.example:8936/a?b=c"), failed("https://two.example"), failed("https://one.example:8936/a?b=c"), failed("https://two.example"))]);
+    expect(others).toEqual([]);
+    expect(trouble).toMatchObject({ count: 4, means: "Part of the list of GPU operators couldn’t be refreshed", meanwhile: expect.stringContaining("still work") });
+    expect(trouble?.lines.map(({ text }) => text)).toEqual([
+      'discovery refresh failed: node=https://two.example, cause="dial tcp: i/o timeout"',
+      'discovery refresh failed: node=https://one.example:8936/…, cause="dial tcp: i/o timeout"',
+    ]);
+    expect(troublesIn([log("discovery", JSON.stringify({ level: "warn", msg: "discovery refresh failed", node: "https://one.example" }))])[0]?.text).toBe("discovery refresh failed: node=https://one.example");
+  });
+
+  it("hides what a field it doesn't know should never have held", () => {
+    const [trouble] = troublesIn([log("discovery", JSON.stringify({ level: "error", msg: "stopped", api_key: "abc def ghi", owner: "sam@example.com", attempt: 2 }))]);
+    expect(trouble?.text).toBe("stopped: api_key=[hidden], owner=[email], attempt=2");
+  });
+
   it("forgets what is older than asked for", () => {
     expect(troublesIn([log("discovery", "error one", "error two")], Date.parse(at(1)))).toMatchObject([{ text: "error two" }]);
   });

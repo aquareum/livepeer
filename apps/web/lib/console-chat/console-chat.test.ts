@@ -96,9 +96,18 @@ describe("what the console's chat says of the server's log", () => {
     const found = await logs(true).run("What went wrong?");
     expect(found.said).toMatch(/^The engine couldn’t read the list of GPU operators\. It happened 8 times, last (yesterday )?at .+ One other thing went wrong too\.$/);
     expect(found.rows?.[0]).toMatchObject({ label: "The engine couldn’t read the list of GPU operators", note: expect.stringMatching(/^Engine, 8 times/) });
-    expect(found.rows?.[0]?.lines).toHaveLength(3);
+    expect(found.rows?.[0]?.lines).toHaveLength(1);
     expect(found.rows?.at(-1)).toMatchObject({ label: "Restart the engine", says: "Restart the engine" });
     expect((await logs(true).run("Is the console showing errors?")).rows).toHaveLength(1);
+  });
+
+  it("offers no restart for a GPU operator that doesn't answer, and says what still works", async () => {
+    const lines = ["https://one.example", "https://two.example"].map((node) => line(`level=WARN msg="discovery refresh failed" node=${node}`));
+    const operators = createOperatorClient({ env: {}, provider: createMockProvider(), pricing: { creditsPerUsd: 100, default: 1 }, serverLogs: async () => [{ program: "discovery", state: "read", started_at: null, lines }], restarts: { programs: () => ["engine", "discovery"] } });
+    const found = await logs(true, operators).run("What went wrong?");
+    expect(found.said).toMatch(/^Part of the list of GPU operators couldn’t be refreshed\. It happened 2 times, .+ It keeps trying, and the operators that answer still work\.$/);
+    expect(found.rows).toHaveLength(1);
+    expect(found.rows?.[0]?.lines).toHaveLength(2);
   });
 
   it("is told to nobody else, and nothing is read for them", async () => {
