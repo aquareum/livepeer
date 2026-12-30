@@ -124,14 +124,13 @@ def draw_creature(draw, x, foot, *, cell=CELL, lift=0, legs=(1, 1, 1, 1), forwar
         swing = forward * 2 if leg < 1 + lift - 0.01 else 0
         rectangle(draw, across(5 * i + swing), up(body) - 1, across(5 * i + 2 + swing), up(body - leg * 2), WHITE)
 
-    # Four columns a cell wide. As eyes they are 4 cells tall; as a play button they step down 5, 4, 3, 2 and 1.
+    # Four columns a cell wide. As eyes they are 4 cells tall; as a play button they step down 4, 3, 2 and 1, with
+    # 2 cells free above and below. The columns start at 7 so that the button's weight is in the middle of the screen.
     centre = body + 5 + taller / 2
-    for eye, column, tall in ((5, 6, 5), (6, 7, 4), (10, 8, 3), (11, 9, 2)):
+    for eye, column, tall in ((5, 7, 4), (6, 8, 3), (10, 9, 2), (11, 10, 1)):
         half = (4 + (tall - 4) * play) * eyes / 2
         left = eye + (column - eye) * play + look * 3 * (1 - play)
         box(left, centre - half, left + 1, centre + half, WHITE)
-    if play > 0.9:
-        box(10, centre - 0.5, 11, centre + 0.5, WHITE)
 
 
 def walking(steps):
