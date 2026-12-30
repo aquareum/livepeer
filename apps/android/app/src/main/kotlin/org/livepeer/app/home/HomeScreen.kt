@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -61,7 +62,7 @@ import org.livepeer.app.composer.AttachTray
 import org.livepeer.app.composer.CastTray
 import org.livepeer.app.composer.ComposerSupport
 import org.livepeer.app.composer.ComposerTray
-import org.livepeer.app.design.BrandLabel
+import org.livepeer.app.design.BrandSymbol
 import org.livepeer.app.design.Chip
 import org.livepeer.app.design.LoadFailure
 import org.livepeer.app.design.LocalDarkTheme
@@ -150,7 +151,7 @@ fun HomeScreen(model: HomeViewModel, account: Account, support: ComposerSupport,
         }
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 4.dp).heightIn(min = 48.dp)) {
             // In the middle of the page whether or not the button on the left is there.
-            BrandLabel(mark, instance?.name.orEmpty(), "Studio", Modifier.align(Alignment.Center))
+            Box(Modifier.align(Alignment.Center).clearAndSetSemantics {}) { BrandSymbol(mark, instance?.name.orEmpty(), palette.foreground, 24.dp) }
             if (signedIn) {
                 Box(Modifier.align(Alignment.CenterStart).size(48.dp).pressable(round = true, label = "Your conversations", onClick = openHistory).semantics { contentDescription = "Your conversations" }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.History, contentDescription = null, tint = palette.foreground, modifier = Modifier.glass(CircleShape).padding(7.dp).size(20.dp))

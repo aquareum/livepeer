@@ -1055,7 +1055,7 @@ web console", which opens it in the browser. Thirteen pages never become thirtee
   `get_me` says the person is an operator and `get_instance` says the console is offered on phones. It
   asks for the biometric, then the console covers the whole app with its own tab bar. It is a separate
   place, not a fifth tab among the user's.
-- **A standing label.** Every console root carries the instance's mark and a glowing CONSOLE badge
+- **A standing label.** Every console root carries the instance's mark, read out as "Console",
   where the user app has its title area, and a "Back to the app" button where the avatar sits. No
   composer, no media, no home background.
 - **Locked.** When the console is locked or the unlock has lapsed, a lock screen covers it: the instance

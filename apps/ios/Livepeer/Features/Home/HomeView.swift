@@ -61,7 +61,7 @@ struct HomeView: View {
             }
             .padding(.horizontal, 8)
             // In the middle of the page whether or not the button on the left is there.
-            .overlay { BrandLabel(product: "Studio") }
+            .overlay { BrandSymbol(height: 24) }
         }
         .composerTrays(draft: $model.draft, open: $tray)
         .background { HomeBackdrop() }

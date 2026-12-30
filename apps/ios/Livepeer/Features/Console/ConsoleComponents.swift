@@ -1,9 +1,13 @@
 import SwiftUI
 
-/// The instance's mark and a glowing CONSOLE badge, as on the web: the standing label that says this is not the user app.
+/// The instance's mark where the user app has its title. Read out as "Console".
 struct ConsoleLabel: View {
     var body: some View {
-        BrandLabel(product: "Console").accessibilityAddTraits(.isHeader)
+        BrandSymbol(height: 24)
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Console")
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
