@@ -76,7 +76,8 @@ discovery, which restarts both. Until then Chat reads the console's own log only
   the owners. An agent can't propose it.
 - **While no video is being made.** `countUnderWay` asks the engine for its running jobs and its open sessions, since most
   videos are made in sessions, which the engine's own count of running jobs leaves out. It is asked when the
-  restart is offered and again as it is made. If the engine doesn't answer, our own record of what is being made is used.
+  restart is offered and again as it is made. If the engine doesn't answer, our own record of what was
+  asked for in the last two hours and hasn't ended is used.
 - **What the helper does.** Asks the program to stop, waits 45 seconds, then ends it, and starts it again in the same
   container. It answers once the program is running, which is not yet proof that it is well. It refuses a second restart
   within three minutes. When the host itself stops the container, nothing is started again.

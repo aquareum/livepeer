@@ -165,8 +165,10 @@ describe("the operator's job functions on the engine", () => {
 
   it("counts from what the instance started when the engine doesn't answer", async () => {
     serve({});
-    const generations = { outcomeOf: async () => null, tally: async () => ({ to_collect: 0, collect_by: null, lost: 0 }), underWay: async () => 2 };
+    const generations = { outcomeOf: async () => null, tally: async () => ({ to_collect: 0, collect_by: null, lost: 0 }), underWay: vi.fn(async (_since: Date) => 2) };
     expect((await client({ generations }).countUnderWay()).data).toBe(2);
+    // No longer ago than a job can last: nobody sees the end of one while the engine is down, and it can't hold up a restart.
+    expect((Date.now() - Number(generations.underWay.mock.calls[0]?.[0])) / 3_600_000).toBeCloseTo(2, 1);
   });
 
   it("restarts only what it was given a way to", async () => {

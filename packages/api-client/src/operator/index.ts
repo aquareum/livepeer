@@ -597,14 +597,14 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
         await latency(80, 160);
         return mock(0);
       }
+      const recent = Date.now() - JOB_LASTS_MS;
       try {
         const [jobs, sessions] = await Promise.all([read.jobs(engine, UNDER_WAY_OF), read.sessions(engine, UNDER_WAY_OF)]);
         // One the engine lost the end of stays "running" until it is restarted, so an old one that isn't a session doesn't count.
-        const recent = Date.now() - JOB_LASTS_MS;
         const ids = [...jobs.filter(({ state, created_at }) => state === "running" && Date.parse(created_at) > recent), ...sessions.filter(({ state }) => state === "opening" || state === "open")].map(({ id }) => id);
         return { data: new Set(ids).size, source: "live" };
       } catch {
-        return { data: (await options.generations?.underWay()) ?? 0, source: "live" };
+        return { data: (await options.generations?.underWay(new Date(recent))) ?? 0, source: "live" };
       }
     },
     async listRestartable() {
