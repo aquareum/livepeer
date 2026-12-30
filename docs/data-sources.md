@@ -113,6 +113,7 @@ Reads use `ENGINE_READER_TOKEN`; writes use `ENGINE_ADMIN_TOKEN`.
 | `countUnderWay` | live | `GET /v1/jobs`, `GET /v1/sessions`; our own record of generations when the engine doesn't answer | reader | Everyone's jobs being made now, sessions included. A restart of the engine waits for none. Jobs marked running for over two hours, with no session, don't count |
 | `listRestartable` | live (the instance's own programs) | `ENGINE_LOG_URL`, `DISCOVERY_LOG_URL` | none | Those with a helper beside them |
 | `restartProgram` | live (the instance's own programs) | `POST /restart` of the helper beside the engine or discovery | a ticket for one restart of one program, signed for 30 seconds | Owners only (`restart_server`). `docs/server-logs.md`, section 5. Tried with a stand-in, not the real engine |
+| `getUpdates` | live (the instance's own versions) | `RUNNING_PARTS` beside the versions the app was built with; for the Compose bundle, GitHub's `GET /repos/{org}/{repo}/compare/{commit}...main` | none | Whether a newer version is ready, and where it is started. `docs/updates.md` |
 | `listActors` | live | `GET /v1/clearinghouse/actors` | reader | Verified against the engine at `4b900e4` on 29 November 2026. |
 | `listAccessKeys` | live | `GET /v1/keys` | reader | Verified against the engine at `4b900e4` on 29 November 2026. |
 | `getCostSummary` | live | `GET /v1/costs/summary?start=&end=` | reader | Verified. |

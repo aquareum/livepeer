@@ -822,7 +822,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           return { title: `${lookup.doing} didn’t work`, detail: "Nothing was read.", text: "This couldn't be read just now.", said };
         });
       };
-      const shown = (finding: DeskFinding) => ({ rows: finding.rows ?? [], jobs: finding.jobs ?? [], ...(finding.more ? { more: finding.more } : {}) });
+      const shown = (finding: DeskFinding) => ({ rows: finding.rows ?? [], jobs: finding.jobs ?? [], ...(finding.more ? { more: finding.more } : {}), ...(finding.update ? { update: finding.update } : {}) });
       const answeredBy = async (lookup: DeskLookup, words: string): Promise<AgentThought> => {
         const finding = await read(lookup, words);
         return { route: { action: "reply", text: finding.said }, app: null, looked: [step("tool", finding.title, finding.detail, null, 0)], found: shown(finding) };

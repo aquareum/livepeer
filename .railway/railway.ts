@@ -64,6 +64,12 @@ if (setAside !== undefined && setAside !== "on" && setAside !== "off") throw new
 // The service that takes customers' cards on Stripe's page (docs/railway.md, section 3). It takes none until it has Stripe's
 // keys, and nobody is offered credits until an Owner turns selling on in the console.
 const cards = appOnEngine && process.env.LIVEPEER_CARDS === "1";
+/** The versions of the parts this instance has, under the names the app knows them by (deploy/images/tags.mjs). */
+const running = JSON.stringify({
+  ...(network ? { engine: `${pins.engine.ref}-${helperTag}`, discovery: `${pins.signer.ref.slice(0, 12)}-${helperTag}`, payments: paidTag } : {}),
+  ...(setAside ? { wallet: walletTag } : {}),
+  ...(identity ? { identity: pins.identity.version } : {}),
+});
 // Where the sign-in page sends someone who has no account, the rule `./livepeer setup` follows for the bundle.
 // "app" (the default) is the app, for an instance that has one. "developers" is the developer pages, for an
 // instance without the user app while anyone may sign up. "none" is no link, for one where only the team or
@@ -98,6 +104,8 @@ export default defineRailway(() => {
       INSTANCE_CONFIG: "/app/presets/full.json",
       INSTANCE_CONFIG_JSON: preserve(),
       SESSION_SECRET: preserve(),
+      // What this apply sets the other services to, so Chat can say when main asks for newer (deploy/images/tags.mjs).
+      RUNNING_PARTS: running,
       // Only read when sign-in is a real identity provider that needs one.
       OIDC_CLIENT_SECRET: preserve(),
       DATABASE_URL: db.env.DATABASE_URL,

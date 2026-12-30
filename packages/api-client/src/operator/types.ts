@@ -445,6 +445,23 @@ export interface ServerRestarts {
 /** `too_soon`: it was restarted within the last few minutes. `silent`: its helper didn't answer. */
 export type RestartOutcome = "restarted" | "too_soon" | "silent";
 
+/** A part of the instance beside the console and Studio, each with a version of its own. */
+export type InstancePart = "engine" | "discovery" | "payments" | "wallet" | "identity";
+
+/** Whether a newer version is ready, and where it is started (`docs/updates.md`). */
+export interface InstanceUpdates {
+  /** `github`: a run on GitHub that a person approves. `command`: one command on the server. `host`: somewhere this instance doesn't know of. */
+  by: "github" | "command" | "host";
+  /** `unknown`: this instance doesn't know what it runs. `unreachable`: GitHub didn't answer. */
+  state: "ready" | "current" | "unknown" | "unreachable";
+  /** The parts with a newer version, where each has its own. */
+  parts: ReadonlyArray<InstancePart>;
+  /** Whether the console and Studio move by themselves. */
+  follows: boolean;
+  href?: string;
+  command?: string;
+}
+
 /** The end of what a program wrote, oldest first (`docs/server-logs.md`). */
 export interface ServerLog {
   program: ServerProgram;

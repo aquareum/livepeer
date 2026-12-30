@@ -7283,6 +7283,10 @@
               "type": "string"
             },
             "description": "The jobs the answer is about, by id."
+          },
+          "update": {
+            "$ref": "#/components/schemas/UpdateOffer",
+            "description": "Where a newer version is started from, when the question was about that."
           }
         },
         "required": [
@@ -7350,6 +7354,31 @@
         ],
         "additionalProperties": false,
         "description": "A line of a program's log, with what is private taken out."
+      },
+      "UpdateOffer": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "effect": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string",
+            "description": "Where it is started, on GitHub."
+          },
+          "command": {
+            "type": "string",
+            "description": "What to paste on the server, where it is started there."
+          }
+        },
+        "required": [
+          "title",
+          "effect"
+        ],
+        "additionalProperties": false,
+        "description": "A newer version of a part of the instance. It is started somewhere else, so this only leads there."
       },
       "Offer": {
         "type": "object",

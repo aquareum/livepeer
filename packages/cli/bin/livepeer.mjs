@@ -162,6 +162,8 @@ function release() {
     SIGNER_REF: config.signer.ref,
     IDENTITY_IMAGE: config.identity.image,
     IDENTITY_VERSION: config.identity.version,
+    // Empty where this isn't a git checkout: the console then can't say how old it is (docs/updates.md).
+    APP_COMMIT: (spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout ?? "").trim(),
   };
 }
 

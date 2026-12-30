@@ -17,6 +17,7 @@ import {
   type DeskLookup,
   type EngineJob,
   type FoundRow,
+  type InstancePart,
   type OperatorClient,
   type ServerProgram,
   type Trouble,
@@ -35,6 +36,16 @@ import { plain } from "./plain";
 /** The most jobs the engine lists. */
 const WINDOW = 500;
 const ROWS = 5;
+/** What each part with a version of its own is called, and what is said once it has a newer one. */
+const PARTS: Record<InstancePart, { said: string; ready: string }> = {
+  engine: { said: "the engine", ready: "An engine update is ready" },
+  discovery: { said: "the list of GPU operators", ready: "A GPU operator list update is ready" },
+  payments: { said: "payments", ready: "A payments update is ready" },
+  wallet: { said: "the wallet", ready: "A wallet update is ready" },
+  identity: { said: "sign-in", ready: "A sign-in update is ready" },
+};
+/** "Is there an update?", "Update the engine". Not "any update on the failed jobs?", nor "update the markup". */
+const UPDATE_WORDS = /^(?!.*\b(?:jobs?|videos?|markups?|prices?|models?|plans?|credits?|operators?)\b).*(?:\b(?:updates?|upgrades?)\b|\bup[- ]to[- ]date\b|\bout of date\b|\b(?:new|newer|newest|latest) (?:version|release)\b)/i;
 /** Asks about the programs themselves, and not about someone's jobs: "which jobs are stuck?" is answered with the jobs. */
 const LOG_WORDS = /\blogs?\b|^\W*why\b(?!.*[’']s\b).*\bstuck\b|^(?!.*\b(?:jobs?|models?|who)\b).*\bcrash\w*|\b(?:engine|server|discovery)\b.*\b(?:wrong|down|errors?|broken?|fail\w*|problems?|trouble|working|ok|okay)\b|\b(?:wrong|errors?|problems?|trouble)\b.*\b(?:engine|server|console|discovery)\b|\bwhat(?:['’]s| is| went| has gone| happened)\b.*\bwrong\W*$/i;
 /** Someone who may not read the log is told so only where they name it. Anything else gets the answer their role allows. */
@@ -263,7 +274,28 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
     };
   };
 
+  /** Answered from here alone, since what is newest is a fact and the way to it a link. */
+  const updates = async (): Promise<DeskFinding> => {
+    const { by, state, parts, follows, href, command } = (await client.getUpdates()).data;
+    const names = new Intl.ListFormat("en").format(parts.map((part) => PARTS[part].said));
+    const themselves = follows ? " The console and Studio update themselves." : "";
+    const start = { ...(href ? { href } : {}), ...(command ? { command } : {}) };
+    const lost = "Videos being made are lost.";
+    const found = (said: string, update?: DeskFinding["update"]): DeskFinding => ({ title: "Checked for updates", detail: by === "command" ? "This version, beside the newest on GitHub" : "What runs here, beside the newest versions", text: "", said, ...(update ? { update: { ...update, ...start } } : {}) });
+    if (state === "unreachable") return found("I couldn’t reach GitHub to check. Try again in a moment.");
+    if (by === "host") return found("I can’t tell from here. Look where this is hosted.");
+    if (state === "current") return found(`No, everything is up to date.${themselves}`);
+    if (by === "command") {
+      const effect = `Paste this on your server, in Livepeer’s folder. ${lost}`;
+      return state === "ready" ? found("Yes, there’s a newer version.", { title: "An update is ready", effect }) : found("I can’t tell how old this version is. Updating once lets me tell from then on.", { title: "Get the newest version", effect });
+    }
+    if (state === "unknown") return found(`I can’t tell yet, but GitHub can.${themselves}`, { title: "Check on GitHub", effect: "Press Run workflow and approve it. That only lists what would change." });
+    const after = parts.includes("engine") ? ` ${lost}` : parts.some((part) => part === "payments" || part === "wallet") ? " Jobs may wait while payments restart." : "";
+    return found(`Yes, for ${names}.${themselves}`, { title: parts.length === 1 && parts[0] ? PARTS[parts[0]].ready : "Updates are ready", effect: `Start it on GitHub and approve it there. Everything is backed up first.${after}` });
+  };
+
   return [
+    { name: "updates", about: "whether a newer version of the engine, the console or the rest is ready. Takes nothing", doing: "Checking for updates", asked: UPDATE_WORDS, run: updates, unseen: true },
     { name: "logs", about: "what went wrong on the server itself: the engine, the console. Takes nothing", doing: "Reading what the server wrote", asked: mayReadLogs ? LOG_WORDS : LOG_NAMED, run: logs, unseen: true },
     { name: "spending", about: "who and which models cost the most, and what people have left. Can take: today, week or month, and models", doing: "Adding up the spending", asked: /\b(spen[dt]\w*|costs?|expensive|bill)\b/i, run: spending },
     { name: "funding", about: "how much money is left to pay for jobs. Takes nothing", doing: "Looking at Funding", asked: /\b(funding|funds|money|balance|left|eth|run(ning)? out)\b/i, run: funding },

@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { BACKUPS_KEPT, backup, finished, held, images, open, progress, removals, seal, unprotected } from "./live-update.mjs";
+import { HELPER_FILES, WALLET_FILES, parts } from "../../deploy/images/tags.mjs";
 
 const reviewed = {
   can_admins_bypass: false,
@@ -165,7 +166,10 @@ test("no backup is made when one volume has no room for it", async (t) => {
   assert.deepEqual(made, []);
 });
 
-test("the live project asks for the wallet image that is published for the same files", () => {
-  const files = (path) => /for \(const file of (\[[^\]]+\])\)/.exec(readFileSync(new URL(path, import.meta.url), "utf8"))[1];
-  assert.equal(files("../../.railway/railway.ts"), files("../../deploy/images/pins.mjs"));
+test("the live project asks for the images that are published for the same files, and says so to the app", () => {
+  const source = readFileSync(new URL("../../.railway/railway.ts", import.meta.url), "utf8");
+  const lists = [...source.matchAll(/for \(const file of (\[[^\]]+\])\)/g)].map((found) => JSON.parse(found[1]));
+  assert.deepEqual(lists, [WALLET_FILES, HELPER_FILES]);
+  const said = /const running = JSON\.stringify\(\{([\s\S]*?)\n\}\);/.exec(source)[1];
+  assert.deepEqual([...said.matchAll(/(\w+): (?:`|\w)/g)].map((found) => found[1]).sort(), Object.keys(parts).sort());
 });

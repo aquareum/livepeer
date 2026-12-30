@@ -64,6 +64,7 @@ import type {
   OverviewStats,
   Payment,
   Runner,
+  InstanceUpdates,
   RestartOutcome,
   RestartableProgram,
   ServerLog,
@@ -98,6 +99,7 @@ export const OPERATOR_DATA_SOURCES = {
   countUnderWay: "live",
   listRestartable: "live",
   restartProgram: "live",
+  getUpdates: "live",
   listActors: "live",
   listAccessKeys: "live",
   getCostSummary: "live",
@@ -181,6 +183,8 @@ export interface OperatorClient {
   listRestartable(): Promise<Sourced<ReadonlyArray<RestartableProgram>>>;
   /** Starts one again. The engine is refused while `countUnderWay` isn't 0, by whoever asks: this doesn't look. */
   restartProgram(program: RestartableProgram): Promise<Sourced<RestartOutcome>>;
+  /** Whether a newer version of the instance is ready, and where it is started. It starts nothing. */
+  getUpdates(): Promise<Sourced<InstanceUpdates>>;
   listActors(): Promise<Sourced<KnownActor[]>>;
   setActorStatus(actorId: string, status: "active" | "paused"): Promise<Sourced<boolean>>;
   listAccessKeys(): Promise<Sourced<AccessKey[]>>;
@@ -307,6 +311,8 @@ export interface OperatorClientOptions {
   serverLogs?: (() => Promise<ServerLog[]>) | undefined;
   /** Starts the instance's own programs again. Left out, none can be. */
   restarts?: ServerRestarts | undefined;
+  /** Compares what the instance runs with what is newest. Left out, it doesn't know. */
+  updates?: (() => Promise<InstanceUpdates>) | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared"> | undefined;
   /** Where the instance keeps the addresses shared keys' apps are told at. */
@@ -618,6 +624,13 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       }
       if (!options.restarts?.restart) throw new Error("This client can't restart anything.");
       return { data: await options.restarts.restart(program), source: "live" };
+    },
+    async getUpdates() {
+      if (isMockOnly(options.env ?? process.env)) {
+        await latency(200, 400);
+        return mock<InstanceUpdates>({ by: "github", state: "ready", parts: ["engine"], follows: true, href: "https://github.com/" });
+      }
+      return { data: (await options.updates?.()) ?? { by: "host", state: "unknown", parts: [], follows: false }, source: "live" };
     },
     listActors: () => fromEngine(read.actors, mockActors),
     async setActorStatus(actorId, status) {

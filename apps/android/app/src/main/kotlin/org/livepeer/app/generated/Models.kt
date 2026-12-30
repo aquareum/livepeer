@@ -567,6 +567,8 @@ data class Found(
     @SerialName("more") val more: FoundMore? = null,
     /** The jobs the answer is about, by id. */
     @SerialName("jobs") val jobs: List<String>,
+    /** Where a newer version is started from, when the question was about that. */
+    @SerialName("update") val update: UpdateOffer? = null,
 )
 
 /** A line of what the console's chat found: a job, a person or a model, with its figure. */
@@ -590,6 +592,17 @@ data class FoundRow(
 data class FoundLine(
     @SerialName("at") val at: String,
     @SerialName("text") val text: String,
+)
+
+/** A newer version of a part of the instance. It is started somewhere else, so this only leads there. */
+@Serializable
+data class UpdateOffer(
+    @SerialName("title") val title: String,
+    @SerialName("effect") val effect: String,
+    /** Where it is started, on GitHub. */
+    @SerialName("href") val href: String? = null,
+    /** What to paste on the server, where it is started there. */
+    @SerialName("command") val command: String? = null,
 )
 
 @Serializable(with = OfferKind.Serializer::class)

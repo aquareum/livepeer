@@ -8,6 +8,8 @@ FROM base AS build
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json release.config.json ./
 COPY apps ./apps
 COPY packages ./packages
+# Only what says which versions of the instance's other parts this one goes with (deploy/images/tags.mjs, .dockerignore).
+COPY deploy ./deploy
 # The guide served at /setup.md, which the build writes in.
 COPY skills ./skills
 RUN pnpm install --frozen-lockfile

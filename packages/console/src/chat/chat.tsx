@@ -1,10 +1,10 @@
 "use client";
 
-import type { AgentMessage, ChangeOffer, ConversationSummary, Found, FoundLine, FoundRow, Offer } from "@livepeer/api-client/types";
+import type { AgentMessage, ChangeOffer, ConversationSummary, Found, FoundLine, FoundRow, Offer, UpdateOffer } from "@livepeer/api-client/types";
 import { makes } from "@livepeer/api-client/makes";
 import { PROPOSALS } from "@livepeer/api-client/proposals";
-import { Button, EASE_OUT_EXPO, LAYOUT_SPRING, MakesIcon, Popover, PopoverContent, PopoverTrigger, cn } from "@livepeer/ui";
-import { ArrowRight, ArrowUp, Check, ChevronDown, Clapperboard, Download, ExternalLink, HeartPulse, History, Maximize2, ReceiptText, SquarePen, Trash2, TriangleAlert, Activity, Wallet, X, type LucideIcon } from "lucide-react";
+import { Button, EASE_OUT_EXPO, LAYOUT_SPRING, MakesIcon, Popover, PopoverContent, PopoverTrigger, cn, useCopied } from "@livepeer/ui";
+import { ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpRight, Check, ChevronDown, Clapperboard, Copy, Download, ExternalLink, HeartPulse, History, Maximize2, ReceiptText, SquarePen, Trash2, TriangleAlert, Activity, Wallet, X, type LucideIcon } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -240,6 +240,30 @@ function ChangeCard({ id, change, open, chat }: { id: string; change: ChangeOffe
   );
 }
 
+/** A newer version, and the way to where it is started. Nothing here starts it. */
+function UpdateCard({ update: { title, effect, href, command } }: { update: UpdateOffer }) {
+  const { copied, copy } = useCopied(command ?? "");
+  return (
+    <motion.section {...RISE} aria-label="An update" className="rounded-card border border-hairline bg-card p-4">
+      <div className="flex gap-3">
+        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground"><ArrowDownToLine className="size-[18px]" strokeWidth={1.75} /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold leading-[22px] text-foreground">{title}</p>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">{effect}</p>
+        </div>
+      </div>
+      {command ? <code className="mt-3 block rounded-[12px] bg-secondary px-3 py-2.5 font-mono text-[12px] leading-[18px] text-secondary-foreground [overflow-wrap:anywhere]">{command}</code> : null}
+      <div className="mt-4 flex justify-end max-md:[&>*]:flex-1">
+        {href ? (
+          <Button variant="primary" asChild><a href={href} target="_blank" rel="noreferrer">Open GitHub<ArrowUpRight aria-hidden /></a></Button>
+        ) : command ? (
+          <Button variant="primary" onClick={copy}>{copied ? <><Check aria-hidden />Copied</> : <><Copy aria-hidden />Copy</>}</Button>
+        ) : null}
+      </div>
+    </motion.section>
+  );
+}
+
 function Answer({ message, last, chat, onChange }: { message: AgentMessage; last: boolean; chat: ChatState; onChange: () => void }) {
   // Only an answer that was waited for comes in with any motion.
   const arriving = useRef(message.state === "working").current;
@@ -266,6 +290,7 @@ function Answer({ message, last, chat, onChange }: { message: AgentMessage; last
         <Words text={message.text} arriving={arriving} />
       ) : null}
       {message.found && message.found.rows.length > 0 ? <Rows {...message.found} chat={chat} last={last} arriving={arriving} /> : null}
+      {message.found?.update ? <UpdateCard update={message.found.update} /> : null}
       {made.map((generation) => <div key={generation.id} className="max-w-[520px]">{chat.tile(generation)}</div>)}
       {kept && chat.library ? (
         <div className="flex max-w-[520px] flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
