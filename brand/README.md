@@ -59,16 +59,21 @@ The Livepeer Token uses the same creature, on a circle. It has no symbol of its 
 
 ## The animations
 
-Both are 1920 by 1080 with sound, on a near-black background (`#080808`), and end on the finished logo.
+All three have sound and end on the finished logo. The first two are 1920 by 1080 on a near-black background
+(`#080808`). The cinematic one is 1920 by 804, as wide as a cinema screen, on black.
 
 | File | What happens | Use it |
 |---|---|---|
 | `animation/livepeer-walk.mp4` (7 seconds) | The creature walks in along the letters, each playing a note, hops into place and winks a play button | Short, everyday spots: the end of a product video, a social post |
 | `animation/livepeer-walk-network.mp4` (8 seconds) | The same walk, then we zoom out: the creature is one of hundreds, and play spreads from one to the next | Bigger moments that should say what Livepeer is: a launch video, the start of a talk, an event screen |
+| `animation/livepeer-cinematic.mp4` (19 seconds) | Stripes of green, red and blue light become the creature's eyes. We pull back over more than a thousand creatures as they light up and all press play, then two deep hits light the logo in solid metal. At the end its eyes go out last | The biggest moments, with the lights down and the sound up: opening a keynote or an event, before a film |
 
 Avoid the network one in small spots, as the creatures get tiny. As play reaches each creature, its white splits
 into green, red and blue for a moment, as on an old colour television: separate colours make one picture, as
 separate peers make one network. In the walk, only the creature moves at the end, and the letters hold still.
+
+The cinematic one needs time and good speakers. Play it whole, and don't loop it or use it as a loading screen. On
+a 16:9 screen, leave the black bars above and below; don't crop it.
 
 ## Changing them
 
@@ -76,11 +81,13 @@ The files are made by code. Change the code and run it again; don't edit the fil
 
 ```bash
 python3 brand/source/marks.py      # the SVG files, the token's and the apps' copies too, from the grid of squares
-python3 brand/source/animate.py    # both animations, picture and sound
+python3 brand/source/animate.py    # the walk and the network, picture and sound
+python3 brand/source/cinematic/make.py    # the cinematic one, which takes about four hours
 ```
 
 The PNG files, the token's and the apps' home screen icons, are the SVG files saved at each size. The coins are finished pictures, made in Blender; the
 code for them isn't kept here.
 
 `marks.py` needs only Python 3.10 or later. `animate.py` also needs numpy, Pillow and ffmpeg. The sound is made in
-`sound.py` from scratch, with no samples, so there is nothing to license.
+`sound.py` from scratch, with no samples, so there is nothing to license. The cinematic one is rendered in Blender and
+its music is made from scratch too; the top of `make.py` says what to install and how to check a single frame.
