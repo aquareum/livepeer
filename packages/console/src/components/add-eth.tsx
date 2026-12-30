@@ -1,13 +1,12 @@
 "use client";
 
-import { LEAST_CARD_USD, type EthTopUp, type PayingWallet } from "@livepeer/api-client";
+import { type EthTopUp, type PayingWallet } from "@livepeer/api-client";
 import { Button, Input, PillChoice, Sheet, StatusPill, useCopied } from "@livepeer/ui";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { CardMark } from "./card-mark";
+import { BuyEth, WaysToAdd, type EthBuying } from "./buy-eth";
 import { EthMark } from "./eth-mark";
-import { CARD_NOTE, openPayTab, PAY_WORDS, PayActions, type PayTab } from "./pay-tab";
 import { QrCode } from "./qr-code";
 
 export interface FundingWallet {
@@ -15,8 +14,8 @@ export interface FundingWallet {
   has: PayingWallet | null;
   /** Whether ETH sent to it ends up paying for jobs with nobody doing anything more. */
   canAdd: boolean;
-  /** Whether ETH can be bought by card. */
-  byCard: boolean;
+  /** How to buy ETH here. Null where nobody sells it. */
+  buying: EthBuying | null;
   /** Works out the ETH for an amount, and starts looking out for it. */
   choose: (amountUsd: number) => Promise<{ ok: true; topUp: EthTopUp } | { ok: false; error: string }>;
   /** Where the ETH has got to. One that fails is just asked again. */
@@ -36,11 +35,11 @@ const ASK_MS = 2000;
 /** How long adding ETH takes when all is well, with room to spare. */
 const LONG_MS = 60_000;
 const NO_ANSWER = "Your instance didn\u2019t answer. Try again.";
-const SAYS = { waiting: "Waiting for your ETH", arriving: "Adding your ETH", done: "Your ETH was added", reserve: "Your ETH went into the reserve" } as const;
+const SAYS = { waiting: "Waiting for your ETH", bought: "Your ETH is on its way", arriving: "Adding your ETH", done: "Your ETH was added", reserve: "Your ETH went into the reserve" } as const;
 
-const AFTER = { arriving: "This takes a few seconds.", done: "Jobs can spend it now.", reserve: "The reserve was short, so it is filled first. Add more ETH for jobs to spend." } as const;
+const AFTER = { bought: "This can take a few minutes. You can close this.", arriving: "This takes a few seconds.", done: "Jobs can spend it now.", reserve: "The reserve was short, so it is filled first. Add more ETH for jobs to spend." } as const;
 
-function Send({ topUp: { address, send_eth, reserve_eth, usd: amount, step } }: { topUp: EthTopUp }) {
+function Send({ topUp: { address, send_eth, reserve_eth, usd: amount, step }, bought }: { topUp: EthTopUp; /** It was bought here, so there is nothing to send. */ bought: boolean }) {
   const { copied, copy } = useCopied(address ?? "");
   const [long, setLong] = useState(false);
   useEffect(() => {
@@ -49,12 +48,12 @@ function Send({ topUp: { address, send_eth, reserve_eth, usd: amount, step } }: 
     return () => clearTimeout(timer);
   }, [step]);
   // Once it has come the address goes, so that nobody sends it twice.
-  if (step !== "waiting") {
+  if (step !== "waiting" || bought) {
     return (
       <div className="flex flex-col items-center text-center">
         <EthMark className="size-28" />
-        <div className="mt-4"><StatusPill tone={step === "arriving" ? "waiting" : "done"}>{SAYS[step]}</StatusPill></div>
-        <p className="mt-3 text-muted-foreground">{step === "arriving" && long ? "This is taking longer than usual. Your ETH is safe, and you can close this." : AFTER[step]}</p>
+        <div className="mt-4"><StatusPill tone={step === "arriving" || step === "waiting" ? "waiting" : "done"}>{SAYS[step === "waiting" ? "bought" : step]}</StatusPill></div>
+        <p className="mt-3 text-muted-foreground">{step === "arriving" && long ? "This is taking longer than usual. Your ETH is safe, and you can close this." : AFTER[step === "waiting" ? "bought" : step]}</p>
       </div>
     );
   }
@@ -79,18 +78,18 @@ function Send({ topUp: { address, send_eth, reserve_eth, usd: amount, step } }: 
 const OVER: ReadonlySet<EthTopUp["step"]> = new Set(["done", "reserve"]);
 
 /** Choose an amount, send the ETH for it, and see it arrive. */
-export function AddEth({ wallet: { byCard, choose, read }, open, close }: { wallet: FundingWallet; open: boolean; close: () => void }) {
+export function AddEth({ wallet: { buying, choose, read }, open, close }: { wallet: FundingWallet; open: boolean; close: () => void }) {
   const [choice, setChoice] = useState<Amount>(50);
   const [other, setOther] = useState("");
   const amount = choice === "other" ? wholeDollars(other) : choice;
   const [topUp, setTopUp] = useState<EthTopUp | null>(null);
-  /** The tab it is being paid for in. Null for someone who sends ETH. */
-  const [tab, setTab] = useState<PayTab | null>(null);
+  /** Whether they are buying it here, and have. Null for someone who sends ETH. */
+  const [buy, setBuy] = useState<"buying" | "bought" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Which opening of the sheet an answer is for, so that one that comes after it was closed isn't shown in the next. */
   const opening = useRef(0);
-  const following = open && topUp !== null && (topUp.address !== null || tab !== null) && !OVER.has(topUp.step);
+  const following = open && topUp !== null && (topUp.address !== null || buy === "bought") && !OVER.has(topUp.step);
   useEffect(() => {
     if (!following) return;
     let left = false;
@@ -109,30 +108,23 @@ export function AddEth({ wallet: { byCard, choose, read }, open, close }: { wall
     opening.current += 1;
     close();
     setTopUp(null);
-    setTab(null);
+    setBuy(null);
     setBusy(false);
     setError(null);
   };
-  const go = async (way: "card" | "eth") => {
-    if (amount === null || (way === "card" && amount < LEAST_CARD_USD)) return;
-    const paying = way === "card" ? openPayTab() : null;
+  const go = async (way: "buy" | "send") => {
+    if (amount === null) return;
     const mine = opening.current;
     setBusy(true);
     setError(null);
     const result = await choose(amount).catch(() => ({ ok: false as const, error: NO_ANSWER }));
-    if (mine !== opening.current) {
-      paying?.close();
-      return;
-    }
+    if (mine !== opening.current) return;
     setBusy(false);
     if (!result.ok) {
-      paying?.close();
       setError(result.error);
       return;
     }
-    const { card_url: url } = result.topUp;
-    if (paying && url) setTab(paying.go(url));
-    else paying?.close();
+    setBuy(way === "buy" && result.topUp.buy_usd !== null ? "buying" : null);
     setTopUp(result.topUp);
   };
   return (
@@ -140,19 +132,11 @@ export function AddEth({ wallet: { byCard, choose, read }, open, close }: { wall
       <div className="text-[13px]">
         {topUp ? (
           <>
-            {tab && topUp.step === "waiting" && topUp.card_url ? (
-              <div className="flex flex-col items-center text-center">
-                <CardMark className="size-28" />
-                <p className="text-[17px] font-semibold leading-6 tracking-[-0.014em]">{PAY_WORDS[tab].title}</p>
-                <p className="mt-1 text-balance text-muted-foreground">{PAY_WORDS[tab].about}</p>
-                <div className="my-5"><StatusPill>{SAYS.waiting}</StatusPill></div>
-                <PayActions tab={tab} url={topUp.card_url} sendInstead={() => setTab(null)} />
-              </div>
-            ) : <Send topUp={topUp} />}
-            {OVER.has(topUp.step) || (topUp.address === null && tab === null) ? <Button variant="primary" className="mt-5 w-full" onClick={shut}>Done</Button> : null}
+            {buying && buy === "buying" && topUp.buy_usd !== null ? <BuyEth buying={buying} usd={topUp.buy_usd} bought={() => setBuy("bought")} sendInstead={() => setBuy(null)} /> : <Send topUp={topUp} bought={buy === "bought"} />}
+            {OVER.has(topUp.step) || (topUp.address === null && buy === null) ? <Button variant="primary" className="mt-5 w-full" onClick={shut}>Done</Button> : null}
           </>
         ) : (
-          <form onSubmit={(event: FormEvent) => { event.preventDefault(); void go(byCard ? "card" : "eth"); }}>
+          <form onSubmit={(event: FormEvent) => { event.preventDefault(); if (!buying) void go("send"); }}>
             <PillChoice<Amount> legend="How much to add" options={[...AMOUNTS.map((value) => ({ value, label: `$${value}` })), { value: "other", label: "Other" }]} value={choice} onValueChange={setChoice} />
             {choice === "other" ? (
               <div className="relative mt-2.5">
@@ -162,14 +146,7 @@ export function AddEth({ wallet: { byCard, choose, read }, open, close }: { wall
               </div>
             ) : null}
             {choice === "other" && other.trim() !== "" && amount === null ? <p role="status" className="mt-2 text-muted-foreground">Type a whole number of dollars, up to ${MOST.toLocaleString("en-US")}.</p> : null}
-            {byCard && amount !== null && amount < LEAST_CARD_USD ? <p role="status" className="mt-2 text-muted-foreground">The least you can buy by card is ${LEAST_CARD_USD}.</p> : null}
-            {byCard ? (
-              <>
-                <Button type="submit" variant="primary" className="mt-4 w-full" disabled={busy || amount === null || amount < LEAST_CARD_USD}>Pay by card<ArrowUpRight /></Button>
-                <Button variant="ghost" className="mt-1.5 w-full" disabled={busy || amount === null} onClick={() => void go("eth")}>I already have ETH</Button>
-                <p className="mt-2 text-balance text-center text-muted-foreground">{CARD_NOTE}</p>
-              </>
-            ) : <Button type="submit" variant="primary" className="mt-4 w-full" disabled={busy || amount === null}>Continue</Button>}
+            {buying ? <WaysToAdd buying={buying} usd={amount} canSend={amount !== null} busy={busy} size="md" buy={() => void go("buy")} send={() => void go("send")} /> : <Button type="submit" variant="primary" className="mt-4 w-full" disabled={busy || amount === null}>Continue</Button>}
             {error ? <p role="alert" className="mt-3 text-destructive">{error}</p> : null}
           </form>
         )}

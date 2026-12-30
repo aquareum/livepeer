@@ -20,7 +20,6 @@ const SCREENS = [
   "/developers", "/developers/models", "/developers/models/text-to-video",
   "/console", "/console/chat", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/account/security", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
-  "/buy-eth", "/buy-eth/done",
 ];
 const THEMES = ["dark", "light"];
 const SIZES = { desktop: { width: 1280, height: 900 }, mobile: { width: 390, height: 844 } };
@@ -844,7 +843,7 @@ const FLOWS = [
     },
   },
   {
-    name: "an operator adds ETH by card with a pretend payment, takes it back, and starts payments again",
+    name: "an operator buys ETH with a pretend payment, takes it back, and starts payments again",
     role: "operator",
     async run(page) {
       await page.goto(`${base}/console/funding`);
@@ -857,12 +856,17 @@ const FLOWS = [
         await again.click();
       }
       await page.getByRole("button", { name: "Add ETH" }).click();
-      const opening = page.context().waitForEvent("page");
-      await page.getByRole("button", { name: "Pay by card" }).click();
-      const paying = await opening;
-      await paying.getByRole("button", { name: "Pretend to pay" }).click();
-      await paying.getByText("Your ETH is on its way").waitFor();
-      await paying.close();
+      await page.getByRole("button", { name: "Buy with Apple Pay" }).click();
+      await page.getByLabel("Email").fill("jo@example.com");
+      await page.getByLabel("US cell phone").fill("(415) 555-0132");
+      await page.getByRole("button", { name: "Continue" }).click();
+      const code = (from) => page.getByLabel(`Code from your ${from}`);
+      await code("email").fill("000000");
+      await page.getByText("That isn’t the code").waitFor();
+      await code("email").fill("123456");
+      await code("texts").fill("123456");
+      await page.getByText("$52.84").waitFor();
+      await page.getByRole("button", { name: "Pay with Apple Pay" }).click();
       await page.getByText("Your ETH was added").waitFor({ timeout: 20_000 });
       await page.getByRole("button", { name: "Done" }).click();
       await manage.click();

@@ -28,8 +28,6 @@ const config: NextConfig = {
     { source: "/brand/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
     // No other site may show the page where an agent is let in inside its own, and have someone press its button unseen.
     { source: "/connect/:page(approve|studio)", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }, { key: "X-Frame-Options", value: "DENY" }] },
-    // Nor the page where ETH is bought, whose button leads to paying.
-    { source: "/buy-eth/:path*", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }, { key: "X-Frame-Options", value: "DENY" }] },
   ],
   // Lets Next.js hand security upgrades to a coding agent (`next upgrade --agent=security`).
   experimental: { agentUpgrade: "security" },

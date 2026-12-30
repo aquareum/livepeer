@@ -85,11 +85,9 @@ extra defence.
   service checks Stripe's signature. The Stripe keys are in a file the app isn't given.
 - Stripe's test payments are free, and what they add pays for real jobs. So the service won't start with a test key unless
   `TEST_PAYMENTS_ADD_FUNDS=1` says that is meant, nor with a live one without `TAKE_REAL_PAYMENTS=1`.
-- `/buy-eth` is open to anyone and takes the wallet's address from its link, so a stranger could send someone a link with their own
-  address in it. The page shows the whole address and says to pay only when one's own console led there; the console's links are
-  made on its server. MoonPay's secret key signs links on that one instance and never reaches a browser or a log. It can't move
-  money from the instance. The page can't be framed, holds nothing about its visitors, and no answer of MoonPay's is trusted
-  (`docs/buying-eth.md`).
+- An owner can buy ETH in the console on sample data only (`docs/buying-eth.md`). It is always for the instance's own wallet: the
+  page names an amount and never an address. The buyer's email address and phone number go to the seller and are neither kept nor
+  logged. That the ETH came is read from the wallet, and never taken from the seller.
 - The images given the wallet are built only from `main`. The one that sets ETH aside is tagged by its program's own files, so
   the plan a person approves shows when that program changed. Someone who can write to the repository could still replace a tag.
 - The address people send ETH to comes from `PAYER_ADDRESS` in `.env`, which only someone on the server can write, and no

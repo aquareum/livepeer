@@ -14,8 +14,6 @@ const OPEN = [
   // What an agent reads to set up an instance of someone's own.
   /^\/setup\.md$/,
   /^\/setup-by-hand$/,
-  // Where an owner of another instance buys ETH by card. They have no account on this one.
-  /^\/buy-eth(\/pay|\/done)?$/,
   // An invitation to the team can be read signed out; joining asks for a sign-in.
   /^\/join\/operator\/[^/]+$/,
   // So can a link for new people: using it is signing in.

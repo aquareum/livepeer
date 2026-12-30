@@ -1,13 +1,13 @@
 import "server-only";
 
-import { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseWallet, readEthPrice, spendStanding, type ArbitrumRpc, type ClearinghouseSetup, type ClearinghouseTakingBack, type ClearinghouseWallet, type EthTopUp, type Grant, type PayingWallet, type PaymentProvider, type SpendStanding } from "@livepeer/api-client";
+import { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseWallet, readEthPrice, spendStanding, type ArbitrumRpc, type BuyerChecks, type ClearinghouseSetup, type ClearinghouseTakingBack, type ClearinghouseWallet, type EthTopUp, type Grant, type PayingWallet, type PaymentProvider, type SpendStanding } from "@livepeer/api-client";
 import { and, eq, schema, sql, type Database } from "@livepeer/db";
 
-import { buyEthUrl } from "../buy-eth";
 import { storeOver } from "../data/database";
 import { env } from "../env";
 import { paysByCard } from "./cards";
 import { paymentProvider } from "./client";
+import { ethSeller, toBuy } from "./eth-seller";
 
 /** What an owner chose when they set up payments, and whether that is done. The rest is read from the wallet each time. */
 interface ClearinghouseRecord {
@@ -74,7 +74,7 @@ const BACK_ROW = "eth_back";
 /** What was tried on sample data, which no real wallet is ever told. */
 const SAMPLE_BACK_ROW = "eth_back_sample";
 const HEARD_ROW = "wallet_program";
-/** ETH being added on sample data, which is paid for on the pretend page. */
+/** ETH being added on sample data, where buying it is only tried. */
 const SAMPLE_TOP_UP_ROW = "eth_top_up_sample";
 interface SampleTopUp {
   usd: number;
@@ -182,7 +182,7 @@ async function keptWallet(address: string, done: boolean, now: number): Promise<
 const covers = ({ deposit_eth }: ClearinghouseRecord, { deposit, reserve }: ClearinghouseWallet) => deposit * 10n >= weiOf(deposit_eth) * 9n && reserve >= RESERVE;
 
 async function progress(record: ClearinghouseRecord, address: string, wallet: ClearinghouseWallet | null): Promise<ClearinghouseSetup> {
-  const at = { limit_usd: record.limit_usd, address, send_eth: null, send_usd: null, reserve_usd: null, arrived_eth: null, card_url: null };
+  const at = { limit_usd: record.limit_usd, address, send_eth: null, send_usd: null, reserve_usd: null, arrived_eth: null, buy_usd: null };
   if (!wallet) return { step: "eth", ...at };
   const reserve = over(RESERVE - wallet.reserve);
   const short = over(over(weiOf(record.deposit_eth) - wallet.deposit) + reserve + FEES - wallet.balance);
@@ -192,7 +192,7 @@ async function progress(record: ClearinghouseRecord, address: string, wallet: Cl
   const arrived = wallet.balance + wallet.deposit + wallet.reserve;
   // Rounded up, so that what someone types is enough.
   const send_usd = usd(short);
-  return { step: "eth", ...at, send_eth: ethOf(short + 10n ** 14n - 1n), send_usd, reserve_usd: usd(reserve), arrived_eth: arrived >= 10n ** 14n ? ethOf(arrived) : null, card_url: buyEthUrl(send_usd, address) };
+  return { step: "eth", ...at, send_eth: ethOf(short + 10n ** 14n - 1n), send_usd, reserve_usd: usd(reserve), arrived_eth: arrived >= 10n ** 14n ? ethOf(arrived) : null, buy_usd: toBuy(send_usd) };
 }
 
 let finishing: Promise<boolean> | null = null;
@@ -271,7 +271,7 @@ export async function ownClearinghouse(now = Date.now()): Promise<OwnClearinghou
   if (!record) return { ...NONE, open: true, unpaid: true };
   const wallet = await keptWallet(address, record.done, now);
   if (record.done || (wallet && covers(record, wallet) && (await finish(record)))) {
-    return { ...NONE, setup: { step: "ready", limit_usd: record.limit_usd, address, send_eth: null, send_usd: null, reserve_usd: null, arrived_eth: null, card_url: null }, address, taking_back: await readTakingBack(now) };
+    return { ...NONE, setup: { step: "ready", limit_usd: record.limit_usd, address, send_eth: null, send_usd: null, reserve_usd: null, arrived_eth: null, buy_usd: null }, address, taking_back: await readTakingBack(now) };
   }
   return { ...NONE, open: true, unpaid: true, setup: await progress(record, address, wallet) };
 }
@@ -498,23 +498,31 @@ export async function chooseTopUp(usd: number): Promise<EthTopUp> {
     if (!(await store().replaceTopUp(before, next))) throw new Error("Your last top-up has just changed. Try again.");
   }
   if (mockOnly()) await store().saveSampleTopUp({ usd, ref: newRef(), paid_at: null });
-  // By card it is what was chosen, unless the reserve has to be filled too.
-  return { usd, send_eth, address, step: "waiting", reserve_eth: short > 0n ? ethOf(short) : null, card_url: buyEthUrl(short > 0n ? Number(send_eth) * ethUsd : usd, address) };
+  // Bought, it is what was chosen, unless the reserve has to be filled too.
+  return { usd, send_eth, address, step: "waiting", reserve_eth: short > 0n ? ethOf(short) : null, buy_usd: toBuy(short > 0n ? Number(send_eth) * ethUsd : usd) };
 }
 
 /** How long pretend ETH takes to arrive, so that its arriving is seen. */
 const SAMPLE_ARRIVES_MS = 3000;
 
-/** Pays for the ETH being added on sample data. Nothing is charged, and nothing is sent. */
-export async function payPretend(usd: number, now = Date.now()): Promise<void> {
-  const record = mockOnly() ? await store().readSampleTopUp() : null;
-  if (record && record.usd === usd && record.paid_at === null) await store().saveSampleTopUp({ ...record, paid_at: now });
+/**
+ * Buys ETH for the wallet that pays for this instance's jobs, and for no other. On sample data nothing is charged and nothing
+ * is sent: what was chosen last arrives a moment later. Callers must have checked the operator role first.
+ */
+export async function buyEth(usd: number, checks: BuyerChecks, now = Date.now()): Promise<void> {
+  const seller = ethSeller();
+  if (!seller || toBuy(usd) !== usd) throw new Error("ETH can't be bought from here.");
+  if (!mockOnly()) return seller.buy({ usd, address: payer(), checks });
+  const record = await store().readSampleTopUp();
+  if (!record || record.usd !== usd || record.paid_at !== null) throw new Error("That amount isn't being added any more. Choose it again.");
+  await seller.buy({ usd, address: null, checks });
+  await store().saveSampleTopUp({ ...record, paid_at: now });
 }
 
 async function readSampleTopUp(now: number): Promise<EthTopUp | null> {
   const record = await store().readSampleTopUp();
   if (!record) return null;
-  const at = { usd: record.usd, send_eth: (record.usd / SAMPLE_ETH_USD).toFixed(4), address: null, reserve_eth: null, card_url: null };
+  const at = { usd: record.usd, send_eth: (record.usd / SAMPLE_ETH_USD).toFixed(4), address: null, reserve_eth: null, buy_usd: null };
   if (record.paid_at === null) return { ...at, step: "waiting" };
   if (now - record.paid_at < SAMPLE_ARRIVES_MS) return { ...at, step: "arriving" };
   const { budgets } = await paymentProvider();
@@ -532,7 +540,7 @@ export async function readTopUp(now = Date.now()): Promise<EthTopUp | null> {
   await countArrival(now);
   const record = await store().readTopUp();
   if (!record || record.usd === 0) return null;
-  const at = { usd: record.usd, send_eth: record.send_eth, address, reserve_eth: null, card_url: null };
+  const at = { usd: record.usd, send_eth: record.send_eth, address, reserve_eth: null, buy_usd: null };
   if (record.done_at !== null) return { ...at, step: record.reserved ? "reserve" : "done" };
   const wallet = await keptWallet(address, false, now);
   const here = wallet !== null && ((raising(record) && record.arrival !== false) || arrived(record, wallet) || wallet.balance - BigInt(record.balance_wei) >= LEAST_ARRIVAL);

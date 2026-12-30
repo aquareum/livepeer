@@ -22,8 +22,6 @@ const ROUND_MS = 6377 * 12_000;
 /** What is kept in reserve, and left in the wallet for fees (packages/cli/lib/clearinghouse.mjs). */
 export const CLEARINGHOUSE_RESERVE_ETH = 0.05;
 export const CLEARINGHOUSE_FEES_ETH = 0.0005;
-/** The least ETH that can be bought by card at once, in US dollars. It is MoonPay's. */
-export const LEAST_CARD_USD = 20;
 
 /** How many times a job's price an orchestrator wants to see in reserve before it takes the job (docs/clearinghouse-setup.md). */
 const RESERVE_PER_JOB = 120;

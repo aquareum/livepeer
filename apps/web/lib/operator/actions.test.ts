@@ -13,8 +13,14 @@ const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhone
 /** Reads a page asks for after it has loaded. Every operator may read, so they name no change, and make none. */
 const READS = { readJobDetailAction: "getJobDetail" } as const;
 
+/** Prices, the same for anyone who asks. Every operator may read, and no operator client is taken. */
+const PRICES = ["quoteEthAction"];
+
+/** Codes the seller of ETH sends whoever is buying, and checks. They change nothing here, and each names who may ask. */
+const BUYER_CODES = ["sendBuyerCodeAction", "checkBuyerCodeAction"];
+
 /** Reads that take no operator client: public figures on Arbitrum One, and a card payment, asked of the clearinghouse with the reader token. Each names who may ask. */
-const PUBLIC_READS = ["readClearinghouseFundsAction", "readTopUpAction", "readTakingBackAction", "readCardPaymentAction"];
+const PUBLIC_READS = ["readClearinghouseFundsAction", "readTopUpAction", "readTakingBackAction", "readCardPaymentAction", ...BUYER_CODES];
 
 const source = readFileSync(path.join(import.meta.dirname, "actions.ts"), "utf8");
 const actions = source.split(/\n(?=export async function |export const \w+ = change\()/).slice(1).map((body) => ({ name: /^export (?:async function|const) (\w+)/.exec(body)![1]!, body }));
@@ -24,6 +30,11 @@ describe("the console's server actions", () => {
     expect(actions.length).toBeGreaterThan(20);
     for (const { name, body } of actions) {
       if (OWN.includes(name) || name in READS) continue;
+      if (PRICES.includes(name)) {
+        expect(body, name).toMatch(/await requireOperator\(\)/);
+        expect(body, name).not.toMatch(/operatorApi\(/);
+        continue;
+      }
       if (PUBLIC_READS.includes(name)) {
         expect(body, name).toMatch(/await requireOperator\("manage_grants"\)/);
         expect(body, name).not.toMatch(/operatorApi\(/);

@@ -11,9 +11,6 @@ export const SETUP_GUIDE_PATH = "/setup.md";
 /** Where the same setup is written out for a person. */
 export const SETUP_BY_HAND_PATH = "/setup-by-hand";
 
-/** Where ETH is bought by card (`lib/buy-eth`). */
-export const BUY_ETH_PATH = "/buy-eth";
-
 /** The surfaces an instance can serve, as the instance config sets them. */
 export interface Surfaces {
   app: boolean;
@@ -66,8 +63,6 @@ export function surfacePathServed(pathname: string, surfaces: Surfaces): boolean
   if (pathname.startsWith("/api/mcp") || pathname === SKILL_PATH) return surfaces.mcp;
   // How an agent sets up an instance of someone's own, which is about none of this one's surfaces.
   if (pathname === SETUP_GUIDE_PATH || pathname === SETUP_BY_HAND_PATH) return true;
-  // For owners of other instances. The page itself says there is none where nothing is sold.
-  if (under(pathname, BUY_ETH_PATH)) return true;
   if (isConnectPath(pathname)) return surfaces.mcp || surfaces.api || surfaces.app;
   if (pathname.startsWith("/api/")) return true;
   if (pathname === "/auth/start" || pathname === "/auth/callback") return people || surfaces.console || phones;
