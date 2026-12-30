@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="logo/livepeer-logo-white.svg">
-  <img src="logo/livepeer-logo-black.svg" alt="Livepeer" width="530" height="60">
+  <img src="logo/livepeer-logo-black.svg" alt="Livepeer" width="515" height="60">
 </picture>
 
 A small creature and the name, drawn on one grid of squares. The creature is a screen on four legs, and its eyes
