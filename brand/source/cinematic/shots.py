@@ -230,18 +230,13 @@ def creature_glass(material):
 
 
 def creature_eyes(material, play=0.0, open_=1.0):
-    """The pause button, on its way to being a play button. The play button is a fifth smaller, with even room around it."""
+    """The pause button, on its way to being a play button: eight columns half a square wide, four to an eye."""
     vertices, faces = [], []
-    size = 1 - 0.2 * play
-    # Each column of an eye moves to its column of the play button, and gets that column's height.
-    columns = [(start + (end - start) * play, (4 + (tall - 4) * play) * open_) for start, end, tall in ((5, 6, 5), (6, 7, 4), (10, 8, 3), (11, 9, 2))]
-    if play > 0.9:
-        columns.append((10, 1))
-    for x, tall in columns:
-        left, middle, first = (x - 8.5) * size + 0.2 * play, 7 - 0.12 * play, len(vertices)
-        vertices += itertools.product(
-            (left, left + size), (0.18 - DEEP / 2, 0.45 - DEEP / 2), (middle - tall * size / 2, middle + tall * size / 2)
-        )
+    middle = 7 - 0.12 * play  # a little low, as we look down on it
+    for i in range(8):
+        left = (5 + 2 * play if i < 4 else 8 - play) + i / 2 - WIDE / 2
+        half, first = (4 - i / 2 * play) * open_ / 2, len(vertices)
+        vertices += itertools.product((left, left + 0.5), (0.18 - DEEP / 2, 0.45 - DEEP / 2), (middle - half, middle + half))
         for face in ((0, 4, 5, 1), (4, 6, 7, 5), (6, 2, 3, 7), (2, 0, 1, 3), (1, 5, 7, 3), (0, 2, 6, 4)):
             faces.append([first + i for i in face])
     mesh = bpy.data.meshes.new("eyes")
