@@ -15,11 +15,11 @@ export function BrandMark({ name, src, tint }: { name: string; src: string; tint
       </span>
     );
   }
-  if (!tint) return <img src={src} alt={name} className="mx-auto h-7 w-auto" onError={() => setFailed(true)} />;
+  if (!tint) return <img src={src} alt={name} className="mx-auto h-6 w-auto" onError={() => setFailed(true)} />;
   const mask: CSSProperties = { maskImage: `url("${src}")`, WebkitMaskImage: `url("${src}")`, maskSize: "100% 100%", WebkitMaskSize: "100% 100%", maskRepeat: "no-repeat", WebkitMaskRepeat: "no-repeat" };
   return (
     <span role="img" aria-label={name} className="relative mx-auto flex w-fit">
-      <img src={src} alt="" aria-hidden crossOrigin="anonymous" className="invisible h-7 w-auto" onError={() => setFailed(true)} />
+      <img src={src} alt="" aria-hidden crossOrigin="anonymous" className="invisible h-6 w-auto" onError={() => setFailed(true)} />
       <span aria-hidden className="absolute inset-0 bg-current" style={mask} />
     </span>
   );

@@ -42,7 +42,7 @@ export default async function ApprovePage({ searchParams }: Props) {
   const at = await origin();
   const read = readRequest(params, at, sessionSecret(), { mcp: config.surfaces.mcp, api: config.surfaces.api || config.surfaces.app });
   if ("answer" in read) redirect(read.answer);
-  const symbol = <BrandSymbol brand={brandOf(config)} className="h-7 w-auto" />;
+  const symbol = <BrandSymbol brand={brandOf(config)} className="h-6 w-auto" />;
   if ("refused" in read) {
     return (
       <Frame symbol={symbol} title="This request has run out">

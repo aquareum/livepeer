@@ -22,7 +22,7 @@ design follow Benji Taylor's work. Sources: `docs/research/design-references.md`
   Cost against margin, and the three media, pass the colour-blindness checks in both themes; check again before adding one.
 - **Type**: Inter Variable (`cv11`, `ss01`) for interface text; Geist Mono for code, ids, prices and
   technical labels. Sizes 12/16 caption, 14/20 body, 26/32 page title.
-- **Logo**: the instance's own marks from `logo` in the instance config, drawn by `BrandSymbol` / `BrandWordmark`; with `tint` on (the default) in `currentColor` (black or white). The flagship's are Livepeer's, in `apps/web/public/brand/`. With no logo, the name is set in type.
+- **Logo**: the instance's own marks from `logo` in the instance config, drawn by `BrandSymbol` / `BrandWordmark`; with `tint` on (the default) in `currentColor` (black or white). The flagship's are Livepeer's, in `apps/web/public/brand/`, copied from `brand/` by `marks.py`. Draw the wordmark 12px tall and the symbol 24px: Livepeer's is made of squares, twelve high, and they blur or turn uneven in between. With no logo, the name is set in type.
 - **Icons**: lucide (Explorer's set), 1.75 stroke; a few custom morphing glyphs (see 3).
 - **Spacing**: 4px rhythm. Chart series colours 1–7 for the console.
 

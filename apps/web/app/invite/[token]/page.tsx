@@ -34,7 +34,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       <div className="w-full max-w-[420px] overflow-hidden rounded-sheet border border-hairline bg-card">
         <div className="p-8 text-center">
           <div className="flex justify-center">
-            <BrandSymbol brand={brandOf(config)} className="h-7 w-auto" />
+            <BrandSymbol brand={brandOf(config)} className="h-6 w-auto" />
           </div>
           <h1 className="mt-6 text-title font-semibold tracking-[-0.01em]">{waiting ? `${config.name} has invited you to make an account.` : "This invitation can’t be used"}</h1>
           {waiting ? (

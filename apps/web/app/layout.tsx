@@ -1,7 +1,7 @@
 import "@fontsource-variable/inter";
 import "./globals.css";
 
-import { OutdatedPage, THEME_INIT_SCRIPT, ThemeProvider } from "@livepeer/ui";
+import { OutdatedPage, THEME_INIT_SCRIPT, ThemeProvider, tabIcons } from "@livepeer/ui";
 import { GeistMono } from "geist/font/mono";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
@@ -10,10 +10,11 @@ import { Preview } from "@/components/preview";
 import { instance } from "@/lib/instance";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { name } = await instance();
+  const { name, logo } = await instance();
   return {
     title: { default: name, template: `%s · ${name}` },
     description: "Generate, edit, understand and interact with video on an open network.",
+    icons: tabIcons(logo?.symbol),
   };
 }
 

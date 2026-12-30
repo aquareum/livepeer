@@ -1,6 +1,8 @@
 package org.livepeer.app.design
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -10,6 +12,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import org.livepeer.app.generated.TypeSize
 
 /** An instance's mark, drawn from its SVG path data so it scales and tints like type. */
@@ -29,14 +33,17 @@ class VectorMark(val viewBox: Rect, val path: Path) {
     }
 }
 
-/** The instance's square mark: its own symbol when there is one, the first letter of its name otherwise. */
+/**
+ * The instance's mark, as tall as it is told: its own symbol when there is one, the first letter of its name otherwise.
+ * At heights that divide by 12 Livepeer's squares are whole dp.
+ */
 @Composable
-fun BrandSymbol(mark: VectorMark?, name: String, colour: Color, modifier: Modifier = Modifier) {
+fun BrandSymbol(mark: VectorMark?, name: String, colour: Color, height: Dp) {
     if (mark == null) {
-        BasicText(name.take(1), style = TypeSize.Body.style(FontWeight.SemiBold).copy(color = colour), modifier = modifier)
+        BasicText(name.take(1), style = TypeSize.Body.style(FontWeight.SemiBold).copy(color = colour, textAlign = TextAlign.Center), modifier = Modifier.width(height))
         return
     }
-    Canvas(modifier) {
+    Canvas(Modifier.size(width = height * minOf(mark.viewBox.width / mark.viewBox.height, 2f), height = height)) {
         val scale = minOf(size.width / mark.viewBox.width, size.height / mark.viewBox.height)
         withTransform({
             translate((size.width - mark.viewBox.width * scale) / 2, (size.height - mark.viewBox.height * scale) / 2)
