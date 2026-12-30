@@ -464,6 +464,8 @@ export interface InstanceUpdates {
 
 /** The end of what a program wrote, oldest first (`docs/server-logs.md`). */
 export interface ServerLog {
+  /** The GPU operators its program asks, in its own order, as addresses. Its lines name them by their place in it. */
+  operators?: string[];
   program: ServerProgram;
   /** `off`: nothing here keeps it. `silent`: something should, and didn't answer. */
   state: "read" | "off" | "silent";

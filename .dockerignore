@@ -15,6 +15,7 @@ deploy
 !deploy/images/*/Dockerfile
 !deploy/helper/go.mod
 !deploy/helper/main.go
+!deploy/config/discovery.toml
 instance.config.json
 
 # Dependencies and build output

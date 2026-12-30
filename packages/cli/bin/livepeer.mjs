@@ -164,6 +164,8 @@ function release() {
     IDENTITY_VERSION: config.identity.version,
     // Empty where this isn't a git checkout: the console then can't say how old it is (docs/updates.md).
     APP_COMMIT: (spawnSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).stdout ?? "").trim(),
+    // The list discovery is given, in its order: its log only says which place in it didn't answer.
+    GPU_OPERATORS: [...(/^Nodes = \[([^\]]*)\]/m.exec(readFileSync(path.join(ROOT, "deploy/config/discovery.toml"), "utf8"))?.[1] ?? "").matchAll(/^\s*"([^"]+)"/gm)].map(([, address]) => address).join(","),
   };
 }
 

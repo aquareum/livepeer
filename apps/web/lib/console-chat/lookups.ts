@@ -256,21 +256,25 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
     const [latest, ...others] = troubles;
     const unread = silent.length > 0 ? ` I couldn’t reach the log of ${names(silent)}.` : "";
     const over = latest && now().getTime() - Date.parse(latest.last) > 30 * 60_000 ? " It hasn’t happened since." : "";
+    // Only GPU operators that don't answer, which is nothing wrong here: said as that, however many they are.
+    const away = latest?.unanswered && !over ? troubles.filter(({ last }) => now().getTime() - Date.parse(last) <= 30 * 60_000) : [];
     const said = (): string => {
       if (read.length === 0) return silent.length > 0 ? `I couldn’t reach the log of ${names(silent)}. It may be down, or not updated yet.` : "Nothing here keeps the server’s log, so I can’t read it.";
       if (!latest) return `Nothing went wrong in the last 24 hours, by what ${names(read)} wrote.${unread}`;
+      if (away.length > 0 && away.length === latest.unanswered?.of) return `None of the GPU operators is answering, so nothing can be made. They’re asked again every half minute.${unread}`;
+      if (away.length > 0) return `${away.length === 1 ? latest.means : `${away.length} GPU operators aren’t answering`}. Nothing is wrong here: the others still work, and ${away.length === 1 ? "it’s" : "they’re"} asked again every half minute.${unread}`;
       const what = latest.means ?? `Something went wrong in ${SERVER_PROGRAMS[latest.program].said} that I don’t know. It’s below as it was written`;
-      return `${what}. It happened ${often(latest)}.${over || (latest.meanwhile ? ` ${latest.meanwhile}` : "")}${others.length > 0 ? ` ${others.length === 1 ? "One other thing" : `${others.length} other things`} went wrong too.` : ""}${unread}`;
+      return `${what}. It happened ${often(latest)}.${over}${others.length > 0 ? ` ${others.length === 1 ? "One other thing" : `${others.length} other things`} went wrong too.` : ""}${unread}`;
     };
     // Offered while it is still going wrong and starting it again could help. Asking for it looks again at whether anything would be lost.
-    const again = latest && !over && !latest.meanwhile ? can.find((program) => program === latest.program) : undefined;
+    const again = latest && !over && !latest.unanswered ? can.find((program) => program === latest.program) : undefined;
     const restart: FoundRow[] = again ? [{ label: `Restart ${SERVER_PROGRAMS[again].said}`, note: "It may help", value: "", says: `Restart ${SERVER_PROGRAMS[again].said}` }] : [];
     return {
       title: read.length === 0 ? "Looked for the server’s log" : named.length === 1 && read[0] ? `Read what ${SERVER_PROGRAMS[read[0]].said} wrote` : "Read what the server wrote",
       detail: read.length === 0 ? "None could be read" : `The last 24 hours, from ${names(read)}`,
       text: "",
       said: said(),
-      rows: [...troubles.slice(0, ROWS).map((trouble): FoundRow => ({ label: trouble.means ?? `${trouble.text.charAt(0).toUpperCase()}${trouble.text.slice(1)}`, note: `${SERVER_PROGRAMS[trouble.program].label}, ${often(trouble)}`, value: "", lines: trouble.lines })), ...restart],
+      rows: [...troubles.slice(0, ROWS).map((trouble): FoundRow => ({ label: trouble.means ?? `${trouble.text.charAt(0).toUpperCase()}${trouble.text.slice(1)}`, note: `${trouble.unanswered?.why ?? SERVER_PROGRAMS[trouble.program].label}, ${often(trouble)}`, value: "", lines: trouble.lines })), ...restart],
     };
   };
 

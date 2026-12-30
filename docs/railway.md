@@ -417,6 +417,10 @@ app's old `STUDIO_APP` variable, which nothing reads since Studio became its own
 are built into images whose tags don't change with them (`discovery` and `paid`), so each service has to be
 redeployed by hand, after the image build on `main` finishes, to take its file.
 
+**One operator fewer (29 December 2026).** `us-central-metrics.speedybird.xyz` has no address any more, so it left
+`discovery.toml`. Discovery's tag now names that file, so "Update the live site" takes a new list by itself and leaves the
+engine alone. `paid`'s tag still doesn't name `signer.toml`.
+
 **Slice 4, the engine on Railway (29 November 2026).**
 
 - `LIVEPEER_NETWORK=1` added `engine`, `discovery`, `paid` and two volumes. The app stays on sample data
