@@ -12,7 +12,9 @@ DARK = 11.42  # the lights go out
 FIRST_HIT = 12.0  # only the eyes and the edges
 SECOND_HIT = 12.0 + 19 / FPS  # the logo lights up
 BLINK = SECOND_HIT + 3.25
-FRAMES = 436
+LOGO_OUT = SECOND_HIT + 4.2  # the logo fades for a second, and the eyes stay lit a little longer
+EYES_OUT = LOGO_OUT + 1.5
+FRAMES = 458
 
 FIELD = range(17, 275)  # the frames of the network shot; black before them
 ENDING = range(288, FRAMES)

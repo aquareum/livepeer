@@ -6,7 +6,7 @@ import numpy as np
 import OpenEXR
 from scipy.ndimage import gaussian_filter, map_coordinates, zoom
 
-from timing import DARK, FIELD, FIRST_HIT, FPS, HEIGHT, LENS, PLAY, SECOND_HIT, SENSOR, WIDTH, ease, field_camera
+from timing import DARK, EYES_OUT, FIELD, FIRST_HIT, FPS, HEIGHT, LENS, LOGO_OUT, PLAY, SECOND_HIT, SENSOR, WIDTH, ease, field_camera
 
 GREEN = np.array([0.05, 0.85, 0.4])
 
@@ -104,11 +104,11 @@ def grade_ending(light, i):
     y, x = np.mgrid[:HEIGHT, :WIDTH]
     y, x = y / HEIGHT, x / WIDTH
     behind = np.exp(-(((y - 0.44) / np.where(y < 0.44, 0.30, 0.10)) ** 2) - ((x - 0.5) / 0.42) ** 2)
-    light = light + (0.055 * glow * behind)[..., None] * GREEN
+    light = light + (0.055 * glow * (1 - ease(t - LOGO_OUT)) * behind)[..., None] * GREEN
     light = light * (1 - 0.5 * np.clip((y - 0.605) / 0.05, 0, 1))[..., None]  # a quieter reflection
-    fade = 1 - ease(t - SECOND_HIT - 4.2)
+    end = 1 - ease((t - EYES_OUT) / 0.5)
     return finish(
-        light * fade, i, 0.45, haze=0.10 + 0.35 * flash, bloom=0.45 + 0.9 * flash, streak=0.12 + 0.3 * flash, grain=0.012 * fade
+        light, i, 0.45, haze=0.10 + 0.35 * flash, bloom=0.45 + 0.9 * flash, streak=0.12 + 0.3 * flash, grain=0.012 * end
     )
 
 

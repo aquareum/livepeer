@@ -7,7 +7,7 @@ import bpy
 from mathutils import Euler, Vector
 
 from marks import CREATURE, LOGO_GAP, WORDMARK, letters
-from timing import BLINK, FIRST_HIT, FIRST_STRIPE, FPS, HEIGHT, LENS, NOTES, PLAY, SECOND_HIT, WIDTH, ease, field_camera
+from timing import BLINK, EYES_OUT, FIRST_HIT, FIRST_STRIPE, FPS, HEIGHT, LENS, LOGO_OUT, NOTES, PLAY, SECOND_HIT, WIDTH, ease, field_camera
 
 WIDE, TALL, DEEP = len(CREATURE[0]), len(CREATURE), 10
 LETTERS_DEEP = 5
@@ -399,7 +399,7 @@ class Field(Shot):
 
 
 class Ending(Shot):
-    """The first hit shows only the eyes and the edges. On the second, light sweeps across and the logo stays lit."""
+    """The first hit shows only the eyes and the edges. On the second, light sweeps across. At the end the eyes go out last."""
 
     WIDTH = WIDE + LOGO_GAP + len(WORDMARK[0])
 
@@ -485,8 +485,10 @@ class Ending(Shot):
         def settling(after, length):
             return math.exp(-max(0, after) / length)
 
+        fade = 1 - ease(since - (LOGO_OUT - SECOND_HIT))
+
         def lit(after):
-            return ease(after / 0.5) * (1.5 + 0.5 * settling(after - 0.4, 0.5))
+            return fade * ease(after / 0.5) * (1.5 + 0.5 * settling(after - 0.4, 0.5))
 
         # The sweep crosses first and the edges catch it, then each piece glows.
         x = (-0.12 + 1.25 * ease(since / 1.25) - 0.5) * self.WIDTH
@@ -499,12 +501,12 @@ class Ending(Shot):
         eyes = "open"
         if 0 <= blink < 0.2:
             eyes = "shut" if 0.03 < blink < 0.11 or blink > 0.16 else "half"
-        self.show_eyes(eyes, 9 * settling(since, 0.35) + 2.2)
+        self.show_eyes(eyes, (9 * settling(since, 0.35) + 2.2) * (1 - ease((since - (EYES_OUT - SECOND_HIT)) / 0.5)))
         self.light(
             sweep=2.6e5 * ease(since / 0.08) * (1 - ease((since - 1.1) / 0.5)),
-            side=3.2e5 * (1.15 + 0.8 * settling(since, 0.8)),
-            edge=5e4 * (0.9 + settling(since, 0.8)),
-            behind=9e4 * (0.30 + 1.5 * settling(since, 0.6)),
-            low=1.6e4 * (0.35 + 1.2 * settling(since, 0.7)),
-            top=6e4 * (0.5 + settling(since, 0.8)),
+            side=3.2e5 * fade * (1.15 + 0.8 * settling(since, 0.8)),
+            edge=5e4 * fade * (0.9 + settling(since, 0.8)),
+            behind=9e4 * fade * (0.30 + 1.5 * settling(since, 0.6)),
+            low=1.6e4 * fade * (0.35 + 1.2 * settling(since, 0.7)),
+            top=6e4 * fade * (0.5 + settling(since, 0.8)),
         )

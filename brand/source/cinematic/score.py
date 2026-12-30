@@ -12,7 +12,7 @@ from timing import BLINK, DARK, FIRST_HIT, FRAMES, FPS, NOTES, PLAY
 
 RATE = 48000
 SECOND = 12.8
-SECONDS = 18.8  # composed a little longer than the film, then cut
+SECONDS = 19.6  # composed a little longer than the film, then cut
 SAMPLES = int(RATE * SECONDS)
 CUT = int((DARK + 0.02) * RATE)  # everything before this is the build, everything after it the ending
 
@@ -296,7 +296,7 @@ def mix(stage):
     out = np.stack([c + 0.5 * high(c, 1100, 1) + 0.9 * high(c, 4500, 1) - 0.35 * low(c, 75) for c in out])
     out *= np.interp(t, [0, 4.5, 5, 11.4, 12], [1.0, 0.95, 0.62, 0.95, 1.0])
     out *= BUILD_LEVEL + (ENDING_LEVEL - BUILD_LEVEL) * to_ending
-    out = np.tanh(out) * 0.93 * np.interp(t, [0, 0.1, 17.2, 18.2], [0, 1, 1, 0])
+    out = np.tanh(out) * 0.93 * np.interp(t, [0, 0.1, 17.2, FRAMES / FPS], [0, 1, 1, 0])
     return out[:, : FRAMES * RATE // FPS]
 
 
