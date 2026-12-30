@@ -122,6 +122,21 @@ struct BrandSymbol: View {
     }
 }
 
+/// The instance's mark and the glowing badge of the product you are in, as on the web. Read out as that one word.
+struct BrandLabel: View {
+    let product: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            BrandSymbol(height: 24)
+            BrandBadge(label: product)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(product)
+    }
+}
+
 /// The product's name beside the mark: the web's glowing pill (`.brand-badge` in tokens.css), at rest. It says where
 /// you are and does nothing, so it may be green.
 struct BrandBadge: View {

@@ -3,7 +3,9 @@ package org.livepeer.app.design
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +28,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +72,15 @@ fun BrandSymbol(mark: VectorMark?, name: String, colour: Color, height: Dp) {
             scale(scale, scale, pivot = androidx.compose.ui.geometry.Offset.Zero)
             translate(-mark.viewBox.left, -mark.viewBox.top)
         }) { drawPath(mark.path, colour) }
+    }
+}
+
+/** The instance's mark and the glowing badge of the product you are in, as on the web. Read out as that one word. */
+@Composable
+fun BrandLabel(mark: VectorMark?, name: String, product: String, modifier: Modifier = Modifier) {
+    Row(modifier.clearAndSetSemantics { contentDescription = product }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BrandSymbol(mark, name, LocalPalette.current.foreground, 24.dp)
+        BrandBadge(product)
     }
 }
 
