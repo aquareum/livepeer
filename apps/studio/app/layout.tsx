@@ -1,12 +1,22 @@
 import "@fontsource-variable/inter";
 import "./globals.css";
 
-import { OutdatedPage, THEME_INIT_SCRIPT, ThemeProvider } from "@livepeer/ui";
+import { OutdatedPage, THEME_INIT_SCRIPT, ThemeProvider, tabIcons } from "@livepeer/ui";
 import { GeistMono } from "geist/font/mono";
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 
-export const metadata: Metadata = { title: { default: "Studio", template: "%s · Studio" }, description: "Generate, edit, understand and interact with video." };
+import { instance } from "@/lib/api";
+import { STUDIO_BRAND } from "@/lib/brand";
+import { anyGateway } from "@/lib/env";
+
+export async function generateMetadata(): Promise<Metadata> {
+  // Asked for with each page, since what Studio serves isn't known when it is built.
+  await connection();
+  const symbol = anyGateway() ? STUDIO_BRAND.symbol : await instance().then(({ logo }) => logo.symbol, () => null);
+  return { title: { default: "Studio", template: "%s · Studio" }, description: "Generate, edit, understand and interact with video.", icons: tabIcons(symbol) };
+}
 
 export const viewport: Viewport = {
   themeColor: [

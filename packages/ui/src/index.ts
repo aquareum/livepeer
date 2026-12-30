@@ -39,5 +39,6 @@ export { TabNav, type TabLink } from "./components/tab-nav";
 export { ClaudeCodeMark, ClaudeMark, CodexMark, GrokMark, OpenAiMark, VsCodeMark } from "./components/agent-marks";
 export { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark } from "./components/provider-marks";
 export { SlackMark, TeamsMark } from "./components/service-marks";
+export { tabIcons, type TabIcons } from "./lib/tab-icon";
 export { SIDEBAR } from "./lib/sidebar";
 export { Welcome, type WelcomeProps } from "./components/welcome";

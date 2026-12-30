@@ -47,7 +47,7 @@ private struct ConsoleGate: View {
         VStack(spacing: 0) {
             Spacer(minLength: 24)
             VStack(spacing: 20) {
-                BrandSymbol().frame(width: 44, height: 44)
+                BrandSymbol(height: 36)
                 Text("CONSOLE")
                     .text(.caption, weight: .medium, mono: true)
                     .tracking(1.6)

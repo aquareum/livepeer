@@ -68,7 +68,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       <div className="w-full max-w-[420px] overflow-hidden rounded-sheet border border-hairline bg-card">
         <div className="p-8">
           <div className="flex justify-center">
-            <BrandSymbol brand={brandOf(config)} className="h-7 w-auto" />
+            <BrandSymbol brand={brandOf(config)} className="h-6 w-auto" />
           </div>
           <h1 className="mt-6 text-balance text-center text-title font-semibold tracking-[-0.01em]">{again ? `Sign in again to ${name}` : `Sign in to ${name}`}</h1>
           {!connected ? (

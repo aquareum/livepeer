@@ -8,8 +8,8 @@ export const SIDEBAR = {
   inset: "px-3 py-4",
   /** The line the wordmark sits on. */
   header: "mb-2 flex h-8 shrink-0 items-center",
-  /** Smaller in the admin, where it shares its line with the badge. */
-  wordmark: { app: "h-[14px] w-auto shrink-0", admin: "h-[13px] w-auto shrink-0" },
+  /** 12px, so each of the logo's twelve squares is a whole pixel. */
+  wordmark: "h-3 w-auto shrink-0",
   entry: {
     app: "flex h-9 shrink-0 items-center gap-2.5 rounded-full px-2.5 text-body font-medium",
     admin: "flex h-8 shrink-0 items-center gap-2.5 rounded-full px-2.5 text-[13px] font-medium",

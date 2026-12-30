@@ -6,7 +6,7 @@ struct ConsoleLabel: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            BrandSymbol().frame(width: 18, height: 18)
+            BrandSymbol(height: 24)
             Text("CONSOLE")
                 .text(.caption, weight: .medium, mono: true)
                 .tracking(1.6)

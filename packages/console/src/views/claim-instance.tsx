@@ -40,7 +40,7 @@ export function ClaimInstance({ brand, instance, viewer, claim, switchAccount }:
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-[420px] rounded-sheet border border-hairline bg-card p-8 text-center">
         <div className="flex justify-center">
-          <BrandSymbol brand={brand} className="h-7 w-auto" />
+          <BrandSymbol brand={brand} className="h-6 w-auto" />
         </div>
         <h1 className="mt-6 text-title font-semibold tracking-[-0.01em]">Set up {instance}</h1>
         <p className="mt-2 text-body text-muted-foreground">Nobody runs this instance yet. Whoever sets it up becomes its owner, and that can be done once.</p>

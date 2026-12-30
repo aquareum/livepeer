@@ -113,7 +113,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
           <nav aria-label={`${brand.name} Console`} className={cn("hidden w-[240px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
             {/* The wordmark and the admin's name, one link home; the badge sparkles while it's hovered or focused. */}
             <Link href="/console" aria-label={`${brand.name} Console home`} className={cn(SIDEBAR.header, "gap-2.5 self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring")}>
-              <BrandWordmark brand={brand} className={SIDEBAR.wordmark.admin} />
+              <BrandWordmark brand={brand} className={SIDEBAR.wordmark} />
               <BrandBadge label="Console" />
             </Link>
             {/* Said once, where it is always in view: why some controls aren't there. */}
@@ -141,7 +141,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
             {/* On a phone the pages are in the bar at the bottom, where a thumb is. */}
             <div inert={listed} className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 md:hidden">
               <Link href="/console" aria-label={`${brand.name} Console home`} className="mr-auto flex h-11 min-w-0 items-center rounded-full outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                <BrandWordmark brand={brand} className={SIDEBAR.wordmark.app} />
+                <BrandWordmark brand={brand} className={SIDEBAR.wordmark} />
               </Link>
               <NoticesBell Link={Link} side="bottom" align="end" />
               <ConsoleAccountMenu {...menu} side="bottom" align="end" />
