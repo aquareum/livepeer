@@ -1,11 +1,12 @@
 "use client";
 
-import { Button, cn, EASE_OUT_EXPO, RollingNumber, Segmented, StatusPill, useCopied } from "@livepeer/ui";
+import { Button, cn, EASE_OUT_EXPO, FrameDots, RollingNumber, Segmented, StatusPill, useCopied } from "@livepeer/ui";
 import { Check, Code, Copy, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { Film, Waiting } from "../media/film";
+import { ShotDots } from "../chat/shot-dots";
+import { Film } from "../media/film";
 import type { Shape } from "../studio/mediums";
 import type { PlaygroundModel } from "./playground-model";
 import { wordsOf } from "./playground-words";
@@ -69,12 +70,16 @@ export interface StageProps {
 /** The other half: an empty frame in the shape asked for, then the words in it, then what they became. */
 export function Stage({ model, request, stage, answer, costing, amount, from, jobs, code }: StageProps) {
   const [coding, setCoding] = useState(false);
+  const [dots, setDots] = useState<"here" | "gone">("here");
   const [language, setLanguage] = useState<CodeLanguage>("curl");
   // Pressing Run is asking to see what comes of it.
   const [ran, setRan] = useState(stage);
   if (ran !== stage) {
     setRan(stage);
-    if (stage && !ran) setCoding(false);
+    if (stage && !ran) {
+      setCoding(false);
+      setDots("here");
+    }
   }
   const text = code?.call ? codeFor(language, code.call, { origin: code.origin }) : null;
   const { copied, copy } = useCopied(text ?? "");
@@ -100,9 +105,11 @@ export function Stage({ model, request, stage, answer, costing, amount, from, jo
         ) : (
           <motion.div initial={false} animate={{ width: WIDTH[shape] }} transition={{ duration: 0.52, ease: EASE_OUT_EXPO }} className="relative h-full max-sm:w-(--w)!">
             <div className="absolute inset-0 overflow-hidden rounded-media border border-hairline bg-muted">
-              {stage ? <Waiting /> : null}
-              {made ? <Film key={made.id} footage={made} says={made.request.prompt} /> : null}
-              {!stage && !made ? <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-muted-foreground">What comes back appears here.</p> : null}
+              {made || stage ? null : <FrameDots lit={Math.min(1, prompt.length / 90)} strength={0.8} />}
+              {made ? <Film key={made.id} footage={made} says={made.request.prompt} settled /> : null}
+              {(stage || made) && dots !== "gone" ? <ShotDots state={made ? "arrived" : stage === "queued" ? "waiting" : "making"} travels={false} onRevealed={() => undefined} onDone={() => setDots("gone")} /> : null}
+              {stage ? <div aria-hidden className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-muted from-40% to-transparent" /> : null}
+              {!stage && !made ? <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-muted-foreground"><span data-clear>What comes back appears here.</span></p> : null}
             </div>
             {/* Not in the frame, which would cut them off on their way to it. */}
             <AnimatePresence>

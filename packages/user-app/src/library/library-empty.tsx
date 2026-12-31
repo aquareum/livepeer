@@ -1,9 +1,7 @@
 "use client";
 
-import { Button } from "@livepeer/ui";
+import { Button, Creature, FrameDots, useHouseBrand } from "@livepeer/ui";
 
-import { Creature, useHouseBrand } from "../creature/creature";
-import { FrameDots } from "../home/frame-dots";
 import { useLink } from "../shell/link";
 
 /** A library with nothing in it: one empty frame, and the agent waiting to be asked. */

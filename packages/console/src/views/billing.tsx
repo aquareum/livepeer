@@ -1,10 +1,10 @@
 "use client";
 
 import type { BillingSettings, DataSource } from "@livepeer/api-client";
-import { Button, EmptyState, Switch } from "@livepeer/ui";
-import { CreditCard } from "lucide-react";
+import { Button, Switch } from "@livepeer/ui";
 import { useState } from "react";
 
+import { Nothing } from "../components/nothing";
 import { ConsolePage, Panel } from "../components/parts";
 import { OwnersOnly, useOperatorCan } from "../shell/role";
 import { Received, type ReceivedProps } from "./received";
@@ -67,7 +67,7 @@ export function BillingView({ settings: initial, update, payments, refund, sourc
 export function NoBilling() {
   return (
     <ConsolePage title="Billing">
-      <EmptyState icon={CreditCard} title="Payments aren’t listed here yet" body="When customers buy credits by card, the money goes to your Stripe account, and Stripe’s dashboard lists each payment. Pricing and plans says whether cards are on." />
+      <Nothing title="Payments aren’t listed here yet">When customers buy credits by card, the money goes to your Stripe account, and Stripe’s dashboard lists each payment. Pricing and plans says whether cards are on.</Nothing>
     </ConsolePage>
   );
 }

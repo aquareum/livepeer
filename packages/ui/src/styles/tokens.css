@@ -7,19 +7,32 @@
 
 @custom-variant dark (&:where(html[data-theme="dark"] *));
 @custom-variant light (&:where(html[data-theme="light"] *));
-/* Anywhere on a page of Studio, wherever that page is served from. What opens over a page is outside its shell, so it asks the whole document. */
-@custom-variant studio (&:where(:root:has([data-studio]) *));
 
-/* The one title of a page. Under Livepeer's own name Studio's are drawn in squares, as its logo is. */
+/* The one title of a page. A page under Livepeer's own name has data-house on it: under Livepeer's own name it is drawn in squares, as the logo is. */
 @utility page-title {
   font-size: 26px;
   line-height: 32px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  :root:has([data-studio="house"]) & {
+  :root:has([data-house]) & {
     font-family: var(--font-geist-pixel-square), "Inter Variable", Inter, sans-serif;
     font-size: 34px;
     line-height: 36px;
+    font-weight: 500;
+    letter-spacing: -0.045em;
+  }
+}
+
+/* The console's title is a step smaller, so a page of figures still starts high. */
+@utility console-title {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  :root:has([data-house]) & {
+    font-family: var(--font-geist-pixel-square), "Inter Variable", Inter, sans-serif;
+    font-size: 28px;
+    line-height: 32px;
     font-weight: 500;
     letter-spacing: -0.045em;
   }
@@ -52,8 +65,7 @@
 
 /* ── Dark theme (default) ──────────────────────────────────────────────── */
 :root {
-  /* Corners, the same in both themes. */
-  --shape-control: 9999px;
+  /* The phone apps' corners, the same in both themes. The web's are below, until the phones take them too. */
   --shape-field: 12px;
   --shape-card: 20px;
   --shape-sheet: 28px;
@@ -119,10 +131,9 @@
   color-scheme: dark;
 }
 
-/* ── Studio's corners ──────────────────────────────────────────────────── */
-/* Studio's are its message box's: 16 outside and 8 inside. What is filled in or pressed is squared; where someone goes, or what they pick, stays round. */
-:root:has([data-studio]) {
-  --shape-control: 8px;
+/* ── The web's corners ─────────────────────────────────────────────────── */
+/* The message box's: 16 outside and 8 inside. What holds something is squared; a button, or a place to go, is round. */
+:root {
   --shape-field: 8px;
   --shape-card: 16px;
   --shape-sheet: 20px;
@@ -229,7 +240,7 @@ html[data-theme="light"] {
 
   /* Shape: one scale. Which size each is, is above. */
   --radius-tool: 8px;
-  --radius-control: var(--shape-control);
+  --radius-control: 9999px;
   --radius-field: var(--shape-field);
   --radius-media: 16px;
   --radius-card: var(--shape-card);

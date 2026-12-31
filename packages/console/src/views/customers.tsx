@@ -6,6 +6,7 @@ import { ArrowLeft, Plus } from "lucide-react";
 import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 
 import { ago, count, label, moment, usd } from "../components/format";
+import { Nothing } from "../components/nothing";
 import { Amount, ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -83,9 +84,9 @@ export function CustomersView({ customers: initial, supported, create, Link, sou
           ]}
         />
       ) : (
-        <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
+        <Nothing ahead>
           The connected payment provider doesn&rsquo;t keep customers yet. Until it does, what your product runs is counted against the key it uses.
-        </div>
+        </Nothing>
       )}
 
       <Sheet open={adding} onOpenChange={setAdding} title="Add a customer" description="Your backend does this with your own id for them. Adding one by hand with the same id gives the same customer.">

@@ -2,11 +2,10 @@
 
 import type { CreditBalance, CreditPurchase, Money, Plan, PlanAndCredits } from "@livepeer/api-client";
 import { topUpCredits } from "@livepeer/api-client/provider";
-import { Badge, Button, Card, PaymentReturn, RollingNumber, Section, Sheet, cn, useOperationRefs } from "@livepeer/ui";
+import { Badge, Button, Card, cn, FrameDots, PaymentReturn, RollingNumber, Section, Sheet, useOperationRefs } from "@livepeer/ui";
 import { ArrowUpRight, Check, Coins } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { FrameDots } from "../home/frame-dots";
 import { planLadder } from "../lib/plan-ladder";
 import { useCredits } from "../shell/credits";
 import type { Outcome } from "../workspace/shared";

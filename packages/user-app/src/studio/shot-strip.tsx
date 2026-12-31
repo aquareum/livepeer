@@ -1,14 +1,13 @@
 "use client";
 
 import type { Generation, MediaItem } from "@livepeer/api-client/types";
-import { EASE_OUT_EXPO, cn } from "@livepeer/ui";
+import { cn, EASE_OUT_EXPO, FrameDots } from "@livepeer/ui";
 import { TriangleAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import { stillFrom } from "@livepeer/api-client/generation-inputs";
 import { ShotDots } from "../chat/shot-dots";
-import { FrameDots } from "../home/frame-dots";
 import { MediaStill } from "../media/media-still";
 import { useLink } from "../shell/link";
 import type { MediumSpec, Shape } from "./mediums";

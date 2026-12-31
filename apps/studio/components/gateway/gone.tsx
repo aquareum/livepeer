@@ -1,7 +1,7 @@
 "use client";
 
-import { BrandBadge, BrandWordmark } from "@livepeer/ui";
-import { HomeScreen, HouseBrandProvider, LinkProvider } from "@livepeer/user-app";
+import { BrandBadge, BrandWordmark, HouseBrandProvider } from "@livepeer/ui";
+import { HomeScreen, LinkProvider } from "@livepeer/user-app";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 

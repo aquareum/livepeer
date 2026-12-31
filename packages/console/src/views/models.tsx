@@ -7,6 +7,7 @@ import { Search } from "lucide-react";
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 
 import { MODEL_SORTS, ModelRows } from "../components/model-rows";
+import { Nothing } from "../components/nothing";
 import { ConsolePage } from "../components/parts";
 import { useOperatorCan } from "../shell/role";
 
@@ -112,9 +113,9 @@ export function ModelsView({ rows: initial, defaultMarkup, oneMarkup, Link, upda
         </div>
       ) : null}
       {rows.length === 0 ? (
-        <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
+        <Nothing>
           Discovery returned nothing. Check the engine's discovery status on the System page.
-        </div>
+        </Nothing>
       ) : (
         <>
           <div className="mb-3 flex flex-col gap-3 @min-[776px]/page:flex-row @min-[776px]/page:items-center @min-[776px]/page:justify-between">
@@ -124,16 +125,16 @@ export function ModelsView({ rows: initial, defaultMarkup, oneMarkup, Link, upda
             <div className="flex items-center gap-2">
               <div className="relative min-w-0 flex-1 @min-[776px]/page:w-[220px]">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-subtle-foreground" aria-hidden />
-                <Input type="search" aria-label="Search models" placeholder="Search models" value={query} onChange={(event) => from(setQuery)(event.target.value)} className="h-9 rounded-full pl-8 text-[13px]" />
+                <Input type="search" aria-label="Search models" placeholder="Search models" value={query} onChange={(event) => from(setQuery)(event.target.value)} className="h-9 pl-8 text-[13px]" />
               </div>
               <Segmented size="sm" label="Show" value={show} onValueChange={from(setShow)} options={SHOW} />
             </div>
           </div>
           {listed.length === 0 ? (
-            <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
+            <Nothing>
               <p>No models match.</p>
               <Button variant="secondary" size="sm" className="mt-3" onClick={() => { from(setQuery)(""); setGroup("All"); setShow("all"); }}>Show all models</Button>
-            </div>
+            </Nothing>
           ) : (
             <>
               <ModelRows key={drawn} networkOnly={oneMarkup === null && defaultMarkup === null} models={listed.slice(0, limit)} sorting={sorting} onSort={from(setSorting)} defaultMarkup={defaultMarkup} Link={Link} save={(app, patch) => void save(app, patch)} mayPrice={prices} maySwitch={can("switch_capability")} />

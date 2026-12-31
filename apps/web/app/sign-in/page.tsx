@@ -1,4 +1,5 @@
-import { AppleMark, BrandSymbol, Button, CoinbaseMark, DiscordMark, GoogleMark, Input, WalletConnectMark } from "@livepeer/ui";
+import { hasOwnBrand } from "@livepeer/config";
+import { AppleMark, BrandSymbol, Button, CoinbaseMark, DiscordMark, FrameDots, GoogleMark, Input, WalletConnectMark } from "@livepeer/ui";
 import { KeyRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -64,13 +65,14 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const start = (method: string) => `/auth/start?method=${method}&next=${encodeURIComponent(next)}${again ? "&fresh=1" : ""}`;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
-      <div className="w-full max-w-[420px] overflow-hidden rounded-sheet border border-hairline bg-card">
+    <main className="relative flex min-h-dvh items-center justify-center px-4 py-10">
+      {hasOwnBrand(config) ? null : <FrameDots strength={0.8} className="top-auto h-[38%] [mask-image:linear-gradient(transparent,black_70%)]" />}
+      <div className="relative w-full max-w-[420px] overflow-hidden rounded-sheet border border-hairline bg-card">
         <div className="p-8">
           <div className="flex justify-center">
             <BrandSymbol brand={brandOf(config)} className="h-6 w-auto" />
           </div>
-          <h1 className="mt-6 text-balance text-center text-title font-semibold tracking-[-0.01em]">{again ? `Sign in again to ${name}` : `Sign in to ${name}`}</h1>
+          <h1 className="mt-6 page-title text-balance text-center">{again ? `Sign in again to ${name}` : `Sign in to ${name}`}</h1>
           {!connected ? (
             <p role="alert" className="mt-3 text-pretty text-center text-body text-muted-foreground">
               Nobody can sign in here yet, because no sign-in service is connected. If you run this instance, ./livepeer doctor on its server says how to connect one.

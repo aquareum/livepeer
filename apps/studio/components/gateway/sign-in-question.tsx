@@ -1,8 +1,8 @@
 "use client";
 
 import type { SignInMethodName } from "@livepeer/api-client/types";
-import { Welcome, cn, useCopied } from "@livepeer/ui";
-import { FrameDots, useSignInDoor } from "@livepeer/user-app";
+import { cn, FrameDots, useCopied, Welcome } from "@livepeer/ui";
+import { useSignInDoor } from "@livepeer/user-app";
 import { ArrowUpRight, Check, Copy, Link2, Server } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 

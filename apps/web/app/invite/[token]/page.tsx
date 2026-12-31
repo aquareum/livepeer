@@ -36,7 +36,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
           <div className="flex justify-center">
             <BrandSymbol brand={brandOf(config)} className="h-6 w-auto" />
           </div>
-          <h1 className="mt-6 text-title font-semibold tracking-[-0.01em]">{waiting ? `${config.name} has invited you to make an account.` : "This invitation can’t be used"}</h1>
+          <h1 className="mt-6 page-title text-balance">{waiting ? `${config.name} has invited you to make an account.` : "This invitation can’t be used"}</h1>
           {waiting ? (
             <Button asChild variant="primary" size="lg" className="mt-7 w-full">
               <a href={`/sign-in?next=${encodeURIComponent(invitePath(token))}`}>Sign in to join</a>

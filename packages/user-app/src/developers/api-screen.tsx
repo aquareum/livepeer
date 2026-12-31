@@ -278,7 +278,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
               <caption className="sr-only">API keys</caption>
               {/* A narrow list has no headings. The row stays, with no height, because it is what gives the columns their widths. */}
               <thead className="@max-lg:[&_th]:h-0 @max-lg:[&_th]:p-0 @max-lg:[&_th>*]:hidden">
-                <tr className="border-hairline text-[11px] @lg:border-b uppercase tracking-[0.04em] text-subtle-foreground">
+                <tr className="border-hairline text-[12px] @lg:border-b text-subtle-foreground">
                   <SortHeading {...heading("key")} className="h-9 px-4 font-medium">Key</SortHeading>
                   {everyone ? <SortHeading {...heading("owner")} className="hidden h-9 w-[140px] px-4 font-medium @3xl:table-cell">Belongs to</SortHeading> : null}
                   <SortHeading {...heading("spent")} className="hidden h-9 w-[190px] px-4 font-medium @4xl:table-cell">Spent</SortHeading>

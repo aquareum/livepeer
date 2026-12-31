@@ -2,13 +2,12 @@
 
 import { stillFrom } from "@livepeer/api-client/generation-inputs";
 import type { Generation, Quote } from "@livepeer/api-client/types";
-import { Button, cn } from "@livepeer/ui";
+import { Button, cn, FrameDots } from "@livepeer/ui";
 import { Check, Download, Flag, Plus, Wand2, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { ShotDots } from "../chat/shot-dots";
-import { FrameDots } from "../home/frame-dots";
 import { Film, Glow, type Footage } from "../media/film";
 import { MediaStill } from "../media/media-still";
 import { ResultReportSheet, resultReportTitle, type ResultReporting } from "../reporting/result-report";

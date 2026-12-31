@@ -143,7 +143,7 @@ export function ConfirmingChanges({ passkeys: initial, setUp, attempt, remove, s
           {rows.filter((row) => row !== here).map(line)}
         </LineList>
       ) : (
-        <p className="rounded-card border border-dashed border-input px-6 py-6 text-center text-body text-muted-foreground">You confirm by signing in again. To do it on the page, open this on a device with Face ID, Touch ID or Windows Hello.</p>
+        <p className="rounded-card border border-hairline bg-card px-6 py-6 text-center text-body text-muted-foreground">You confirm by signing in again. To do it on the page, open this on a device with Face ID, Touch ID or Windows Hello.</p>
       )}
 
       {check && offering ? (

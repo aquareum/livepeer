@@ -28,10 +28,10 @@ export function ConsolePage({ title, description, actions, ask, sources, note, n
   return (
     <div className="@container/page mx-auto w-full max-w-[1280px] px-4 pb-12 pt-5 md:px-6">
       <div className={cn(narrow && "max-w-[720px]")}>
-        <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-[20px] font-semibold leading-7 tracking-[-0.01em]">{title}</h1>
+              <h1 className="console-title">{title}</h1>
               {tagged ? (
                 <Tooltip
                   side="bottom"
@@ -70,9 +70,9 @@ export function ConsolePage({ title, description, actions, ask, sources, note, n
                 </Popover>
               ) : null}
             </div>
-            {description ? <p className="mt-0.5 max-w-[70ch] text-[13px] text-muted-foreground">{description}</p> : null}
           </div>
           {actions || ask ? <div className="flex shrink-0 items-center gap-2">{actions}{ask ? <AskButton ideas={ask} /> : null}</div> : null}
+          {description ? <div className="basis-full"><p className="max-w-[96ch] text-pretty text-[13px] text-muted-foreground">{description}</p></div> : null}
         </header>
         {children}
       </div>
