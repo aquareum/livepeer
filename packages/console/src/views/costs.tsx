@@ -1,6 +1,7 @@
 import type { CostFigures, CostRow, CostSummary, DataSource } from "@livepeer/api-client";
 import type { ComponentType, ReactNode } from "react";
 
+import { DownloadButton } from "../components/download-button";
 import { count, usd } from "../components/format";
 import { Amount, ConsolePage, GapNote, ModelName } from "../components/parts";
 import { MoneyFigures } from "../components/money-card";
@@ -10,7 +11,7 @@ import { Table } from "../components/table";
 /** What each line of Costs is: a model, a customer, or someone on the team. */
 export type CostsBy = "model" | "customer" | "team";
 
-const VIEWS: Record<CostsBy, { label: string; header: string; empty: string }> = {
+export const VIEWS: Record<CostsBy, { label: string; header: string; empty: string }> = {
   model: { label: "Model", header: "Model", empty: "Nothing was run in this period." },
   customer: { label: "Customer", header: "Customer", empty: "No customer ran anything in this period." },
   team: { label: "Team", header: "Person or shared key", empty: "Nobody on the team ran anything in this period." },
@@ -25,6 +26,8 @@ export interface CostsViewProps {
   /** Where jobs are sold, what the instance ran for itself: part of the cost, and none of the revenue. */
   own: { spent: number; href: string; /** Accounts of its own that couldn't be read, so are counted as customers'. */ unread: number } | null;
   ranges: ReactNode;
+  /** Where the table is as a spreadsheet. */
+  download: string;
   by: CostsBy;
   /** The views there are, in order, each with its address. */
   views: ReadonlyArray<{ by: CostsBy; href: string }>;
@@ -41,7 +44,7 @@ const FAILED_JOBS = "/console/jobs?status=failed";
  * Network cost is everything paid for jobs that have ended, failed ones included, so revenue less cost is margin
  * with nothing left over.
  */
-export function CostsView({ summary, totals, own, ranges, by, views, children, Link, sources }: CostsViewProps) {
+export function CostsView({ summary, totals, own, ranges, download, by, views, children, Link, sources }: CostsViewProps) {
   const { spent, failed, pending, revenue, margin } = totals;
   const jobs = `${count(summary.jobs_with_cost)} ${summary.jobs_with_cost === 1 ? "job" : "jobs"}`;
   const selling = revenue !== null && margin !== null;
@@ -50,7 +53,7 @@ export function CostsView({ summary, totals, own, ranges, by, views, children, L
       ask={["Who spent the most this week?", "Which models cost the most this month?"]}
       title="Costs"
       sources={sources}
-      actions={ranges}
+      actions={<>{ranges}{summary.jobs_with_cost > 0 ? <DownloadButton href={download} what={`costs by ${VIEWS[by].label.toLowerCase()}`} /> : null}</>}
       {...(selling ? { note: "Network cost is the engine's own record. Revenue is that cost at each one's markup; the engine doesn't know what customers were charged." } : {})}
     >
       <MoneyFigures
