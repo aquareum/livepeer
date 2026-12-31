@@ -56,8 +56,8 @@ export function ConsolePage({ title, description, detail, actions, ask, sources,
                   </div>
                 }
               >
-                <button type="button" className="group cursor-help rounded-full outline-none focus-visible:ring-1 focus-visible:ring-ring" aria-label="Data sources">
-                  <Badge tone={live > 0 ? "live" : "neutral"} className="gap-1 font-mono md:max-lg:hidden">
+                <button type="button" className="group cursor-help md:max-lg:hidden rounded-full outline-none focus-visible:ring-1 focus-visible:ring-ring" aria-label="Data sources">
+                  <Badge tone={live > 0 ? "live" : "neutral"} className="gap-1 font-mono">
                     {live === tagged.length ? "live" : live === 0 ? "mock" : "live + mock"}
                     {/* Says there is more to read; brightens when it's about to open. */}
                     <Info aria-hidden className="size-3 opacity-50 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
