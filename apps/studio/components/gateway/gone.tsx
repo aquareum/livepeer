@@ -1,7 +1,7 @@
 "use client";
 
-import { BrandBadge, BrandWordmark } from "@livepeer/ui";
-import { HomeScreen, HouseBrandProvider, LinkProvider } from "@livepeer/user-app";
+import { BrandProduct, BrandWordmark, HouseBrandProvider } from "@livepeer/ui";
+import { HomeScreen, LinkProvider } from "@livepeer/user-app";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -38,7 +38,7 @@ export function GatewayGone({ gateway, onBack }: { gateway: KeptGateway; onBack:
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="absolute left-4 top-4 z-10 flex h-8 items-center gap-[7px] md:left-5">
         <BrandWordmark brand={STUDIO_BRAND} className="h-3 w-auto shrink-0" />
-        <BrandBadge label="Studio" />
+        <BrandProduct label="Studio" />
       </header>
       <LinkProvider Link={Link}>
         <HouseBrandProvider value>

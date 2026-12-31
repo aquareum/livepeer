@@ -3,12 +3,13 @@ import { ChevronRight } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
 import { ArrivingDetail, ArrivingName, ArrivingPortrait, EmptyPortrait } from "./portrait";
+import { Nothing } from "./nothing";
 
 type PageLink = ComponentType<{ href: string; className?: string; children: ReactNode }>;
 
 /** A short list of people or things, a line each. For the few that are looked at one by one; a list to compare or scan is a `Table`. */
 export function EntryList({ label, empty, children }: { label: string; /** Shown in place of the list, when there is nothing in it. */ empty?: ReactNode; children: ReactNode }) {
-  if (empty) return <div className="rounded-card border border-dashed border-input px-6 py-8 text-center text-[13px] text-muted-foreground">{empty}</div>;
+  if (empty) return <Nothing ahead>{empty}</Nothing>;
   return <ul aria-label={label} className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-card">{children}</ul>;
 }
 

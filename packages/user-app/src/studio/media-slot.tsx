@@ -130,7 +130,7 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, 
               <span data-clear className="max-w-full truncate px-2 text-caption font-medium text-foreground">{value.title}</span>
             </>
           ) : place === "frame" ? (
-            <span data-clear className="inline-flex h-10 items-center gap-2 rounded-tool border border-hairline bg-panel px-3.5 text-body text-muted-foreground transition-colors duration-200 group-hover:bg-card group-hover:text-foreground">
+            <span data-clear className="inline-flex h-10 items-center gap-2 rounded-control border border-hairline bg-panel px-3.5 text-body text-muted-foreground transition-colors duration-200 group-hover:bg-card group-hover:text-foreground">
               <Icon className="size-[17px]" strokeWidth={1.6} aria-hidden />
               Add a {name}
             </span>

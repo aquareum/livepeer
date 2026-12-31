@@ -1,7 +1,8 @@
 "use client";
 
 import type { AccountList, ConversationSummary, Generation, InstanceDescription, Me } from "@livepeer/api-client/types";
-import { AppShell, BackdropProvider, HouseBrandProvider, ReadyNotice, ShotsProvider, SignInDoorProvider, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
+import { AppShell, BackdropProvider, ReadyNotice, ShotsProvider, SignInDoorProvider, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
+import { HouseBrandProvider } from "@livepeer/ui";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -101,7 +102,7 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
     <ShotsProvider read={readGeneration}>
     <AppShell
       brand={room ? STUDIO_BRAND : { name, symbol: logo.symbol ?? undefined, wordmark: logo.wordmark ?? undefined, tint: logo.tint }}
-      badge={own_brand && !room ? null : "Studio"}
+      product={own_brand && !room ? null : "Studio"}
       pathname={pathname}
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}

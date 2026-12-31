@@ -96,7 +96,7 @@ function Frame({ symbol, title, children }: { symbol: ReactNode; title: string; 
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-[420px] rounded-sheet border border-hairline bg-card p-8">
         <div className="flex justify-center">{symbol}</div>
-        <h1 className="mt-6 text-balance break-words text-center text-title font-semibold tracking-[-0.01em]">{title}</h1>
+        <h1 className="mt-6 page-title text-balance break-words text-center">{title}</h1>
         {children}
       </div>
     </main>

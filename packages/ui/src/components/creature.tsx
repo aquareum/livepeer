@@ -1,13 +1,14 @@
 "use client";
 
-import { EASE_OUT_EXPO, cn } from "@livepeer/ui";
 import { motion, type MotionStyle } from "motion/react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
-import { CREATURE_BOX, PRESSED_MS, boxPose, creaturePath, poseAt, stillPose, type Mood, type Pose } from "./drawing";
+import { cn } from "../lib/cn";
+import { CREATURE_BOX, PRESSED_MS, boxPose, creaturePath, poseAt, stillPose, type Mood, type Pose } from "../lib/creature-drawing";
+import { EASE_OUT_EXPO } from "../lib/motion";
 
 const HouseContext = createContext(false);
-/** Whether Studio goes by Livepeer's own name and marks. The creature is Livepeer's, so an owner's brand never shows it. */
+/** Whether the app goes by Livepeer's own name and marks. The creature is Livepeer's, so an owner's brand never shows it. */
 export const HouseBrandProvider = HouseContext.Provider;
 export const useHouseBrand = () => useContext(HouseContext);
 

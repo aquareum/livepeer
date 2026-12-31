@@ -3,6 +3,7 @@ import { Badge, cn } from "@livepeer/ui";
 import { ArrowRight, Check } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
+import { Nothing } from "../components/nothing";
 import { count, usd } from "../components/format";
 import { ConsolePage, GapNote, JobStatus, Meter, ModelName, Panel } from "../components/parts";
 import { EnginePill } from "../components/engine-pill";
@@ -114,7 +115,7 @@ function Figure({ label: name, value, hint, meter, href, Link, wide = false }: {
   );
 }
 
-const NoChart = ({ children }: { children: ReactNode }) => <div className="flex min-h-[240px] items-center justify-center rounded-card border border-dashed border-input px-6 text-center text-[13px] text-muted-foreground">{children}</div>;
+const NoChart = ({ children }: { children: ReactNode }) => <Nothing ahead className="min-h-[280px]">{children}</Nothing>;
 
 /** Home for the people who run the instance: whether it works, whether there is money left, and what ran lately. */
 export function HomeView({ stats, chart, health, recent, names, customers, standing, steps, selling, links, Link, sources }: HomeProps) {
@@ -149,6 +150,7 @@ export function HomeView({ stats, chart, health, recent, names, customers, stand
           caption="Latest jobs"
           rows={recent}
           rowKey={(job) => job.id}
+          calm
           empty="No jobs yet. They appear here as they run."
           columns={[
             { key: "app", header: "Model", cell: (job) => <ModelName app={job.app} /> },

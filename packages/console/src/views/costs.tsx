@@ -102,7 +102,7 @@ const Earned = ({ value }: { value: number | null }) => (value === null ? <span 
 /** Where the customers will be, before an app has named one: how it does. */
 export function NameYourCustomers() {
   return (
-    <div className="flex flex-col items-center rounded-card border border-dashed border-input px-6 py-14 text-center">
+    <div className="flex flex-col items-center rounded-card border border-hairline bg-card px-6 py-14 text-center">
       <h2 className="text-lead font-semibold text-foreground">See what each customer costs</h2>
       <p className="mt-1.5 max-w-[440px] text-body text-muted-foreground">Have your app add its own ID for the customer to each request it sends with a shared key. Each one then has a line here.</p>
       <code className="mt-5 max-w-full overflow-x-auto whitespace-nowrap rounded-media bg-muted px-4 py-2.5 font-mono text-[12.5px] text-foreground">&quot;customer&quot;: &quot;acct_2041&quot;</code>

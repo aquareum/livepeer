@@ -109,6 +109,7 @@ export function ReportsView({ reports: initial, resolveCharacter, resolveResult 
           caption="Open reports"
           rows={open}
           rowKey={(entry) => entry.report.id}
+          calm
           empty="Nothing waiting. New reports appear here, and the App Store and Google Play expect each one decided within the time in your terms."
           columns={[
             { key: "what", header: "Reported", sort: (entry) => nameOf(entry), cell: what },

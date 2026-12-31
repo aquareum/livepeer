@@ -1,9 +1,9 @@
 "use client";
 
-import { cn } from "@livepeer/ui";
 import { useEffect, useRef } from "react";
 
-import { DOT, PITCH, reducedMotion, scatter } from "./stage-floor";
+import { cn } from "../lib/cn";
+import { DOT, PITCH, reducedMotion, scatter } from "../lib/dots";
 
 const FRAME_MS = 32;
 /** With reduced motion nothing moves, but it still answers to a new size and to what is written. */

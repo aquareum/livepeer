@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandBadge, BrandWordmark, SIDEBAR, cn, seeUnderway, useUnderway, type Brand } from "@livepeer/ui";
+import { BrandProduct, BrandWordmark, SIDEBAR, cn, seeUnderway, useUnderway, type Brand } from "@livepeer/ui";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 
@@ -111,10 +111,10 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
       <ChatProvider chat={chat} pathname={pathname}>
         <div className={cn("flex h-dvh overflow-hidden bg-background text-foreground", hasBar && MENU_ROOM)}>
           <nav aria-label={`${brand.name} Console`} className={cn("hidden w-[240px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
-            {/* The wordmark and the admin's name, one link home; light passes through the badge while it is hovered or focused. */}
+            {/* The wordmark and the console's name, one link home. The name turns green while the link is hovered or focused. */}
             <Link href="/console" aria-label={`${brand.name} Console home`} className={cn(SIDEBAR.header, "gap-[7px] self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring")}>
               <BrandWordmark brand={brand} className={SIDEBAR.wordmark} />
-              <BrandBadge label="Console" />
+              <BrandProduct label="Console" />
             </Link>
             {/* Said once, where it is always in view: why some controls aren't there. */}
             {role && ROLE_LINE[role] ? <p className="mb-1 shrink-0 px-2 text-[11px] leading-4 text-subtle-foreground">{ROLE_LINE[role]}</p> : null}

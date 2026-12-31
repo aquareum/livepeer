@@ -34,7 +34,7 @@ export { OutdatedPage } from "./components/outdated-page";
 export { Tooltip, type TooltipProps } from "./components/tooltip";
 export { VideoPlayer, type VideoPlayerProps } from "./components/video-player";
 export { MakesIcon } from "./components/makes-icon";
-export { BrandBadge } from "./components/brand-badge";
+export { BrandProduct } from "./components/brand-product";
 export { Badge, Card, EmptyState, Field, Input, Page, Row, Section, Textarea } from "./components/layout";
 export { TabNav, type TabLink } from "./components/tab-nav";
 export { ClaudeCodeMark, ClaudeMark, CodexMark, GrokMark, OpenAiMark, VsCodeMark } from "./components/agent-marks";
@@ -42,4 +42,8 @@ export { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark } f
 export { SlackMark, TeamsMark } from "./components/service-marks";
 export { tabIcons, type TabIcons } from "./lib/tab-icon";
 export { SIDEBAR } from "./lib/sidebar";
+export { BoxCreature, Creature, CreatureMark, HouseBrandProvider, useHouseBrand } from "./components/creature";
+export { READY_MS, smooth, type Mood } from "./lib/creature-drawing";
+export { FrameDots } from "./components/frame-dots";
+export { DOT, PITCH, reducedMotion, scatter } from "./lib/dots";
 export { Welcome, type WelcomeProps } from "./components/welcome";

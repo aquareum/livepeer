@@ -1,11 +1,10 @@
 "use client";
 
-import { BrandBadge, BrandSymbol, BrandWordmark, SIDEBAR, cn, useUnderway, type Brand } from "@livepeer/ui";
+import { type Brand, BrandProduct, BrandSymbol, BrandWordmark, cn, SIDEBAR, useHouseBrand, useUnderway } from "@livepeer/ui";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
 
-import { useHouseBrand } from "../creature/creature";
 import { AccountMenu, type Account, type AccountGateway, type AccountSwitching } from "./account-menu";
 import type { LinkProps } from "./link";
 import type { MoneyShown } from "./money";
@@ -16,8 +15,8 @@ import { SIDEBAR_COOKIE } from "./sidebar";
 export interface AppShellProps {
   /** The instance's name and marks, from its config. */
   brand: Brand;
-  /** The product's own name, in a badge beside the logo. Null where the instance has a brand of its own. */
-  badge: "Studio" | "Console" | null;
+  /** The product's own name, after the wordmark. Null where the instance has a brand of its own. */
+  product: "Studio" | "Console" | null;
   pathname: string;
   /** The host's link component, so the shell stays framework-agnostic. */
   Link: ComponentType<LinkProps>;
@@ -87,13 +86,13 @@ function CreateUnderway({ className }: { className: string }) {
   );
 }
 
-export function AppShell({ brand, badge, pathname, Link, availableRoutes, features, money, recents, account, switching, signOutAction, signInHref, consoleAvailable, gateway = null, initialOpen, children }: AppShellProps) {
+export function AppShell({ brand, product, pathname, Link, availableRoutes, features, money, recents, account, switching, signOutAction, signInHref, consoleAvailable, gateway = null, initialOpen, children }: AppShellProps) {
   const current = switching?.accounts.accounts.find((entry) => entry.id === switching.accounts.current) ?? null;
   const menu = { account, switching, signOutAction, signInHref, consoleAvailable, gateway };
   const items = navItems(features);
   // With no app there is no Home: the mark leads to the API view.
   const home = features.app ? "/studio" : "/developers";
-  const homeLabel = badge ? `${brand.name} ${badge} home` : `${brand.name} home`;
+  const homeLabel = product ? `${brand.name} ${product} home` : `${brand.name} home`;
   // The phone's tab bar holds the first few; with no app the rest are reached from the account menu.
   const tabs = items.filter((item) => item.primary);
   const overflow = items.filter((item) => !item.primary);
@@ -113,7 +112,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
   return (
     <AppProviders brand={brand} Link={Link} account={current} app={features.app} phones={features.phones} money={money}>
     {/* Fades in once when the page loads; the layout persists across navigation, so it doesn't repeat. */}
-    <div data-studio={house ? "house" : ""} className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
+    <div data-house={house || undefined} className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
       {/* Sidebar (tablet and up): a rail of icons, or open with the wordmark and labels */}
       <nav
         aria-label="Primary"
@@ -125,7 +124,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
             <>
               <Link href={home} aria-label={homeLabel} className="inline-flex h-8 items-center gap-[7px] rounded-full px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
                 <BrandWordmark className={SIDEBAR.wordmark} />
-                {badge ? <BrandBadge label={badge} /> : null}
+                {product ? <BrandProduct label={product} /> : null}
               </Link>
               <SidebarToggle open onToggle={toggle} />
             </>
@@ -199,7 +198,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
         <header className="flex h-14 items-center justify-between px-4 md:hidden">
           <Link href={home} aria-label={homeLabel} className="inline-flex h-10 items-center gap-[7px] rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
             <BrandWordmark className={SIDEBAR.wordmark} />
-            {badge ? <BrandBadge label={badge} /> : null}
+            {product ? <BrandProduct label={product} /> : null}
           </Link>
           <AccountMenu {...menu} more={overflow} side="bottom" />
         </header>
