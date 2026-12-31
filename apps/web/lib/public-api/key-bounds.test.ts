@@ -37,6 +37,7 @@ describe("an API key's end date", () => {
     expect((await call(key.secret, "balance")).status).toBe(200);
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 120_000 });
     expect(await call(key.secret, "balance")).toMatchObject({ status: 401, text: expect.stringContaining("key_expired") as string });
+    expect(await tool(key.secret, "get_balance")).toContain("key_expired");
   });
 });
 

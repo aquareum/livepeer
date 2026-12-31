@@ -58,8 +58,8 @@ export interface KeyList {
   create: (label: string, limits: TypedLimits, terms: KeyTerms) => Promise<{ key: CreatedApiKey } | { refused: string }>;
   /** The reader's own. */
   revoke: (id: string) => Promise<ApiKey | null>;
-  /** What one of the reader's own is held to: what it may spend, as typed, and when it ends and what it may run. What is left out of `terms` stays as it is. */
-  edit: (id: string, typed: TypedLimits, terms: Partial<KeyTerms>) => Promise<{ key: ApiKey } | { refused: string }>;
+  /** What one of the reader's own is held to: what it may spend, as typed or null for no change, and when it ends and what it may run. What is left out of `terms` stays as it is. */
+  edit: (id: string, typed: TypedLimits | null, terms: Partial<KeyTerms>) => Promise<{ key: ApiKey } | { refused: string }>;
   /** A new key in the place of one of the reader's own. With `keepOld` the old one works for another day. */
   replace: (id: string, keepOld: boolean) => Promise<{ key: CreatedApiKey } | { refused: string }>;
   /** The models on offer, for holding a key to some of them. */
@@ -323,7 +323,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
             key={editing.id}
             of={editing}
             models={models}
-            save={(typed, terms) => edit(editing.id, typed ?? { month: "", day: "" }, terms)}
+            save={async (typed, terms) => (typed || Object.keys(terms).length > 0 ? edit(editing.id, typed, terms) : { key: editing })}
             onSaved={({ key: changed }) => {
               setKeys((current) => current.map((key) => (key.id === changed.id ? { ...key, ...changed } : key)));
               setEditing(null);

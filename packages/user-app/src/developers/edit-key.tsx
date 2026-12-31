@@ -13,7 +13,7 @@ import { EndsMenu, KeyFacts, ModelsMenu, nameOf, type KeyModel, type KeyTerms } 
 export interface EditKeyProps<Changed> {
   of: ApiKey;
   models: ReadonlyArray<KeyModel>;
-  /** Only what was changed of its end date and models. `typed` is null for a shared key, which has a budget and no limits. */
+  /** Only what was changed. `typed` is null when the limits weren't, and for a shared key, which has a budget instead. */
   save: (typed: TypedLimits | null, terms: Partial<KeyTerms>, addUsd: number | null) => Promise<Changed | { refused: string }>;
   onSaved: (changed: Changed) => void;
   /** What only a shared key has: a budget that can be added to, and somewhere its app is told what has ended. */
@@ -25,6 +25,9 @@ const same = (a: string[] | null, b: string[] | null): boolean => JSON.stringify
 /** Everything about a key in one place: what it may spend, when it ends, which models it may use, and what there is to know of it. */
 export function EditKey<Changed extends object>({ of: key, models: options, save, onSaved, shared }: EditKeyProps<Changed>) {
   const money = useMoney();
+  // As the fields show them, which rounds: a limit is only sent when it was typed over.
+  const month = typedOf(key.spending?.limit_credits ?? null, money);
+  const day = typedOf(key.spending?.daily_limit_credits ?? null, money);
   const [expiresAt, setEnds] = useState(key.expires_at);
   const [models, setModels] = useState(key.models);
   const [amount, setAmount] = useState("");
@@ -34,7 +37,8 @@ export function EditKey<Changed extends object>({ of: key, models: options, save
   const [error, setError] = useState<string | null>(null);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const typed = key.spending ? typedLimits(new FormData(event.currentTarget)) : null;
+    const limits = key.spending ? typedLimits(new FormData(event.currentTarget)) : null;
+    const typed = limits && (limits.month !== month || limits.day !== day) ? limits : null;
     setBusy(true);
     setError(null);
     const changed = await save(typed, { ...(expiresAt === key.expires_at ? {} : { expiresAt }), ...(same(models, key.models) ? {} : { models }) }, addUsd).catch(() => ({ refused: "The key wasn’t changed. Try again." }));
@@ -44,7 +48,7 @@ export function EditKey<Changed extends object>({ of: key, models: options, save
   };
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      {key.spending ? <AgentLimitFields month={typedOf(key.spending.limit_credits, money)} day={typedOf(key.spending.daily_limit_credits, money)} ownerPays={money.ownerPays} creditsPerUsd={money.creditsPerUsd} /> : null}
+      {key.spending ? <AgentLimitFields month={month} day={day} ownerPays={money.ownerPays} creditsPerUsd={money.creditsPerUsd} /> : null}
       {shared ? (
         <Field label="Add to its budget" hint={shared.budget ? `${dollars(shared.budget.spent)} of ${dollars(shared.budget.granted)} is spent. What you add comes out of your funding.` : "It comes out of your funding."}>
           <Input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="Amount in dollars" />
