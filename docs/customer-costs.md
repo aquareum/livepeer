@@ -6,7 +6,7 @@ through one shared key says who each request is for, and whoever runs the instan
 ## What a person sees
 
 - **Costs, Customer.** The view that is there today. Each customer an app named is a row, under the app's own id for them,
-  with the shared key it came through (App), its jobs, what was spent and what of that went on failed jobs.
+  with the shared key it came through, its jobs, what was spent and what of that went on failed jobs.
 - **No customer named** is a row for each key that names some of its customers and not others, so that a key's rows add up
   to what it spent.
 - The Customer view is shown once a shared key exists. Before any customer is named, it says how to name one, with the line

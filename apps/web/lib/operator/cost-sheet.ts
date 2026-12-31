@@ -9,7 +9,7 @@ const figure = (read: (row: CostRow) => number | null) => (line: Line) => ("unre
 /** The columns of Costs, in the page's order. One more is one more line here. */
 const columns = ({ by, named, selling, from, to, unread }: { by: CostsBy; /** Whether an app named any of them. */ named: boolean; selling: boolean; from: string; to: string; unread: boolean }): CsvColumn<Line>[] => [
   { header: COSTS_VIEWS[by].header, cell: (line) => line.name },
-  ...(named ? [{ header: "App", cell: (line: Line) => ("through" in line ? (line.through?.app ?? null) : null) }] : []),
+  ...(named ? [{ header: "Shared key", cell: (line: Line) => ("through" in line ? (line.through?.app ?? null) : null) }] : []),
   { header: "Jobs", cell: figure((row) => row.jobs) },
   ...(selling ? [{ header: "Estimated revenue (USD)", cell: figure((row) => row.revenue) }] : []),
   { header: selling ? "Network cost (USD)" : "Spent (USD)", cell: figure((row) => row.spent) },

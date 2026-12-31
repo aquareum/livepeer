@@ -103,8 +103,8 @@ describe("costs as a spreadsheet", () => {
   it("says which app a customer came through, and gives no account of its own", async () => {
     const theirs = { ...row, id: "x", name: "team-1", through: { customer: "team-1", app: "Website" }, revenue: null, margin: null };
     const rows = await read(costSheet({ rows: [theirs, row], unread: [], by: "customer", selling: true, ...days }));
-    expect(rows[0]).toMatchObject({ Customer: "team-1", App: "Website", "Estimated revenue (USD)": "", "Account ID": "" });
-    expect(rows[1]).toMatchObject({ App: "", "Account ID": "cus_1" });
+    expect(rows[0]).toMatchObject({ Customer: "team-1", "Shared key": "Website", "Estimated revenue (USD)": "", "Account ID": "" });
+    expect(rows[1]).toMatchObject({ "Shared key": "", "Account ID": "cus_1" });
   });
 });
 

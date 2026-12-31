@@ -131,7 +131,7 @@ export function CostsTable({ by, rows, selling, hrefOf, note, Link }: CostsTable
             const name = row.through ? <>{line}<span className="block text-[12px] text-subtle-foreground md:hidden">{row.through.app}</span></> : line;
             return by === "model" ? <ModelName app={row.id}>{name}</ModelName> : name;
           } },
-          ...(rows.some((row) => row.through) ? [{ key: "app", header: "App", sort: (row: CostRow) => row.through?.app ?? "", cell: (row: CostRow) => <span className="text-muted-foreground">{row.through?.app}</span>, wide: true }] : []),
+          ...(rows.some((row) => row.through) ? [{ key: "key", header: "Shared key", sort: (row: CostRow) => row.through?.app ?? "", cell: (row: CostRow) => <span className="text-muted-foreground">{row.through?.app}</span>, wide: true }] : []),
           { key: "jobs", header: "Jobs", sort: (row) => row.jobs, cell: (row) => count(row.jobs), mono: true, align: "right", wide: selling },
           ...(selling ? [{ key: "revenue", header: "Revenue", sort: (row: CostRow) => row.revenue, cell: (row: CostRow) => <Earned value={row.revenue} />, mono: true, align: "right" as const, wide: true }] : []),
           { key: "spent", header: selling ? "Cost" : "Spent", sort: (row) => row.spent, cell: (row) => <Amount value={row.spent} />, mono: true, align: "right", wide: selling },

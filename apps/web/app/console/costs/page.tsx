@@ -31,7 +31,7 @@ async function AccountCosts({ client, by, days, zone, team, markup }: { days: nu
   const counted = apps?.since && apps.rows.length > 0 && Date.now() - Date.parse(apps.since) < days * 86_400_000 ? apps.since : null;
   const note = [
     listed.length < rows.length ? `These are the ${listed.length} that cost the most, of ${rows.length}. Download has all of them.` : "",
-    counted ? `Your apps’ customers have been counted since ${new Date(counted).toLocaleDateString("en-US", { day: "numeric", month: "long", timeZone: zone })}.` : "",
+    counted ? `Customers with a shared key have been counted since ${new Date(counted).toLocaleDateString("en-US", { day: "numeric", month: "long", timeZone: zone })}.` : "",
     apps && apps.pending > 0 ? `${apps.pending} of their jobs ${apps.pending === 1 ? "has" : "have"} no final cost yet, so ${apps.pending === 1 ? "isn't" : "aren't"} in this.` : "",
     accounts > read ? `These are the ${read} accounts used most recently, of ${accounts}. Download has all of them.` : "",
     unread.length > 0 ? `The costs of ${unread.length} ${unread.length === 1 ? "account" : "accounts"} couldn't be read.` : "",
