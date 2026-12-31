@@ -500,9 +500,12 @@ describe("adding ETH", () => {
 
   it("never lets jobs spend more than the wallet has", async () => {
     budgets.funded = 40;
+    await testDatabase().delete(schema.fundingReadings);
     await look(before);
     await chooseTopUp(25);
     await look({ ...before, deposit: eth(0.0225) });
+    // A statement doesn't say that $5 was paid with all the ETH that came.
+    expect((await testDatabase().select().from(schema.fundingReadings)).map(({ fundedUsd, eth: sent }) => [Number(fundedUsd), sent])).toEqual([[45, null]]);
     expect(budgets.fundGrant.mock.calls[0]?.[1]).toEqual({ amount: "5.00", currency: "USD" });
   });
 

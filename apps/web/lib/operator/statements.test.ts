@@ -34,6 +34,8 @@ describe("monthly statements", () => {
       if (months[index + 1]) expect(month.start_cents).toBe(months[index + 1]?.left_cents);
     });
     expect((await listStatements(client, 2, now)).earlier).toBe(true);
+    // Far enough on that the oldest month listed still has some before it, there is nothing further to ask for.
+    expect((await listStatements(client, 500, new Date("2036-08-31T00:00:00Z"))).earlier).toBe(false);
   });
 
   it("has a month's figures as the list does, and every list adds up to them", async () => {

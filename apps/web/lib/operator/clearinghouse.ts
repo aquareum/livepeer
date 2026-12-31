@@ -442,12 +442,15 @@ async function count(now: number): Promise<void> {
   const all = free >= LEAST_UNUSED_USD && (first || leftOf(grants) < LEAST_UNUSED_USD);
   if (!here && !all && !first) return;
   const came = here ? over(rise(wallet.deposit, least.deposit_wei)) : 0n;
+  const worth = dollarsOf(came, ethUsd);
+  const more = all ? free : Math.min(worth, free);
   const next: TopUpRecord = {
     ...(least ?? { usd: 0, send_eth: "0.0000", ref: newRef(), done_at: now }),
     // Someone's ETH may still be on its way, and is told from what was there when they chose it.
     ...(least?.done_at === null && !here ? { balance_wei: least.balance_wei, deposit_wei: least.deposit_wei, reserve_wei: least.reserve_wei } : has(wallet)),
-    raise_usd: (all ? free : Math.min(dollarsOf(came, ethUsd), free)).toFixed(2),
-    raise_eth: here && came > 0n && (!first || dollarsOf(came, ethUsd) >= free) ? ethOf(came) : null,
+    raise_usd: more.toFixed(2),
+    // Only where the raise is for what arrived, give or take what jobs cost beside what they were counted at.
+    raise_eth: here && worth > 0 && Math.abs(more - worth) <= worth * 0.05 ? ethOf(came) : null,
     reserved: here ? came < LEAST_ARRIVAL : (least?.reserved ?? false),
     arrival: here,
     follows: true,

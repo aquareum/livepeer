@@ -48,7 +48,7 @@ export async function listStatements(client: Client, count = MONTHS_SHOWN, now =
   const earlier = (totals.at(-1) as SpentUntil).jobs > 0;
   const source = totals[0]?.source ?? "mock";
   const first = all.findLastIndex((month) => month.jobs > 0 || month.spent_cents > 0 || (month.added_cents ?? 0) > 0);
-  return { data: earlier ? all : all.slice(0, first + 1), source, earlier };
+  return { data: earlier ? all : all.slice(0, first + 1), source, earlier: earlier && months.length < MONTHS_MAX };
 }
 
 /** One month with where its money went. Null for what isn't a month there has been. */
