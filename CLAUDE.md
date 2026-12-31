@@ -27,6 +27,7 @@ reading them through.
 | Paying by card, or `apps/card-payments` | `docs/card-payments.md` |
 | An owner buying ETH in the console | `docs/buying-eth.md` |
 | The database | `docs/database.md` |
+| What each of an app's customers costs | `docs/customer-costs.md` |
 | Requests in OpenAI's format (`/api/v1/models`, `/images`, `/videos`) | `docs/openai-format.md` |
 | Requests in fal's format (`/api/fal`) | `docs/switching-from-fal.md` |
 | One feature | Its own plan: `generation`, `characters`, `memory`, `media-storage`, `preferences`, `workspaces`, `api-keys`, `agents`, `web-sessions`, `operator-invitations`, `confirm-in-place`, `team-agents`, `console-chat`, `server-logs`, `developer-only-instance`, `sign-in-keycloak`, `updates` or `railway`, each `docs/<name>.md` |
