@@ -21,7 +21,7 @@ extra defence.
 | Whoever holds the host (its environment and database) | Everything on that instance | |
 | Owner, member, viewer (console roles) | What `operatorCan` allows (`packages/api-client/src/operator/roles.ts`) | Anything above their role |
 | A signed-in person | Their own work, and spending their own credits | Anyone else's, and the console |
-| A connected agent or app, or an API key | The same as its person, through the API and MCP. An agent or a key with a spending limit, only what has a price first, up to that much a month, and a day if they set that too | The console, making keys, the account itself |
+| A connected agent or app, or an API key | The same as its person, through the API and MCP. An agent or a key with a spending limit, only what has a price first, up to that much a month, and a day if they set that too. A key also only until its end date, and only the models on its list, when it has them | The console, making keys, the account itself |
 | A guest | Looking around, where the instance allows it | Running anything |
 | A GPU operator | The content of the one job it runs | Who sent it, or anything else they did |
 | The internet | Nothing | |

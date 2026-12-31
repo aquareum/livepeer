@@ -606,14 +606,23 @@ export interface ApiKey {
   prefix: string;
   created_at: string;
   last_used_at: string | null;
-  /** `suspended`: held while its person's account is suspended. It works again when they are resumed. */
-  status: "active" | "revoked" | "suspended";
+  /**
+   * `suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its
+   * end date has passed. It works again if it is given a later one.
+   */
+  status: "active" | "revoked" | "suspended" | "expired";
   /** Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked. */
   revoked_by: "owner" | "operator" | null;
   /** In a workspace, the name of the member who made the key. Null for a personal key. */
   created_by: string | null;
   /** What it may spend and has. Null for a shared key, which has a budget of its own. */
   spending: ApiKeySpending | null;
+  /** When it stops working by itself. Null: it doesn't. */
+  expires_at: string | null;
+  /** The only models it may run, each by its name before any size (`modelOf`). Null: every model on offer. */
+  models: string[] | null;
+  /** It was replaced, and the key before it still works until then. Null once that has stopped. */
+  replaced_until: string | null;
 }
 
 /** The most a key may spend in a calendar month and in a day (UTC), and what it has. A limit that is null isn't there. */

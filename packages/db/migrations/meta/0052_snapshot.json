@@ -1,5 +1,5 @@
 {
-  "id": "ee0654c1-834a-43c1-965d-549f44879cb1",
+  "id": "eaba49e9-c198-4721-92d0-2683e5f976c1",
   "prevId": "88d3ac85-3e68-4c5b-ab12-b332dc8bc1c7",
   "version": "7",
   "dialect": "postgresql",
@@ -773,6 +773,30 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "models": {
+          "name": "models",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_hash": {
+          "name": "previous_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_until": {
+          "name": "previous_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -787,6 +811,21 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "api_keys_previous_hash": {
+          "name": "api_keys_previous_hash",
+          "columns": [
+            {
+              "expression": "previous_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2384,12 +2423,6 @@
         "prompt": {
           "name": "prompt",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "clip": {
-          "name": "clip",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

@@ -124,7 +124,7 @@ describe("a fal request as one of ours", () => {
   it("names the models there are when it has none by that name", () => {
     expect(appForModel(VIDEO, new Set(["storyboard/fal-grok-imagine-lite-t2v"]))).toBe("storyboard/fal-grok-imagine-lite-t2v");
     // Known here, and switched off by this instance.
-    expect(() => appForModel(VIDEO, new Set(["storyboard/fal-flux-schnell"]))).toThrow("It has: fal-ai/flux/schnell.");
+    expect(() => appForModel(VIDEO, new Set(["storyboard/fal-flux-schnell"]))).toThrow("There is: fal-ai/flux/schnell.");
   });
 
   it("keeps to what shapes the result, and refuses what it can't keep to", () => {

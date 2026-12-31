@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, createApiKeys, memoryApiKeyStore } from "./api-keys";
+import { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, createApiKeys, keyMayRun, memoryApiKeyStore, sharedAccountId } from "./api-keys";
 
 const T0 = Date.parse("2026-12-04T09:00:00Z");
 const HOUR = 60 * 60 * 1000;
@@ -36,11 +36,79 @@ describe("API keys people make", () => {
     await service.spending.reserve(made.id, "one", 40);
     pass(DAY);
     await service.spending.reserve(made.id, "two", 10);
-    expect((await service.setLimit("usr_adam", made.id, { dailyLimitCredits: 100 }))?.spending).toEqual({ limit_credits: 500, daily_limit_credits: 100, spent_credits: 50, spent_today_credits: 10 });
+    expect((await service.change("usr_adam", made.id, { dailyLimitCredits: 100 }))?.spending).toEqual({ limit_credits: 500, daily_limit_credits: 100, spent_credits: 50, spent_today_credits: 10 });
     pass(30 * DAY);
     expect((await service.list("usr_adam"))[0]?.spending).toMatchObject({ spent_credits: 0, spent_today_credits: 0 });
-    expect(await service.setLimit("usr_sam", made.id, { limitCredits: null })).toBeNull();
-    await expect(service.setLimit("usr_adam", made.id, { limitCredits: 0 })).rejects.toThrow(ApiKeyRefused);
+    expect(await service.change("usr_sam", made.id, { limitCredits: null })).toBeNull();
+    await expect(service.change("usr_adam", made.id, { limitCredits: 0 })).rejects.toThrow(ApiKeyRefused);
+  });
+
+  it("ends a key on its date, says so on the list, and works again once the date is moved", async () => {
+    const { service, pass } = keys();
+    const made = await service.create({ userId: "usr_adam", label: "CLI", expiresAt: new Date(T0 + DAY).toISOString() });
+    expect(made).toMatchObject({ status: "active", expires_at: new Date(T0 + DAY).toISOString() });
+    pass(DAY);
+    expect(await service.verify(made.secret)).toMatchObject({ status: "expired", last_used_at: null });
+    expect((await service.list("usr_adam"))[0]?.status).toBe("expired");
+    await expect(service.replace("usr_adam", made.id, true)).rejects.toMatchObject({ code: "ends" });
+    // Its other rules can be changed without touching the date that has passed.
+    expect(await service.change("usr_adam", made.id, { models: ["veo-3"] })).toMatchObject({ status: "expired", models: ["veo-3"] });
+    await expect(service.change("usr_adam", made.id, { expiresAt: new Date(T0).toISOString() })).rejects.toMatchObject({ code: "ends" });
+    expect(await service.change("usr_adam", made.id, { expiresAt: null })).toMatchObject({ status: "active", expires_at: null });
+    expect(await service.verify(made.secret)).toMatchObject({ status: "active" });
+    await expect(service.create({ userId: "usr_adam", label: "CLI", expiresAt: "soon" })).rejects.toMatchObject({ code: "ends" });
+  });
+
+  it("holds a key to models by name, whatever size, and never takes an empty list for every model", async () => {
+    const { service } = keys();
+    const made = await service.create({ userId: "usr_adam", label: "CLI", models: ["seedance--720p5s", "seedance", "flux"] });
+    expect(made.models).toEqual(["flux", "seedance"]);
+    expect([keyMayRun(made.models, "seedance--1080p10s"), keyMayRun(made.models, "veo-3"), keyMayRun(null, "veo-3")]).toEqual([true, false, true]);
+    await expect(service.change("usr_adam", made.id, { models: [] })).rejects.toMatchObject({ code: "models" });
+    expect((await service.change("usr_adam", made.id, { models: null }))?.models).toBeNull();
+  });
+
+  it("replaces a key in place: the old one stops now, or a day later when it is asked to stay", async () => {
+    const { service, pass } = keys();
+    const first = await service.create({ userId: "usr_adam", label: "CLI", limitCredits: 500, models: ["flux"] });
+    expect(await service.replace("usr_sam", first.id, false)).toBeNull();
+    const second = await service.replace("usr_adam", first.id, false);
+    expect(second).toMatchObject({ id: first.id, label: "CLI", models: ["flux"], spending: { limit_credits: 500 }, replaced_until: null });
+    expect(await service.verify(first.secret)).toBeNull();
+
+    const third = await service.replace("usr_adam", first.id, true);
+    expect(third?.replaced_until).toBe(new Date(T0 + DAY).toISOString());
+    expect([await service.verify(second!.secret), await service.verify(third!.secret)]).toEqual([expect.objectContaining({ id: first.id }), expect.objectContaining({ id: first.id })]);
+    pass(DAY);
+    expect(await service.verify(second!.secret)).toBeNull();
+    expect((await service.verify(third!.secret))?.replaced_until).toBeNull();
+    expect(await service.list("usr_adam")).toHaveLength(1);
+  });
+
+  it("stops both of a replaced key when it is revoked, held or replaced again", async () => {
+    const { service } = keys();
+    const old = await service.create({ userId: "usr_adam", label: "CLI" });
+    const next = await service.replace("usr_adam", old.id, true);
+    await service.hold("usr_adam");
+    expect(await service.verify(old.secret)).toMatchObject({ status: "suspended" });
+    await service.release("usr_adam");
+    const last = await service.replace("usr_adam", old.id, false);
+    expect([await service.verify(old.secret), await service.verify(next!.secret)]).toEqual([null, null]);
+    const again = await service.replace("usr_adam", old.id, true);
+    await service.revoke("usr_adam", old.id);
+    expect([await service.verify(last!.secret), await service.verify(again!.secret)]).toEqual([null, null]);
+    expect(await service.replace("usr_adam", old.id, true)).toBeNull();
+  });
+
+  it("changes and replaces a shared key, and never someone's own that way", async () => {
+    const { service } = keys();
+    const own = await service.create({ userId: "usr_adam", label: "CLI" });
+    const shared = await service.createShared({ accountId: sharedAccountId(), label: "Site", madeBy: "usr_adam", models: ["flux"] });
+    expect(await service.changeShared(shared.id, { models: null, expiresAt: new Date(T0 + DAY).toISOString() })).toMatchObject({ models: null, expires_at: new Date(T0 + DAY).toISOString() });
+    const next = await service.replaceShared(shared.id, false);
+    expect(next).toMatchObject({ id: shared.id, account_id: shared.account_id });
+    expect(await service.verify(shared.secret)).toBeNull();
+    expect([await service.changeShared(own.id, { models: ["flux"] }), await service.replaceShared(own.id, false)]).toEqual([null, null]);
   });
 
   it("finds whose key a token is, and nothing for a wrong one", async () => {

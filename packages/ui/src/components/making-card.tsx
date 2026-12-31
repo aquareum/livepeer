@@ -35,7 +35,8 @@ export function MakingCard({ label, picture, busy, onClose, children }: MakingCa
     first(card.current)?.focus({ preventScroll: true });
   }, []);
   return (
-    <div ref={card} role="group" aria-label={label} onKeyDown={(event) => event.key === "Escape" && close()} className="scroll-my-4 text-[14px] leading-5">
+    // A menu opened from the card is outside it on the page and inside it here, so Escape in one closes the menu alone.
+    <div ref={card} role="group" aria-label={label} onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node) && close()} className="scroll-my-4 text-[14px] leading-5">
       <Card className="relative grid gap-3.5 p-3.5 sm:p-[18px] md:grid-cols-2 md:gap-[18px]">
         <div className="flex h-40 items-center justify-center rounded-media border border-hairline bg-muted md:h-auto md:min-h-[332px]">
           <span ref={drawn} className="block drop-shadow-[0_8px_9px_rgb(20_20_24/0.26)] dark:drop-shadow-[0_8px_9px_rgb(0_0_0/0.55)]">{picture}</span>

@@ -20,7 +20,7 @@ afterAll(() => vi.unstubAllEnvs());
 
 const PERSON = { id: "usr_limits", name: "Lima" };
 const make = async (limits: { limitCredits?: number | null; dailyLimitCredits?: number | null } = {}) => (await (await apiFor(PERSON)).createApiKey("CLI", limits)).data;
-const change = async (id: string, limits: { limitCredits?: number | null; dailyLimitCredits?: number | null }) => (await (await apiFor(PERSON)).setApiKeyLimit(id, limits)).data;
+const change = async (id: string, limits: { limitCredits?: number | null; dailyLimitCredits?: number | null }) => (await (await apiFor(PERSON)).changeApiKey(id, limits)).data;
 
 type Answer = Record<string, unknown> & { error?: { code: string; message: string } };
 async function call(secret: string, method: "GET" | "POST", path: string, body?: object): Promise<Answer> {
@@ -71,6 +71,6 @@ describe("an API key's spending limits", () => {
 
   it("is changed by its own person only", async () => {
     const key = await make({ limitCredits: 5 });
-    expect((await (await apiFor({ id: "usr_other", name: "Oona" })).setApiKeyLimit(key.id, { limitCredits: null })).data).toBeNull();
+    expect((await (await apiFor({ id: "usr_other", name: "Oona" })).changeApiKey(key.id, { limitCredits: null })).data).toBeNull();
   });
 });

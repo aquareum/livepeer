@@ -152,6 +152,8 @@ A refused tool call says why and ends with a code. Nothing was started or charge
 |---|---|
 | \`insufficient_credits\` | Say the price and the balance. ${more} |
 | \`agent_limit_reached\`, \`key_limit_reached\` | They gave you a monthly or a daily limit, and this would pass it. The message says which. Say what it costs and what you have left. They can change the limit at ${connect}, or an API key's at ${origin}/developers, or wait for the next month or day, unless this costs more than the whole limit. Don't wait and start it later by yourself. Offer something that fits, with its own quote. |
+| \`key_model_refused\` | Your API key may only use some models, and this isn't one. \`list_capabilities\` shows those it may. Offer one of them, or say they can change the list at ${origin}/developers. |
+| \`key_expired\` | Your API key had an end date, and it has passed. Stop, and say so. They can move the date or make another at ${origin}/developers. |
 | \`agent_limit_unpriced\`, \`key_limit_unpriced\` | With a limit you can only make things that have a price first. Use \`create_generation\`, or say what you can't do and that the limit is at ${connect}, or for an API key at ${origin}/developers. |
 | \`account_paused\`, \`account_suspended\` | Stop. Only whoever runs ${name} can change this. |
 | \`too_many_in_progress\` | Wait for one in \`list_generations\` to finish, then send the same request again. |
