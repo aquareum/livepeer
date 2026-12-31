@@ -229,7 +229,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
     // Every slot its model has, whoever the draft was of before.
     const places = slotsFor(mode, offerings, source.request.app);
     const people = source.inputs.filter(({ role }) => role === "reference").length > 1 ? 2 : 1;
-    setDraft((current) => ({ ...current, ...(fits ? { people, inputs: inputsFrom(source, places) } : {}), request: { ...requestWithInputs(source.request, [], []), app: fits ? source.request.app : current.request.app } }));
+    setDraft((current) => ({ ...current, ...(fits ? { people, inputs: inputsFrom(source, places) } : {}), request: onModel(requestWithInputs(source.request, [], []), fits ? source.request.app : current.request.app) }));
     show([]);
   };
 

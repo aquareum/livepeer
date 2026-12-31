@@ -789,6 +789,18 @@ What a generation that failed is called is not known, so any other state is read
   attached to the message, or else the newest in the conversation, made there or attached. The video has the picture's
   shape. The price is asked first, as for any video. The model that runs the agent never sees the picture: it is told that
   there is one and writes what should move. Changing a picture in chat isn't built, and is said in words.
+- **Best first (31 December 2026).** The owner saw that Create starts on Grok Imagine Lite, "one of the worst models", and
+  asked for the best first. The list was in the order models were connected, and those ahead of Lite had left the network.
+  `SESSION_APPS` is now in order of quality, by people's blind votes on
+  [Artificial Analysis](https://artificialanalysis.ai/video/leaderboard/text-to-video), read that day: Kling 4.5 (1270),
+  Seedance 2.6 (1236), Pixverse 7 (1207), MiniMax H3 (1161), Grok Imagine (1049), Grok Imagine Lite (987), Veo 3.1 Fast
+  (950). Two aren't in it: Luma Ray 3.2 goes before Grok Imagine, on the owner's earlier word, and Wan 2.2 5B goes last.
+  A new model goes where its votes put it. Create and chat both start on Kling 4.5: 5 seconds at 1080p cost about $1.18,
+  where Lite cost $0.15 at 720p. A request in OpenAI's format that names no model still gets Lite, since Kling costs more
+  and has no 720p (`UNNAMED_VIDEO` in `apps/web/lib/public-api/openai.ts`). The owner then asked for Lite to go from
+  Create altogether, so it is `outclassed`: left out while anything else there makes video from words, and still sold by
+  name through the API. Starting from one picture is still Lite, the
+  only model connected for it. The best not connected yet are Kling 4.5 from a picture, Muse Video 2 (1262) and HappyWan (1195).
 - **Not built.** A shot from a character's portrait in chat: a character is cast in words. Create has it. The mock
   agent does not ask before a video, since it spends nothing.
 
