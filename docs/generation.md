@@ -801,6 +801,10 @@ What a generation that failed is called is not known, so any other state is read
   Create altogether, so it is `outclassed`: left out while anything else there makes video from words, and still sold by
   name through the API. Starting from one picture is still Lite, the
   only model connected for it. The best not connected yet are Kling 4.5 from a picture, Muse Video 2 (1262) and HappyWan (1195).
+- **Three more connected, not shown yet (31 December 2026).** Kling 4.5 from a picture (`storyboard/fal-kling-45-i2v`), Muse
+  Video 2 (`…-muse-video-2-t2v`, `-i2v`, 720p, sold from 7 seconds at $0.56) and HappyWan (`…-happywan-t2v`, `-i2v`, 480p to
+  1080p, $0.50 for 5 seconds at 720p). Each is sent the input its host publishes. They can be asked for by name through the
+  API, and stay out of Create and chat until a paid run of each has made its video.
 - **Not built.** A shot from a character's portrait in chat: a character is cast in words. Create has it. The mock
   agent does not ask before a video, since it spends nothing.
 
