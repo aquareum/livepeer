@@ -141,7 +141,7 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         ],
         starters: [
           { label: "Replace the main person", people: 1, words: "Replace the main person with the person in the photo. Keep everything else the same." },
-          { label: "Swap two people", people: 2, words: "Replace the person on the left with the first photo, and the person on the right with the second." },
+          { label: "Replace two people", people: 2, words: "Replace the person on the left with the first photo, and the person on the right with the second." },
           { label: "Change only the face", people: 1, words: "Change only the main person’s face to the one in the photo. Keep their hair, body and clothes as they are." },
           { label: "Restyle it", words: "Restyle it as " },
           { label: "Change one thing", words: "Keep everything the same, but " },
