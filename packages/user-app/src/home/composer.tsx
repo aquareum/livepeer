@@ -2,15 +2,16 @@
 
 import type { AgentModel, Character, CharacterCast, MediaItem, Offering, SendMessageInput } from "@livepeer/api-client/types";
 import { Chip, EASE_OUT_EXPO, Sheet, cn } from "@livepeer/ui";
-import { ArrowUp, Check, Plus, Upload, UserRound, X } from "lucide-react";
+import { ArrowUp, Check, ImagePlus, Plus, Upload, UserRound, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { CharacterPortrait } from "../characters/character-portrait";
 import { MediaStill } from "../media/media-still";
 
 import { isVideoApp } from "../lib/offering";
 import { AgentModelPicker } from "./agent-model-picker";
+import { UPLOAD_TYPES, type DeviceFile, useFileDrop, useSendFiles } from "./attach-files";
 import { sendsOn } from "./composer-defaults";
 
 export type Aspect = "16:9" | "9:16" | "1:1";
@@ -68,9 +69,6 @@ export interface ComposerProps {
 /** What can be attached: something to watch or something to start a shot from. */
 const attachable = (item: MediaItem) => item.kind === "video" || item.kind === "image";
 
-/** The file types an upload accepts, as the instance's media store does. */
-const UPLOAD_TYPES = "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm";
-
 /**
  * The message a composer sends. With only attachments, it asks for a video to be understood, or for a
  * picture to be brought to life.
@@ -92,6 +90,26 @@ const ASPECTS: Aspect[] = ["16:9", "9:16", "1:1"];
 const DURATIONS = [5, 10, 15];
 
 const TOOL = "inline-flex size-10 items-center justify-center rounded-tool text-muted-foreground transition-[background-color,color,transform] duration-200 ease-out-expo hover:bg-hover hover:text-foreground active:scale-[0.92] md:size-9";
+
+/** A picture or video in the box. It breathes while it is sent. */
+function Attached({ title, sending = false, onRemove, children }: { title: string; sending?: boolean; onRemove: () => void; children: ReactNode }) {
+  return (
+    <li title={title} className="relative h-[54px] w-24 overflow-hidden rounded-tool bg-muted">
+      <div className={cn("absolute inset-0", sending && "animate-breathe")}>{children}</div>
+      {sending ? <span role="status" className="sr-only">Uploading {title}</span> : null}
+      <button type="button" aria-label={`Remove ${title}`} onClick={onRemove} className="absolute right-1 top-1 inline-flex size-[22px] items-center justify-center rounded-[6px] bg-black/65 text-white transition-colors before:absolute before:-inset-2.5 hover:bg-black/80">
+        <X className="size-[13px]" aria-hidden />
+      </button>
+    </li>
+  );
+}
+
+/** A file from this device, shown from the device. */
+function FileStill({ file }: { file: DeviceFile }) {
+  if (file.kind === "video") return <video src={`${file.preview}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden className="size-full object-cover" />;
+  // eslint-disable-next-line @next/next/no-img-element -- the file itself, which has no address to optimize
+  return <img src={file.preview} alt="" className="size-full object-cover" />;
+}
 
 function cycle<T>(options: ReadonlyArray<T>, current: T): T {
   const next = options[(options.indexOf(current) + 1) % options.length];
@@ -122,15 +140,13 @@ export function Composer({
   const [picking, setPicking] = useState(false);
   const [library, setLibrary] = useState<MediaItem[] | null>(null);
   const [libraryFailed, setLibraryFailed] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const openPicker = async () => {
     if (!loadLibrary) return guest?.signIn();
     setPicking(true);
     setLibraryFailed(false);
-    setUploadError(null);
     try {
       setLibrary((await loadLibrary()).filter(attachable));
     } catch {
@@ -138,23 +154,21 @@ export function Composer({
     }
   };
 
-  // A file from this device goes to the library first, then onto the request like anything else in it.
-  const sendFile = async (file: File | undefined) => {
-    if (!file || !upload) return;
-    setUploading(true);
-    setUploadError(null);
-    try {
-      const item = await upload(file);
-      onChange({ ...value, attachments: [...value.attachments, item] });
-      setPicking(false);
-      localRef.current?.focus();
-    } catch (cause) {
-      setUploadError(cause instanceof Error && cause.message ? cause.message : "That file didn't upload. Try again.");
-    } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
+  // Files from this device go to the library first, then onto the request like anything else in it. Someone may be
+  // writing meanwhile, so each is added to what is in the box by then.
+  const latest = useRef(value);
+  latest.current = value;
+  const files = useSendFiles(upload, (item) => {
+    latest.current = { ...latest.current, attachments: [...latest.current.attachments, item] };
+    onChange(latest.current);
+  });
+  const addFiles = (given: File[]) => {
+    setPicking(false);
+    localRef.current?.focus();
+    void files.add(given);
   };
+  const uploading = files.sending.length > 0;
+  const dropping = useFileDrop(formRef, upload ? addFiles : guest ? () => guest.signIn() : null);
 
   const [casting, setCasting] = useState(false);
   const [characters, setCharacters] = useState<Character[] | null>(null);
@@ -186,7 +200,7 @@ export function Composer({
   };
   const localRef = useRef<HTMLTextAreaElement | null>(null);
   const needsModel = value.attachments.length === 0 && !value.cast && !/https?:\/\/\S+/.test(value.prompt);
-  const canSend = (value.prompt.trim().length > 0 || value.attachments.length > 0) && !(chatUnavailable && needsModel) && held === null;
+  const canSend = (value.prompt.trim().length > 0 || value.attachments.length > 0) && !(chatUnavailable && needsModel) && held === null && !uploading;
   const showVideoParams = value.app !== null && isVideoApp(value.app);
 
   useEffect(() => {
@@ -198,7 +212,9 @@ export function Composer({
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (canSend) void onSubmit(value);
+    if (!canSend) return;
+    files.clearProblem();
+    void onSubmit(value);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -211,21 +227,30 @@ export function Composer({
   return (
     <motion.form
       layout
+      ref={formRef}
       data-composer
       onSubmit={submit}
       transition={{ layout: { duration: 0.32, ease: EASE_OUT_EXPO } }}
-      className="w-full rounded-media border border-input bg-card p-2 shadow-float transition-[border-color] duration-200 focus-within:border-foreground/30"
+      className="relative w-full rounded-media border border-input bg-card p-2 shadow-float transition-[border-color] duration-200 focus-within:border-foreground/30"
     >
-      {value.attachments.length > 0 || value.cast ? (
+      {value.attachments.length > 0 || uploading || value.cast ? (
         <motion.ul layout="position" className="mb-1 flex flex-wrap items-end gap-1.5">
-          {value.attachments.map((item) => (
-            <li key={item.id} title={item.title} className="relative h-[54px] w-24 overflow-hidden rounded-tool">
-              <MediaStill image={item.image} video={item.video} artwork={item.artwork} still eager />
-              <button type="button" aria-label={`Remove ${item.title}`} onClick={() => toggleAttachment(item)} className="absolute right-1 top-1 inline-flex size-[22px] items-center justify-center rounded-[6px] bg-black/65 text-white transition-colors before:absolute before:-inset-2.5 hover:bg-black/80">
-                <X className="size-[13px]" aria-hidden />
-              </button>
-            </li>
-          ))}
+          {/* One list, so that a file's picture stays as it is when it reaches the library. */}
+          {[
+            ...value.attachments.map((item) => {
+              const file = files.sent[item.id];
+              return (
+                <Attached key={file ? `file-${file.id}` : item.id} title={item.title} onRemove={() => toggleAttachment(item)}>
+                  {file ? <FileStill file={file} /> : <MediaStill image={item.image} video={item.video} artwork={item.artwork} still eager />}
+                </Attached>
+              );
+            }),
+            ...files.sending.map((file) => (
+              <Attached key={`file-${file.id}`} title={file.name} sending onRemove={() => files.remove(file)}>
+                <FileStill file={file} />
+              </Attached>
+            )),
+          ]}
           {value.cast ? (
             <li className="inline-flex h-9 items-center gap-2 rounded-tool bg-secondary pl-1.5 pr-1 text-caption font-medium text-secondary-foreground">
               <span className="relative size-6 shrink-0 overflow-hidden rounded-[5px] bg-muted">
@@ -267,6 +292,7 @@ export function Composer({
           Chat isn’t available right now, because no language model is being offered. Reload the page to check again.
         </p>
       ) : null}
+      {files.problem ? <p role="alert" className="px-2.5 pb-1 pt-1 text-caption text-destructive">{files.problem}</p> : null}
       <motion.div layout="position" className="mt-1.5 flex items-center gap-0.5">
         {loadLibrary || guest ? (
         <button
@@ -318,7 +344,7 @@ export function Composer({
           ) : null}
         </AnimatePresence>
         <div className="ml-auto flex items-center gap-1">
-          {held === null ? null : <span role="status" className="animate-[fade-in_360ms_var(--ease-out-expo)] whitespace-nowrap px-2 text-caption text-muted-foreground">{held}</span>}
+          {held !== null || uploading ? <span role={held === null ? undefined : "status"} className="animate-[fade-in_360ms_var(--ease-out-expo)] whitespace-nowrap px-2 text-caption text-muted-foreground">{held ?? "Uploading…"}</span> : null}
           <button
             type="submit"
             aria-label="Send"
@@ -332,21 +358,36 @@ export function Composer({
           </button>
         </div>
       </motion.div>
+      <div aria-hidden data-drop={dropping || undefined} className={cn("pointer-events-none absolute inset-0 rounded-[15px] bg-card p-2 transition-opacity duration-150", dropping ? "opacity-100" : "opacity-0")}>
+        <div className="flex size-full items-center justify-center gap-2.5 rounded-tool border border-dashed border-foreground/40 text-body font-medium text-foreground">
+          <ImagePlus className="size-[18px]" strokeWidth={1.6} />
+          {upload ? "Drop a photo or video" : "Sign in to add a photo or video"}
+        </div>
+      </div>
       <Sheet open={picking} onOpenChange={setPicking} title="Attach a photo or video" description="The agent can watch a video and work from it, or start a shot from a picture.">
         {upload ? (
           <div className="mb-4">
-            <input ref={fileRef} type="file" accept={UPLOAD_TYPES} className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => void sendFile(event.target.files?.[0])} />
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              accept={UPLOAD_TYPES.join(",")}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              onChange={(event) => {
+                addFiles([...(event.target.files ?? [])]);
+                event.target.value = "";
+              }}
+            />
             <button
               type="button"
-              disabled={uploading}
-              aria-busy={uploading}
               onClick={() => fileRef.current?.click()}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-field border border-border bg-card text-body font-medium text-foreground transition-[background-color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.97] disabled:opacity-60"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-field border border-border bg-card text-body font-medium text-foreground transition-[background-color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.97]"
             >
-              <Upload className={cn("size-4", uploading && "animate-breathe")} aria-hidden />
-              {uploading ? "Uploading…" : "Upload from this device"}
+              <Upload className="size-4" aria-hidden />
+              Upload from this device
             </button>
-            {uploadError ? <p role="alert" className="mt-2 text-caption text-destructive">{uploadError}</p> : null}
             <p className="mt-4 text-caption font-medium text-muted-foreground">From your library</p>
           </div>
         ) : null}
