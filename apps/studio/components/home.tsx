@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { embedTextsAction, listCastableCharactersAction, listMediaAction, quoteGenerationAction } from "@/lib/actions";
-import { STUDIO_SKY } from "@/lib/brand";
+import { STUDIO_STAGE } from "@/lib/brand";
 import { keepDraft, takeDraft, type Draft } from "@/lib/draft";
 import { signInHref } from "@/lib/paths";
 import { uploadFile } from "@/lib/upload";
@@ -26,8 +26,6 @@ export interface HomeProps {
   signIn: { gateway: { url: string; name: string }; methods: SignInMethodName[]; any: boolean; setUpFrom: string | null };
   /** The page to open once they are, for someone who asked to sign in there. They are asked at once. */
   signInFor: string | null;
-  /** Whether agents can connect to the instance. */
-  connect: boolean;
   /** Whether the instance has characters switched on. */
   characters: boolean;
   /** A character put on screen from their page. */
@@ -66,7 +64,7 @@ export function Home({ signedIn, signIn, signInFor, characters, deviceAccount, m
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const ask = door?.ask;
-  const behind = gateway ? STUDIO_SKY.image : (backdrop.image ?? backdrop.poster);
+  const sky = gateway ? null : (backdrop.image ?? backdrop.poster);
   useEffect(() => {
     if (signInFor === null) return;
     // Taken out of the address, so that opening the page again doesn't ask again.
@@ -78,8 +76,9 @@ export function Home({ signedIn, signIn, signInFor, characters, deviceAccount, m
       {...props}
       {...(signedIn
         ? { loadLibrary: listMediaAction, upload: uploadFile }
-        : { guest: { signIn: () => window.location.assign(signInHref("/studio")), characters, question: <SignInQuestion {...signIn} next={door?.asking === "send" ? "/studio" : (signInFor ?? "/studio")} sky={behind ? { image: behind, tint: gateway?.color ?? null } : null} /> } })}
-      backdrop={gateway ? { ...STUDIO_SKY, tint: gateway.color } : backdrop}
+        : { guest: { signIn: () => window.location.assign(signInHref("/studio")), characters, question: <SignInQuestion {...signIn} next={door?.asking === "send" ? "/studio" : (signInFor ?? "/studio")} sky={sky} /> } })}
+      backdrop={gateway ? { ...STUDIO_STAGE, tint: gateway.color } : backdrop}
+      deviceAccount={deviceAccount}
       keep={keepDraft}
       brought={brought}
       trouble={gateway?.trouble ? { name: gateway.name, state: gateway.trouble, instead } : null}

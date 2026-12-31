@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactNode } from "react";
 
 import { capabilityEntries, type MenuEntry } from "../lib/capability-menu";
 
-function Row({ entry, selected, onSelect }: { entry: Pick<MenuEntry, "name" | "description"> & { busy?: boolean }; selected: boolean; onSelect: () => void }) {
+function Row({ entry, mark, selected, onSelect }: { mark?: ReactNode; entry: Pick<MenuEntry, "name" | "description"> & { busy?: boolean }; selected: boolean; onSelect: () => void }) {
   return (
     <button
       type="button"
@@ -18,7 +18,10 @@ function Row({ entry, selected, onSelect }: { entry: Pick<MenuEntry, "name" | "d
     >
       <Check className={cn("mt-0.5 size-4 shrink-0 text-foreground", selected ? "opacity-100" : "opacity-0")} aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-body font-medium text-foreground">{entry.name}</span>
+        <span className="flex items-center gap-2 text-body font-medium text-foreground">
+          {mark}
+          <span className="truncate">{entry.name}</span>
+        </span>
         <span className="mt-0.5 block truncate text-caption text-muted-foreground">{entry.description}</span>
       </span>
       {entry.busy ? (
@@ -36,16 +39,14 @@ export interface MenuPickerProps {
   value: string | null;
   onValueChange: (app: string | null) => void;
   /** Offered first when set: the default choice, its name and what it does. */
-  auto?: { label: string; description: string };
-  /** Shown before the label on the trigger. */
-  icon?: ReactNode;
+  auto?: { label: string; description: string; /** Shown before its name in the menu. */ mark?: ReactNode };
   /** Opens upward, for a composer near the foot of the screen. */
   side?: "top" | "bottom";
   className?: string;
 }
 
 /** A short glass menu of described choices, with an optional default choice first. */
-export function MenuPicker({ entries, value, onValueChange, auto, icon, side = "bottom", className }: MenuPickerProps) {
+export function MenuPicker({ entries, value, onValueChange, auto, side = "bottom", className }: MenuPickerProps) {
   const [open, setOpen] = useState(false);
   const matches = (entry: MenuEntry) => value !== null && (entry.app === value || (entry.also?.includes(value) ?? false));
   const label = value ? (entries.find(matches)?.name ?? value) : (auto?.label ?? "");
@@ -63,7 +64,6 @@ export function MenuPicker({ entries, value, onValueChange, auto, icon, side = "
             className,
           )}
         >
-          {icon}
           {label}
           <ChevronDown className="size-3.5" />
         </button>
@@ -78,7 +78,7 @@ export function MenuPicker({ entries, value, onValueChange, auto, icon, side = "
         }}
         className="glass-menu w-[min(340px,calc(100vw-24px))] border-glass-edge bg-glass-menu p-1.5">
         <div className="max-h-[min(380px,calc(var(--radix-popover-content-available-height)-16px))] overflow-y-auto">
-          {auto ? <Row entry={{ name: auto.label, description: auto.description }} selected={value === null} onSelect={() => pick(null)} /> : null}
+          {auto ? <Row entry={{ name: auto.label, description: auto.description }} mark={auto.mark} selected={value === null} onSelect={() => pick(null)} /> : null}
           {entries.map((entry) => (
             <Row key={entry.app} entry={entry} selected={matches(entry)} onSelect={() => pick(entry.app)} />
           ))}

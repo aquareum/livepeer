@@ -265,7 +265,7 @@ const FLOWS = [
         await route.continue();
       });
       await page.getByRole("button", { name: "Make a video" }).click();
-      await page.getByText("Working out what this needs.").waitFor({ timeout: 5_000 });
+      await page.getByText("Reading your idea").waitFor({ timeout: 5_000 });
       answer();
       await page.waitForURL(/\/studio\/chat\/./, { timeout: 30_000 });
       const id = new URL(page.url()).pathname;

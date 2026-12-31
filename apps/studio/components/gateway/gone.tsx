@@ -1,11 +1,11 @@
 "use client";
 
 import { BrandBadge, BrandWordmark } from "@livepeer/ui";
-import { HomeScreen, LinkProvider } from "@livepeer/user-app";
+import { HomeScreen, HouseBrandProvider, LinkProvider } from "@livepeer/user-app";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { STUDIO_BRAND, STUDIO_SKY } from "@/lib/brand";
+import { STUDIO_BRAND, STUDIO_STAGE } from "@/lib/brand";
 import { keepDraft, takeDraft, type Draft } from "@/lib/draft";
 import type { KeptGateway } from "@/lib/gateway/kept";
 
@@ -41,7 +41,9 @@ export function GatewayGone({ gateway, onBack }: { gateway: KeptGateway; onBack:
         <BrandBadge label="Studio" />
       </header>
       <LinkProvider Link={Link}>
-        <HomeScreen starters={[]} offerings={[]} agentModels={[]} onSubmit={nothing} keep={keepDraft} brought={brought} backdrop={{ ...STUDIO_SKY, tint: gateway.color }} trouble={{ name: gateway.name, state: back ? "back" : "gone", instead }} />
+        <HouseBrandProvider value>
+          <HomeScreen starters={[]} offerings={[]} agentModels={[]} onSubmit={nothing} keep={keepDraft} brought={brought} backdrop={{ ...STUDIO_STAGE, tint: gateway.color }} trouble={{ name: gateway.name, state: back ? "back" : "gone", instead }} />
+        </HouseBrandProvider>
       </LinkProvider>
     </div>
   );

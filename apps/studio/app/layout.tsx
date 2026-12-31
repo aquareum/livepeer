@@ -3,6 +3,7 @@ import "./globals.css";
 
 import { OutdatedPage, THEME_INIT_SCRIPT, ThemeProvider, tabIcons } from "@livepeer/ui";
 import { GeistMono } from "geist/font/mono";
+import { GeistPixelSquare } from "geist/font/pixel/square";
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
@@ -27,7 +28,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning className={GeistMono.variable}>
+    <html lang="en" data-theme="dark" suppressHydrationWarning className={`${GeistMono.variable} ${GeistPixelSquare.variable}`}>
       <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <ThemeProvider>
