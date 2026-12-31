@@ -115,8 +115,8 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, 
             // eslint-disable-next-line jsx-a11y/media-has-caption -- only its opening frame, as a picture of it
             <video src={`${value.video}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden className="absolute inset-0 size-full object-cover" />
           ) : value?.image ? (
-            // eslint-disable-next-line @next/next/no-img-element -- a library still; the slot reserves its size
-            <img src={value.image} alt="" className="absolute inset-0 size-full object-cover" />
+            // eslint-disable-next-line @next/next/no-img-element -- a library still; the slot reserves its size, and shows nearer its top, where a face is
+            <img src={value.image} alt="" className="absolute inset-0 size-full object-cover object-[50%_15%]" />
           ) : value ? (
             <>
               <Film className="size-[18px] text-foreground" strokeWidth={1.75} aria-hidden />
