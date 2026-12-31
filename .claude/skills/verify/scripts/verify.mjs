@@ -572,7 +572,7 @@ const FLOWS = [
       const second = await page.evaluate(() => navigator.clipboard.readText());
       if (!second.startsWith("lpi_") || second === first) throw new Error("the key has no new secret");
       await again.getByRole("button", { name: "Done" }).click();
-      await row.getByText("Old key still works").waitFor();
+      await row.getByText(/^Old key stops /).waitFor();
     },
   },
   {
@@ -594,6 +594,15 @@ const FLOWS = [
       await page.getByText("It can spend up to 2,000 credits a month and last 90 days.").waitFor();
       await row.getByText(/ of 2,000 this month/).first().waitFor({ state: "attached" });
       await row.getByText(/^until /).first().waitFor({ state: "attached" });
+      // A daily limit someone adds is their own. The month's is still the rule's, and goes with it.
+      await row.getByRole("button", { name: "More for Edit suite" }).click();
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      const edit = page.getByRole("dialog", { name: "Edit “Edit suite”" });
+      await edit.getByRole("button", { name: "Add a daily limit" }).click();
+      await edit.getByRole("spinbutton").nth(1).fill("300");
+      await edit.getByRole("button", { name: "Save" }).click();
+      await edit.waitFor({ state: "detached" });
+      await row.getByText(/ of 300 today/).first().waitFor({ state: "attached" });
       await set("", "Any length");
       await row.getByText(/ of 2,000 this month/).first().waitFor({ state: "detached" });
     },

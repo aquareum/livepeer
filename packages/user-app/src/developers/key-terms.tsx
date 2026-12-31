@@ -132,9 +132,10 @@ export function KeyAccess({ of: key, models: options, className }: { of: Pick<Ap
   );
 }
 
-/** Beside the name of a key whose last one still works. Until when is where the key is edited. */
+/** Beside the name of a key whose last one still works: the day that one stops. The time is where the key is edited. */
 export function OldKeyBadge({ of: key }: { of: Pick<ApiKey, "replaced_until"> }) {
-  return key.replaced_until ? <Badge className="hidden shrink-0 whitespace-nowrap @lg:inline-flex">Old key still works</Badge> : null;
+  const here = useSyncExternalStore(never, () => true, () => false);
+  return key.replaced_until ? <Badge className="hidden shrink-0 whitespace-nowrap @lg:inline-flex">Old key stops {shortDay(key.replaced_until, here ? Date.now() : null)}</Badge> : null;
 }
 
 const minute = (at: string): string => new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));

@@ -17,8 +17,8 @@ export interface EditKeyProps<Changed> {
   models: ReadonlyArray<KeyModel>;
   /** What everyone's own keys are held to. Null for a shared key, which isn't. */
   rules: KeyRules | null;
-  /** Only what was changed. `typed` is null when the limits weren't, and for a shared key, which has a budget instead. */
-  save: (typed: TypedLimits | null, terms: Partial<KeyTerms>, addUsd: number | null) => Promise<Changed | { refused: string }>;
+  /** Only what was changed. `typed` is null for a shared key, which has a budget instead. */
+  save: (typed: Partial<TypedLimits> | null, terms: Partial<KeyTerms>, addUsd: number | null) => Promise<Changed | { refused: string }>;
   onSaved: (changed: Changed) => void;
   /** What only a shared key has: a budget that can be added to, and somewhere its app is told what has ended. */
   shared?: { budget: { spent: number; granted: number } | null; notices: { words: string; failing: boolean; open: () => void } };
@@ -46,7 +46,8 @@ export function EditKey<Changed extends object>({ of: key, models: every, rules,
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const limits = key.spending ? typedLimits(new FormData(event.currentTarget)) : null;
-    const typed = limits && (limits.month !== month || limits.day !== day) ? limits : null;
+    // Each by itself: the month's may be the owners' rule, and sending that would make it this key's own.
+    const typed = limits && { ...(limits.month === month ? {} : { month: limits.month }), ...(limits.day === day ? {} : { day: limits.day }) };
     setBusy(true);
     setError(null);
     const changed = await answered(save(typed, { ...(expiresAt === ownEnd ? {} : { expiresAt }), ...(same(models, ownModels) ? {} : { models }) }, addUsd)).catch(() => ({ refused: "The key wasn’t changed. Try again." }));
