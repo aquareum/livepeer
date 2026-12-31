@@ -87,7 +87,7 @@ export function OpeningChat({ sent, from = null, empty, offerings, agentModels, 
         </div>
       }
     >
-      <div data-said><SentMessage message={{ text, cast: sent.cast }} /></div>
+      <div data-said><SentMessage message={{ text, cast: sent.cast, attachments: sent.attachments }} /></div>
       <AgentTurn newest message={message} generations={[]} models={agentModels.map(({ app, model, context_tokens }) => ({ app, model, context_tokens }))} onOpenInStudio={nothing} onOpenMoment={nothing} conversationId="" asked={text} />
     </ChatFrame>
     </div>

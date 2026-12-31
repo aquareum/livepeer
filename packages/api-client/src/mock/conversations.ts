@@ -2,6 +2,7 @@ import { completeRoute, routeAsText, type AgentRoute, type RouteOptions, type Ro
 import type {
   AgentMessage,
   AgentStep,
+  AttachedMedia,
   ChangeOffer,
   Character,
   CharacterCast,
@@ -19,6 +20,7 @@ import type {
   VideoAnalysis,
 } from "../types";
 import { GenerationRefused, NO_CHAT, NotAvailable } from "../generation/refusals";
+import { InputRefused } from "../generation-inputs";
 import { castPrompt } from "../characters";
 import { readStoredCharacter } from "./characters";
 import { listStoredMedia } from "./library";
@@ -162,6 +164,8 @@ const WHAT_CAN_YOU_DO = /what (can|do) you (do|make)|what are you for|how do(es)
 const OPENER = /^(i'd like to |i want to |let's |help me )?(make|create|animate|understand|watch|restyle)\s+(a|an|my)\s+(video|image|photo|picture|live camera|camera)\.?$/i;
 /** What a client sends when a picture is attached with no words. */
 const PICTURE_ALONE = "Bring this picture to life.";
+/** What moves when nobody said. */
+const GENTLE = "a slow push in, with the light and anything loose in the frame moving a little";
 const UNDERSTAND = /summari[sz]e|find (every|the|all)|moments|timestamps|what happens|describe this/i;
 
 export function step(kind: AgentStep["kind"], title: string, detail: string, app: string | null, ms: number): ScriptedStep {
@@ -174,6 +178,8 @@ const UNCHECKED = "A sample, so there was nothing to check. On the network, each
 
 /** Asked when a scene is described with no word on whether it should be a picture or a video. */
 const EITHER = "either";
+/** Asked when something is to be animated and there is no picture to start from. */
+const WHICH_PICTURE = "which-picture";
 
 /** What the agent asks before making anything, by capability. */
 const QUESTIONS: Record<string, string> = {
@@ -187,6 +193,7 @@ const QUESTIONS: Record<string, string> = {
     "Attach a video or paste a link and I'll go through it. I can summarise it, list the key moments with timestamps, and find every shot that matches a description.",
   "live-video-to-video":
     "What should your camera look like? Describe the look, such as a medium, a palette or an era, and I'll write the restyle for you to take live in Create.",
+  [WHICH_PICTURE]: "Which picture? Add it with the plus button, and tell me what should move.",
   [EITHER]: "Should that be a picture or a video? A picture is quick and costs little, and I can animate it afterwards.",
 };
 
@@ -226,28 +233,33 @@ interface Planned {
 const short = (text: string) => (text.length > 80 ? `${text.slice(0, 77)}…` : text);
 const nothingMade = (input: SendMessageInput) => ({ generate: 0, kind: "video" as const, app: input.app ?? "text-to-video", prompt: input.text });
 
+/** Said when a video can't start from a picture, with what can be made instead. */
+const cannotStartFrom = (from: string, can: RouteOptions): string => `I can't start a video from ${from} here right now, so I haven't made anything.${can.video ? " I can make one from a description instead." : ""}`;
+
 /**
  * What was attached or cast decides the turn before any words are read: a picture is a first frame, a video is
- * something to watch, a character is someone to put on screen. Null when the words have to decide.
+ * something to watch, a character is someone to put on screen. Null when the words have to decide, as they do for a
+ * picture where a language model reads them (`thinks`): it may be asked about, not only animated.
  */
-function fromWhatWasGiven(input: SendMessageInput, cast: CharacterCast | null, scope: string | null, uploads: MediaItem[], can: RouteOptions): Planned | null {
+function fromWhatWasGiven(input: SendMessageInput, cast: CharacterCast | null, attachments: ReadonlyArray<MediaItem>, can: RouteOptions, thinks: boolean): Planned | null {
   const subject = short(input.text);
   const spec = `${input.duration_seconds}s, ${input.aspect}`;
-  const attached = [...uploads, ...listStoredMedia({}, scope)].find((item) => input.attachment_ids?.includes(item.id));
   const link = /https?:\/\/\S+/.exec(input.text)?.[0];
 
   // A picture is something to start a shot from, not something to watch.
-  const picture = attached?.kind === "image" ? attached : undefined;
+  const picture = attachments.find((item) => item.kind === "image");
+  if (picture && thinks) return null;
+  const attached = picture ?? attachments[0];
   // What the network can't do yet is said in words, and nothing is made or made up.
   if ((picture || cast) && !can.animate) {
     const from = picture ? "your picture" : `${cast?.name ?? "a character"}'s portrait`;
-    return { ...nothingMade(input), script: [step("plan", "Read the request", "Videos aren't offered here.", null, 900)], reply: `Starting a shot from ${from} needs a video capability, and none is offered here right now, so I haven't made anything.` };
+    return { ...nothingMade(input), script: [step("plan", "Read the request", "Videos aren't offered here.", null, 900)], reply: cannotStartFrom(from, can) };
   }
   if ((attached || link) && !picture && !can.watch) {
     return { ...nothingMade(input), script: [step("plan", "Read the request", "Nothing here can watch a video yet.", null, 900)], reply: "Nothing on the network can watch a video yet, so I haven't looked at it. I can still make a picture from a description." };
   }
   if (picture) {
-    const moves = UNDERSTAND.test(input.text) || input.text === PICTURE_ALONE ? "a slow push in, with the light and anything loose in the frame moving a little" : subject;
+    const moves = UNDERSTAND.test(input.text) || input.text === PICTURE_ALONE ? GENTLE : subject;
     return {
       generate: 1,
       kind: "video",
@@ -396,7 +408,7 @@ async function startJob(request: GenerationRequest, input: SendMessageInput, mak
         kind: request.kind === "image" ? "image" : "video",
         app: request.app,
         prompt: request.prompt,
-        script: [step("plan", "Choose a capability", request.kind === "image" ? "One model fits a single still." : "One model fits a single described shot.", null, 0), step("tool", `Start the ${what}`, specOf(request), request.app, 0)],
+        script: [request.first_frame ? step("plan", "Start from the picture", "It is the first frame, so the shot opens exactly as the picture looks.", null, 0) : step("plan", "Choose a capability", request.kind === "image" ? "One model fits a single still." : "One model fits a single described shot.", null, 0), step("tool", `Start the ${what}`, specOf(request), request.app, 0)],
         reply:
           request.kind === "image"
             ? `I've started the picture, for ${price(generation.credits_charged)}. Tell me what to change and I'll make another.`
@@ -405,7 +417,7 @@ async function startJob(request: GenerationRequest, input: SendMessageInput, mak
       started: { id: generation.id, request, startAt: Date.now(), real: true },
     };
   } catch (cause) {
-    const reply = cause instanceof GenerationRefused || cause instanceof NotAvailable ? cause.message : startLost(request);
+    const reply = cause instanceof GenerationRefused || cause instanceof NotAvailable || cause instanceof InputRefused ? cause.message : startLost(request);
     return { planned: { ...nothingMade(input), script: [step("plan", "Read the request", `The ${what} wasn't started.`, null, 0)], reply }, said: { action: "reply", text: reply } };
   }
 }
@@ -413,9 +425,9 @@ async function startJob(request: GenerationRequest, input: SendMessageInput, mak
 /**
  * Prices a video and asks before starting it, for a person who has asked to be asked (docs/generation.md,
  * G14). Nothing is started or charged; the request waits on the conversation for a yes. The console's chat
- * asks before a picture too.
+ * asks before a picture too. `from` is the title of the picture a video starts from.
  */
-async function askFirst(request: GenerationRequest, input: SendMessageInput, quote: (request: GenerationRequest) => Promise<Quote>, price: (credits: number) => string = inCredits): Promise<CarriedOut> {
+async function askFirst(request: GenerationRequest, input: SendMessageInput, quote: (request: GenerationRequest) => Promise<Quote>, price: (credits: number) => string = inCredits, from?: string): Promise<CarriedOut> {
   const what = thing(request);
   const words = (reply: string, detail: string): Planned => ({ ...nothingMade(input), script: [step("plan", "Read the request", detail, null, 0)], reply });
   try {
@@ -426,7 +438,7 @@ async function askFirst(request: GenerationRequest, input: SendMessageInput, quo
     }
     const cost = `${quoted.approximate ? "about " : ""}${price(quoted.credits)}`;
     const kind = request.kind === "image" ? "image" : "video";
-    const reply = `${kind === "image" ? "That picture" : `A ${request.duration_seconds}-second video`} costs ${cost}. Shall I make it?`;
+    const reply = `${kind === "image" ? "That picture" : `A ${request.duration_seconds}-second video${from ? ` that starts from “${from}”` : ""}`} costs ${cost}. Shall I make it?`;
     return {
       planned: words(reply, kind === "image" ? "I'll ask before spending anything." : "A video costs more than a picture, so I'll ask before spending anything."),
       said: { action: "ask", text: reply },
@@ -474,6 +486,11 @@ function carryOut(route: AgentRoute, input: SendMessageInput, can: RouteOptions)
       ],
       reply: `This is a sample picture, where yours would be. ${ON_SAMPLES} You can still open it in Create, or ask me to animate it.`,
     };
+  }
+
+  if (route.action === "animate") {
+    const reply = can.animate ? (QUESTIONS[WHICH_PICTURE] ?? "") : cannotStartFrom("a picture", can);
+    return { ...nothingMade(input), script: [step("plan", "Read the request", can.animate ? "There is no picture to start from yet." : "A video can't start from a picture here.", null, 900)], reply };
   }
 
   if (!can.video) {
@@ -589,10 +606,40 @@ function snapshot(record: ConversationRecord): Conversation {
 /** The conversation as the language model reads it: what each side said, the agent's turns in the form it answers in. */
 function transcript(record: ConversationRecord): RouterTurn[] {
   return record.messages.flatMap((message): RouterTurn[] => {
-    if (message.role === "user") return [{ role: "user", content: message.cast ? `${message.text} (with the character ${message.cast.name})` : message.text }];
+    if (message.role === "user") {
+      // What was attached comes first, so a long message that is cut short keeps it.
+      const attached = (message.attachments ?? []).map(({ kind, title }) => `[Attached a ${kind === "image" ? "picture" : kind}: “${title}”]\n`).join("");
+      return [{ role: "user", content: `${attached}${message.text}${message.cast ? ` (with the character ${message.cast.name})` : ""}` }];
+    }
     const said = record.turns[message.id]?.said;
     return said ? [{ role: "assistant", content: said }] : [];
   });
+}
+
+const asAttached = ({ id, kind, title, aspect, image, video, artwork }: MediaItem): AttachedMedia => ({ id, kind, title, aspect, image, video, artwork });
+
+/** A picture in the conversation a shot could start from: one that was attached, or one made here, by its generation. */
+type PictureHere = { attached: AttachedMedia } | { made: string };
+
+/** The pictures in a conversation, newest first. */
+function picturesIn(record: ConversationRecord): PictureHere[] {
+  return record.messages
+    .flatMap((message): PictureHere[] =>
+      message.role === "user"
+        ? (message.attachments ?? []).filter(({ kind }) => kind === "image").map((attached) => ({ attached })).reverse()
+        : (record.turns[message.id]?.made ?? []).filter(({ real, request }) => real && request.kind === "image").map(({ id }) => ({ made: id })),
+    )
+    .reverse();
+}
+
+/** The newest picture that can be started from, or word that the newest is still being made. Null when none is left. */
+async function firstOf(pictures: ReadonlyArray<PictureHere>, madePicture: AgentOptions["madePicture"]): Promise<AttachedMedia | "making" | null> {
+  for (const picture of pictures) {
+    if ("attached" in picture) return picture.attached;
+    const made = await madePicture?.(picture.made);
+    if (made) return made === "making" ? made : asAttached(made);
+  }
+  return null;
 }
 
 /** Fills in a turn once it is known what it does. `thoughtBy` is the app whose model decided, when a model did. */
@@ -655,10 +702,12 @@ export type SayStep = (title: string, detail: string) => Promise<void>;
 export interface JobApps {
   image?: string;
   video?: string;
+  /** Makes a video that starts from a picture. */
+  animate?: string;
 }
 
-/** Asks the language model what a message needs, given the conversation so far. */
-export type Think = (history: RouterTurn[], say: SayStep) => Promise<AgentThought>;
+/** Asks the language model what a message needs, given the conversation so far and whether there is a picture in it. */
+export type Think = (history: RouterTurn[], say: SayStep, picture: boolean) => Promise<AgentThought>;
 
 export interface AgentOptions {
   can: RouteOptions;
@@ -674,6 +723,8 @@ export interface AgentOptions {
   make?: (request: GenerationRequest) => Promise<Generation>;
   /** The apps real jobs go to. A picture goes to `text-to-image` when none is named. */
   apps?: JobApps;
+  /** A picture made in the conversation, once it can be started from. Null for one that failed or was deleted. */
+  madePicture?: (generationId: string) => Promise<MediaItem | "making" | null>;
   /** What a real job would cost. With `confirm`, a video is priced and waits for a yes before it starts. */
   quote?: (request: GenerationRequest) => Promise<Quote>;
   confirm?: boolean;
@@ -698,7 +749,9 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   const scope = record.owner.workspace?.scope ?? null;
   const worded = agent.cast !== undefined;
   const cast = agent.cast !== undefined ? agent.cast && { slug: agent.cast.slug, name: agent.cast.name, image: agent.cast.image } : castFor(input, scope);
-  record.messages.push({ id: id("msg"), role: "user", text: input.text, cast, agent_model: input.agent_model ?? null, created_at: now });
+  const within = agent.think ? uploads : [...uploads, ...listStoredMedia({}, scope)];
+  const attachments = agent.desk ? [] : (input.attachment_ids ?? []).flatMap((wanted) => within.find((item) => item.id === wanted) ?? []);
+  record.messages.push({ id: id("msg"), role: "user", text: input.text, ...(attachments.length > 0 ? { attachments: attachments.map(asAttached) } : {}), cast, agent_model: input.agent_model ?? null, created_at: now });
   const message: AgentMessage = { id: id("msg"), role: "agent", state: "working", steps: [], text: null, generation_ids: [], analysis: null, elapsed_ms: 0, created_at: now };
   const turn: StoredTurn = { message, script: [], reply: "", analysis: null, startedAt: Date.now(), generateAt: 0, said: null, deciding: false, made: [] };
   const history = transcript(record);
@@ -708,9 +761,9 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   record.asked = null;
   record.pending = null;
 
-  const given = agent.desk ? null : fromWhatWasGiven(input, worded ? null : cast, scope, uploads, agent.can);
+  const given = agent.desk ? null : fromWhatWasGiven(input, worded ? null : cast, attachments, agent.can, !!agent.think);
   if (given) {
-    const picture = [...uploads, ...listStoredMedia({}, scope)].find((item) => item.kind === "image" && input.attachment_ids?.includes(item.id));
+    const picture = attachments.find((item) => item.kind === "image");
     settle(record, turn, given, input, cast?.image ?? picture?.image ?? null, routeAsText({ action: "reply", text: given.reply }));
     return;
   }
@@ -736,7 +789,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   if (pending && make && YES.test(input.text.trim())) {
     turn.deciding = true;
     turn.script = [step("plan", "Read the request", `Starting the ${thing(pending)} you agreed to.`, null, 0)];
-    const route: AgentRoute = { action: pending.kind === "image" ? "image" : "video", prompt: pending.prompt };
+    const route: AgentRoute = { action: pending.kind === "image" ? "image" : pending.first_frame ? "animate" : "video", prompt: pending.prompt };
     const work = startJob(pending, input, make, agent.price).then(({ planned, started, said }) => finish((latest, current) => settle(latest, current, planned, input, null, routeAsText(said ?? route), null, started)));
     if (agent.background) agent.background(work);
     return;
@@ -750,10 +803,30 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
       // The line that says it is thinking gives way to the first thing it really does.
       current.script = [...(current.script[0]?.kind === "plan" ? [] : current.script), step("tool", title, detail, null, 0)];
     });
-  const work = agent
-    .think(history, say)
+  const pictures = picturesIn(record);
+  const here = attachments.find((item) => item.kind === "image");
+  // A picture sent with no words says what to make by itself.
+  const thought: Promise<AgentThought> = here && input.text === PICTURE_ALONE ? Promise.resolve({ route: { action: "animate", prompt: GENTLE }, app: null }) : agent.think(history, say, pictures.length > 0);
+  const work = thought
     .then(async ({ route: chosen, app, can = agent.can, apps = agent.apps, looked, found, change, stays }) => {
-      const route = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
+      const decided = completeRoute(chosen, input.text, QUESTIONS[EITHER] ?? "");
+      // Someone who sends a picture and asks for a video means a video of it, whichever of the two the model chose.
+      const route: AgentRoute = here && decided.action === "video" ? { action: "animate", prompt: decided.prompt } : decided;
+      const words = (text: string, detail: string) => {
+        const carried: CarriedOut = { planned: { ...nothingMade(input), script: [step("plan", "Read the request", detail, null, 0)], reply: text }, said: { action: "reply", text } };
+        return { route, app, carried, looked, found, change, stays };
+      };
+      if (here && route.action === "image") return words(`I can't change a picture in Chat yet, so I haven't made anything.${can.animate ? " I can make a video that starts from it." : ""}`, "A picture can't be made from another one here.");
+      if (route.action === "animate" && can.animate && apps?.animate && make) {
+        const from = here ?? (await firstOf(pictures, agent.madePicture));
+        if (from === "making") return words("That picture is still being made. Ask me again once it shows here.", "The picture isn't ready to start from.");
+        if (from) {
+          // The shot has the shape of the picture it opens on.
+          const request: GenerationRequest = { ...realRequest("video", apps.animate, agent.cast ? castPrompt(agent.cast, route.prompt) : route.prompt, input), aspect: from.aspect, first_frame: from.id };
+          const carried = agent.confirm && agent.quote ? await askFirst(request, input, agent.quote, agent.price, from.title) : await startJob(request, input, make, agent.price);
+          return { route, app, carried, looked, found, change, stays };
+        }
+      }
       const jobApp = route.action === "image" ? (can.image ? (apps?.image ?? "text-to-image") : undefined) : route.action === "video" && can.video ? apps?.video : undefined;
       if (!make || !jobApp || (route.action !== "image" && route.action !== "video")) {
         const planned = carryOut(route, input, can);
@@ -791,11 +864,12 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
 }
 
 /** A conversation a device kept, brought back so the agent can carry on from it. */
-function fromHistory(conversationId: string, owner: ConversationOwner, history: ReadonlyArray<HistoryEntry>): ConversationRecord {
+function fromHistory(conversationId: string, owner: ConversationOwner, history: ReadonlyArray<HistoryEntry>, uploads: ReadonlyArray<MediaItem>): ConversationRecord {
   const record: ConversationRecord = { id: conversationId, title: titleFor(history.find((entry) => entry.role === "user")?.text ?? "Conversation"), updatedAt: Date.now(), owner, messages: [], turns: {}, asked: null };
   for (const entry of history) {
     if (entry.role === "user") {
-      record.messages.push({ id: entry.id, role: "user", text: entry.text, cast: null, agent_model: null, created_at: entry.created_at });
+      const attachments = uploads.filter((item) => entry.attachment_ids?.includes(item.id)).map(asAttached);
+      record.messages.push({ id: entry.id, role: "user", text: entry.text, ...(attachments.length > 0 ? { attachments } : {}), cast: null, agent_model: null, created_at: entry.created_at });
       continue;
     }
     const message: AgentMessage = { id: entry.id, role: "agent", state: "done", steps: [], text: entry.text, generation_ids: [], analysis: null, elapsed_ms: 0, created_at: entry.created_at };
@@ -827,7 +901,7 @@ async function owned(scope: ConversationScope, conversationId: string): Promise<
   return record && sameOwner(record.owner, scope.owner) && shownIn(record, scope.place ?? "studio") ? record : null;
 }
 
-/** `uploads` are the files the person attached from their own library, which the instance keeps, not this mock. */
+/** `uploads` are the files the person attached, now or to a message in the history sent with this one, from their own library, which the instance keeps, not this mock. */
 export async function createStoredConversation(scope: ConversationScope, input: SendMessageInput, uploads: MediaItem[] = [], agent: AgentOptions = { can: { image: true, video: true, film: true, animate: true, watch: true } }): Promise<Conversation> {
   const record: ConversationRecord = { id: id("cnv"), title: titleFor(input.text), updatedAt: Date.now(), owner: scope.owner, messages: [], turns: {}, asked: null, ...(scope.place === "console" ? { place: "console" as const } : {}) };
   // What the device remembers is for the model alone, so it never reaches the record.
@@ -846,7 +920,7 @@ export async function sendStoredMessage(scope: ConversationScope, conversationId
   let record = await owned(scope, conversationId);
   if (!record) {
     if (!history?.length || (await scope.store.get(conversationId))) return null;
-    record = fromHistory(conversationId, scope.owner, history);
+    record = fromHistory(conversationId, scope.owner, history, uploads);
     await scope.store.put(record);
   }
   // Appended inside the store's own step, so a turn the model is finishing at the same moment is kept.

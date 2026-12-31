@@ -2309,6 +2309,12 @@
                         "text": {
                           "type": "string"
                         },
+                        "attachment_ids": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -7150,6 +7156,13 @@
           "text": {
             "type": "string"
           },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachedMedia"
+            },
+            "description": "What was attached. Absent when nothing was, and in messages kept before it was."
+          },
           "cast": {
             "anyOf": [
               {
@@ -7181,6 +7194,63 @@
           "created_at"
         ],
         "additionalProperties": false
+      },
+      "AttachedMedia": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its library id."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ]
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "video": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artwork": {
+            "$ref": "#/components/schemas/MockArtwork"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "aspect",
+          "image",
+          "video",
+          "artwork"
+        ],
+        "additionalProperties": false,
+        "description": "A picture or a video that went with a message, as the conversation shows it."
+      },
+      "MediaKind": {
+        "type": "string",
+        "enum": [
+          "video",
+          "image",
+          "audio"
+        ]
       },
       "CharacterCast": {
         "type": "object",
@@ -8599,14 +8669,6 @@
           "resolution"
         ],
         "additionalProperties": false
-      },
-      "MediaKind": {
-        "type": "string",
-        "enum": [
-          "video",
-          "image",
-          "audio"
-        ]
       },
       "VideoResolution": {
         "type": "string",

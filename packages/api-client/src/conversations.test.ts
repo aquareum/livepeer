@@ -355,7 +355,7 @@ describe("conversations (the language model decides)", () => {
     const agent = (await client.getConversation(created.id)).data?.messages[1];
     if (agent?.role !== "agent") throw new Error("expected an agent message");
     // Nothing here makes a video as a real job yet, so it is said, whatever is on offer.
-    expect(agent).toMatchObject({ generation_ids: [], text: expect.stringMatching(/portrait needs a video capability/) });
+    expect(agent).toMatchObject({ generation_ids: [], text: expect.stringMatching(/^I can't start a video from Lumen's portrait here right now/) });
     expect(jobs).toHaveLength(0);
   });
 

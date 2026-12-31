@@ -16,6 +16,11 @@ describe("a conversation the device keeps", () => {
     ]);
   });
 
+  it("sends the ids of what was attached, so a shot can still start from it", () => {
+    const picture = { id: "med_1", kind: "image" as const, title: "creature", aspect: "1:1" as const, image: "/api/media/med_1", video: null, artwork: { hues: [0, 0, 0] as [number, number, number], seed: 1 } };
+    expect(historyOf(conversation([{ ...user("m1", "Make it dance"), attachments: [picture] }]))[0]).toMatchObject({ text: "Make it dance", attachment_ids: ["med_1"] });
+  });
+
   it("sends only the end of a long conversation", () => {
     const long = conversation(Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? user(`u${index}`, `Question ${index}`) : agent(`a${index}`, `Answer ${index}`))));
     const sent = historyOf(long);

@@ -783,7 +783,13 @@ What a generation that failed is called is not known, so any other state is read
 - **Next: names from the catalogue.** The `livepeer/agent-apps` release that document comes from is reported to
   carry names, inputs and sizes for every hosted model. Reading it could replace `SESSION_APPS` and
   `SESSION_MODELS`. Ask John first whether it is meant to be relied on.
-- **Not built.** A shot from a picture or a character in chat. Create has both. The mock
+- **A video from a picture in chat (31 December 2026).** The owner attached the logo, asked for it to dance, and was told
+  that nothing here could. Create had started videos from pictures since Grok Imagine Lite was connected; chat had never been
+  told. It now uses the first model that needs one picture and nothing else, so not Pixverse Transition. The picture is one
+  attached to the message, or else the newest in the conversation, made there or attached. The video has the picture's
+  shape. The price is asked first, as for any video. The model that runs the agent never sees the picture: it is told that
+  there is one and writes what should move. Changing a picture in chat isn't built, and is said in words.
+- **Not built.** A shot from a character's portrait in chat: a character is cast in words. Create has it. The mock
   agent does not ask before a video, since it spends nothing.
 
 ## 18. Changing a video someone already has

@@ -12,7 +12,7 @@ export function historyOf(conversation: Conversation): HistoryEntry[] {
   return conversation.messages
     .flatMap((message): HistoryEntry[] => {
       const text = message.role === "user" ? message.text : message.state === "done" ? message.text : null;
-      return text ? [{ id: message.id, role: message.role, text: text.slice(0, ENTRY_CHARS), created_at: message.created_at }] : [];
+      return text ? [{ id: message.id, role: message.role, text: text.slice(0, ENTRY_CHARS), ...(message.role === "user" && message.attachments?.length ? { attachment_ids: message.attachments.map(({ id }) => id) } : {}), created_at: message.created_at }] : [];
     })
     .slice(-HISTORY_ENTRIES);
 }

@@ -1138,6 +1138,131 @@ describe("what the agent makes with a session model", () => {
     expect(submits).toEqual([]);
   });
 
+  describe("from a picture", () => {
+    const I2V = "storyboard/fal-grok-imagine-lite-i2v";
+    const HOLD = "Bring this picture to life.";
+    /** An instance that animates pictures, with one of the person's own in their library. */
+    async function pictures(sold: string[] = [FLUX, GROK, I2V]) {
+      const made = setup();
+      made.state.sessions = sold;
+      const prompts: string[] = [];
+      const handed: string[] = [];
+      const answer = globalThis.fetch;
+      vi.stubGlobal("fetch", vi.fn(async (url: URL | string, init?: RequestInit) => {
+        const path = new URL(String(url)).pathname;
+        if (path === "/v1/jobs" && init?.method === "POST") prompts.push(String(init.body));
+        if (path.endsWith("/app/generate")) handed.push(String(init?.body));
+        return answer(url, init);
+      }));
+      made.state.override = (_method, path) => (path === "/made" ? { status: 200, body: "RIFF0000WEBP" } : null);
+      const storage = { ...made.storage, signGet: async (key: string) => `/files/${key}` };
+      const media = createMediaStore({ records: memoryUploadRecords(), storage });
+      const api = made.client({ media, preferences: createPreferences({ store: memoryPreferenceStore() }), describeProfile: async (app) => knownProfile(app, []), origin: async () => "https://studio.example" });
+      const { data: ticket } = await api.requestUpload({ kind: "image", name: "creature.png", content_type: "image/png", size_bytes: 3, aspect: "1:1" });
+      made.storage.put(ticket.url, new Uint8Array([1, 2, 3]), "image/png");
+      const creature = (await api.completeUpload(ticket.id)).data;
+      if (!creature) throw new Error("expected the upload to land");
+      const said = (id: string, index = 1) =>
+        vi.waitFor(async () => {
+          const message = (await api.getConversation(id)).data?.messages[index];
+          if (message?.role !== "agent" || message.state !== "done") throw new Error("still deciding");
+          return message;
+        });
+      return { ...made, api, said, creature, prompts, handed };
+    }
+
+    it("starts a video from what was attached, in its shape, once its price has a yes", async () => {
+      const { api, state, submits, said, creature, prompts, handed } = await pictures();
+      // A model may say video for it: with a picture attached, that is a video of the picture.
+      state.says = "video\nThe creature dances, bouncing from foot to foot";
+      const created = (await api.createConversation({ ...ask("Can you make a video of the Livepeer logo creature dancing?"), attachment_ids: [creature.id] })).data;
+      expect(created.messages[0]).toMatchObject({ attachments: [{ id: creature.id, kind: "image", title: "creature", image: creature.image }] });
+      expect((await said(created.id)).text).toBe("A 6-second video that starts from “creature” costs 2 credits. Shall I make it?");
+      expect(prompts[0]).toContain("[Attached a picture: “creature”]");
+      expect(prompts[0]).toContain("animate: they want");
+      expect(submits).toEqual([]);
+
+      await api.sendMessage(created.id, ask("yes"));
+      const started = await said(created.id, 3);
+      expect(started.generation_ids).toHaveLength(1);
+      expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: I2V });
+      expect((await api.getGeneration(started.generation_ids[0] ?? "")).data?.request).toMatchObject({ app: I2V, first_frame: creature.id, aspect: "1:1", prompt: "The creature dances, bouncing from foot to foot" });
+      expect(JSON.parse(handed[0] ?? "").image_url).toMatch(/^https:\/\/studio\.example\//);
+    });
+
+    it("still has the picture later in the conversation, and after the instance forgot it", async () => {
+      const { api, state, said, creature, prompts } = await pictures();
+      state.says = "reply\nYes, I can animate it.";
+      const { id } = (await api.createConversation({ ...ask("Can you use this?"), attachment_ids: [creature.id] })).data;
+      await said(id);
+      state.says = "animate\nIt dances";
+      await api.sendMessage(id, ask("Then make it dance"));
+      expect((await said(id, 3)).text).toMatch(/^A 6-second video that starts from “creature” costs/);
+
+      const history = [{ id: "msg_a", role: "user" as const, text: "Can you use this?", attachment_ids: [creature.id, "med_someone_elses"], created_at: "2026-11-28T10:00:00Z" }];
+      const resumed = (await api.sendMessage("cnv_forgotten", { ...ask("Then make it dance"), history })).data;
+      expect(resumed?.messages[0]).toMatchObject({ attachments: [{ id: creature.id }] });
+      expect((await said("cnv_forgotten", 2)).text).toMatch(/starts from “creature”/);
+      expect(prompts.at(-1)).toContain("There is a picture in this conversation");
+    });
+
+    it("animates a picture made in the conversation, once it is there", async () => {
+      const { api, state, said, submits, generations } = await pictures();
+      state.says = "image\nA lighthouse at dusk";
+      const { id } = (await api.createConversation(ask("a picture of a lighthouse"))).data;
+      const [made = ""] = (await said(id)).generation_ids;
+      state.says = "animate\nWaves roll in";
+      await api.sendMessage(id, ask("Animate it"));
+      expect((await said(id, 3)).text).toMatch(/still being made/);
+      expect(submits).toHaveLength(1);
+      state.model = "completed";
+      await vi.waitFor(async () => {
+        vi.advanceTimersByTime(3000);
+        expect((await api.getGeneration(made)).data?.state).toBe("succeeded");
+      });
+      await api.sendMessage(id, ask("Animate it"));
+      expect((await said(id, 5)).text).toMatch(/^A 6-second video that starts from “A lighthouse/);
+      expect((await generations.get(made))?.media_id).toBeTruthy();
+    });
+
+    it("needs no language model for a picture sent with no words", async () => {
+      const { api, said, creature, prompts } = await pictures();
+      const { id } = (await api.createConversation({ ...ask(HOLD), attachment_ids: [creature.id] })).data;
+      expect((await said(id)).text).toMatch(/starts from “creature”/);
+      expect(prompts).toEqual([]);
+    });
+
+    it("answers a question about one, and never swaps it for a picture made from words", async () => {
+      const { api, state, said, creature, submits } = await pictures();
+      state.says = "reply\nI can't see it, but I can animate it.";
+      const { id } = (await api.createConversation({ ...ask("What do you think?"), attachment_ids: [creature.id] })).data;
+      expect(await said(id)).toMatchObject({ generation_ids: [], text: "I can't see it, but I can animate it." });
+      state.says = "image\nA creature in blue";
+      await api.sendMessage(id, { ...ask("Make it blue"), attachment_ids: [creature.id] });
+      expect((await said(id, 3)).text).toMatch(/^I can't change a picture in Chat yet/);
+      expect(submits).toEqual([]);
+    });
+
+    it("says so in plain words where nothing can start from one, and makes nothing", async () => {
+      const { api, state, said, creature, submits } = await pictures([FLUX, GROK, "storyboard/fal-pixverse-transition"]);
+      state.says = "video\nIt dances";
+      const { id } = (await api.createConversation({ ...ask("Make it dance"), attachment_ids: [creature.id] })).data;
+      expect(await said(id)).toMatchObject({ generation_ids: [], text: "I can't start a video from a picture here right now, so I haven't made anything. I can make one from a description instead." });
+      expect(submits).toEqual([]);
+    });
+
+    it("says the picture is gone when it was deleted before the yes", async () => {
+      const { api, state, said, creature, submits } = await pictures();
+      state.says = "animate\nIt dances";
+      const { id } = (await api.createConversation({ ...ask("Make it dance"), attachment_ids: [creature.id] })).data;
+      await said(id);
+      await api.deleteMedia(creature.id);
+      await api.sendMessage(id, ask("yes"));
+      expect((await said(id, 3)).text).toMatch(/isn't in your library/);
+      expect(submits).toEqual([]);
+    });
+  });
+
   it("makes one shot at a time: a piece of several shots is refused in words, never made up", async () => {
     const { api, state, submits, said } = sessions();
     state.says = "film\nA trailer about a lighthouse keeper";
