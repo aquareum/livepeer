@@ -4,7 +4,7 @@ import { amountWords, balanceInCredits, debitedCredits, settledCredits, type Mar
 import type { Generation, GenerationFailure, GenerationFailureCode, GenerationFilter, GenerationInput, GenerationRequest, MediaItem, Offering, Quote } from "../types";
 import { createFollower, ended, refusedOutright } from "./follow";
 import type { AppProfile } from "./profiles";
-import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./refusals";
+import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT, updatingNow } from "./refusals";
 import { mustBeSameRequest, referencedId } from "./reference";
 import { SESSION_FOR_S, callable, opensSession, sessionOpening, type HandedInput } from "./session";
 import { offeringFor } from "./sizes";
@@ -25,6 +25,8 @@ export interface LiveGenerationsOptions {
   account: GenerationAccount;
   /** The API key the caller is, when it is one: kept on what it starts. */
   apiKeyId?: string | null;
+  /** Whether an update is about to restart everything, so that nothing new may start (`docs/updates.md`). */
+  updating?: (() => Promise<boolean>) | undefined;
   /** How many this account may have waiting or being made at once. `OPEN_GENERATIONS_LIMIT` when left out. */
   openLimit?: number;
   /** Whether the app behind the key wants to be told when this ends (`key-notices.ts`). Asked as each one starts. */
@@ -239,6 +241,8 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       const id = operationRef === undefined ? `gen_${token()}` : await referencedId(account, operationRef);
       const submission: GenerationRecord["submission"] = profile.profile.session ? sessionOpening(from.app, id) : { app: from.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
       const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, handed, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: (await options.noticeWanted?.()) ? stamp() : null, notice_failures: 0 };
+      // Looked at as late as can be: the update counts what is being made once it has closed the door.
+      if (await options.updating?.()) throw updatingNow();
       const placed = await place(record);
       if (placed === "taken") {
         // The same reference arrived twice at once, and the other one got here first.

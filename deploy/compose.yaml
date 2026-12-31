@@ -348,6 +348,29 @@ services:
       - { type: bind, source: "${NETWORK_DIR:-.}/secrets/set-aside", target: /run/secrets/set-aside, read_only: true, bind: { create_host_path: false } }
     restart: unless-stopped
 
+  # Lets an owner update from the console (docs/updates.md). It has Docker's socket, which is the whole server, so it
+  # listens on nothing and is told one thing: the number of a published version, which it looks up and checks itself. It is
+  # on once .env says so (`./livepeer updates on`). The program is the checkout's own, mounted where it is on the server,
+  # because Compose reads its files by that address.
+  updater:
+    profiles: [updates]
+    image: ${REGISTRY}/${ORG}/livepeer-updater:${APP_VERSION:-local}
+    build: { context: images/updater }
+    user: "${UPDATES_USER:-10001:10001}"
+    group_add: ["${UPDATES_DOCKER_GROUP:-0}"]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    working_dir: ${UPDATES_ROOT:-/}
+    entrypoint: [node, "${UPDATES_ROOT:-}/packages/cli/bin/livepeer.mjs"]
+    command: [updates, listen, --dir, "${UPDATES_DIR:-/}"]
+    environment:
+      LIVEPEER_INSIDE: "1"
+      NETWORK_DIR: ${NETWORK_DIR:-}
+    volumes:
+      - ${UPDATES_ROOT:-..}:${UPDATES_ROOT:-/livepeer}
+      - ${UPDATES_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+    restart: unless-stopped
+
 volumes:
   app-data:
   db-data:

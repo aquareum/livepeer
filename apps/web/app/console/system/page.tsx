@@ -38,6 +38,7 @@ export default async function SystemPage() {
     healthError = "The engine didn't answer.";
   }
   const tally: Sourced<GenerationTally> | null = await client.getGenerationTally().catch(() => null);
+  const updates = await client.getUpdates().catch(() => null);
   const keys = await client.listAccessKeys().catch(() => null);
   // The phones added in the last two days, as this operator stands with each: tagged in the list below.
   const session = await getSession();
@@ -54,10 +55,11 @@ export default async function SystemPage() {
       healthError={healthError}
       tally={tally?.data ?? null}
       provider={{ name: client.provider.name, id: client.provider.id }}
+      updates={updates?.data ?? null}
       versions={{ app: release.version, enginePinned: release.engine.ref.slice(0, 12), engineRunning: healthSource === "live" ? (health?.version ?? null) : mockOnly ? "mock-only mode" : null }}
       checks={await runDoctor()}
       dataSources={dataSources}
-      sources={[{ name: "getEngineHealth", source: healthSource }, ...(tally ? [{ name: "getGenerationTally", source: tally.source }] : []), ...(keys ? [{ name: "listAccessKeys", source: keys.source }] : [])]}
+      sources={[{ name: "getEngineHealth", source: healthSource }, ...(tally ? [{ name: "getGenerationTally", source: tally.source }] : []), ...(updates ? [{ name: "getUpdates", source: updates.source }] : []), ...(keys ? [{ name: "listAccessKeys", source: keys.source }] : [])]}
       engineKeys={keys ? { keys: keys.data, issue: issueKeyAction, revoke: revokeKeyAction } : null}
       phones={{ phones: await operatorDevices().list(), added: [...recent.announced, ...recent.dismissed].map((phone) => phone.id), unseen: recent.marked.length, seen: seeNewPhonesAction, me: session?.userId ?? "", offered: await mobileConsoleEnabled(), revoke: revokeOperatorPhoneAction, revokeAll: revokeAllOperatorPhonesAction }}
       phoneActivity={await operatorAudit().list(200, { only: "phones" })}

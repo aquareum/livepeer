@@ -65,6 +65,8 @@ import type {
   Payment,
   Runner,
   InstanceUpdates,
+  UpdateDesk,
+  UpdateProgress,
   RestartOutcome,
   RestartableProgram,
   ServerLog,
@@ -100,6 +102,8 @@ export const OPERATOR_DATA_SOURCES = {
   listRestartable: "live",
   restartProgram: "live",
   getUpdates: "live",
+  installUpdate: "live",
+  cancelUpdate: "live",
   listActors: "live",
   listAccessKeys: "live",
   getCostSummary: "live",
@@ -185,6 +189,10 @@ export interface OperatorClient {
   restartProgram(program: RestartableProgram): Promise<Sourced<RestartOutcome>>;
   /** Whether a newer version of the instance is ready, and where it is started. It starts nothing. */
   getUpdates(): Promise<Sourced<InstanceUpdates>>;
+  /** Asks the helper on the server to install the version `getUpdates` named. Refused for any other. */
+  installUpdate(version: string): Promise<Sourced<UpdateProgress>>;
+  /** Calls off an update that nothing was changed for yet. Null when it is too late to. */
+  cancelUpdate(): Promise<Sourced<UpdateProgress | null>>;
   listActors(): Promise<Sourced<KnownActor[]>>;
   setActorStatus(actorId: string, status: "active" | "paused"): Promise<Sourced<boolean>>;
   listAccessKeys(): Promise<Sourced<AccessKey[]>>;
@@ -312,7 +320,7 @@ export interface OperatorClientOptions {
   /** Starts the instance's own programs again. Left out, none can be. */
   restarts?: ServerRestarts | undefined;
   /** Compares what the instance runs with what is newest. Left out, it doesn't know. */
-  updates?: (() => Promise<InstanceUpdates>) | undefined;
+  updates?: UpdateDesk | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared"> | undefined;
   /** Where the instance keeps the addresses shared keys' apps are told at. */
@@ -626,11 +634,17 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       return { data: await options.restarts.restart(program), source: "live" };
     },
     async getUpdates() {
-      if (isMockOnly(options.env ?? process.env)) {
-        await latency(200, 400);
-        return mock<InstanceUpdates>({ by: "github", state: "ready", parts: ["engine"], follows: true, href: "https://github.com/" });
-      }
-      return { data: (await options.updates?.()) ?? { by: "host", state: "unknown", parts: [], follows: false }, source: "live" };
+      const sample = isMockOnly(options.env ?? process.env);
+      if (sample) await latency(200, 400);
+      return { data: (await options.updates?.read()) ?? { by: "host", state: "unknown", parts: [], follows: false }, source: sample ? "mock" : "live" };
+    },
+    async installUpdate(version) {
+      if (!options.updates?.install) throw new Error("This client can't install an update.");
+      return { data: await options.updates.install(version), source: isMockOnly(options.env ?? process.env) ? "mock" : "live" };
+    },
+    async cancelUpdate() {
+      if (!options.updates?.cancel) throw new Error("This client can't cancel an update.");
+      return { data: await options.updates.cancel(), source: isMockOnly(options.env ?? process.env) ? "mock" : "live" };
     },
     listActors: () => fromEngine(read.actors, mockActors),
     async setActorStatus(actorId, status) {

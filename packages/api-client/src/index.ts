@@ -52,7 +52,7 @@ import { cancelStoredGeneration, createStoredGeneration, generationOwner, latenc
 import { createLiveGenerations } from "./generation/live";
 import { mustBeSameRequest, referencedId } from "./generation/reference";
 import type { AppProfile } from "./generation/profiles";
-import { GenerationRefused, NO_BUDGET, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
+import { GenerationRefused, NO_BUDGET, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT, updatingNow } from "./generation/refusals";
 import type { ApiKeys } from "./api-keys";
 import type { LimitChange } from "./spending";
 import type { KeptPreferences } from "./preferences";
@@ -464,6 +464,8 @@ export interface ApiClientOptions {
   apiKeyId?: string | null;
   /** How many generations the account may have waiting or being made at once. `OPEN_GENERATIONS_LIMIT` when left out. */
   openLimit?: number;
+  /** Whether an update is about to restart everything, so that nothing new may start. */
+  updating?: (() => Promise<boolean>) | undefined;
   /** Whether the app behind the key wants to be told when a generation ends. */
   noticeWanted?: () => Promise<boolean>;
   /**
@@ -719,6 +721,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           account: mediaAccount ?? { userId: user.id, workspaceId },
           apiKeyId: options.apiKeyId ?? null,
           ...(options.openLimit ? { openLimit: options.openLimit } : {}),
+          updating: options.updating,
           ...(options.noticeWanted ? { noticeWanted: options.noticeWanted } : {}),
           store: options.generations,
           media,
@@ -1105,6 +1108,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return offered(mock(listedOnce(MOCK_OFFERINGS)));
     },
     async runCapability(app, request) {
+      if (await options.updating?.()) throw updatingNow();
       mustOffer(app);
       await mustSpend();
       // On the network a run is a real, paid job with the person's own key, and never answered with a sample.
@@ -1153,6 +1157,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       };
       const made = startedHere();
       if (made) return mock(made);
+      if (await options.updating?.()) throw updatingNow();
       mustOffer(request.app);
       // Checked against the caller's own library before anything is charged.
       const named = [request.first_frame, request.last_frame, request.source, ...(request.references ?? [])].some(Boolean);

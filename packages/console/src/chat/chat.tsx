@@ -9,6 +9,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { CHANGE, sentence } from "../components/alert-row";
+import { UpdateStanding, useUpdating } from "../components/install-update";
 import { Clock, When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 import { useChat, type ChangeAnswer, type ChatState } from "./chat-state";
@@ -240,8 +241,10 @@ function ChangeCard({ id, change, open, chat }: { id: string; change: ChangeOffe
   );
 }
 
-/** A newer version, and the way to where it is started. Nothing here starts it. */
-function UpdateCard({ update: { title, effect, href, command } }: { update: UpdateOffer }) {
+/** A newer version: the button that installs it where this server can, and otherwise the way to where it is started. */
+function UpdateCard({ update: { title, effect, href, command, version } }: { update: UpdateOffer }) {
+  const can = useOperatorCan();
+  const updating = useUpdating(null);
   const { copied, copy } = useCopied(command ?? "");
   return (
     <motion.section {...RISE} aria-label="An update" className="rounded-card border border-hairline bg-card p-4">
@@ -253,8 +256,11 @@ function UpdateCard({ update: { title, effect, href, command } }: { update: Upda
         </div>
       </div>
       {command ? <code className="mt-3 block rounded-[12px] bg-secondary px-3 py-2.5 font-mono text-[12px] leading-[18px] text-secondary-foreground [overflow-wrap:anywhere]">{command}</code> : null}
-      <div className="mt-4 flex justify-end max-md:[&>*]:flex-1">
-        {href ? (
+      {updating.progress || updating.error ? <div className="mt-4"><UpdateStanding updating={updating} /></div> : null}
+      <div className={cn("mt-4 flex justify-end max-md:[&>*]:flex-1", updating.progress && "hidden")}>
+        {version ? (
+          can("install_update") ? <Button variant="primary" disabled={updating.busy} onClick={() => updating.start(version)}>Update</Button> : <p className="text-[13px] text-muted-foreground">An owner can install it.</p>
+        ) : href ? (
           <Button variant="primary" asChild><a href={href} target="_blank" rel="noreferrer">Open GitHub<ArrowUpRight aria-hidden /></a></Button>
         ) : command ? (
           <Button variant="primary" onClick={copy}>{copied ? <><Check aria-hidden />Copied</> : <><Copy aria-hidden />Copy</>}</Button>

@@ -293,7 +293,7 @@ export interface Found {
   update?: UpdateOffer;
 }
 
-/** A newer version of a part of the instance. It is started somewhere else, so this only leads there. */
+/** A newer version of a part of the instance. */
 export interface UpdateOffer {
   title: string;
   effect: string;
@@ -301,6 +301,8 @@ export interface UpdateOffer {
   href?: string;
   /** What to paste on the server, where it is started there. */
   command?: string;
+  /** The version the button here installs, where the server has the helper that does it. */
+  version?: string;
 }
 
 /** What a picture or a video would be, and its price in words. */

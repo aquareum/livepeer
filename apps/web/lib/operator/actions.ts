@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES, PROPOSALS, buyerContact, madeInPublic, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, BuyerChecks, BuyerContact, EthQuote, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
+import type { KeyNoticesState, UpdateProgress, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, BuyerChecks, BuyerContact, EthQuote, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
 import type { SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
@@ -71,6 +71,23 @@ async function refundQuestion(id: string): Promise<AskAgain> {
 export const cancelJobAction = change("cancelJob", { doing: "Cancelling the job", done: "Job cancelled." }, async (id: string): Promise<CancelJobResult> => {
   try {
     return { ok: true, ...(await (await operatorApi("cancel_job")).cancelJob(id)).data };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});
+
+export const installUpdateAction = change("installUpdate", { doing: (version) => `Updating to ${version}`, done: (version) => `The update to ${version} has started.`, record: (version) => `Started the update to ${version}.` }, async (version: string): Promise<{ ok: true; progress: UpdateProgress } | { ok: false; error: string }> => {
+  try {
+    return { ok: true, progress: (await (await operatorApi("install_update")).installUpdate(version)).data };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});
+
+export const cancelUpdateAction = change("cancelUpdate", { doing: "Cancelling the update", done: "Update cancelled." }, async (): Promise<{ ok: true; progress: UpdateProgress } | { ok: false; error: string }> => {
+  try {
+    const { data: progress } = await (await operatorApi("install_update")).cancelUpdate();
+    return progress ? { ok: true, progress } : { ok: false, error: "It’s too late to cancel. The update is going in." };
   } catch (error) {
     return { ok: false, error: explain(error) };
   }

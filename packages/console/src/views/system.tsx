@@ -1,4 +1,4 @@
-import type { DataSource, EngineHealth, GenerationTally, OperatorAuditEntry } from "@livepeer/api-client";
+import type { DataSource, EngineHealth, GenerationTally, InstanceUpdates, OperatorAuditEntry } from "@livepeer/api-client";
 
 import { ago, count, size } from "../components/format";
 import { ConsolePage, Panel, Queue, Status } from "../components/parts";
@@ -7,6 +7,7 @@ import { When } from "../components/when";
 import { EngineKeysPanel, type EngineKeysProps } from "./engine-keys";
 import { OperatorPhonesPanel, type OperatorPhonesProps } from "./operator-phones";
 import { PhoneActivityPanel } from "./phone-activity";
+import { UpdatePanel } from "./update-panel";
 
 export interface SystemCheck {
   name: string;
@@ -21,6 +22,8 @@ export interface SystemViewProps {
   /** The instance's own part of generation. Null when it couldn't be read. */
   tally: GenerationTally | null;
   provider: { name: string; id: string };
+  /** Whether there is a newer version. Null when it couldn't be read. */
+  updates: InstanceUpdates | null;
   versions: { app: string; enginePinned: string; engineRunning: string | null };
   checks: SystemCheck[];
   dataSources: Array<{ name: string; source: DataSource; area: string }>;
@@ -35,10 +38,11 @@ export interface SystemViewProps {
   alerts: Array<{ to: string; detail: string }> | null;
 }
 
-export function SystemView({ health, healthError, tally, provider, versions, checks, dataSources, sources, phones, phoneActivity, engineKeys, alerts }: SystemViewProps) {
+export function SystemView({ health, healthError, tally, provider, updates, versions, checks, dataSources, sources, phones, phoneActivity, engineKeys, alerts }: SystemViewProps) {
   const passing = checks.filter((check) => check.ok).length;
   return (
-    <ConsolePage title="System" ask={["Is everything running well?", "Why did jobs fail this week?"]} description="Whether the instance, the engine and the payment provider are connected and healthy." sources={sources}>
+    <ConsolePage title="System" ask={["Is there an update?", "Why did jobs fail this week?"]} description="Whether the instance, the engine and the payment provider are connected and healthy." sources={sources}>
+      {updates ? <UpdatePanel updates={updates} /> : null}
       <div className="grid gap-6 @min-[776px]/page:grid-cols-2">
         <Panel title="Connections">
           <dl className="divide-y divide-hairline rounded-card border border-hairline bg-card text-[13px]">

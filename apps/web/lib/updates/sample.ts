@@ -1,0 +1,46 @@
+import "server-only";
+
+import type { InstanceUpdates, UpdateDesk, UpdateProgress } from "@livepeer/api-client";
+
+import release from "../../../../release.config.json";
+
+/** What each step of a sample update takes, in seconds from when it was asked for. */
+const STEPS: ReadonlyArray<{ until: number; state: UpdateProgress["state"]; making?: number }> = [
+  { until: 1, state: "asked" },
+  { until: 6, state: "building" },
+  { until: 10, state: "waiting", making: 2 },
+  { until: 13, state: "waiting", making: 1 },
+  { until: 18, state: "installing" },
+];
+const NEXT = "0.2.0";
+
+const held = globalThis as typeof globalThis & { livepeerSampleUpdate?: { version: string; asked: number } | null };
+
+const progress = (): UpdateProgress | null => {
+  const asked = held.livepeerSampleUpdate;
+  if (!asked) return null;
+  const since = (Date.now() - asked.asked) / 1000;
+  const step = STEPS.find(({ until }) => since < until);
+  return { version: asked.version, state: step?.state ?? "done", making: step?.making ?? 0, why: null, at: new Date(asked.asked).toISOString() };
+};
+
+const sampleRead = async (): Promise<InstanceUpdates> => {
+  const install = progress();
+  const done = install?.state === "done";
+  return { by: "helper", state: done ? "current" : "ready", parts: [], follows: false, version: done ? NEXT : release.version, ...(done ? {} : { next: NEXT }), notes: `https://github.com/${release.org}/${release.repo}/releases`, install };
+};
+
+/** An update on sample data: every step is shown, and nothing is installed. */
+export const sampleUpdates: Required<UpdateDesk> = {
+  read: sampleRead,
+  install: async (version) => {
+    held.livepeerSampleUpdate = { version, asked: Date.now() };
+    return progress() as UpdateProgress;
+  },
+  cancel: async () => {
+    const now = progress();
+    if (!now || now.state === "installing" || now.state === "done") return null;
+    held.livepeerSampleUpdate = null;
+    return { ...now, state: "cancelled" };
+  },
+};

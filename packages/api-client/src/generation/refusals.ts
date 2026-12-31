@@ -9,6 +9,9 @@ export class GenerationRefused extends Error {
   }
 }
 
+/** Said for the minute before an update restarts everything. It is a `busy`, since trying again shortly is what to do. */
+export const updatingNow = (): GenerationRefused => new GenerationRefused("busy", "An update is being installed, so nothing was started or charged. Try again in a few minutes.");
+
 /** Something this instance offers that nothing on the network can do right now. */
 export class NotAvailable extends Error {
   readonly app: string;
