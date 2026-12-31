@@ -705,7 +705,7 @@ describe("public API operations", () => {
       needs_input: true,
       available: false,
       input_app: null,
-      inputs: [{ role: "source", label: "Source video", accepts: ["video"], required: true }, { role: "reference", label: "Guide image", accepts: ["image"], required: false }],
+      inputs: [{ role: "source", label: "Video", accepts: ["video"], required: true }, { role: "reference", label: "Guide image", accepts: ["image"], required: false }],
     });
     expect(await run("quote_generation", { kind: "video", app: "text-to-video", duration_seconds: "10", resolution: "1080p" })).toEqual({ credits: 167, approximate: false, affordable: true });
     expect(await run("quote_generation", { kind: "image", app: "text-to-image" })).toEqual({ credits: 2, approximate: false, affordable: true });

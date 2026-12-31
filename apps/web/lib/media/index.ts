@@ -23,6 +23,7 @@ export const instanceMedia: MediaStore = {
   list: (account) => media().list(account),
   find: (id) => media().find(id),
   keepMade: (account, made) => media().keepMade(account, made),
+  clipOf: (id) => media().clipOf(id),
   urlFor: (id, forSeconds) => media().urlFor(id, forSeconds),
   remove: (account, id) => media().remove(account, id),
   forget: (userId) => media().forget(userId),

@@ -115,6 +115,9 @@ final class StudioModel {
     var app: String? { mode.map { draft.hasInput ? ($0.inputApp ?? $0.app) : $0.app } }
     var ready: Bool { mode?.available == true && draft.canGenerate && missing == nil && sending == nil && !generating }
 
+    /// The video or picture the draft changes.
+    private var source: String? { slots.firstIndex { $0.role == .source }.flatMap { input(at: $0)?.id } }
+
     func input(at index: Int) -> MediaItem? {
         let inputs = draft.inputs
         return inputs.indices.contains(index) ? inputs[index] : nil
@@ -126,6 +129,9 @@ final class StudioModel {
         var inputs = slots.indices.map { draft.inputs.indices.contains($0) ? draft.inputs[$0] : nil }
         guard inputs.indices.contains(index) else { return }
         inputs[index] = item
+        error = nil
+        // The last video's price isn't this one's.
+        if slots[index].role == .source { quoted = nil }
         draft.inputs = inputs
         self.draft = draft
     }
@@ -186,12 +192,25 @@ final class StudioModel {
     func requote() async {
         guard let app else { quoted = nil; return }
         let draft = self.draft
-        quoted = try? await api.quoteGeneration(kind: kind.rawValue, app: app, durationSeconds: draft.durationSeconds, resolution: draft.resolution)
+        // Changing a video costs by how long that video is.
+        let source = self.source
+        do {
+            quoted = try await api.quoteGeneration(kind: kind.rawValue, app: app, durationSeconds: draft.durationSeconds, resolution: draft.resolution, source: source)
+        } catch {
+            quoted = nil
+            // A video the model can't change is refused here, before it is paid for.
+            if source != nil, !Task.isCancelled { self.error = Self.words(for: error) }
+        }
     }
 
     /// Starts the draft, once per variant. Each result appears at once and renders in place.
     func generate() async -> Bool {
         guard ready, let app else { return false }
+        // What a change costs depends on the video, so it never starts before its price has been shown.
+        if source != nil, quoted == nil {
+            await requote()
+            return false
+        }
         generating = true
         error = nil
         defer { generating = false }

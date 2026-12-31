@@ -23,7 +23,8 @@ import {
 import { memoryStorage } from "@livepeer/storage/memory";
 
 import { UploadRefused, createMediaStore, memoryUploadRecords, type MediaStore, type StoredMedia } from "./media";
-import { resolveInputs } from "./generation-inputs";
+import { InputRefused, resolveInputs } from "./generation-inputs";
+import { clipProblem, type Clip } from "./clip";
 import { addGenerationToLibrary, addMediaToLibrary, deleteStoredMedia, listStoredMedia, matchesMedia, type MediaFilter } from "./mock/library";
 import { shared } from "./mock/shared";
 import {
@@ -46,9 +47,9 @@ import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
 import { deskFromWords } from "./mock/desk";
 import { memoryConversations, step, type AgentOptions, type AgentThought, type ConversationScope, type ConversationStore, type JobApps, type ScriptedStep, type Think } from "./mock/conversations";
-import { isSessionApp, sessionAppsServing } from "@livepeer/config/session-apps";
+import { clipRulesFor, isSessionApp, sessionAppsServing } from "@livepeer/config/session-apps";
 import type { Owner } from "./mock/shared";
-import { cancelStoredGeneration, createStoredGeneration, generationOwner, latency, listStoredGenerations, madeJobs, noteCapabilityRun, quoteCredits, readStoredGeneration } from "./mock/store";
+import { cancelStoredGeneration, createStoredGeneration, generationOwner, generationSeconds, latency, listStoredGenerations, madeJobs, noteCapabilityRun, quoteCredits, readStoredGeneration, sizedAs } from "./mock/store";
 import { createLiveGenerations } from "./generation/live";
 import { mustBeSameRequest, referencedId } from "./generation/reference";
 import type { AppProfile } from "./generation/profiles";
@@ -178,6 +179,7 @@ export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
 export { CHARACTER_LIMITS, CharacterRefused, MAX_CHARACTERS, MAX_PICTURES, allowedPictures, castPrompt, createCharacters, lookOf, memoryCharacterStore, pictureUrl, picturesOver, type CharacterChange, type CharacterPictures, type PictureFile, type CharacterRecord, type CharacterRefusal, type CharacterStore, type Characters, type CharactersOptions } from "./characters";
 export type { MediaFilter } from "./mock/library";
+export { clipProblem, measureClip, shapeOf, type Clip } from "./clip";
 export { APP_INPUTS, InputRefused, madeFrom, resolveInputs, stillFrom } from "./generation-inputs";
 export { createLiveGenerations, type LiveGenerations } from "./generation/live";
 export { appProfile, runnerProfile, type AppProfile } from "./generation/profiles";
@@ -662,7 +664,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     app: file.app,
     prompt: file.prompt,
     aspect: file.aspect,
-    duration_seconds: null,
+    duration_seconds: file.clip && Math.round(file.clip.seconds * 10) / 10,
     created_at: file.created_at,
     // The instance's own address for the file, which answers with a short-lived one on storage.
     image: file.kind === "image" ? `/api/media/${file.id}` : null,
@@ -695,6 +697,26 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (files.length === 0) return [];
     const names = await memberNames();
     return files.map((file) => uploaded(file, names.get(file.added_by) ?? null));
+  };
+  /**
+   * How long the video a request changes is, once it is known that its model takes it. A model refuses one that is
+   * too long or too large only after it has been paid, so it is measured here, before anything is priced or started.
+   * Undefined for a request that says its own length.
+   */
+  const lengthOfSource = async (request: GenerationRequest): Promise<number | undefined> => {
+    if (!clipRulesFor(request.app)) return undefined;
+    if (!request.source) throw new InputRefused("input_required", "Add the video to change. What it costs depends on how long it is.");
+    const id = /^\/api\/media\/([\w-]+)$/.exec(request.source)?.[1] ?? request.source;
+    const own = (await uploads()).find((item) => item.id === id);
+    const item = own ?? (onTheNetwork ? undefined : listStoredMedia({}, workspaceId).find((entry) => entry.id === id));
+    if (!item) throw new InputRefused("input_not_found", "The source isn't in your library. Add the video there first, so it can be measured, then choose it.");
+    if (item.kind !== "video") throw new InputRefused("input_wrong_kind", `The source has to be a video. “${item.title}” isn't.`);
+    const file = own ? await media.find(id) : null;
+    // A sample has no file: it is as long as it says, and an ordinary size.
+    const clip: Clip | null = own ? await media.clipOf(id) : { seconds: item.duration_seconds ?? 5, width: 1280, height: 720, fps: 24 };
+    const problem = clipProblem(request.app, clip, file?.size_bytes);
+    if (problem || !clip) throw new InputRefused("input_unsuitable", problem ?? "That video can’t be used.");
+    return clip.seconds;
   };
   /** The uploads a message attaches, which the mock agent can't look up for itself. */
   const attachedUploads = async (input: SendMessageInput): Promise<MediaItem[]> => (input.attachment_ids?.length ? (await uploads()).filter((item) => input.attachment_ids?.includes(item.id)) : []);
@@ -928,7 +950,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     };
   };
   /** A sample generation at this instance's own prices. One that cost nothing still does. */
-  const priced = (generation: Generation): Generation => (generation.credits_charged === 0 ? generation : { ...generation, credits_charged: quoteCredits(generation.request, pricing) });
+  const priced = (generation: Generation): Generation => (generation.credits_charged === 0 ? generation : { ...generation, credits_charged: quoteCredits(sizedAs(generation.request, generationSeconds(generation.id)), pricing) });
   const creditsOf = async (id: string): Promise<number> => {
     const allocation = await provider.budgets.getAllocation(id);
     return allocation ? balanceInCredits(allocation, pricing) : 0;
@@ -1159,14 +1181,15 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // Checked against the caller's own library before anything is charged.
       const named = [request.first_frame, request.last_frame, request.source, ...(request.references ?? [])].some(Boolean);
       const inputs = resolveInputs(request, named ? [...(await uploads()), ...(onTheNetwork ? [] : listStoredMedia({}, workspaceId))] : []);
+      const seconds = await lengthOfSource(request);
       await mustSpend();
-      if (live) return { data: await live.create(request, inputs, operationRef), source: "live" };
+      if (live) return { data: await live.create(request, inputs, operationRef, seconds), source: "live" };
       if (onTheNetwork) mustBeAble(request.app);
       const openLimit = options.openLimit ?? OPEN_GENERATIONS_LIMIT;
       if (generationsHere({ open: true }).length >= openLimit) {
         throw new GenerationRefused("too_many_in_progress", `${openLimit} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }
-      const credits = quoteCredits(request, pricing);
+      const credits = quoteCredits(sizedAs(request, seconds), pricing);
       // An account with no allocation at all is the engine's to refuse; one that is short is told the price.
       const allocation = await provider.budgets.getAllocation(accountId);
       if (allocation && balanceInCredits(allocation, pricing) < credits) {
@@ -1174,7 +1197,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
       await latency(240, 480);
       // Looked for again: the same reference may have arrived twice at once.
-      return mock(startedHere() ?? priced(createStoredGeneration(request, 0, owner, inputs, user.id, mockId)));
+      return mock(startedHere() ?? priced(createStoredGeneration(request, 0, owner, inputs, user.id, mockId, seconds)));
     },
     async getGeneration(id) {
       const real = live ? await live.get(id) : null;
@@ -1205,9 +1228,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     async quoteGeneration(request) {
       mustOffer(request.app);
+      const seconds = await lengthOfSource(request);
       // A guest is told the price too, and that nothing covers it.
-      if (network) return { data: await network.quote(request), source: "live" };
-      const credits = quoteCredits(request, pricing);
+      if (network) return { data: await network.quote(request, seconds), source: "live" };
+      const credits = quoteCredits(sizedAs(request, seconds), pricing);
       const allocation = await provider.budgets.getAllocation(accountId);
       return mock({ credits, approximate: false, affordable: !allocation || balanceInCredits(allocation, pricing) >= credits });
     },

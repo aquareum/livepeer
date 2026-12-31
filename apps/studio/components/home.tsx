@@ -46,7 +46,7 @@ async function sendsItself({ value, pressed }: { value: Draft; pressed: boolean 
   const app = value.app ?? offerings.find(({ app: name }) => name === "text-to-video")?.app;
   if (!pressed || !app) return false;
   const quote = await quoteGenerationAction({ kind: "video", app, prompt: value.prompt, aspect: value.aspect, duration_seconds: value.durationSeconds, resolution: null });
-  return quote?.affordable ?? false;
+  return quote !== null && "affordable" in quote && quote.affordable;
 }
 
 export function Home({ signedIn, signIn, signInFor, characters, deviceAccount, memory, backdrop, ...props }: HomeProps) {

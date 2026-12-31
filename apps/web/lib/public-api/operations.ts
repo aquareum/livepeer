@@ -912,12 +912,12 @@ export const OPERATIONS: Operation[] = [
   { name: "list_studio_mediums", description: "List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions.", method: "GET", path: "/studio", output: ["StudioMedium"], public: true, input: object({}), run: async ({ studioMediums }) => studioMediums() },
   {
     name: "quote_generation",
-    description: "What one result of a generation would cost, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
+    description: "What one result of a generation would cost, before starting it, and whether the balance covers it. To change a video, send its library id as source: the price depends on how long it is, and one the model can't take is refused here with why. `approximate` marks a price that depends on how long the job takes.",
     method: "GET",
     path: "/generations/quote",
     output: "Quote",
     public: true,
-    input: object({ kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use"), duration_seconds: { type: ["number", "null"] }, resolution: { enum: [...VIDEO_RESOLUTIONS, null] } }, ["kind", "app"]),
+    input: object({ kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use"), duration_seconds: { type: ["number", "null"] }, resolution: { enum: [...VIDEO_RESOLUTIONS, null] }, source: text("Library id of the video to change, for a capability that changes one") }, ["kind", "app"]),
     run: async ({ client }, input) =>
       (
         await client.quoteGeneration({
@@ -927,12 +927,15 @@ export const OPERATIONS: Operation[] = [
           aspect: "16:9",
           duration_seconds: input.duration_seconds === undefined || input.duration_seconds === null || input.duration_seconds === "" ? null : Number(input.duration_seconds),
           resolution: VIDEO_RESOLUTIONS.find((resolution) => resolution === input.resolution) ?? null,
+          ...(typeof input.source === "string" && input.source ? { source: input.source } : {}),
+        }).catch((cause: unknown) => {
+          throw generationError(cause);
         })
       ).data,
   },
   {
     name: "create_generation",
-    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when as many as the account may have are already in flight (four for a person, more for a shared key); nothing is charged for a refusal. Send your own operation_ref to make a retry safe: the same one starts, and charges for, one generation. A capability that works from an input takes it as a library item id (from search_library, or a finished generation's media_id): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
+    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when as many as the account may have are already in flight (four for a person, more for a shared key); nothing is charged for a refusal. Send your own operation_ref to make a retry safe: the same one starts, and charges for, one generation. A capability that works from an input takes it as a library item id (from search_library, or a finished generation's media_id): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference. A model that changes a video keeps its length, and list_studio_mediums says how long it may be and whether a reference is needed. A video it can't take is refused with input_unsuitable before anything is charged.",
     method: "POST",
     path: "/generations",
     output: "Generation",

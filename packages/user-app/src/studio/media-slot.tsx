@@ -111,7 +111,10 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, 
           aria-label={value ? `${label}: ${value.title}. Press to replace.` : `Add ${name}${slot.required ? ", needed to generate" : ""}`}
           className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-muted-foreground transition-colors group-hover:text-foreground"
         >
-          {value?.image ? (
+          {value?.video && !value.image ? (
+            // eslint-disable-next-line jsx-a11y/media-has-caption -- only its opening frame, as a picture of it
+            <video src={`${value.video}#t=0.1`} muted playsInline preload="metadata" tabIndex={-1} aria-hidden className="absolute inset-0 size-full object-cover" />
+          ) : value?.image ? (
             // eslint-disable-next-line @next/next/no-img-element -- a library still; the slot reserves its size
             <img src={value.image} alt="" className="absolute inset-0 size-full object-cover" />
           ) : value ? (
@@ -127,6 +130,7 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, 
           )}
         </button>
       )}
+      {value?.seconds ? <span aria-hidden className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium tabular-nums text-white backdrop-blur-md">{value.seconds}{"\u00a0"}s</span> : null}
       {value || failed ? (
         <button
           type="button"

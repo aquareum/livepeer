@@ -65,7 +65,7 @@ describe("/skill.md", () => {
     // Typed, so a new code doesn't compile until it is here, and then has to be in the skill.
     const refused: Record<GenerationRefused["code"] | InputRefused["code"], true> = {
       insufficient_credits: true, account_paused: true, too_many_in_progress: true, busy: true, already_started: true, not_yours: true, operation_ref_conflict: true,
-      input_required: true, input_not_allowed: true, input_wrong_kind: true, input_not_found: true,
+      input_required: true, input_not_allowed: true, input_wrong_kind: true, input_not_found: true, input_unsuitable: true,
     };
     const failed: Record<NonNullable<Generation["failure"]>["code"], true> = {
       failed: true, no_capacity: true, not_available: true, result_lost: true, result_too_large: true, outcome_unknown: true, insufficient_credits: true, account_paused: true, cancelled: true,

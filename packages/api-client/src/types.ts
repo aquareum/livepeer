@@ -1267,6 +1267,8 @@ export interface StudioMode {
   inputs: StudioSlot[];
   /** The capability a draft runs once it has an input, when that isn't `app`. Null otherwise. */
   input_app: string | null;
+  /** Everything on offer that this mode can run. `app` is the first that needs no input. */
+  models: StudioModel[];
   /** The mode only makes sense with an input (a source to edit, references to follow). */
   needs_input: boolean;
 }
@@ -1278,6 +1280,16 @@ export interface StudioSlot {
   accepts: Array<"image" | "video">;
   /** Generate stays off until this one is filled. */
   required: boolean;
+}
+
+/** One model a studio mode can run: what it does, what it is given, and for one that changes a video, how long that may be. */
+export interface StudioModel {
+  app: string;
+  name: string;
+  description: string;
+  inputs: StudioSlot[];
+  /** The shortest and longest video it changes. What it makes is as long as that video. Null for one that doesn't change a video, or doesn't say. */
+  clip_seconds: { min: number; max: number } | null;
 }
 
 /** A studio medium as the interface shows it: its modes, its settings and what its empty stage says. */

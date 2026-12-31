@@ -786,6 +786,37 @@ What a generation that failed is called is not known, so any other state is read
 - **Not built.** A shot from a picture or a character in chat. Create has both. The mock
   agent does not ask before a video, since it spends nothing.
 
+## 18. Changing a video someone already has
+
+31 December 2026. Create's Edit mode was there from the start, with nothing on the network behind it. Two of the control
+center's models now are:
+
+| Model | What it does | Takes | Sold at |
+|---|---|---|---|
+| HappyWan Edit, `storyboard/fal-happywan-edit` | Restyles a video, or changes one thing in it | A video of 2 to 30 seconds, words, and a guide picture if wanted | 480p 3 s $0.15, 11 s $0.55; 720p 3 s $0.30, 13 s $1.30; 1080p 5 s $1.00, 30 s $6.00 |
+| MiniMax H3 Recast, `storyboard/fal-h3-max-recast` | Puts someone else in a video | A video of 5 to 15 seconds and one to four photos; words are optional | 768p 5 s $1.50; 1080p 5 s $2.25, 8 s $3.60, 15 s $6.75 |
+
+Sizes and prices are what the network listed that day, not all of them. Both models keep the video's length, movement and
+sound, as their hosts describe them.
+
+- **The video is measured before it is priced.** A model of this kind is paid for by the length of the video it is given,
+  and its runner says 413 to one that is worth more than was paid, after payment. So `measureClip` reads the length, size
+  and frame rate from the file's own description (an MP4 or MOV's `moov`), wherever it is in the file, without reading the
+  rest. It is kept in `media_files.clip`. `clipProblem` holds it against the model's limits. The price and the start ask the
+  same question, so neither says yes to what the other refuses.
+- **A WebM can't be measured**, so it can't be changed. The refusal says to use an MP4 or MOV.
+- **A made video is a little over its length.** "5 seconds" is 5.04, so it is charged at the next size up: 13 seconds at
+  720p for HappyWan. Nothing is rounded down, since we don't know that a runner would.
+- **Limits are in `SESSION_APPS`, as `clip`.** They come from other companies that resell the models
+  ([Runware](https://runware.ai/docs/models/alibaba-happywan/guides/editing-video),
+  [Atlas Cloud](https://www.atlascloud.ai/models/alibaba/happywan/video-edit),
+  [Picsart](https://picsart.com/api-platform/models/minimax-h3-max-recast)), taking the stricter where they differ, and never
+  past the longest the network sells. fal's own pages haven't been checked.
+- **Left out.** Muse Video 2 takes a video too, but how its length setting relates to the video isn't known. In fal's format
+  (`docs/switching-from-fal.md`) neither model is offered, since a file given by address isn't in the library to be measured.
+- **Not proven yet.** No paid run of either has been made, so it isn't known that a runner counts seconds as we do.
+- **Next.** Trimming a video that is too long, in Create.
+
 ## Sources
 
 - The engine's `docs/contracts/engine.md` (async jobs, results, cancel, polling, failures),

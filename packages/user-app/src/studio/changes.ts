@@ -1,7 +1,7 @@
 import type { Generation, GenerationRequest, Offering } from "@livepeer/api-client/types";
 
 import type { Footage } from "../media/film";
-import { MEDIUMS, offeringsFor, studioModes, type Medium } from "./mediums";
+import { MEDIUMS, offeringsFor, onModel, studioModes, type Medium } from "./mediums";
 
 /** What a finished shot can be asked for next, one press each. */
 export const CHANGES = ["Make it night", "Let it snow", "Black and white, like old film"] as const;
@@ -16,7 +16,7 @@ export function changerOf(medium: Medium, offerings: ReadonlyArray<Offering>, wi
 export function changeRequest(shot: Generation, app: string, words: string): GenerationRequest | null {
   if (!shot.media_id) return null;
   const { kind, aspect, duration_seconds, resolution } = shot.request;
-  return { kind, app, prompt: words.trim().slice(0, MEDIUMS[kind].promptLimit), aspect, duration_seconds, resolution, source: shot.media_id };
+  return { ...onModel({ kind, app: shot.request.app, prompt: "", aspect, duration_seconds, resolution }, app), prompt: words.trim().slice(0, MEDIUMS[kind].promptLimit), aspect, duration_seconds, resolution, source: shot.media_id };
 }
 
 const sourceOf = (shot: Generation) => shot.inputs.find(({ role }) => role === "source");

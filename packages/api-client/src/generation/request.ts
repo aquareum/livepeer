@@ -1,4 +1,4 @@
-import { VIDEO_RESOLUTIONS, resolutionsFor, shapesFor, usualResolution } from "@livepeer/config/session-apps";
+import { VIDEO_RESOLUTIONS, clipRulesFor, resolutionsFor, shapesFor, usualResolution } from "@livepeer/config/session-apps";
 
 import type { GenerationRequest } from "../types";
 
@@ -21,7 +21,8 @@ export function generationRequestFrom(kind: GenerationRequest["kind"], app: stri
     app,
     prompt: text(input.prompt),
     aspect: shapesFor(app, ASPECTS).find((aspect) => aspect === input.aspect) ?? "16:9",
-    duration_seconds: typeof input.duration_seconds === "number" ? input.duration_seconds : kind === "image" ? null : 5,
+    // One that changes a video makes it as long as that video, whatever length is sent.
+    duration_seconds: clipRulesFor(app) ? null : typeof input.duration_seconds === "number" ? input.duration_seconds : kind === "image" ? null : 5,
     resolution: kind === "video" ? videoResolution(app, input.resolution) : null,
     ...(input.negative_prompt ? { negative_prompt: text(input.negative_prompt) } : {}),
     ...(input.first_frame ? { first_frame: text(input.first_frame) } : {}),

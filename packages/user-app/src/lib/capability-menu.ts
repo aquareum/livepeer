@@ -1,6 +1,6 @@
 import { makes, modelGroup, modelWords, sizeWords } from "@livepeer/api-client/makes";
 import type { AgentModel, AppModel, Offering } from "@livepeer/api-client/types";
-import { SESSION_APPS, capabilityOf, isSessionApp, listedApp } from "@livepeer/config/session-apps";
+import { SESSION_APPS, capabilityOf, doesOf, isSessionApp, listedApp } from "@livepeer/config/session-apps";
 
 /**
  * How discovered apps read in menus. Discovery gives only an app name, so names and descriptions are
@@ -24,7 +24,7 @@ export interface MenuEntry {
 const KNOWN: Record<string, { name: string; description: string }> = {
   "text-to-video": { name: "Text to video", description: "A shot from a description" },
   "image-to-video": { name: "Image to video", description: "Brings a still image to life" },
-  "video-to-video": { name: "Video to video", description: "Restyles footage you already have" },
+  "video-to-video": { name: "Video to video", description: "Changes a video you already have" },
   "text-to-image": { name: "Text to image", description: "A still from a description" },
   "image-edit": { name: "Image edit", description: "Changes part of an image and keeps the rest" },
   "image-to-3d": { name: "Image to 3D", description: "A 3D model from a single image" },
@@ -131,7 +131,7 @@ export function workLabel(listed: string, model?: AppModel): string {
 export function capabilityEntry(offering: Offering, model?: AppModel): MenuEntry {
   const known = KNOWN[capabilityOf(offering.app)] ?? KNOWN[lastSegment(offering.app)];
   const role = model ? MODEL_ROLES[modelLabel(model.model).toLowerCase()] : undefined;
-  const description = role?.description ?? known?.description ?? fallbackDescription(offering.app);
+  const description = role?.description ?? doesOf(offering.app) ?? known?.description ?? fallbackDescription(offering.app);
   return {
     app: offering.app,
     name: appName(offering.app, model),

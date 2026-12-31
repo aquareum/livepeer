@@ -2451,6 +2451,8 @@ data class StudioMode(
     @SerialName("inputs") val inputs: List<StudioSlot>,
     /** The capability a draft runs once it has an input, when that isn't `app`. Null otherwise. */
     @SerialName("input_app") val inputApp: String? = null,
+    /** Everything on offer that this mode can run. `app` is the first that needs no input. */
+    @SerialName("models") val models: List<StudioModel>,
     /** The mode only makes sense with an input (a source to edit, references to follow). */
     @SerialName("needs_input") val needsInput: Boolean,
 )
@@ -2478,6 +2480,23 @@ data class StudioSlot(
     @SerialName("accepts") val accepts: List<StudioSlotAccepts>,
     /** Generate stays off until this one is filled. */
     @SerialName("required") val required: Boolean,
+)
+
+@Serializable
+data class StudioModelClipSeconds(
+    @SerialName("min") val min: Double,
+    @SerialName("max") val max: Double,
+)
+
+/** One model a studio mode can run: what it does, what it is given, and for one that changes a video, how long that may be. */
+@Serializable
+data class StudioModel(
+    @SerialName("app") val app: String,
+    @SerialName("name") val name: String,
+    @SerialName("description") val description: String,
+    @SerialName("inputs") val inputs: List<StudioSlot>,
+    /** The shortest and longest video it changes. What it makes is as long as that video. Null for one that doesn't change a video, or doesn't say. */
+    @SerialName("clip_seconds") val clipSeconds: StudioModelClipSeconds? = null,
 )
 
 /** Leave to send one file: where to send its bytes, how, and until when. */

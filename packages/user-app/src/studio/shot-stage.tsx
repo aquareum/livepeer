@@ -35,7 +35,7 @@ export interface ShotStageProps {
   /** Looks at one of several by itself. */
   onChoose: (shot: Generation) => void;
   /** How a finished one is changed: what it costs, and asking for it. Absent when nothing here can. */
-  change?: { quote: (shot: Generation) => Promise<Quote | null>; make: (shot: Generation, words: string) => Promise<void> } | undefined;
+  change?: { quote: (shot: Generation) => Promise<Quote | { refused: string } | null>; make: (shot: Generation, words: string) => Promise<void> } | undefined;
   reporting?: ResultReporting | undefined;
 }
 

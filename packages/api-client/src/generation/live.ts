@@ -51,13 +51,14 @@ export interface LiveGenerationsOptions {
 /** Generations that are real jobs: each is the person's own, paid from their allocation, and copied into their library. */
 export interface LiveGenerations {
   /** Started once per `operationRef`, when one is given: a repeat answers with the first. */
-  create(request: GenerationRequest, inputs: GenerationInput[], operationRef?: string): Promise<Generation>;
+  /** `seconds` is how long the result will be where the request can't say: as long as the video it changes. */
+  create(request: GenerationRequest, inputs: GenerationInput[], operationRef?: string, seconds?: number): Promise<Generation>;
   /** What this account already started under a reference. Null when nothing was, and refused when it was something else. */
   startedAs(operationRef: string, request: GenerationRequest): Promise<Generation | null>;
   get(id: string): Promise<Generation | null>;
   list(filter?: GenerationFilter): Promise<Generation[]>;
   cancel(id: string): Promise<Generation | null>;
-  quote(request: GenerationRequest): Promise<Quote>;
+  quote(request: GenerationRequest, seconds?: number): Promise<Quote>;
 }
 
 const token = (): string => globalThis.crypto.randomUUID().replace(/-/g, "");
@@ -94,6 +95,8 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   let read: Promise<Offering[]> | null = null;
   /** The network's offering a request goes to, which for a model sold by size is the cheapest that covers it. */
   const offering = async ({ app, resolution, duration_seconds: seconds }: Pick<GenerationRequest, "app" | "resolution" | "duration_seconds">): Promise<Offering | undefined> => offeringFor(app, { resolution, seconds }, await (read ??= options.offerings()));
+
+  const sized = (request: GenerationRequest, seconds?: number): GenerationRequest => (seconds === undefined ? request : { ...request, duration_seconds: seconds });
 
   /** What leaves the balance: the engine debits the wholesale price, so that is what is quoted (G5). */
   const credits = (usd: number): number => debitedCredits(usd, pricing);
@@ -214,7 +217,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
         const id = media_id ?? (given ? fileAt(given) : null);
         const signed = id ? await options.media.urlFor(id, SESSION_FOR_S + 60) : given;
         const url = callable(signed?.startsWith("/") ? `${(await options.origin?.()) ?? ""}${signed}` : signed);
-        if (!url) throw new NotAvailable(app, id && signed ? "This instance can’t be reached from the internet, so a model can’t be given your picture. Nothing was started." : "That picture can’t be given to a model. Choose one from your library. Nothing was started.");
+        if (!url) throw new NotAvailable(app, id && signed ? "This instance can’t be reached from the internet, so a model can’t be given your file. Nothing was started." : "That file can’t be given to a model. Choose one from your library. Nothing was started.");
         return { role, url: url.href };
       }),
     );
@@ -225,8 +228,8 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       return record ? again(record, request) : null;
     },
 
-    async create(request, inputs, operationRef) {
-      const [profile, from] = await Promise.all([options.profileFor(request.app), offering(request)]);
+    async create(request, inputs, operationRef, seconds) {
+      const [profile, from] = await Promise.all([options.profileFor(request.app), offering(sized(request, seconds))]);
       if (!from) throw await unoffered(request);
       const quoted = await price(request.app, from);
       if (!profile || profile.profile.kind !== request.kind || (inputs.length > 0 && !profile.profile.session)) throw new NotAvailable(request.app, "That can’t be made here yet.");
@@ -305,8 +308,8 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       }
     },
 
-    async quote(request) {
-      const from = await offering(request);
+    async quote(request, seconds) {
+      const from = await offering(sized(request, seconds));
       if (!from) throw await unoffered(request);
       const quoted = await price(request.app, from);
       if (!quoted) throw new NotAvailable(request.app, "Nobody is saying what this costs right now.");

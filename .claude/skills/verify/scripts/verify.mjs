@@ -370,6 +370,30 @@ const FLOWS = [
     },
   },
   {
+    name: "Create prices a change to a video by its length, and refuses one the model can't take",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio/create/video`);
+      await page.getByText("Edit", { exact: true }).first().click();
+      await page.getByRole("button", { name: "Restyle it" }).waitFor();
+      await page.getByRole("button", { name: /^Add video/ }).waitFor();
+      const file = page.locator('input[type="file"][accept^="video"]');
+      // A file that says nothing of its length can't be priced.
+      await file.setInputFiles({ name: "clip.webm", mimeType: "video/webm", buffer: Buffer.from("not measured") });
+      await page.getByText("Use an MP4 or MOV file.").waitFor({ timeout: 45_000 });
+      if (await page.getByRole("button", { name: /^Generate/ }).isEnabled()) throw new Error("Generate is on for a video that can't be priced");
+      await page.getByRole("button", { name: "Remove video" }).click();
+      await file.setInputFiles("apps/web/public/samples/fox.mp4");
+      await page.getByRole("button", { name: /^Video: fox/ }).waitFor({ timeout: 45_000 });
+      await page.getByRole("button", { name: "Swap the person" }).click();
+      await page.getByText("Add a photo of the new person to generate.").waitFor();
+      await page.getByRole("button", { name: "Restyle it" }).click();
+      await page.keyboard.type("a watercolour");
+      await page.getByRole("button", { name: /^Generate.*\d/ }).click({ timeout: 20_000 });
+      await page.getByText("In your library", { exact: true }).waitFor({ timeout: 45_000 });
+    },
+  },
+  {
     name: "Create changes a picture, and shows it beside the one before",
     role: "user",
     async run(page) {

@@ -1,7 +1,8 @@
 "use client";
 
 import type { AppModel, GenerationRequest, Offering } from "@livepeer/api-client/types";
-import { lengthsFor, resolutionsFor, shapesFor } from "@livepeer/config/session-apps";
+import { inputsOf } from "@livepeer/api-client/generation-inputs";
+import { clipRulesFor, lengthsFor, resolutionsFor, shapesFor } from "@livepeer/config/session-apps";
 import { Button, Chip, EASE_OUT_EXPO, Popover, PopoverContent, PopoverTrigger, RollingNumber, Segmented, SurfacePart, cn } from "@livepeer/ui";
 import { SlidersHorizontal, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -12,7 +13,7 @@ import { useLink } from "../shell/link";
 import { land } from "./flight";
 import { Frame } from "./frame";
 import { MediaSlot, type SlotSources } from "./media-slot";
-import { choicesFor, inputAppFor, onModel, slotsFor, type MediumSpec, type ModeSpec, type SlotInput } from "./mediums";
+import { choicesFor, inputAppFor, onModel, slotsFor, type MediumSpec, type ModeSpec, type SlotInput, type SlotSpec } from "./mediums";
 import { ShapeMark } from "./shape-mark";
 
 export interface Draft {
@@ -86,11 +87,27 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
     const has = inputs.some(Boolean);
     // A frame moves the draft to what can start from one; taking the last away moves it back.
     const app = !inputApp || has === filled ? request.app : has ? inputApp : (choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp);
-    onChange({ ...draft, inputs, request: onModel(request, app) });
+    // A changed video keeps the shape of the one it is made from.
+    const aspect = slots[index]?.role === "source" ? value?.aspect : undefined;
+    onChange({ ...draft, inputs, request: { ...onModel(request, app), ...(aspect ? { aspect } : {}) } });
+  };
+  // A file lands some time after it was chosen: it joins the draft as it is by then, and not as it was.
+  const latest = useRef({ slots, setInput });
+  latest.current = { slots, setInput };
+  const arrive = (index: number, { role, accepts }: SlotSpec, value: SlotInput | null) => {
+    const now = latest.current.slots[index];
+    if (now?.role === role && now.accepts.join() === accepts.join()) latest.current.setInput(index, value);
   };
 
   const castAt = slots.findIndex((_, at) => draft.inputs[at]?.who);
   const cast = draft.inputs[castAt];
+  const changes = clipRulesFor(request.app) !== null;
+  const swaps = inputsOf(request.app).referenceNeeded === true;
+  const starters = (mode.starters ?? []).flatMap((starter) => {
+    const app = available.find((offering) => (inputsOf(offering.app).referenceNeeded === true) === (starter.needsReference === true))?.app;
+    return app ? [{ ...starter, app }] : [];
+  });
+  const prompt = useRef<HTMLTextAreaElement>(null);
 
   return (
     <>
@@ -112,7 +129,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
                 className="flex gap-2"
               >
                 {slots.map((slot, index) => (
-                  <MediaSlot key={`${slot.label}-${index}`} slot={slot} value={draft.inputs[index] ?? null} onChange={(value) => setInput(index, value)} onSending={onSending} sources={sources} onGuest={onGuest} />
+                  <MediaSlot key={`${slot.label}-${index}`} slot={slot} value={draft.inputs[index] ?? null} onChange={(value) => arrive(index, slot, value)} onSending={onSending} sources={sources} onGuest={onGuest} />
                 ))}
               </motion.div>
             ) : null}
@@ -120,15 +137,37 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
           <div className="flex gap-3.5">
           {cast?.image ? <Cast image={cast.image} name={cast.title} /> : null}
           <textarea
+            ref={prompt}
             value={request.prompt}
             maxLength={spec.promptLimit}
             onChange={(event) => set({ prompt: event.target.value })}
             aria-label="Prompt"
-            placeholder={cast ? `What happens to ${cast.title}?` : slots.length > 0 ? mode.placeholder : (mode.wordsPlaceholder ?? mode.placeholder)}
+            placeholder={cast ? `What happens to ${cast.title}?` : swaps ? "Say who to swap, or leave this empty to swap the main person…" : slots.length > 0 ? mode.placeholder : (mode.wordsPlaceholder ?? mode.placeholder)}
             rows={3}
             className="block field-sizing-content max-h-[336px] min-h-[84px] w-full min-w-0 resize-none bg-transparent text-[20px] font-medium leading-7 tracking-[-0.014em] text-foreground outline-none placeholder:text-subtle-foreground"
           />
           </div>
+          {starters.length > 1 && !request.prompt ? (
+            <div role="group" aria-label="Ways to change it" className="flex flex-wrap gap-1.5">
+              {starters.map(({ label, words = "", app, needsReference = false }) => (
+                <Chip
+                  key={label}
+                  className={cn("h-9 px-3.5 text-[13px]", needsReference && swaps ? "bg-foreground text-background hover:bg-foreground hover:text-background" : "bg-muted text-foreground")}
+                  aria-pressed={needsReference && swaps}
+                  onClick={() => {
+                    onChange({ ...draft, request: { ...onModel(request, app), prompt: words } });
+                    // The words end where the person goes on.
+                    requestAnimationFrame(() => {
+                      prompt.current?.focus();
+                      prompt.current?.setSelectionRange(words.length, words.length);
+                    });
+                  }}
+                >
+                  {label}
+                </Chip>
+              ))}
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-1.5">
             {cast ? (
               <Chip className={SETTING} onClick={() => setInput(castAt, null)}><X />Without {cast.title}</Chip>
@@ -137,7 +176,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
               <Button asChild variant="ghost" className={SETTING}><Link href="/studio/characters"><Users />Add a character</Link></Button>
             ) : null}
             {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={(app) => onChange({ ...draft, request: onModel(request, app) })} className={cn(SETTING, "pr-2.5")} /> : null}
-            {spec.aspects ? (
+            {spec.aspects && !changes ? (
               <Setting name={`Aspect ratio ${request.aspect}`} options={shapesFor(request.app, spec.aspects)} value={request.aspect} onChange={(aspect) => set({ aspect })}>
                 <ShapeMark shape={request.aspect} />
                 <span className="tabular-nums">{request.aspect}</span>

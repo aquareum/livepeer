@@ -71,12 +71,15 @@ struct StudioView: View {
         let mode: String
         /// The capability changes when a draft that works from words gets an input.
         let hasInput: Bool
+        /// Changing a video costs by how long it is, so another video is another price.
+        let inputs: [String?]
         let duration: Double?
         let resolution: String?
         init(kind: MediaKind, draft: StudioDraft) {
             self.kind = kind
             mode = draft.mode
             hasInput = draft.hasInput
+            inputs = draft.inputs.map { $0?.id }
             duration = draft.durationSeconds
             resolution = draft.resolution
         }

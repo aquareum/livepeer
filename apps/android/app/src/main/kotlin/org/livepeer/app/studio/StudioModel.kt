@@ -89,6 +89,8 @@ data class StudioState(
 
     /** The current mode's slots. One whose purpose this build doesn't know is left out. */
     val slots: List<StudioSlot> get() = mode?.inputs.orEmpty().filter { it.role != GenerationInputRole.Unknown }
+    /** The video or picture the draft changes. */
+    val source: String? get() = slots.indexOfFirst { it.role == GenerationInputRole.Source }.takeIf { it >= 0 }?.let { draft.inputs.getOrNull(it)?.id }
     /** The first slot Generate is waiting for. */
     val missing: StudioSlot? get() = slots.withIndex().firstOrNull { (index, slot) -> slot.required && draft.inputs.getOrNull(index) == null }?.value
     /** The capability the draft runs: once it has an input, the one that can take it. */
@@ -98,6 +100,9 @@ data class StudioState(
     /** The draft with a slot filled, or emptied with null. */
     fun withInput(index: Int, item: MediaItem?): StudioDraft =
         if (index !in slots.indices) draft else draft.copy(inputs = slots.indices.map { if (it == index) item else draft.inputs.getOrNull(it) })
+    /** A slot filled or emptied. The last video's price isn't the next one's, so it goes with it. */
+    fun filled(index: Int, item: MediaItem?): StudioState =
+        copy(drafts = drafts + (kind to withInput(index, item)), error = null, quoted = if (slots.getOrNull(index)?.role == GenerationInputRole.Source) null else quoted)
     /** What one result of the current draft costs, once quoted. */
     val quote: Double? get() = quoted?.credits
     val cost: Double? get() = quote?.let { it * draft.variants }
@@ -220,7 +225,7 @@ class StudioModel(private val api: Api) {
     }
 
     /** Fills a slot of the current draft, or empties it with null. */
-    fun setInput(index: Int, item: MediaItem?) = _state.update { it.copy(drafts = it.drafts + (it.kind to it.withInput(index, item)), error = null) }
+    fun setInput(index: Int, item: MediaItem?) = _state.update { it.filled(index, item) }
 
     /** Sends a file from the phone to the library and puts it in a slot. [upload] answers null when it didn't arrive. */
     suspend fun fill(index: Int, upload: suspend () -> MediaItem?) {
@@ -230,7 +235,7 @@ class StudioModel(private val api: Api) {
         try {
             val item = upload() ?: return
             // The draft may have moved on while the file was on its way.
-            _state.update { if (it.kind == before.kind && it.draft.mode == before.draft.mode) it.copy(drafts = it.drafts + (it.kind to it.withInput(index, item))) else it }
+            _state.update { if (it.kind == before.kind && it.draft.mode == before.draft.mode) it.filled(index, item) else it }
         } finally {
             _state.update { it.copy(sending = null) }
         }
@@ -247,8 +252,16 @@ class StudioModel(private val api: Api) {
     suspend fun requote() {
         val state = _state.value
         val app = state.app ?: return _state.update { it.copy(quoted = null) }
-        val quoted = attempt { api.quoteGeneration(state.kind.value, app, state.draft.durationSeconds, state.draft.resolution) }
-        _state.update { it.copy(quoted = quoted) }
+        // Changing a video costs by how long that video is.
+        try {
+            val quoted = api.quoteGeneration(state.kind.value, app, state.draft.durationSeconds, state.draft.resolution, state.source)
+            _state.update { it.copy(quoted = quoted) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // A video the model can't change is refused here, before it is paid for.
+            _state.update { it.copy(quoted = null, error = if (state.source != null) words(error) else it.error) }
+        }
     }
 
     /** Starts the draft, once per variant. Each result appears at once and renders in place. */
@@ -256,6 +269,11 @@ class StudioModel(private val api: Api) {
         val state = _state.value
         val app = state.app ?: return false
         if (!state.ready) return false
+        // What a change costs depends on the video, so it never starts before its price has been shown.
+        if (state.source != null && state.quoted == null) {
+            requote()
+            return false
+        }
         _state.update { it.copy(generating = true, error = null) }
         val draft = state.draft
         val kind = state.kind

@@ -1,4 +1,4 @@
-import { SESSION_APPS, isSessionApp, resolutionsFor, shapesFor, type SessionApp } from "@livepeer/config/session-apps";
+import { SESSION_APPS, clipRulesFor, isSessionApp, resolutionsFor, shapesFor, type SessionApp } from "@livepeer/config/session-apps";
 
 import { callSession, type AsyncJobBody, type EngineConfig, type SessionBody } from "../live/engine";
 import type { GenerationInputRole, GenerationRequest, MediaKind } from "../types";
@@ -22,7 +22,8 @@ interface SessionModel {
   input(request: GenerationRequest, handed: Handed): Record<string, unknown>;
 }
 
-type Handed = (role: GenerationInputRole) => string | undefined;
+/** The addresses a model is given in a role, first to last. */
+type Handed = (role: GenerationInputRole) => string[];
 
 const FLUX_SIZE: Record<GenerationRequest["aspect"], string> = { "1:1": "square_hd", "16:9": "landscape_16_9", "9:16": "portrait_16_9" };
 
@@ -86,16 +87,27 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
   "storyboard/fal-kontext-edit": {
     model: "fal-ai/flux-pro/kontext",
     // No shape is asked for: what is changed keeps its own.
-    input: (request, handed) => ({ prompt: request.prompt, image_url: handed("source"), num_images: 1 }),
+    input: (request, handed) => ({ prompt: request.prompt, image_url: handed("source")[0], num_images: 1 }),
   },
   "storyboard/fal-grok-imagine-lite-i2v": {
     model: "xai/grok-imagine-video/v1.5/lite/image-to-video",
     // It takes no shape either: the shot has its first frame's.
-    input: (request, handed) => ({ ...grokShot(request), image_url: handed("first_frame") }),
+    input: (request, handed) => ({ ...grokShot(request), image_url: handed("first_frame")[0] }),
+  },
+  // No length or shape is asked of these two: what they make has its video's own. Their fields are as the network's
+  // catalogue lists them (31 December 2026).
+  "storyboard/fal-happywan-edit": {
+    model: "alibaba/happy-wan/edit-video",
+    input: (request, handed) => ({ prompt: request.prompt, video_url: handed("source")[0], ...(handed("reference").length > 0 ? { reference_image_urls: handed("reference") } : {}), resolution: request.resolution ?? "480p" }),
+  },
+  "storyboard/fal-h3-max-recast": {
+    model: "minimax/h3-max/recast",
+    // Words are optional: with none, the people in the photos replace those in the video from left to right.
+    input: (request, handed) => ({ ...(request.prompt.trim() ? { prompt: request.prompt } : {}), video_url: handed("source")[0], reference_image_urls: handed("reference"), resolution: request.resolution === "1080p" ? "1080P" : "768P" }),
   },
   "storyboard/fal-pixverse-transition": {
     model: "fal-ai/pixverse/c1/transition",
-    input: (request, handed) => ({ prompt: request.prompt, first_image_url: handed("first_frame"), end_image_url: handed("last_frame"), aspect_ratio: request.aspect, duration: secondsWithin(request, 1), resolution: request.resolution ?? "540p" }),
+    input: (request, handed) => ({ prompt: request.prompt, first_image_url: handed("first_frame")[0], end_image_url: handed("last_frame")[0], aspect_ratio: request.aspect, duration: secondsWithin(request, 1), resolution: request.resolution ?? "540p" }),
   },
 };
 
@@ -116,23 +128,23 @@ const ONLY_SECONDS = 5;
 export function sessionSettings(app: SessionApp): ModelSettings {
   const video = SESSION_APPS[app].serves.endsWith("-video");
   const asked = (change: Partial<GenerationRequest>) =>
-    SESSION_MODELS[app].input({ kind: video ? "video" : "image", app, prompt: "", aspect: "16:9", duration_seconds: ONLY_SECONDS, resolution: "720p", ...change }, () => undefined);
+    SESSION_MODELS[app].input({ kind: video ? "video" : "image", app, prompt: "", aspect: "16:9", duration_seconds: ONLY_SECONDS, resolution: "720p", ...change }, () => []);
   const seconds = Array.from({ length: LONGEST_SECONDS }, (_, index) => index + 1).filter((length) => Number.parseInt(String(asked({ duration_seconds: length }).duration), 10) === length);
   const shaped = JSON.stringify(asked({ aspect: "9:16" })) !== JSON.stringify(asked({ aspect: "1:1" }));
   return {
-    seconds: !video ? [] : seconds.length > 0 ? seconds : [ONLY_SECONDS],
+    seconds: !video || clipRulesFor(app) ? [] : seconds.length > 0 ? seconds : [ONLY_SECONDS],
     resolutions: video ? resolutionsFor(app).filter((resolution) => asked({ resolution }).resolution === resolution) : [],
     aspects: shaped ? shapesFor(app, ["16:9", "9:16", "1:1"]) : [],
   };
 }
 
-const KIND: Record<(typeof SESSION_APPS)[SessionApp]["serves"], MediaKind> = { "text-to-image": "image", "text-to-video": "video", "image-edit": "image", "image-to-video": "video" };
+const KIND: Record<(typeof SESSION_APPS)[SessionApp]["serves"], MediaKind> = { "text-to-image": "image", "text-to-video": "video", "image-edit": "image", "image-to-video": "video", "video-to-video": "video" };
 
 /** What is sent to a session to have its model make something. The same body again changes nothing. */
 export function sessionRequest(app: string, request: GenerationRequest, handed: ReadonlyArray<HandedInput> = []): Record<string, unknown> | null {
   if (!isSessionApp(app)) return null;
   const { model, input } = SESSION_MODELS[app];
-  return { model_id: model, ...input(request, (role) => handed.find((entry) => entry.role === role)?.url) };
+  return { model_id: model, ...input(request, (role) => handed.flatMap((entry) => (entry.role === role ? [entry.url] : []))) };
 }
 
 const unread = (): never => {

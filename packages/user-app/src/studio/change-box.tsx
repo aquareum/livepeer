@@ -14,7 +14,7 @@ import { Price } from "./price";
 
 export interface ChangeBoxProps {
   /** What a change would cost. */
-  quote: () => Promise<Quote | null>;
+  quote: () => Promise<Quote | { refused: string } | null>;
   /** Asks for it. Answers when it has started, or when it was refused. */
   onMake: (words: string) => Promise<void>;
   onBack: () => void;
@@ -30,12 +30,17 @@ export function ChangeBox({ quote, onMake, onBack }: ChangeBoxProps) {
   const [words, setWords] = useState("");
   const [starting, setStarting] = useState(false);
   const [quoted, setQuoted] = useState<Quote | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const all = useRef<HTMLDivElement>(null);
   const ask = useRef(quote);
   useEffect(() => {
     let gone = false;
-    void ask.current().then((answer) => !gone && setQuoted(answer));
+    void ask.current().then((answer) => {
+      if (gone) return;
+      if (answer && "refused" in answer) setRefused(answer.refused);
+      else setQuoted(answer);
+    });
     box.current?.focus({ preventScroll: true });
     // Once the surface has grown to fit it, so that the button is on the screen too.
     const timer = setTimeout(() => all.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), GROWN_MS);
@@ -78,11 +83,12 @@ export function ChangeBox({ quote, onMake, onBack }: ChangeBoxProps) {
         </div>
       </SurfacePart>
       <SurfacePart className="mt-3">
-        <Button variant="primary" size="lg" className="w-full" disabled={!words.trim() || starting || short} onClick={() => void make()} aria-describedby={short ? "change-short" : undefined}>
+        <Button variant="primary" size="lg" className="w-full" disabled={!words.trim() || starting || short || refused !== null} onClick={() => void make()} aria-describedby={refused ? "change-refused" : short ? "change-short" : undefined}>
           {starting ? "Starting…" : "Make the change"}
           {quoted ? <Price credits={quoted.credits} approximate={quoted.approximate} /> : null}
         </Button>
       </SurfacePart>
+      {refused ? <p id="change-refused" role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">{refused}</p> : null}
       {short && quoted ? (
         <p id="change-short" role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">
           {shortfallWords(credits, quoted.credits, money)}{" "}
