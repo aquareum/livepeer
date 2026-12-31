@@ -146,6 +146,8 @@ export interface GenerationRequest {
   references?: string[];
   /** The video or picture to change. Video-to-video and image-edit can't run without one. */
   source?: string;
+  /** From a shared key only: the app's own id for whichever of its customers this is for. */
+  customer?: string;
 }
 
 export type GenerationInputRole = "first_frame" | "last_frame" | "reference" | "source";

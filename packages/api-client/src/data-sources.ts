@@ -68,6 +68,8 @@ export const DATA_SOURCES = {
   buyCredits: "mock",
   changePlan: "mock",
   getUsage: "live",
+  getCustomerCosts: "live",
+  forgetCustomer: "live",
   listJobs: "live",
   listApiKeys: "mock",
   createApiKey: "mock",

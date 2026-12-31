@@ -51,6 +51,8 @@ export interface JobsViewProps {
   names: Record<string, string>;
   /** The team's agent looking into a job now, by the job's id. */
   agents: Record<string, string>;
+  /** The id a shared key's app gave for whoever each job was for, by the job's id. */
+  customers: Record<string, string>;
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
@@ -91,7 +93,7 @@ function useCosts(costs: JobsViewProps["costs"]): Record<string, EngineJobCost |
   return known;
 }
 
-export function JobsView({ jobs: listed, filter, onFilter, waiting, people, models, onMore, adding, reaches, costs, selling, uncertain, names, agents, accounts, readDetail, cancel, Link, sources }: JobsViewProps) {
+export function JobsView({ jobs: listed, filter, onFilter, waiting, people, models, onMore, adding, reaches, costs, selling, uncertain, names, agents, customers, accounts, readDetail, cancel, Link, sources }: JobsViewProps) {
   const can = useOperatorCan();
   const dayOf = useDays();
   /** Jobs changed from here since the list was read, by id. */
@@ -273,6 +275,7 @@ export function JobsView({ jobs: listed, filter, onFilter, waiting, people, mode
                                       again={() => read(job.id)}
                                       account={accounts[job.actor_id]}
                                       agent={agents[job.id]}
+                                      customer={customers[job.id]}
                                       action={can("cancel_job") && job.state === "queued" ? <Button size="sm" className={ON_OPEN_ROW} onClick={() => setAsking(job)}>Cancel</Button> : undefined}
                                       Link={Link}
                                     />

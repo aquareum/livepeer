@@ -2,6 +2,7 @@ import "server-only";
 
 import { devices } from "../devices";
 import { env } from "../env";
+import { customerCostRound } from "../customer-jobs";
 import { generationRound } from "../generations/round";
 import { instance } from "../instance";
 import { keyNoticeRound } from "../key-notices/round";
@@ -50,6 +51,9 @@ export async function runAlertRound(): Promise<boolean> {
   // What people asked for, followed and collected with nobody watching. Beside the checks, so neither holds up the other.
   const generations = generationRound().catch((cause: unknown) => console.error(`[generations] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
+  // What the jobs shared keys ran have cost, for their apps' customers.
+  const costed = customerCostRound().catch((cause: unknown) => console.error(`[customer-costs] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
+
   // Calls a destination didn't take before. Beside the checks as well: a receiver may be slow to answer.
   const retried = alertWebhooks().retry().catch((cause: unknown) => console.error(`[alerts] trying a destination again failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
@@ -59,7 +63,7 @@ export async function runAlertRound(): Promise<boolean> {
   try {
     await check(service, round, now);
   } finally {
-    await Promise.all([generations, retried, told]);
+    await Promise.all([generations, costed, retried, told]);
   }
   return true;
 }

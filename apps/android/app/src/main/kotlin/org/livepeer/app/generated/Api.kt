@@ -120,8 +120,8 @@ class Api(private val transport: ApiTransport) {
         transport.send(ListSerializer(AppModel.serializer()), "GET", "/offerings/models", query = emptyMap(), body = null)
 
     /** Run any discovered capability with a request body of your own. */
-    suspend fun runCapability(app: String, request: JsonElement? = null): CapabilityRun =
-        transport.send(CapabilityRun.serializer(), "POST", "/run", query = emptyMap(), body = mapOf("app" to JsonPrimitive(app), "request" to request?.let { it }))
+    suspend fun runCapability(app: String, request: JsonElement? = null, customer: String? = null): CapabilityRun =
+        transport.send(CapabilityRun.serializer(), "POST", "/run", query = emptyMap(), body = mapOf("app" to JsonPrimitive(app), "request" to request?.let { it }, "customer" to customer?.let { JsonPrimitive(it) }))
 
     /** What a run made with run_capability cost, by its job_id. `credits_final` is false until it has settled, which can take a minute: ask again. */
     suspend fun getRunCost(id: String): RunCost =
@@ -136,8 +136,8 @@ class Api(private val transport: ApiTransport) {
         transport.send(Quote.serializer(), "GET", "/generations/quote", query = mapOf("kind" to JsonPrimitive(kind), "app" to JsonPrimitive(app), "duration_seconds" to durationSeconds?.let { JsonPrimitive(it) }, "resolution" to resolution?.let { JsonPrimitive(it) }), body = null)
 
     /** Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when as many as the account may have are already in flight (four for a person, more for a shared key); nothing is charged for a refusal. Send your own operation_ref to make a retry safe: the same one starts, and charges for, one generation. A capability that works from an input takes it as a library item id (from search_library, or a finished generation's media_id): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference. */
-    suspend fun createGeneration(kind: String, app: String, prompt: String, aspect: String? = null, durationSeconds: Double? = null, resolution: String? = null, negativePrompt: String? = null, firstFrame: String? = null, lastFrame: String? = null, references: List<String>? = null, source: String? = null, operationRef: String? = null): Generation =
-        transport.send(Generation.serializer(), "POST", "/generations", query = emptyMap(), body = mapOf("kind" to JsonPrimitive(kind), "app" to JsonPrimitive(app), "prompt" to JsonPrimitive(prompt), "aspect" to aspect?.let { JsonPrimitive(it) }, "duration_seconds" to durationSeconds?.let { JsonPrimitive(it) }, "resolution" to resolution?.let { JsonPrimitive(it) }, "negative_prompt" to negativePrompt?.let { JsonPrimitive(it) }, "first_frame" to firstFrame?.let { JsonPrimitive(it) }, "last_frame" to lastFrame?.let { JsonPrimitive(it) }, "references" to references?.let { JsonArray(it.map(::JsonPrimitive)) }, "source" to source?.let { JsonPrimitive(it) }, "operation_ref" to operationRef?.let { JsonPrimitive(it) }))
+    suspend fun createGeneration(kind: String, app: String, prompt: String, aspect: String? = null, durationSeconds: Double? = null, resolution: String? = null, negativePrompt: String? = null, firstFrame: String? = null, lastFrame: String? = null, references: List<String>? = null, source: String? = null, operationRef: String? = null, customer: String? = null): Generation =
+        transport.send(Generation.serializer(), "POST", "/generations", query = emptyMap(), body = mapOf("kind" to JsonPrimitive(kind), "app" to JsonPrimitive(app), "prompt" to JsonPrimitive(prompt), "aspect" to aspect?.let { JsonPrimitive(it) }, "duration_seconds" to durationSeconds?.let { JsonPrimitive(it) }, "resolution" to resolution?.let { JsonPrimitive(it) }, "negative_prompt" to negativePrompt?.let { JsonPrimitive(it) }, "first_frame" to firstFrame?.let { JsonPrimitive(it) }, "last_frame" to lastFrame?.let { JsonPrimitive(it) }, "references" to references?.let { JsonArray(it.map(::JsonPrimitive)) }, "source" to source?.let { JsonPrimitive(it) }, "operation_ref" to operationRef?.let { JsonPrimitive(it) }, "customer" to customer?.let { JsonPrimitive(it) }))
 
     /** List the account's generations, newest first. Pass open to list only those still waiting or being made, which is how a client finds work it started before it was closed. */
     suspend fun listGenerations(open: Boolean? = null): List<Generation> =
@@ -338,6 +338,14 @@ class Api(private val transport: ApiTransport) {
     /** What the user has spent, by capability, and recent jobs. */
     suspend fun getUsage(): Usage =
         transport.send(Usage.serializer(), "GET", "/usage", query = emptyMap(), body = null)
+
+    /** With a shared key: what each of your customers cost, for the ones you named with `customer`, most first. `customer` is null for what you ran without naming one. `cost_usd` is what the network was paid; `pending` counts jobs whose cost isn't final and so isn't in it. Without from, the 30 days before until. Jobs from before `since` were never counted. */
+    suspend fun getCustomerCosts(from: String? = null, until: String? = null): CustomerCosts =
+        transport.send(CustomerCosts.serializer(), "GET", "/usage/customers", query = mapOf("from" to from?.let { JsonPrimitive(it) }, "until" to until?.let { JsonPrimitive(it) }), body = null)
+
+    /** With a shared key: take one of your customers' ids off everything kept here for this key. What they cost stays, under no customer. `deleted` is false when nothing had it. */
+    suspend fun forgetCustomer(customer: String): Deleted =
+        transport.send(Deleted.serializer(), "DELETE", "/usage/customers/${ApiTransport.escape(customer)}", query = emptyMap(), body = null)
 
     /** Open a real-time session, such as a live restyle of a camera. It stays open and is billed by the second until closed. */
     suspend fun openSession(app: String, prompt: String, source: String? = null, destinationIds: List<String>? = null, record: Boolean? = null): LiveSession =

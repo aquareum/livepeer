@@ -11,7 +11,7 @@ import { guest, keyCaller, requestContext } from "./auth";
 import { runOperation } from "./dispatch";
 import { SAFE_TO_REPEAT, failureOf, secondsToNextMinute } from "./failure";
 import { publicOrigin } from "./instance";
-import { OpenAiRefusal, errorType, fieldsOfForm, formatModels, modelObject, pictureInput, pictureObject, quotedFor, sentPicture, videoInput, videoObject, type Fields, type FormatModel, type SentPicture } from "./openai";
+import { OpenAiRefusal, customerOf, errorType, fieldsOfForm, formatModels, modelObject, pictureInput, pictureObject, quotedFor, sentPicture, videoInput, videoObject, type Fields, type FormatModel, type SentPicture } from "./openai";
 import { OPERATIONS } from "./operations";
 
 type Run = <T>(name: string, input?: Fields) => Promise<T>;
@@ -165,17 +165,17 @@ export async function openAi(request: NextRequest, path: string[]): Promise<Next
     // Before anything is read or kept.
     if (reference !== null && !isOperationRef(reference)) throw new OpenAiRefusal(400, "invalid_value", "An Idempotency-Key is 1 to 200 printable characters without spaces. Nothing was started.");
     /** Starts what was asked for, once for each name the caller gives a request. */
-    const start = (input: Fields): Promise<Generation> => {
+    const start = (input: Fields, customer: string | null): Promise<Generation> => {
       progress.starting = true;
       progress.named = reference !== null;
-      return run<Generation>("create_generation", { ...input, ...(reference ? { operation_ref: reference } : {}) });
+      return run<Generation>("create_generation", { ...input, ...(customer ? { customer } : {}), ...(reference ? { operation_ref: reference } : {}) });
     };
 
     /** Starts something from a picture. One kept for it goes again when it is certain that nothing started. */
-    const startFrom = async (picture: SentPicture | null, param: string, inputFor: (placedAs: string | null) => Fields): Promise<Generation> => {
+    const startFrom = async (picture: SentPicture | null, param: string, customer: string | null, inputFor: (placedAs: string | null) => Fields): Promise<Generation> => {
       const placedAs = await placed(run, picture, param);
       try {
-        return await start(inputFor(placedAs));
+        return await start(inputFor(placedAs), customer);
       } catch (cause) {
         const { status, code } = failureOf(cause);
         if (placedAs && picture && "bytes" in picture && (status < 500 || SAFE_TO_REPEAT.has(code ?? ""))) await run("delete_media", { id: placedAs }).catch(() => undefined);
@@ -201,7 +201,7 @@ export async function openAi(request: NextRequest, path: string[]): Promise<Next
       const models = await offered(run);
       // Read once before the file is kept, so a request that is refused leaves nothing in the library.
       pictureInput(fields, picture ? "sent" : null, models);
-      const made = await finished(run, await startFrom(picture, "image", (placedAs) => pictureInput(fields, placedAs, models)), request.signal);
+      const made = await finished(run, await startFrom(picture, "image", customerOf(fields, context.sender?.id), (placedAs) => pictureInput(fields, placedAs, models)), request.signal);
       const address = made.media_id && fields.response_format !== "url" ? await media().urlFor(made.media_id) : null;
       const file = address ? await readFrom(address).catch(() => null) : null;
       if (!made.image && !file) throw new OpenAiRefusal(424, "result_missing", "The picture was made, and there is no file to give. An instance on sample data has none.");
@@ -215,7 +215,7 @@ export async function openAi(request: NextRequest, path: string[]): Promise<Next
         const picture = await sentPicture(fields.input_reference, "input_reference");
         const models = await offered(run);
         videoInput(fields, picture ? "sent" : null, models);
-        return answer(videoObject(await startFrom(picture, "input_reference", (placedAs) => videoInput(fields, placedAs, models)), origin), { "openai-poll-after-ms": String(VIDEO_EVERY_MS) });
+        return answer(videoObject(await startFrom(picture, "input_reference", customerOf(fields, context.sender?.id), (placedAs) => videoInput(fields, placedAs, models)), origin), { "openai-poll-after-ms": String(VIDEO_EVERY_MS) });
       }
       if (method === "GET" && !id) return answer(page(await run<Generation[]>("list_generations"), request.nextUrl.searchParams, origin));
       if (id && more.length === 0) {

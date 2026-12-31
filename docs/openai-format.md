@@ -52,7 +52,8 @@ words and one from a picture, either name does both. The answer's `model` says w
 | A video that starts from a picture | Has the picture's shape, whatever `size` says |
 | `response_format` | With none, a picture is given both as `b64_json` and as `url` |
 | `n` above 1, `stream`, `mask`, a clear background | Refused |
-| `quality`, `style`, `output_format`, `user` and the like | Taken and not used |
+| `user` | With a shared key, your id for the customer it is for, so that what each one costs can be told apart (`docs/customer-costs.md`). Passed over when it isn't 1 to 128 characters without spaces, and with a person's own key |
+| `quality`, `style`, `output_format` and the like | Taken and not used |
 | A setting nobody here knows | Refused by name, since it may be why the request was made |
 | `progress` | 0 until it is done, because the network doesn't say |
 | `cost`, `url` | Added: what it cost (an estimate until `final`), and the file's address |

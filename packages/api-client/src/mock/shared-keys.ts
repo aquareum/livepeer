@@ -1,5 +1,6 @@
 import { createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeys } from "../api-keys";
 import { createKeyNotices, memoryKeyNoticeStore, type KeyNotices } from "../key-notices";
+import { memoryCustomerJobs, type CustomerJobStore } from "../customer-jobs";
 import type { UsageEntry } from "../provider/types";
 import { sampleCost } from "./offerings";
 import { shared } from "./shared";
@@ -44,6 +45,20 @@ export function mockSharedKeySpending(): Map<string, number> {
   for (const run of mockSharedKeyRuns()) spent.set(run.user_id, (spent.get(run.user_id) ?? 0) + Number(run.wholesale.amount));
   return spent;
 }
+
+/** Who the website's jobs were for, by its own ids. It left some unsaid. */
+const CUSTOMERS = ["team-harbor", "team-elmwood", "team-harbor", "team-quayside", "team-harbor", null, "team-elmwood", "team-orchard"];
+
+/** What the sample shared keys' jobs cost and who each was for. The nightly renders are for nobody in particular. */
+export const mockCustomerJobs = (): CustomerJobStore =>
+  shared("customer-jobs", () =>
+    memoryCustomerJobs(
+      mockSharedKeyRuns().map((run, index) => {
+        const cost = Number(run.wholesale.amount);
+        return { id: run.id, job_id: run.id, account_id: run.user_id, customer: run.user_id === accountOf("website") ? (CUSTOMERS[index % CUSTOMERS.length] ?? null) : null, app: run.app, created_at: run.created_at, cost_usd: cost, failed_usd: run.status === "failed_after_payment" ? cost : 0, check_at: null };
+      }),
+    ),
+  );
 
 /** The sample instance's shared keys. One list for the process, so a key made on a page is one the API takes. */
 export const mockSharedKeys = (): ApiKeys =>

@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { instance } from "@/lib/instance";
 import { keyCaller, requestContext } from "@/lib/public-api/auth";
 import { runOperation } from "@/lib/public-api/dispatch";
-import { FAL_TARGET_HEADER, FalRefusal, appForModel, falCall, falPath, falResult, falStatus, generationInput } from "@/lib/public-api/fal";
+import { CUSTOMER_HEADER, FAL_TARGET_HEADER, FalRefusal, appForModel, falCall, falPath, falResult, falStatus, generationInput } from "@/lib/public-api/fal";
 import { SAFE_TO_REPEAT, failureOf, secondsToNextMinute } from "@/lib/public-api/failure";
 import { publicOrigin } from "@/lib/public-api/instance";
 import { ApiError, OPERATIONS } from "@/lib/public-api/operations";
@@ -52,7 +52,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       const offered = new Set(((await run("list_capabilities", {})) as Offering[]).map(({ app }) => app));
       const input = generationInput(appForModel(call.model, offered), body as Record<string, unknown>);
       starting = true;
-      const generation = (await run("create_generation", input)) as Generation;
+      const generation = (await run("create_generation", { ...input, customer: request.headers.get(CUSTOMER_HEADER) ?? undefined })) as Generation;
       return answer({ ...falStatus(generation, base, call.model), status: "IN_QUEUE", queue_position: 0 }, generation.id);
     }
     if (call.do === "cancel") {
