@@ -104,6 +104,16 @@ describe("an update an owner asked for", () => {
     expect(await callOffUpdate()).toBeNull();
   });
 
+  it("is either called off or going in when both happen at once, never told one and doing the other", async () => {
+    for (let round = 0; round < 5; round++) {
+      await emptyDatabase();
+      await askForUpdate("0.2.0", false);
+      const [told, off] = await Promise.all([hear({ step: "ready", version: "0.2.0" }, none, soon), callOffUpdate()]);
+      expect(off === null).toBe(told.go === true);
+      expect(await doorNow()).toBe(told.go ? "closed" : "open");
+    }
+  });
+
   it("opens the door again when it is called off in the moment it was shut", async () => {
     await askForUpdate("0.2.0");
     const calledOff = async () => void (await callOffUpdate());

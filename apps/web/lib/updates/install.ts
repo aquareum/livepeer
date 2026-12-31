@@ -3,7 +3,7 @@ import "server-only";
 import { timingSafeEqual } from "node:crypto";
 
 import type { NewWork, UpdateProgress } from "@livepeer/api-client";
-import { eq, schema, sql, type Database } from "@livepeer/db";
+import { and, eq, inArray, schema, sql, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
 import { env } from "../env";
@@ -77,6 +77,14 @@ const rows = storeOver((db: Database) => ({
     const goesOn = sql`(${settings}->>'state' <> 'cancelled' or ${settings}->>'version' <> ${record.version})`;
     return (await db.insert(instanceSettings).values({ id: ROW, ...values }).onConflictDoUpdate({ target: instanceSettings.id, set: values, setWhere: goesOn }).returning({ id: instanceSettings.id })).length > 0;
   },
+  /** Calls the update off and opens the door, only while nothing that runs has been touched, in one go. Null when it is too late. */
+  async callOff(): Promise<UpdateRecord | null> {
+    const { settings } = instanceSettings;
+    const ended = JSON.stringify({ state: "cancelled", making: 0, at: now() } satisfies Partial<UpdateRecord>);
+    const calledOff = sql`(${settings} - 'holding_until' - 'closed_until' - 'closed_at') || ${ended}::jsonb`;
+    const [row] = await db.update(instanceSettings).set({ settings: calledOff, updatedAt: new Date() }).where(and(eq(instanceSettings.id, ROW), inArray(sql`${settings}->>'state'`, [...EARLY]))).returning({ settings });
+    return (row?.settings as UpdateRecord | undefined) ?? null;
+  },
 }));
 
 const read = () => rows().read<UpdateRecord>(ROW);
@@ -127,9 +135,8 @@ export async function askForUpdate(version: string, wait = true): Promise<Update
 
 /** Null when it is already being installed, or there is none. */
 export async function callOffUpdate(): Promise<UpdateProgress | null> {
-  const record = await read();
-  if (!record || !EARLY.includes(record.state)) return null;
-  return shown(await save({ ...opened(record), state: "cancelled", making: 0, at: now() }));
+  const record = await rows().callOff();
+  return record && shown(record);
 }
 
 export function isHelper(authorization: string | null): boolean {
