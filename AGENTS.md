@@ -122,6 +122,12 @@ conversations) is untouched. A new instance needs no reset. An instance on the b
 Everyone gets a new engine key the next time they sign in, with the starting allowance and not the balance they
 had. On Railway, follow `docs/railway.md`, "Starting the engine on a new database".
 
+## Back up, or move to another machine
+
+`./livepeer backup` puts everything the instance keeps in one locked file, `./livepeer move` does the same and leaves this copy
+off, and `./livepeer restore <file> --domain <domain>` opens it where nothing is set up. The file holds the wallet, so its owner
+runs these in a terminal and types the password. `deploy/README.md`, "Back up, or move to another machine", has the rest.
+
 ## Exit codes
 
 | Code | Meaning | Fix |

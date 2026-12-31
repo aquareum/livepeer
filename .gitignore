@@ -9,6 +9,12 @@
 # the operator's own config, written by `./livepeer setup` (presets and the mobile dev config live elsewhere)
 /instance.config.json
 
+# what `./livepeer backup` and `move` write, what they work in, and the mark that keeps a moved copy off
+*.livepeer
+*.livepeer.partial
+.livepeer-pack-*/
+/.moved
+
 # the instance's own state in development (device sessions)
 .data/
 

@@ -43,6 +43,10 @@ Any OpenID Connect provider works in place of the bundle's own (Keycloak, Auth0,
 Its client needs one setting: an allowed redirect address of `https://<domain>/auth/callback`. From it you
 need the issuer address and the client id (not secret), and the person keeps the client secret for step A5.
 
+If they already have an instance on another machine and want it here with everything in it, don't set up a new one: do A1 to A3,
+then follow "Move it to a server" in [getting-started.md](getting-started.md#move-it-to-a-server). They run `./livepeer move` and
+type the password themselves, because the file holds their wallet.
+
 ## Path A: one server
 
 ### A1. A server (Person)
@@ -191,9 +195,9 @@ Run `./livepeer doctor --json` once more and tell the person, in plain words:
 - that it is in mock-only mode: generations, the library and credit are sample data until the real network
   is connected (`docs/data-sources.md` lists what is mocked);
 - how to add teammates (Team in the admin), and how to upgrade (`git pull && ./livepeer upgrade --json`);
-- what to back up: the database (`docker compose -f deploy/compose.yaml --env-file .env exec -T db pg_dump
-  -U livepeer livepeer > backup.sql`), the `storage-data` volume, and `.env`. A restored database is
-  unreadable without the same `SESSION_SECRET`.
+- how to back up: they run `./livepeer backup` in a terminal and choose the password. It puts everything in one locked file, and
+  the instance stops for the moment that takes. They keep the file somewhere else, and the password apart from it. Never ask for
+  the password in a chat.
 
 ### A9. The real network (Person decides; do not start it unasked)
 
