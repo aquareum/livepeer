@@ -31,6 +31,8 @@ export type OperatorAction =
   | "read_server_log"
   /** Start the engine or the list of GPU operators again. */
   | "restart_server"
+  /** Install a newer version of Livepeer on this server. */
+  | "install_update"
   /** Invite, add, change a role, remove, and revoke someone else's phone. */
   | "manage_team";
 

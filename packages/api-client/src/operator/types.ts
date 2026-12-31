@@ -454,8 +454,8 @@ export type InstancePart = "engine" | "discovery" | "payments" | "wallet" | "ide
 
 /** Whether a newer version is ready, and where it is started (`docs/updates.md`). */
 export interface InstanceUpdates {
-  /** `github`: a run on GitHub that a person approves. `command`: one command on the server. `host`: somewhere this instance doesn't know of. */
-  by: "github" | "command" | "host";
+  /** `github`: a run on GitHub that a person approves. `helper`: from here, by the helper on the server. `command`: one command on the server. `host`: somewhere this instance doesn't know of. */
+  by: "github" | "helper" | "command" | "host";
   /** `unknown`: this instance doesn't know what it runs. `unreachable`: GitHub didn't answer. */
   state: "ready" | "current" | "unknown" | "unreachable";
   /** The parts with a newer version, where each has its own. */
@@ -464,6 +464,46 @@ export interface InstanceUpdates {
   follows: boolean;
   href?: string;
   command?: string;
+  /** The version that runs, where releases are numbered, and the newer one. */
+  version?: string;
+  next?: string;
+  /** What is new in it. */
+  notes?: string;
+  /** The last update asked for here, until it is old news. */
+  install?: UpdateProgress | null;
+}
+
+/** What is being made at one moment, everyone's. */
+export interface UnderWay {
+  all: number;
+  /** Those that hold a session with a GPU operator, as every video does. A restart of the engine ends them, for ten minutes and more of work. */
+  sessions: number;
+  /** Those someone is waiting for an answer from, such as Chat's. */
+  runs: number;
+}
+
+/**
+ * How far an update has got. `building` and `waiting` change nothing that runs, so they can be cancelled. `went_back`: the
+ * new version didn't stay up, and the old one is back with everything it had. `failed`: it was never installed.
+ */
+export interface UpdateProgress {
+  version: string;
+  state: "asked" | "building" | "waiting" | "installing" | "done" | "went_back" | "failed" | "cancelled";
+  /** How many things are being made that it waits for. */
+  making: number;
+  why: string | null;
+  at: string;
+}
+
+/** Where the instance's updates are read and asked for. Only a client that may change things is given `install` and `cancel`. */
+export interface UpdateDesk {
+  read: () => Promise<InstanceUpdates>;
+  /** `wait`: for what is being made. Without it that is lost. */
+  install?: (version: string, wait: boolean) => Promise<UpdateProgress>;
+  /** How many videos and pictures are being made, which an update that doesn't wait would lose. */
+  making?: () => Promise<number>;
+  /** Null when it is too late to. */
+  cancel?: () => Promise<UpdateProgress | null>;
 }
 
 /** The end of what a program wrote, oldest first (`docs/server-logs.md`). */

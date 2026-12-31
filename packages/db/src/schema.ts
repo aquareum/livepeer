@@ -897,8 +897,12 @@ export const generations = pgTable(
     /** When to next tell the app that started it that it has ended, which waits until it has. Null: nothing to tell. */
     noticeAt: time("notice_at"),
     noticeFailures: integer("notice_failures").notNull().default(0),
+    /** Since when it waits in line without having been sent, because an update is going in (`docs/updates.md`). Null: it was sent. */
+    heldAt: time("held_at"),
+    /** When one that waited in line was sent. Null: it was sent as it was created, or still waits. */
+    sentAt: time("sent_at"),
   },
-  (table) => [index("generations_owner_created").on(table.userId, table.workspaceId, table.createdAt), index("generations_workspace_created").on(table.workspaceId, table.createdAt), index("generations_state_checked").on(table.state, table.checkedAt), index("generations_job_id").on(table.jobId), index("generations_settle").on(table.settleAt), index("generations_given_back").on(table.userId, table.givenBackAt), index("generations_notice").on(table.userId, table.noticeAt)],
+  (table) => [index("generations_held").on(table.heldAt), index("generations_owner_created").on(table.userId, table.workspaceId, table.createdAt), index("generations_workspace_created").on(table.workspaceId, table.createdAt), index("generations_state_checked").on(table.state, table.checkedAt), index("generations_job_id").on(table.jobId), index("generations_settle").on(table.settleAt), index("generations_given_back").on(table.userId, table.givenBackAt), index("generations_notice").on(table.userId, table.noticeAt)],
 );
 
 /**

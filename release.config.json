@@ -11,6 +11,7 @@
     "ref": "c2a5aaabb9d4b13ca8b26fd3eccd9b397d218d56"
   },
   "version": "0.1.0",
+  "updatesFrom": "0.1.0",
   "signer": {
     "repo": "livepeer/node",
     "ref": "9edd18d2bb54f79f9f1eb3fd7701e02150653094"

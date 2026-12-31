@@ -10,7 +10,7 @@ const made = (id: string, extra: Partial<GenerationRecord> = {}): GenerationReco
   id, user_id: "shared-key-1", workspace_id: null, api_key_id: "key_1", app: "text-to-image", job_id: `job_${id}`,
   submission: { app: "text-to-image", path: "/v1/images/generations", method: "POST", mode: "async", payload: { prompt: "A lighthouse" }, timeout_s: 120, max_attempts: 2, operation_ref: id },
   profile: "openai.images.v1", request: { kind: "image", app: "text-to-image", prompt: "A lighthouse", aspect: "1:1", duration_seconds: null, resolution: null }, inputs: [], handed: null,
-  state: "running", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: null, collecting_until: null, created_at: iso(START), started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: iso(START), notice_failures: 0,
+  state: "running", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: null, collecting_until: null, created_at: iso(START), started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: iso(START), notice_failures: 0, held_at: null, sent_at: null,
   ...extra,
 });
 const address = (n: number) => ({ keyId: `key_${n}`, accountId: `shared-key-${n}`, url: `https://app${n}.example/done`, secret: "whsec_x" });

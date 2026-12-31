@@ -280,15 +280,18 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
 
   /** Answered from here alone, since what is newest is a fact and the way to it a link. */
   const updates = async (): Promise<DeskFinding> => {
-    const { by, state, parts, follows, href, command } = (await client.getUpdates()).data;
+    const { by, state, parts, follows, href, command, version, next, install } = (await client.getUpdates()).data;
     const names = new Intl.ListFormat("en").format(parts.map((part) => PARTS[part].said));
     const themselves = follows ? " The console and Studio update themselves." : "";
-    const start = { ...(href ? { href } : {}), ...(command ? { command } : {}) };
+    const start = by === "helper" && next ? { version: next } : { ...(href ? { href } : {}), ...(command ? { command } : {}) };
     const lost = "Videos being made are lost.";
-    const found = (said: string, update?: DeskFinding["update"]): DeskFinding => ({ title: "Checked for updates", detail: by === "command" ? "This version, beside the newest on GitHub" : "What runs here, beside the newest versions", text: "", said, ...(update ? { update: { ...update, ...start } } : {}) });
+    const found = (said: string, update?: DeskFinding["update"]): DeskFinding => ({ title: "Checked for updates", detail: by === "command" || by === "helper" ? "This version, beside the newest on GitHub" : "What runs here, beside the newest versions", text: "", said, ...(update ? { update: { ...update, ...start } } : {}) });
     if (state === "unreachable") return found("I couldn’t reach GitHub to check. Try again in a moment.");
     if (by === "host") return found("I can’t tell from here. Look where this is hosted.");
     if (state === "current") return found(`No, everything is up to date.${themselves}`);
+    if (install && !["done", "went_back", "failed", "cancelled"].includes(install.state)) return found(`${install.version} is being installed now. System shows how it’s going.`);
+    if (by === "helper" && next) return found(`Yes, ${next} is ready. You have ${version}.`, { title: `Livepeer ${next} is ready`, effect: "Your records are backed up first. The console is away for a minute or two, and the old version comes back by itself if the new one doesn’t work." });
+    if (by === "command" && next) return found(`Yes, ${next} is ready. You have ${version}.`, { title: `Livepeer ${next} is ready`, effect: "Paste this on your server, in Livepeer’s folder. It waits for videos being made, and goes back by itself if the new version doesn’t work." });
     if (by === "command") {
       const effect = `Paste this on your server, in Livepeer’s folder. ${lost}`;
       return state === "ready" ? found("Yes, there’s a newer version.", { title: "An update is ready", effect }) : found("I can’t tell how old this version is. Updating once lets me tell from then on.", { title: "Get the newest version", effect });

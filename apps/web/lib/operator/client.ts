@@ -19,7 +19,7 @@ import { instanceMedia } from "../media";
 import { operators } from "../operators";
 import { readerZone } from "../reader-zone";
 import { restart, restartable, serverLogs } from "../server-logs";
-import { instanceUpdates } from "../updates";
+import { updateDesk } from "../updates";
 import { noteActor } from "../operator-devices/recording";
 import { noteSignInTooOld } from "./change";
 import { customersOf, knowsSales } from "./sales";
@@ -114,7 +114,7 @@ async function build(readOnly: boolean, timeZone?: string, logs = false): Promis
     provider,
     timeZone,
     ...(logs ? { serverLogs } : {}),
-    updates: instanceUpdates,
+    updates: updateDesk(!readOnly),
     restarts: { programs: restartable, ...(readOnly ? {} : { restart }) },
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     pricing: await pricing(),

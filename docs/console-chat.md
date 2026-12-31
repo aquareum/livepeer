@@ -130,8 +130,8 @@ many are, and to try again. Asked to restart the console, payments or the wallet
 ## 9. Updates
 
 "Is there an update?", "Update the engine". The answer says which part has a newer version, with a card that opens GitHub or
-gives the command to paste. Everyone who may use the chat gets the same answer, since it reads and starts nothing: whoever
-approves it on GitHub, or is on the server, is who can. How it can tell is `docs/updates.md`.
+gives the command to paste. On a server of one's own with the helper that installs updates, the card has Update, for an Owner.
+Everyone who may use the chat gets the same answer. How it can tell, and what an update does, is `docs/updates.md`.
 
 ## 10. Not known yet
 

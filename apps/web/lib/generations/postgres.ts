@@ -1,7 +1,7 @@
 import "server-only";
 
 import { TYPICAL_OF, middle, type GenerationChange, type GenerationRecord, type GenerationStore } from "@livepeer/api-client";
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, min, or, schema, sql, type Database } from "@livepeer/db";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, min, notInArray, or, schema, sql, type Database } from "@livepeer/db";
 
 const { generations: rows } = schema;
 
@@ -34,10 +34,15 @@ const record = (row: typeof rows.$inferSelect): GenerationRecord => ({
   given_back_at: iso(row.givenBackAt),
   notice_at: iso(row.noticeAt),
   notice_failures: row.noticeFailures,
+  held_at: iso(row.heldAt),
+  sent_at: iso(row.sentAt),
 });
 
 const changed = (change: GenerationChange): Partial<typeof rows.$inferInsert> => ({
+  ...(change.held_at !== undefined ? { heldAt: date(change.held_at) } : {}),
+  ...(change.sent_at !== undefined ? { sentAt: date(change.sent_at) } : {}),
   ...(change.job_id !== undefined ? { jobId: change.job_id } : {}),
+  ...(change.job_id ? { heldAt: null } : {}),
   ...(change.state !== undefined ? { state: change.state } : {}),
   ...(change.failure_code !== undefined ? { failureCode: change.failure_code } : {}),
   ...(change.handed !== undefined ? { handed: change.handed } : {}),
@@ -55,6 +60,8 @@ const changed = (change: GenerationChange): Partial<typeof rows.$inferInsert> =>
 });
 
 const open = inArray(rows.state, ["queued", "running"]);
+const inLine = and(eq(rows.state, "queued"), isNotNull(rows.heldAt));
+const sent = and(open, isNull(rows.heldAt));
 
 /** Generations in Postgres: one started on one server is followed, and its result copied, by any other. */
 export function postgresGenerationStore(db: Database): GenerationStore {
@@ -89,9 +96,22 @@ export function postgresGenerationStore(db: Database): GenerationStore {
       const free = or(isNull(rows.collectingUntil), lt(rows.collectingUntil, now));
       return (await db.update(rows).set({ collectingUntil: until }).where(and(eq(rows.id, id), open, free)).returning({ id: rows.id })).length > 0;
     },
+    async takeFromLine(now, which) {
+      const chosen = !which ? undefined : "id" in which ? eq(rows.id, which.id) : which.exceptUsers.length > 0 ? notInArray(rows.userId, [...which.exceptUsers]) : undefined;
+      // `skip locked`, so two taking at once never take the same one.
+      const next = db.select({ id: rows.id }).from(rows).where(and(inLine, chosen)).orderBy(asc(rows.heldAt)).limit(1).for("update", { skipLocked: true });
+      const [taken] = await db.update(rows).set({ heldAt: null, sentAt: now, checkedAt: now }).where(inArray(rows.id, next)).returning();
+      return taken ? record(taken) : null;
+    },
+    async putBackInLine(id) {
+      await db.update(rows).set({ heldAt: sql`${rows.createdAt}`, sentAt: null }).where(and(eq(rows.id, id), open, isNull(rows.jobId)));
+    },
+    async hasLine() {
+      return (await db.select({ id: rows.id }).from(rows).where(inLine).limit(1)).length > 0;
+    },
     async unattended(since, limit, userIds) {
       const whose = userIds ? and(isNull(rows.workspaceId), inArray(rows.userId, [...userIds])) : undefined;
-      return (await db.select().from(rows).where(and(open, whose, or(isNull(rows.checkedAt), lt(rows.checkedAt, since)))).orderBy(sql`${rows.checkedAt} asc nulls first`).limit(limit)).map(record);
+      return (await db.select().from(rows).where(and(sent, whose, or(isNull(rows.checkedAt), lt(rows.checkedAt, since)))).orderBy(sql`${rows.checkedAt} asc nulls first`).limit(limit)).map(record);
     },
     async takeNotices(userId, { now, until, endedSince, limit }) {
       // `skip locked`, so two servers taking at once share the work out and never take the same one.
@@ -137,9 +157,10 @@ export function postgresGenerationStore(db: Database): GenerationStore {
       const [lost] = await db.select({ total: count() }).from(rows).where(and(eq(rows.state, "failed"), eq(rows.failureCode, "result_lost"), gte(rows.endedAt, lostSince)));
       return { to_collect: waiting?.total ?? 0, collect_by: iso(waiting?.first ?? null), lost: lost?.total ?? 0 };
     },
-    async underWay(since) {
-      const [held] = await db.select({ total: count() }).from(rows).where(and(open, gte(rows.createdAt, since)));
-      return held?.total ?? 0;
+    async underWay(since, only) {
+      const sentSince = sql`coalesce(${rows.sentAt}, ${rows.createdAt}) >= ${since.toISOString()}::timestamptz`;
+      const [found] = await db.select({ total: count() }).from(rows).where(and(sent, sentSince, only ? sql`jsonb_exists(${rows.submission}, 'max_duration_s')` : undefined));
+      return found?.total ?? 0;
     },
   };
 }

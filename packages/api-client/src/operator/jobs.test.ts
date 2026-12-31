@@ -156,17 +156,17 @@ describe("the operator's job functions on the engine", () => {
   it("counts what a restart would end: sessions, and jobs running for no longer than one can", async () => {
     const running = (id: string, minutes: number) => engineJob({ id, state: "running", created_at: new Date(Date.now() - minutes * 60_000).toISOString() });
     const asked = serve({
-      "GET /v1/jobs?limit=500": { body: [running("video", 3), running("call", 1), running("lost", 600), engineJob()] },
+      "GET /v1/jobs?limit=500": { body: [running("video", 3), { ...running("answer", 1), mode: "immediate" }, { ...running("picture", 1), mode: "async" }, running("lost", 600), { ...running("lost video", 40), mode: "session" }, engineJob()] },
       "GET /v1/sessions?limit=500": { body: [{ id: "video", state: "open" }, { id: "other", state: "opening" }, { id: "past", state: "closed" }] },
     });
-    expect((await client().countUnderWay()).data).toBe(3);
+    expect((await client().countUnderWay()).data).toEqual({ all: 5, sessions: 2, runs: 1 });
     expect(asked.every((line) => line.endsWith("Bearer reader-token"))).toBe(true);
   });
 
   it("counts from what the instance started when the engine doesn't answer", async () => {
     serve({});
     const generations = { outcomeOf: async () => null, tally: async () => ({ to_collect: 0, collect_by: null, lost: 0 }), underWay: vi.fn(async (_since: Date) => 2) };
-    expect((await client({ generations }).countUnderWay()).data).toBe(2);
+    expect((await client({ generations }).countUnderWay()).data).toEqual({ all: 2, sessions: 2, runs: 0 });
     // No longer ago than a job can last: nobody sees the end of one while the engine is down, and it can't hold up a restart.
     expect((Date.now() - Number(generations.underWay.mock.calls[0]?.[0])) / 3_600_000).toBeCloseTo(2, 1);
   });

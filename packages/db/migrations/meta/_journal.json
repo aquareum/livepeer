@@ -379,6 +379,13 @@
       "when": 1798725431949,
       "tag": "0053_media_clip",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798726175689,
+      "tag": "0054_generation_line",
+      "breakpoints": true
     }
   ]
 }

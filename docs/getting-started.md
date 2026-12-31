@@ -188,10 +188,11 @@ This moves an instance between machines that run it with Docker, as this guide s
 
 ```bash
 ./livepeer setup                      # start it again, with everything still there (not what you made on sample data)
-git pull && ./livepeer upgrade        # move to a newer version
+./livepeer update                     # move to the newest version; or press Update in the console, on System
 ./livepeer clearinghouse              # what the wallet has
 docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity --profile cards stop    # stop it
 ```
 
 To back everything up, run `./livepeer backup` and keep the file and its password in two different places.
-[deploy/README.md](../deploy/README.md#back-up-or-move-to-another-machine) says how to open it again. Read [AGENTS.md](../AGENTS.md#upgrade) before an upgrade: now and then one needs a step of its own.
+[deploy/README.md](../deploy/README.md#back-up-or-move-to-another-machine) says how to open it again. An update makes a copy of its own first
+and goes back by itself if it doesn't work ([updates](updates.md)).

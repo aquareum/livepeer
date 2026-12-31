@@ -3,29 +3,24 @@ import { EngineError, cancelJob, openSession, readAllowance, readJob, readJobCos
 import type { MediaStore } from "../media";
 import { amountWords, balanceInCredits, debitedCredits, settledCredits, type MarkupRule } from "../provider/types";
 import type { Generation, GenerationFailure, GenerationFailureCode, GenerationFilter, GenerationInput, GenerationRequest, MediaItem, Offering, Quote } from "../types";
-import { createFollower, ended, refusedOutright } from "./follow";
+import { createFollower, ended, engineFull, refusedOutright } from "./follow";
 import type { AppProfile } from "./profiles";
-import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./refusals";
+import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT, type NewWork } from "./refusals";
 import { mustBeSameRequest, referencedId } from "./reference";
-import { SESSION_FOR_S, callable, opensSession, sessionOpening, type HandedInput } from "./session";
+import { SESSION_FOR_S, callable, fileAt, opensSession, sessionOpening, type HandedInput } from "./session";
 import { offeringFor } from "./sizes";
-import type { GenerationAccount, GenerationRecord, GenerationStore, Placed } from "./store";
+import { inLine, type GenerationAccount, type GenerationRecord, type GenerationStore, type Placed } from "./store";
 
 /** How many generations are listed. */
 const LIST = 100;
-/**
- * How long the server moves a new session on by itself, asking about it every second: as long as a session
- * may last, with the copy after it. Its runner lets go of it when nobody asks for about a minute.
- */
-const DRIVE_MS = (SESSION_FOR_S + 60) * 1000;
-const DRIVE_EVERY_MS = 1000;
-
 export interface LiveGenerationsOptions {
   /** The engine, as the person: their own key. */
   engine: EngineConfig;
   account: GenerationAccount;
   /** The API key the caller is, when it is one: kept on what it starts. */
   apiKeyId?: string | null;
+  /** Whether new work may start, or waits in line while an update goes in. `open` when left out. */
+  newWork?: (() => Promise<NewWork>) | undefined;
   /** How many this account may have waiting or being made at once. `OPEN_GENERATIONS_LIMIT` when left out. */
   openLimit?: number;
   /** Whether the app behind the key wants to be told when this ends (`key-notices.ts`). Asked as each one starts. */
@@ -122,24 +117,10 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   };
 
   const owns = (record: GenerationRecord): boolean => (account.workspaceId ? record.workspace_id === account.workspaceId : record.workspace_id === null && record.user_id === account.userId);
-  const { apply, fail, follow } = createFollower({ engine, store, media: options.media, now });
+  const { apply, drive, fail, follow } = createFollower({ engine, store, media: options.media, now });
   /** Asks about one of the person's own. A job is its own person's to read, so another member of the workspace sees what was last recorded. */
   const refresh = async (record: GenerationRecord): Promise<GenerationRecord> => (record.user_id === account.userId ? follow(record) : record);
 
-  /**
-   * Moves a new one on until it ends or `DRIVE_MS` is up. Reads by anyone else at the same time are safe: a
-   * job is asked about at most once a second, a session's request sent again changes nothing, and only one
-   * caller copies the result.
-   */
-  const drive = async (id: string): Promise<void> => {
-    const until = now() + DRIVE_MS;
-    while (now() < until) {
-      const record = await store.get(id).catch(() => null);
-      if (!record || ended(record)) return;
-      await follow(record).catch(() => undefined);
-      await new Promise<void>((resolve) => setTimeout(resolve, DRIVE_EVERY_MS));
-    }
-  };
   const driveOn = (id: string): void => options.background?.(drive(id));
 
   const view = async (record: GenerationRecord, withCost: boolean): Promise<Generation> => {
@@ -204,9 +185,6 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     return view(await refresh(record), true);
   };
 
-  /** The library file an address on this instance leads to. */
-  const fileAt = (address: string): string | null => /^\/api\/media\/([\w-]+)$/.exec(address)?.[1] ?? null;
-
   /**
    * Addresses a model's host can read a request's inputs from, good for as long as the session may last. A file of
    * the instance's own gets one signed for it alone; any other path is made whole, and a link is handed on as it is.
@@ -242,7 +220,10 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       const handed = inputs.length > 0 ? await handOver(request.app, inputs, request) : null;
       const id = operationRef === undefined ? `gen_${token()}` : await referencedId(account, operationRef);
       const submission: GenerationRecord["submission"] = profile.profile.session ? sessionOpening(from.app, id) : { app: from.app, path: profile.profile.path, method: "POST", mode: "async", payload: profile.profile.payload(request, profile.model), timeout_s: profile.profile.timeoutSeconds, max_attempts: 2, operation_ref: id };
-      const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, handed, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: (await options.noticeWanted?.()) ? stamp() : null, notice_failures: 0 };
+      const record: GenerationRecord = { id, user_id: account.userId, workspace_id: account.workspaceId, api_key_id: options.apiKeyId ?? null, app: request.app, job_id: null, submission, profile: profile.profile.id, request, inputs, handed, state: "queued", failure_code: null, paid: false, media_id: null, result_expires_at: null, checked_at: stamp(), collecting_until: null, created_at: stamp(), started_at: null, ended_at: null, settle_at: null, given_back_at: null, notice_at: (await options.noticeWanted?.()) ? stamp() : null, notice_failures: 0, held_at: null, sent_at: null };
+      // Looked at as late as can be: the update counts what is being made once new work is held.
+      const waits = ((await options.newWork?.()) ?? "open") !== "open";
+      if (waits) record.held_at = stamp();
       const placed = await place(record);
       if (placed === "taken") {
         // The same reference arrived twice at once, and the other one got here first.
@@ -253,6 +234,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       if (placed === "full") {
         throw new GenerationRefused("too_many_in_progress", `${openLimit} things are being made already. Wait for one to finish, or cancel one that is still waiting.`);
       }
+      if (waits) return view(record, false);
       try {
         if (opensSession(submission)) return await openedNow(record, submission);
         const job = await submitJob(engine, submission);
@@ -262,8 +244,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
         return await view((await store.change(id, { job_id: job.id, state: job.state === "running" ? "running" : "queued" })) ?? record, false);
       } catch (cause) {
         if (cause instanceof GenerationRefused) throw cause;
-        // `no_capacity` with no job is the engine at its own limit, on the sessions it holds for one person or in all.
-        if (cause instanceof EngineError && (cause.code === "busy" || (cause.code === "no_capacity" && cause.jobId === null)) && (await store.discard(id))) {
+        if (engineFull(cause) && (await store.discard(id))) {
           throw new GenerationRefused("busy", "Busy right now. Try again in a moment. Nothing was started.");
         }
         if (refusedOutright(cause) && (await store.discard(id))) {
@@ -296,6 +277,8 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
       const started = new GenerationRefused("already_started", "It's already being made, so it can't be stopped now.");
       if (ended(record)) throw started;
       if (record.user_id !== account.userId) throw new GenerationRefused("not_yours", "Only the person who started this can cancel it.");
+      // One in line was never sent, so taking it out of the line is all there is to stop.
+      if (inLine(record) && (await store.takeFromLine(new Date(now()), { id }))) return view((await fail(record, "cancelled", false)) ?? record, false);
       // A session is paid for as it opens, so there is nothing left to stop.
       if (opensSession(record.submission)) throw started;
       const jobId = record.job_id ?? (await submitJob(engine, record.submission)).id;

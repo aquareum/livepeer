@@ -633,7 +633,7 @@ struct FoundLine: Codable, Sendable, Hashable {
     var text: String
 }
 
-/// A newer version of a part of the instance. It is started somewhere else, so this only leads there.
+/// A newer version of a part of the instance.
 struct UpdateOffer: Codable, Sendable, Hashable {
     var title: String
     var effect: String
@@ -641,6 +641,8 @@ struct UpdateOffer: Codable, Sendable, Hashable {
     var href: String?
     /// What to paste on the server, where it is started there.
     var command: String?
+    /// The version the button here installs, where the server has the helper that does it.
+    var version: String?
 }
 
 enum OfferKind: String, Codable, Sendable, Hashable, CaseIterable {

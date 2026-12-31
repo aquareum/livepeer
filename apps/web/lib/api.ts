@@ -23,6 +23,7 @@ import { moderation } from "./moderation";
 import { generationStore } from "./generations";
 import { embedderFor } from "./embeddings";
 import { describeApps, describeProfile } from "./models";
+import { newWork } from "./updates/new-work";
 
 /**
  * The API client for the signed-in user. Discovery is public, so it is read without a
@@ -84,6 +85,7 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     ...(desk ? { desk } : {}),
     keyModels,
     background: keepAlive,
+    newWork,
     // With no domain set and no request to go by, nobody knows it.
     origin: () => origin().catch(() => null),
     // Kept in the instance's database; for an hour after the last message unless the operator keeps chats.
