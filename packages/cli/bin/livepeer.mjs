@@ -1346,7 +1346,7 @@ async function updatesCommand(options, action) {
     const say = (message) => process.stdout.write(`${new Date().toISOString()} ${message}\n`);
     // A container of its own does the work, since this one is replaced by it.
     const start = (version) => call(["run", "--rm", "-d", "--no-deps", "updater", "update", "--dir", dir, ...(version ? ["--to", version] : [])]);
-    return listen({ ask: () => tellConsole(env(), { step: "waiting" }), start, unfinished: () => cutOff(dir), say });
+    return listen({ ask: () => tellConsole(env(), { step: "waiting" }), start, failed: (version, why) => tellConsole(env(), { step: "failed", version, why }), unfinished: () => cutOff(dir), say });
   }
   const save = (values) => writeFileSync(envFile, mergeEnv(readFileSync(envFile, "utf8"), values, { overwrite: HELPER_FOLLOWS }).text, { mode: 0o600 });
   if (action === "off") {

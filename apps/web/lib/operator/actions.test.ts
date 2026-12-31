@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhonesAction", "removeOperatorAction", "finishPausedChangeAction", "askToConfirmAction", "confirmChangeAction", "askToSetUpPasskeyAction", "setUpPasskeyAction", "askToTryPasskeyAction", "tryPasskeyAction", "removePasskeyAction", "dropPausedChangeAction", "chooseEmailAlertsAction", "testEmailAlertAction"];
 
 /** Reads a page asks for after it has loaded. Every operator may read, so they name no change, and make none. */
-const READS = { readJobDetailAction: "getJobDetail" } as const;
+const READS = { readJobDetailAction: "getJobDetail", countUpdateStopsAction: "countUpdateStops" } as const;
 
 /** Prices, the same for anyone who asks. Every operator may read, and no operator client is taken. */
 const PRICES = ["quoteEthAction"];

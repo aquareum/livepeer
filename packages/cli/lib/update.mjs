@@ -315,7 +315,7 @@ export function updater({ root, dir, git, docker, compose, livepeer, readEnv, re
 }
 
 /** Asks the app over and over whether its owner wants an update, and starts one. It listens on nothing. */
-export async function listen({ ask, start, unfinished = () => false, say, pace = 1, rounds = Infinity }) {
+export async function listen({ ask, start, failed, unfinished = () => false, say, pace = 1, rounds = Infinity }) {
   for (let round = 0; round < rounds; round++) {
     // The server restarted in the middle of one, so the app may not be there to ask.
     if (unfinished()) {
@@ -328,7 +328,11 @@ export async function listen({ ask, start, unfinished = () => false, say, pace =
     if (answer && isVersion(answer.install)) {
       say(`An owner asked for ${answer.install}`);
       const { ok, stderr } = await start(answer.install);
-      if (!ok) say(`It couldn't be started: ${stderr.trim().split("\n").at(-1)}`);
+      if (!ok) {
+        const why = stderr.trim().split("\n").at(-1) || "Docker didn't say why";
+        say(`It couldn't be started: ${why}`);
+        await failed(answer.install, `The helper on the server couldn't start it: ${why}`);
+      }
     }
     await wait(5000 * pace);
   }

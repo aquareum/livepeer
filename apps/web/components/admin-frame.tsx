@@ -13,7 +13,7 @@ import { getSession } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
 import { moneyShown } from "@/lib/money";
 import { operatorDevices } from "@/lib/operator-devices";
-import { askToConfirmAction, askToSetUpPasskeyAction, cancelUpdateAction, confirmChangeAction, dismissNewPhonesAction, dropPausedChangeAction, finishPausedChangeAction, installUpdateAction, setUpPasskeyAction } from "@/lib/operator/actions";
+import { askToConfirmAction, askToSetUpPasskeyAction, cancelUpdateAction, confirmChangeAction, countUpdateStopsAction, dismissNewPhonesAction, dropPausedChangeAction, finishPausedChangeAction, installUpdateAction, setUpPasskeyAction } from "@/lib/operator/actions";
 import { pendingChange } from "@/lib/operator/change";
 import { operatorRoleOf } from "@/lib/operator/client";
 import { firstOwnerOpen } from "@/lib/operators/first-owner";
@@ -50,7 +50,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
       <AccountBaseProvider base="/console/account">
       <ApiViewProvider base="/console">
       <AppScreens brand={brandOf(config)} account={account} app={surfaces.app} phones={surfaces.mobile === true} money={moneyShown(config)}>
-        <UpdateActionsProvider actions={{ install: installUpdateAction, cancel: cancelUpdateAction }}>
+        <UpdateActionsProvider actions={{ install: installUpdateAction, cancel: cancelUpdateAction, making: countUpdateStopsAction }}>
         <Console brand={brandOf(config)} nav={nav} elsewhere={elsewhere} marks={marks} balanceAt={role && nav.some(({ page }) => page === "funding") ? `${ADMIN_PATHS.funding}/left` : null} role={role} chat={role !== null} library={surfaces.app ? "/studio/library" : null} account={{ name: session.name, email: session.email }}>
           {role ? (
             // Nothing here says how old the sign-in is. A change asked for with one too old is kept while whoever

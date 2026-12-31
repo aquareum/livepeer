@@ -29,7 +29,8 @@ On a server of one's own, an owner installs it from there with one press.
    `updatesFrom` in `release.config.json` isn't newer than what runs here. A folder with changes or commits of its own is
    refused, since they would be lost.
 2. **Builds it** beside what runs. Nothing is stopped, and if it can't be built nothing has changed.
-3. **Waits for what is being made**, for a quarter of an hour at the most (section 3). `--now` doesn't wait.
+3. **Waits for what is being made**, for a quarter of an hour at the most (section 3). When something is
+   being made, Update asks first whether to wait for it or stop it, and what is stopped is lost. `--now` doesn't wait.
 4. **Stops the instance and copies it**: each database, the engine's records, the code's commit, `.env` and the images. The
    newest three copies stay in `.data/before-update/`, readable by the server's own account only. They hold what the instance
    holds, passwords and keys included.

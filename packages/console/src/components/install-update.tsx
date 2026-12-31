@@ -1,13 +1,15 @@
 "use client";
 
 import type { UpdateProgress } from "@livepeer/api-client";
-import { Button, StatusPill } from "@livepeer/ui";
+import { Button, Sheet, StatusPill } from "@livepeer/ui";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useOperatorCan } from "../shell/role";
 
 export interface UpdateActions {
-  install: (version: string) => Promise<{ ok: true; progress: UpdateProgress } | { ok: false; error: string }>;
+  /** How many videos and pictures are being made, asked as Update is pressed. */
+  making: () => Promise<number>;
+  install: (version: string, wait: boolean) => Promise<{ ok: true; progress: UpdateProgress } | { ok: false; error: string }>;
   cancel: () => Promise<{ ok: true; progress: UpdateProgress } | { ok: false; error: string }>;
 }
 
@@ -48,7 +50,9 @@ export interface Updating {
   progress: UpdateProgress | null;
   busy: boolean;
   error: string | null;
+  /** Installs it, or asks first when something is being made. */
   start: (version: string) => void;
+  question: { making: number; answer: (wait: boolean) => void; close: () => void } | null;
   cancel: (() => void) | null;
 }
 
@@ -65,6 +69,7 @@ export function useUpdating(initial: UpdateProgress | null): Updating {
   }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asked, setAsked] = useState<{ version: string; making: number } | null>(null);
   const away = useRef<number | null>(null);
   const going = progress !== null && !ENDED.includes(progress.state);
 
@@ -99,15 +104,29 @@ export function useUpdating(initial: UpdateProgress | null): Updating {
     }
     setBusy(false);
   };
+  const install = async (version: string, wait: boolean) => {
+    const answer = await actions?.install(version, wait);
+    if (answer?.ok) setProgress(answer.progress);
+    else setError(answer?.error ?? "Updates can’t be started from here.");
+  };
   return {
     progress,
     busy,
     error,
     start: (version) => void run(async () => {
-      const answer = await actions?.install(version);
-      if (answer?.ok) setProgress(answer.progress);
-      else setError(answer?.error ?? "Updates can’t be started from here.");
+      // One that can't be counted is waited for.
+      const making = (await actions?.making().catch(() => 0)) ?? 0;
+      if (making > 0) setAsked({ version, making });
+      else await install(version, true);
     }),
+    question: asked && {
+      making: asked.making,
+      close: () => setAsked(null),
+      answer: (wait) => {
+        setAsked(null);
+        void run(() => install(asked.version, wait));
+      },
+    },
     cancel: can("install_update") && progress && ["asked", "building", "waiting"].includes(progress.state)
       ? () => void run(async () => {
           const answer = await actions?.cancel();
@@ -116,6 +135,27 @@ export function useUpdating(initial: UpdateProgress | null): Updating {
         })
       : null,
   };
+}
+
+/** What to do about the videos being made, asked once, as Update is pressed. */
+export function UpdateQuestion({ updating: { question } }: { updating: Updating }) {
+  // Kept as it was while it closes.
+  const [last, setLast] = useState(0);
+  if (question && question.making !== last) setLast(question.making);
+  const one = last === 1;
+  return (
+    <Sheet
+      open={question !== null}
+      onOpenChange={(open) => !open && question?.close()}
+      title={one ? "1 video or picture is being made" : `${last} videos and pictures are being made`}
+      description={`Updating now stops ${one ? "it, and it is" : "them, and they are"} lost. Waiting takes up to 15 minutes, and new ones start once the update is in.`}
+    >
+      <div className="flex flex-col gap-2">
+        <Button variant="primary" onClick={() => question?.answer(true)}>Update when {one ? "it’s" : "they’re"} done</Button>
+        <Button variant="destructive" onClick={() => question?.answer(false)}>Stop {one ? "it" : "them"} and update now</Button>
+      </div>
+    </Sheet>
+  );
 }
 
 /** Where an update has got to, with the way to call it off while nothing has changed. */

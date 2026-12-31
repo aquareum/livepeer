@@ -5,7 +5,7 @@ import { Button, useCopied } from "@livepeer/ui";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { ENDED, UpdateStanding, useUpdating } from "../components/install-update";
+import { ENDED, UpdateQuestion, UpdateStanding, useUpdating } from "../components/install-update";
 import { Panel } from "../components/parts";
 import { useOperatorCan } from "../shell/role";
 
@@ -31,7 +31,7 @@ export function UpdatePanel({ updates: { by, state, version, next, notes, comman
   const says = going ? null
     : state === "current" ? "This is the newest version."
     : state !== "ready" ? (state === "unreachable" ? "Reload the page to try again." : by === "host" ? "Look where this is hosted." : null)
-    : by === "helper" ? `You have ${version}. Videos being made finish first, your records are backed up, and the old version comes back by itself if the new one doesn’t work.`
+    : by === "helper" ? `You have ${version}. Your records are backed up first, and the old version comes back by itself if the new one doesn’t work.`
     : by === "command" ? `${version && next ? `You have ${version}. ` : ""}Paste this on your server, in Livepeer’s folder.${next ? " To update from here instead, run ./livepeer updates on, once." : ""}`
     : "It’s started and approved on GitHub.";
   return (
@@ -56,6 +56,7 @@ export function UpdatePanel({ updates: { by, state, version, next, notes, comman
           </div>
         ) : null}
         {updating.progress || updating.error ? <div className="mt-3 border-t border-hairline pt-3"><UpdateStanding updating={updating} /></div> : null}
+        <UpdateQuestion updating={updating} />
       </div>
     </Panel>
   );

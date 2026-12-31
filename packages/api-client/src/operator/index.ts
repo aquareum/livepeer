@@ -109,6 +109,7 @@ export const OPERATOR_DATA_SOURCES = {
   getUpdates: "live",
   installUpdate: "live",
   cancelUpdate: "live",
+  countUpdateStops: "live",
   listActors: "live",
   listAccessKeys: "live",
   getCostSummary: "live",
@@ -199,8 +200,13 @@ export interface OperatorClient {
   restartProgram(program: RestartableProgram): Promise<Sourced<RestartOutcome>>;
   /** Whether a newer version of the instance is ready, and where it is started. It starts nothing. */
   getUpdates(): Promise<Sourced<InstanceUpdates>>;
-  /** Asks the helper on the server to install the version `getUpdates` named. Refused for any other. */
-  installUpdate(version: string): Promise<Sourced<UpdateProgress>>;
+  /**
+   * Asks the helper on the server to install the version `getUpdates` named. Refused for any other. It waits for what is being
+   * made, unless told not to: then that is lost.
+   */
+  installUpdate(version: string, options?: { wait: boolean }): Promise<Sourced<UpdateProgress>>;
+  /** How many videos and pictures are being made right now, which an update that doesn't wait would lose. */
+  countUpdateStops(): Promise<Sourced<number>>;
   /** Calls off an update that nothing was changed for yet. Null when it is too late to. */
   cancelUpdate(): Promise<Sourced<UpdateProgress | null>>;
   listActors(): Promise<Sourced<KnownActor[]>>;
@@ -672,9 +678,12 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       if (sample) await latency(200, 400);
       return { data: (await options.updates?.read()) ?? { by: "host", state: "unknown", parts: [], follows: false }, source: sample ? "mock" : "live" };
     },
-    async installUpdate(version) {
+    async installUpdate(version, { wait } = { wait: true }) {
       if (!options.updates?.install) throw new Error("This client can't install an update.");
-      return { data: await options.updates.install(version), source: isMockOnly(options.env ?? process.env) ? "mock" : "live" };
+      return { data: await options.updates.install(version, wait), source: isMockOnly(options.env ?? process.env) ? "mock" : "live" };
+    },
+    async countUpdateStops() {
+      return { data: (await options.updates?.making?.()) ?? 0, source: isMockOnly(options.env ?? process.env) ? "mock" : "live" };
     },
     async cancelUpdate() {
       if (!options.updates?.cancel) throw new Error("This client can't cancel an update.");

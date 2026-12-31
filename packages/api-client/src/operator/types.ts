@@ -498,7 +498,10 @@ export interface UpdateProgress {
 /** Where the instance's updates are read and asked for. Only a client that may change things is given `install` and `cancel`. */
 export interface UpdateDesk {
   read: () => Promise<InstanceUpdates>;
-  install?: (version: string) => Promise<UpdateProgress>;
+  /** `wait`: for what is being made. Without it that is lost. */
+  install?: (version: string, wait: boolean) => Promise<UpdateProgress>;
+  /** How many videos and pictures are being made, which an update that doesn't wait would lose. */
+  making?: () => Promise<number>;
   /** Null when it is too late to. */
   cancel?: () => Promise<UpdateProgress | null>;
 }

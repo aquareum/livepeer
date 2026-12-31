@@ -16,6 +16,8 @@ interface UpdateRecord extends UpdateProgress {
   closed_until?: number;
   /** Since when, while it is. */
   closed_at?: number;
+  /** Its owner chose to stop what is being made. */
+  no_wait?: boolean;
 }
 
 /** What the helper says it is doing. */
@@ -115,10 +117,10 @@ export async function lastUpdate(): Promise<UpdateProgress | null> {
   return shown(record);
 }
 
-export async function askForUpdate(version: string): Promise<UpdateProgress> {
+export async function askForUpdate(version: string, wait = true): Promise<UpdateProgress> {
   const under = await lastUpdate();
   if (under && !ENDED.includes(under.state)) return under;
-  return shown(await save({ version, state: "asked", making: 0, why: null, at: now() }));
+  return shown(await save({ version, state: "asked", making: 0, why: null, at: now(), ...(wait ? {} : { no_wait: true }) }));
 }
 
 /** Null when it is already being installed, or there is none. */
@@ -141,6 +143,8 @@ export function isHelper(authorization: string | null): boolean {
  * From the moment the new version is ready, new videos wait in line, so those being made run out within the quarter of an hour a
  * video can take, however many people ask for more. Then the door is shut for everything else, it is counted once more, and
  * answers that are on their way get to arrive. So nothing can start between the last count and the restart.
+ *
+ * When its owner chose not to wait, it goes in at once and what is being made is lost.
  */
 export async function hear({ step, version, why }: HelperSays, making: () => Promise<BeingMade>, pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<HelperTold> {
   const record = await read();
@@ -159,6 +163,8 @@ export async function hear({ step, version, why }: HelperSays, making: () => Pro
       await rows().move({ ...open, state: "building", at: now() });
       return {};
     case "ready": {
+      const goesIn = async (): Promise<HelperTold> => ((await rows().move({ ...open, state: "installing", making: 0, closed_until: Date.now() + INSTALLING_MS, at: now() })) ? { go: true, making: 0 } : { cancelled: true });
+      if (known.no_wait) return goesIn();
       const shutBefore = (known.closed_until ?? 0) > Date.now();
       const waiting = (count: number, more: Partial<UpdateRecord> = {}) => rows().move({ ...open, state: "waiting", making: count, holding_until: Date.now() + WAITING_MS, at: now(), ...more });
       // Held before it is counted. What was let in just before is seen by the next count at the latest.
@@ -173,7 +179,7 @@ export async function hear({ step, version, why }: HelperSays, making: () => Pro
       }
       if (long > 0) return (await waiting(long)) ? { go: false, making: long } : { cancelled: true };
       if (short > 0 && Date.now() - closed_at < ANSWERED_MS) return (await waiting(short, shut())) ? { go: false, making: short } : { cancelled: true };
-      return (await rows().move({ ...open, state: "installing", making: 0, closed_until: Date.now() + INSTALLING_MS, at: now() })) ? { go: true, making: 0 } : { cancelled: true };
+      return goesIn();
     }
     case "installing":
       await save({ ...open, state: "installing", making: 0, closed_until: Date.now() + INSTALLING_MS, at: now() });

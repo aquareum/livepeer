@@ -175,6 +175,13 @@ test("the helper starts what it is asked for only when that is a version", async
   assert.deepEqual(started, ["0.2.0"]);
 });
 
+test("an update the helper can't start is said to have failed, and not left as under way", async () => {
+  const told = [];
+  const answers = [{ install: "0.2.0" }];
+  await listen({ ask: async () => answers.shift() ?? null, start: async () => ({ ok: false, stderr: "pulling\nno space left on device\n" }), failed: async (...said) => void told.push(said), say: () => undefined, pace: 0, rounds: 2 });
+  assert.deepEqual(told, [["0.2.0", "The helper on the server couldn't start it: no space left on device"]]);
+});
+
 test("versions are ordered by number, and an SSH address is read over https", () => {
   assert.deepEqual(["0.10.0", "0.2.0", "v0.9.1"].sort(compareVersions), ["0.2.0", "v0.9.1", "0.10.0"]);
   assert.equal(readable("git@github.com:acme/video.git"), "https://github.com/acme/video.git");

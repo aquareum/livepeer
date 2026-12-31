@@ -76,9 +76,9 @@ export const cancelJobAction = change("cancelJob", { doing: "Cancelling the job"
   }
 });
 
-export const installUpdateAction = change("installUpdate", { doing: (version) => `Updating to ${version}`, done: (version) => `The update to ${version} has started.`, record: (version) => `Started the update to ${version}.` }, async (version: string): Promise<{ ok: true; progress: UpdateProgress } | { ok: false; error: string }> => {
+export const installUpdateAction = change("installUpdate", { doing: (version) => `Updating to ${version}`, done: (version) => `The update to ${version} has started.`, record: (version) => `Started the update to ${version}.` }, async (version: string, wait: boolean): Promise<{ ok: true; progress: UpdateProgress } | { ok: false; error: string }> => {
   try {
-    return { ok: true, progress: (await (await operatorApi("install_update")).installUpdate(version)).data };
+    return { ok: true, progress: (await (await operatorApi("install_update")).installUpdate(version, { wait })).data };
   } catch (error) {
     return { ok: false, error: explain(error) };
   }
@@ -92,6 +92,11 @@ export const cancelUpdateAction = change("cancelUpdate", { doing: "Cancelling th
     return { ok: false, error: explain(error) };
   }
 });
+
+/** A read: how many videos and pictures an update that doesn't wait would lose. */
+export async function countUpdateStopsAction(): Promise<number> {
+  return (await (await operatorApi()).countUpdateStops()).data;
+}
 
 /** A read: what a job's row opens to. */
 export async function readJobDetailAction(id: string): Promise<OperatorJobDetail> {

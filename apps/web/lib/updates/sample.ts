@@ -16,14 +16,14 @@ const NEXT = "0.2.0";
 /** Seconds after which it can be tried again. */
 const FORGOTTEN = 60;
 
-const held = globalThis as typeof globalThis & { livepeerSampleUpdate?: { version: string; asked: number } | null };
+const held = globalThis as typeof globalThis & { livepeerSampleUpdate?: { version: string; asked: number; wait: boolean } | null };
 
 const progress = (): UpdateProgress | null => {
   const asked = held.livepeerSampleUpdate;
   if (!asked) return null;
   const since = (Date.now() - asked.asked) / 1000;
   if (since > FORGOTTEN) return null;
-  const step = STEPS.find(({ until }) => since < until);
+  const step = (asked.wait ? STEPS : STEPS.filter(({ state }) => state !== "waiting")).find(({ until }) => since < until);
   return { version: asked.version, state: step?.state ?? "done", making: step?.making ?? 0, why: null, at: new Date(asked.asked).toISOString() };
 };
 
@@ -36,8 +36,9 @@ const sampleRead = async (): Promise<InstanceUpdates> => {
 /** An update on sample data: every step is shown, and nothing is installed. */
 export const sampleUpdates: Required<UpdateDesk> = {
   read: sampleRead,
-  install: async (version) => {
-    held.livepeerSampleUpdate = { version, asked: Date.now() };
+  making: async () => 2,
+  install: async (version, wait) => {
+    held.livepeerSampleUpdate = { version, asked: Date.now(), wait };
     return progress() as UpdateProgress;
   },
   cancel: async () => {

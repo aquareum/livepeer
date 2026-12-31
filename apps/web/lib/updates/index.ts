@@ -5,6 +5,7 @@ import type { InstancePart, InstanceUpdates, UpdateDesk, UpdateProgress } from "
 import release from "../../../../release.config.json";
 import { mockMode } from "../auth/secret";
 import { env } from "../env";
+import { countBeingMade } from "./count";
 import { askForUpdate, callOffUpdate, helperThere, lastUpdate } from "./install";
 import { sampleUpdates } from "./sample";
 
@@ -101,15 +102,16 @@ const sampled = () => mockMode() && env("LIVEPEER_BUNDLE") !== "1";
 
 /** Where updates are read and asked for. `mayChange` is for a client whose caller was checked for it. */
 export function updateDesk(mayChange: boolean): UpdateDesk {
-  if (sampled()) return mayChange ? sampleUpdates : { read: sampleUpdates.read };
-  if (!mayChange) return { read: instanceUpdates };
+  if (sampled()) return mayChange ? sampleUpdates : { read: sampleUpdates.read, making: sampleUpdates.making };
+  const reads: UpdateDesk = { read: instanceUpdates, making: async () => (await countBeingMade()).long };
+  if (!mayChange) return reads;
   return {
-    read: instanceUpdates,
-    async install(version) {
+    ...reads,
+    async install(version, wait) {
       const { by, next } = await instanceUpdates();
       if (by !== "helper") throw new Error("The helper on the server isn't answering, so nothing was started.");
       if (next !== version) throw new Error("That isn't the newest version any more. Reload the page to see what is.");
-      return askForUpdate(version);
+      return askForUpdate(version, wait);
     },
     cancel: callOffUpdate,
   };

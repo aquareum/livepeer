@@ -124,6 +124,18 @@ describe("an update an owner asked for", () => {
     expect(await hear({ step: "ready", version: "0.3.0" }, none, soon)).toEqual({ go: true, making: 0 });
   });
 
+  it("goes in at once for an owner who chose to stop what is being made, and only that time", async () => {
+    await askForUpdate("0.2.0", false);
+    await hear({ step: "waiting" }, none);
+    await hear({ step: "building", version: "0.2.0" }, none);
+    expect(await doorNow()).toBe("open");
+    expect(await hear({ step: "ready", version: "0.2.0" }, being(9, 2), soon)).toEqual({ go: true, making: 0 });
+    expect(await doorNow()).toBe("closed");
+    await hear({ step: "went_back", version: "0.2.0", why: "engine didn't start" }, none);
+    await askForUpdate("0.2.0");
+    expect(await hear({ step: "ready", version: "0.2.0" }, being(9), soon)).toEqual({ go: false, making: 9 });
+  });
+
   it("says why it went back, and opens the door", async () => {
     await askForUpdate("0.2.0");
     await hear({ step: "ready", version: "0.2.0" }, none, soon);

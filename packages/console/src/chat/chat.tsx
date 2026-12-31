@@ -9,7 +9,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { CHANGE, sentence } from "../components/alert-row";
-import { UpdateStanding, useUpdating } from "../components/install-update";
+import { UpdateQuestion, UpdateStanding, useUpdating } from "../components/install-update";
 import { Clock, When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 import { useChat, type ChangeAnswer, type ChatState } from "./chat-state";
@@ -257,6 +257,7 @@ function UpdateCard({ update: { title, effect, href, command, version } }: { upd
       </div>
       {command ? <code className="mt-3 block rounded-[12px] bg-secondary px-3 py-2.5 font-mono text-[12px] leading-[18px] text-secondary-foreground [overflow-wrap:anywhere]">{command}</code> : null}
       {updating.progress || updating.error ? <div className="mt-4"><UpdateStanding updating={updating} /></div> : null}
+      <UpdateQuestion updating={updating} />
       <div className={cn("mt-4 flex justify-end max-md:[&>*]:flex-1", updating.progress && "hidden")}>
         {version ? (
           can("install_update") ? <Button variant="primary" disabled={updating.busy} onClick={() => updating.start(version)}>Update</Button> : <p className="text-[13px] text-muted-foreground">An owner can install it.</p>
