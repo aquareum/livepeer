@@ -75,6 +75,7 @@ test("a copy that was moved stays off", () => {
     assert.equal(status, 2, command);
     assert.match(JSON.parse(stdout).error, /moved to another machine/);
   }
+  assert.match(JSON.parse(cli(dir, ["setup", "--undo", "--no-start"]).stdout).error, /moved to another machine/);
   assert.equal(cli(dir, ["move", "--undo"]).status, 2);
   assert.deepEqual(readdirSync(dir), [MOVED]);
   assert.equal(cli(dir, ["move", "--undo", "--yes"]).status, 0);

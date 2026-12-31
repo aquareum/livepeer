@@ -1410,7 +1410,7 @@ if (parsed.values.help || !command) {
   process.exit(command || parsed.values.help ? EXIT.ok : EXIT.usage);
 }
 if (!(command in commands)) fail(EXIT.usage, `unknown command "${command}". Run: livepeer --help`, parsed.values.json);
-if (STARTS.includes(command) && !parsed.values.undo && existsSync(path.join(path.resolve(parsed.values.dir ?? ROOT), MOVED))) {
+if (STARTS.includes(command) && !(command === "move" && parsed.values.undo) && existsSync(path.join(path.resolve(parsed.values.dir ?? ROOT), MOVED))) {
   fail(EXIT.usage, "this instance was moved to another machine, so this copy stays off. If the new one is off for good and you want this one back, run: livepeer move --undo", parsed.values.json);
 }
 await commands[command](parsed.values, action);
