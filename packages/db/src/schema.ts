@@ -893,6 +893,32 @@ export const generations = pgTable(
 );
 
 /**
+ * Who each job of a shared key was for, by the app's own id for its customer, with a copy of what the engine finally
+ * said it cost (`docs/customer-costs.md`). Apart from `generations`, whose rows go when a result is deleted and which
+ * has none for a job run directly. It is for adding up: nothing is charged or refused from it.
+ */
+export const customerJobs = pgTable(
+  "customer_jobs",
+  {
+    /** The generation's id, or the job's for one run directly. */
+    id: text("id").primaryKey(),
+    jobId: text("job_id"),
+    /** The shared key's account. */
+    accountId: text("account_id").notNull(),
+    /** Null: the app named nobody. */
+    customer: text("customer"),
+    app: text("app").notNull(),
+    createdAt: time("created_at").notNull(),
+    /** What the network was paid, in dollars. Null until it is final. */
+    costUsd: numeric("cost_usd", { precision: 18, scale: 9, mode: "number" }),
+    failedUsd: numeric("failed_usd", { precision: 18, scale: 9, mode: "number" }).notNull().default(0),
+    /** When its cost is next asked for. Null: never again. */
+    checkAt: time("check_at"),
+  },
+  (table) => [index("customer_jobs_created").on(table.createdAt), index("customer_jobs_account_created").on(table.accountId, table.createdAt), index("customer_jobs_customer").on(table.accountId, table.customer), index("customer_jobs_job_id").on(table.jobId), index("customer_jobs_check").on(table.checkAt)],
+);
+
+/**
  * A link that lets new people make an ordinary account on an instance that isn't open to everyone
  * (`docs/developer-only-instance.md`, S10). One link admits up to `max_uses` people. Only the HMAC of its
  * token is kept.

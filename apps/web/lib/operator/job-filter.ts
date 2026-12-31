@@ -22,17 +22,17 @@ type Asked = Pick<EngineJob, "id" | "app" | "actor_id">;
 /** An app's id as the console writes it: "livepeer/text-to-video" is "text to video". */
 const spoken = (app: string) => app.replace(/[_-]+/g, " ");
 
-/** Whether a job answers a search: who asked for it, what ran, or an id, ignoring case. */
-export function matchesJob(job: Asked, search: string, name?: string): boolean {
+/** Whether a job answers a search: who asked for it, which of their customers it was for, what ran, or an id, ignoring case. */
+export function matchesJob(job: Asked, search: string, name?: string, customer?: string): boolean {
   const needle = search.trim().toLowerCase();
-  return !needle || [job.id, job.actor_id, name ?? "", job.app, spoken(job.app)].some((value) => value.toLowerCase().includes(needle));
+  return !needle || [job.id, job.actor_id, name ?? "", customer ?? "", job.app, spoken(job.app)].some((value) => value.toLowerCase().includes(needle));
 }
 
 /** One nobody can say the end of didn't do what it was asked, so it is among the failed too, as Home counts them. */
 const standsAs = (state: EngineJob["state"], status: JobStatusChosen) => state === status || (status === "failed" && state === "uncertain");
 
-/** The jobs a choice leaves, in the order they came. */
-export function narrowJobs<T extends Asked & Pick<EngineJob, "state" | "created_at">>(jobs: ReadonlyArray<T>, { statuses, people, models, search }: JobsFilter, { from, until }: { from?: string; until?: string }, names: Readonly<Record<string, string>>): T[] {
+/** The jobs a choice leaves, in the order they came. `customers` is who a shared key's app said each was for, by job. */
+export function narrowJobs<T extends Asked & Pick<EngineJob, "state" | "created_at">>(jobs: ReadonlyArray<T>, { statuses, people, models, search }: JobsFilter, { from, until }: { from?: string; until?: string }, names: Readonly<Record<string, string>>, customers: Readonly<Record<string, string>> = {}): T[] {
   const [first, end] = [from ? Date.parse(from) : -Infinity, until ? Date.parse(until) : Infinity];
   return jobs.filter((job) => {
     const at = Date.parse(job.created_at);
@@ -40,7 +40,7 @@ export function narrowJobs<T extends Asked & Pick<EngineJob, "state" | "created_
       (statuses.length === 0 || statuses.some((status) => standsAs(job.state, status))) &&
       (people.length === 0 || people.includes(job.actor_id)) &&
       (models.length === 0 || models.includes(job.app)) &&
-      at >= first && at < end && matchesJob(job, search, names[job.actor_id])
+      at >= first && at < end && matchesJob(job, search, names[job.actor_id], customers[job.id])
     );
   });
 }

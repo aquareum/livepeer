@@ -66,6 +66,9 @@ holds here too.
   request again by themselves after a 429, 502, 503 or 504. Those are answered only when nothing started. The rest are
   a 500. A connection that drops can still be sent again, as with fal itself.
 
+**Whose customer it is for.** With a shared key, send your own id for them in the header `x-customer-id`, and what each one
+costs is told apart (`docs/customer-costs.md`). It is a header because the body is the model's own input.
+
 ## Why fal's format, and why here
 
 Issue 235 asked both.

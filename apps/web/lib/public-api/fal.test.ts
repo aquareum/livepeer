@@ -1,5 +1,5 @@
 import { createFalClient } from "@fal-ai/client";
-import { MOCK_ONLY_DEMO_KEY, type ApiClient, type Generation } from "@livepeer/api-client";
+import { MOCK_ONLY_DEMO_KEY, createMockProvider, createOperatorClient, type ApiClient, type Generation } from "@livepeer/api-client";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -149,5 +149,23 @@ describe("a fal request as one of ours", () => {
     expect(generationInput(turn, { prompt: "x", first_image_url: image_url, end_image_url: "https://files.example/b.jpg" })).toMatchObject({ kind: "video", first_frame: image_url, last_frame: "https://files.example/b.jpg" });
     expect(() => generationInput(turn, { prompt: "x", first_image_url: image_url })).toThrow("Send end_image_url as an https link");
     for (const bad of [undefined, "data:image/png;base64,AAAA", "med_someone_elses", "/api/media/med_1"]) expect(() => generationInput("storyboard/fal-kontext-edit", { prompt: "x", image_url: bad })).toThrow("https link");
+  });
+});
+
+describe("who a request is for", () => {
+  it("is in a header, and only with a shared key", async () => {
+    const { data: key } = await createOperatorClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), pricing: { creditsPerUsd: 100, default: 1 } }).createSharedApiKey({ label: "Website", budget: { amount: "5", currency: "USD" }, madeBy: "usr_sam" });
+    const asked: Array<string | undefined> = [];
+    instead.createGeneration = async (request) => {
+      asked.push(request.customer);
+      return { source: "live", data: { id: "gen_1", state: "queued", failure: null, request } as Generation };
+    };
+    const make = (secret: string, customer: string) => submit({ headers: { authorization: `Key ${secret}`, "x-customer-id": customer } });
+    expect((await make(key.secret, "team-1")).status).toBe(200);
+    expect((await make(key.secret, "Ada Lovelace")).status).toBe(400);
+    const refused = await make(MOCK_ONLY_DEMO_KEY, "team-1");
+    expect([refused.status, ((await refused.json()) as { error_type: string }).error_type]).toEqual([400, "shared_key_required"]);
+    expect(asked).toEqual(["team-1"]);
+    delete instead.createGeneration;
   });
 });

@@ -1,4 +1,4 @@
-import { JOB_COSTS_MAX, csvRows, csvStart, jobPages, ranMs, wasCancelled, type CsvColumn, type EngineJob, type EngineJobCost, type OperatorClient, type OwnJob } from "@livepeer/api-client";
+import { JOB_COSTS_MAX, csvRows, csvStart, isSharedAccount, jobPages, ranMs, wasCancelled, type CsvColumn, type EngineJob, type EngineJobCost, type OperatorClient, type OwnJob } from "@livepeer/api-client";
 import type { JobsFilter } from "@livepeer/console";
 import { label } from "@livepeer/console/format";
 
@@ -27,6 +27,8 @@ function costOf(job: EngineJob, cost: EngineJobCost | null): Cost {
 interface JobRow {
   job: EngineJob;
   cost: Cost;
+  /** The id a shared key's app gave for whoever it was for. */
+  customer: string | undefined;
 }
 
 /** The columns of everyone's jobs. One more is one more line here. */
@@ -35,6 +37,7 @@ const columns = ({ zone, selling, names }: { zone: string; selling: boolean; nam
   { header: `Ended (${zone})`, cell: ({ job }) => timeCell(job.completed_at, zone) },
   { header: "Model", cell: ({ job }) => label(job.app) },
   { header: "Who", cell: ({ job }) => names[job.actor_id] ?? job.actor_id },
+  { header: "Customer", cell: ({ customer }) => customer ?? null },
   { header: "Status", cell: ({ job }) => STATUS[wasCancelled(job) ? "cancelled" : job.state] },
   { header: "Ran (seconds)", cell: ({ job }) => seconds(ranMs(job)) },
   { header: selling ? "Network cost (USD)" : "Cost (USD)", cell: ({ cost }) => cost.usd },
@@ -46,16 +49,18 @@ const columns = ({ zone, selling, names }: { zone: string; selling: boolean; nam
 ];
 
 /** Every job a choice leaves, as a spreadsheet, however far back they go. The page itself looks through only the newest. */
-export async function* jobSheet(client: Pick<OperatorClient, "listJobs" | "listJobCosts">, filter: JobsFilter, times: { from?: string; until?: string }, how: Parameters<typeof columns>[0]): AsyncGenerator<string> {
+export async function* jobSheet(client: Pick<OperatorClient, "listJobs" | "listJobCosts" | "listJobCustomers">, filter: JobsFilter, times: { from?: string; until?: string }, how: Parameters<typeof columns>[0]): AsyncGenerator<string> {
   const sheet = columns(how);
   yield csvStart(sheet);
   for await (const page of jobPages(async (limit, before) => (await client.listJobs(limit, before)).data, times)) {
-    const matching = narrowJobs(page, filter, times, how.names);
+    const shared = page.filter(({ actor_id: id }) => isSharedAccount(id)).map(({ id }) => id);
+    const customers = shared.length > 0 ? (await client.listJobCustomers(shared)).data : {};
+    const matching = narrowJobs(page, filter, times, how.names, customers);
     for (let at = 0; at < matching.length; at += JOB_COSTS_MAX) {
       const some = matching.slice(at, at + JOB_COSTS_MAX);
       const ran = some.filter((job) => job.attempts.length > 0 && job.state !== "queued" && job.state !== "running").map((job) => job.id);
       const costs = ran.length > 0 ? (await client.listJobCosts(ran)).data : {};
-      yield csvRows(sheet, some.map((job) => ({ job, cost: costOf(job, costs[job.id] ?? null) })));
+      yield csvRows(sheet, some.map((job) => ({ job, cost: costOf(job, costs[job.id] ?? null), customer: customers[job.id] })));
     }
   }
 }
