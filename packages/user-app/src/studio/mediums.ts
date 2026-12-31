@@ -22,6 +22,8 @@ export interface SlotSpec {
   whenNeeded?: { label: string; add: string };
   /** What to add, where its label doesn't say it. */
   add?: string;
+  /** What it is called, and what to add, when two people are swapped. A slot with only this is shown for the second. */
+  whenTwo?: { label: string; add: string };
   /** Generate stays off until this one is filled. */
   required?: boolean;
 }
@@ -42,6 +44,8 @@ export interface ModeSpec {
   durations?: number[];
   /** Ways to start, one press each: words to go on from, or for swapping a person, a model that does only that. */
   starters?: ReadonlyArray<Starter>;
+  /** What to try on a model that swaps people, once one is chosen. */
+  swaps?: ReadonlyArray<Swap>;
   /** The mode only makes sense with an input: a source to edit, or references to follow. */
   needsInput?: boolean;
 }
@@ -52,6 +56,14 @@ export interface Starter {
   words?: string;
   /** Moves the draft to a model that needs a reference picture. */
   needsReference?: boolean;
+}
+
+export interface Swap {
+  label: string;
+  /** How many people are swapped, each with a photo of their own. */
+  people: 1 | 2;
+  /** What to tell the model. Without any, it swaps the main people, from left to right. */
+  words?: string;
 }
 
 export interface MediumSpec {
@@ -134,9 +146,11 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
         placeholder: "Describe what should change. The rest stays as it is…",
         slots: [
           { role: "source", label: "Video", icon: Film, accepts: ["video"], required: true },
-          { role: "reference", label: "Guide image", icon: ImagePlus, accepts: ["image"], whenNeeded: { label: "New person", add: "a photo of the new person" } },
+          { role: "reference", label: "Guide image", icon: ImagePlus, accepts: ["image"], whenNeeded: { label: "New person", add: "a photo of the new person" }, whenTwo: { label: "1st person", add: "a photo for the person on the left" } },
+          { role: "reference", label: "Second person", icon: ImagePlus, accepts: ["image"], whenTwo: { label: "2nd person", add: "a photo for the person on the right" } },
         ],
         starters: [{ label: "Swap the person", needsReference: true }, { label: "Restyle it", words: "Restyle it as " }, { label: "Change one thing", words: "Keep everything the same, but " }],
+        swaps: [{ label: "One person", people: 1 }, { label: "Two people", people: 2 }, { label: "Face only", people: 1, words: "Change only the face. Keep the hair, body and clothes as they are." }],
         apps: /^video-to-video$/,
         fallbackApp: "video-to-video",
         durations: VIDEO_SECONDS,
@@ -280,14 +294,23 @@ export function choicesFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, f
 
 /**
  * The slots a mode shows: those that what the draft runs on takes, or would once it has an input. None when its
- * inputs need a capability nobody offers.
+ * inputs need a capability nobody offers. `people` is how many are being swapped: a second one's photo is needed
+ * for two, not shown for one, and optional where nobody has said.
  */
-export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, app?: string): SlotSpec[] {
+export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, app?: string, people?: 1 | 2): SlotSpec[] {
   const first = choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp;
   const chosen = app ?? first;
   const taker = mode.inputApp && capabilityOf(chosen) !== mode.inputApp ? inputAppFor(mode, offerings) : chosen;
   if (!taker || (mode.inputApp && !inputAppFor(mode, offerings))) return [];
-  return mode.slots.filter((slot) => takes(taker, slot.role)).map((slot) => ((slot.role === "first_frame" || slot.role === "last_frame") && inputsOf(chosen)[slot.role] === "needed" ? { ...slot, required: true } : slot.whenNeeded && inputsOf(chosen).referenceNeeded ? { ...slot, ...slot.whenNeeded, required: true } : slot));
+  const { referenceNeeded: swaps, ...frames } = inputsOf(chosen);
+  return mode.slots.flatMap((slot) => {
+    if (!takes(taker, slot.role)) return [];
+    if (slot.role === "first_frame" || slot.role === "last_frame") return [frames[slot.role] === "needed" ? { ...slot, required: true } : slot];
+    const second = slot.whenTwo !== undefined && slot.whenNeeded === undefined;
+    if (second && (!swaps || people === 1)) return [];
+    if (swaps && people === 2 && slot.whenTwo) return [{ ...slot, ...slot.whenTwo, required: true }];
+    return [swaps && slot.whenNeeded ? { ...slot, ...slot.whenNeeded, required: true } : slot];
+  });
 }
 
 /** What fills a slot: something in the library, as much of it as the slot shows and the request names. */
@@ -313,6 +336,12 @@ export function castInput({ name, image }: { name: string; image: string }): Slo
 /** A library item as a slot's input, or null when the slot can't take that kind of thing. */
 export function fillSlot(slot: SlotSpec, item: MediaItem): SlotInput | null {
   return item.kind !== "audio" && slot.accepts.includes(item.kind) ? { id: item.id, title: item.title, image: item.image, ...(item.kind === "video" ? { video: item.video, seconds: item.duration_seconds, aspect: item.aspect } : {}) } : null;
+}
+
+/** A draft's inputs once it runs on another model. A guide picture isn't a person to swap in, or the other way round, so it goes. */
+export function inputsOn(inputs: ReadonlyArray<SlotInput | null>, slots: ReadonlyArray<SlotSpec>, from: string, to: string): Array<SlotInput | null> {
+  const same = (inputsOf(from).referenceNeeded === true) === (inputsOf(to).referenceNeeded === true);
+  return inputs.map((input, index) => (same || slots[index]?.role !== "reference" ? input : null));
 }
 
 /** The slots still empty that Generate waits for. */

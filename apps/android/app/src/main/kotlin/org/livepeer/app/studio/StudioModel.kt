@@ -95,7 +95,8 @@ data class StudioState(
     val missing: StudioSlot? get() = slots.withIndex().firstOrNull { (index, slot) -> slot.required && draft.inputs.getOrNull(index) == null }?.value
     /** The capability the draft runs: once it has an input, the one that can take it. */
     val app: String? get() = mode?.let { if (draft.hasInput) it.inputApp ?: it.app else it.app }
-    val ready: Boolean get() = mode?.available == true && draft.canGenerate && missing == null && sending == null && !generating
+    /** A change to a video waits for its price, unless reading it failed: then Generate asks again. */
+    val ready: Boolean get() = mode?.available == true && draft.canGenerate && missing == null && sending == null && !generating && (source == null || quoted != null || error != null)
 
     /** The draft with a slot filled, or emptied with null. */
     fun withInput(index: Int, item: MediaItem?): StudioDraft =
@@ -255,12 +256,13 @@ class StudioModel(private val api: Api) {
         // Changing a video costs by how long that video is.
         try {
             val quoted = api.quoteGeneration(state.kind.value, app, state.draft.durationSeconds, state.draft.resolution, state.source)
-            _state.update { it.copy(quoted = quoted) }
+            // An answer about a video that has since been changed isn't this one's.
+            _state.update { if (it.source == state.source) it.copy(quoted = quoted) else it }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             // A video the model can't change is refused here, before it is paid for.
-            _state.update { it.copy(quoted = null, error = if (state.source != null) words(error) else it.error) }
+            _state.update { if (it.source != state.source) it else it.copy(quoted = null, error = if (state.source != null) words(error) else it.error) }
         }
     }
 
@@ -271,6 +273,7 @@ class StudioModel(private val api: Api) {
         if (!state.ready) return false
         // What a change costs depends on the video, so it never starts before its price has been shown.
         if (state.source != null && state.quoted == null) {
+            _state.update { it.copy(error = null) }
             requote()
             return false
         }

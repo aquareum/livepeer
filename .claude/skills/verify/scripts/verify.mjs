@@ -392,6 +392,10 @@ const FLOWS = [
       await page.getByRole("button", { name: /^Video: fox/ }).waitFor({ timeout: 45_000 });
       await page.getByRole("button", { name: "Swap the person" }).click();
       await page.getByText("Add a photo of the new person to generate.").waitFor();
+      await page.getByRole("radio", { name: "Two people" }).click();
+      await page.getByRole("button", { name: /^Add 2nd person/ }).waitFor();
+      await page.getByRole("radio", { name: "Face only" }).click();
+      await page.getByRole("button", { name: /^Add 2nd person/ }).waitFor({ state: "detached" });
       await page.getByRole("button", { name: "Restyle it" }).click();
       await page.keyboard.type("a watercolour");
       await page.getByRole("button", { name: /^Generate.*\d/ }).click({ timeout: 20_000 });

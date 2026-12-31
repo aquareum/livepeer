@@ -113,7 +113,8 @@ final class StudioModel {
     }
     /// The capability the draft runs: once it has an input, the one that can take it.
     var app: String? { mode.map { draft.hasInput ? ($0.inputApp ?? $0.app) : $0.app } }
-    var ready: Bool { mode?.available == true && draft.canGenerate && missing == nil && sending == nil && !generating }
+    /// A change to a video waits for its price, unless reading it failed: then Generate asks again.
+    var ready: Bool { mode?.available == true && draft.canGenerate && missing == nil && sending == nil && !generating && (source == nil || quoted != nil || error != nil) }
 
     /// The video or picture the draft changes.
     private var source: String? { slots.firstIndex { $0.role == .source }.flatMap { input(at: $0)?.id } }
@@ -195,8 +196,12 @@ final class StudioModel {
         // Changing a video costs by how long that video is.
         let source = self.source
         do {
-            quoted = try await api.quoteGeneration(kind: kind.rawValue, app: app, durationSeconds: draft.durationSeconds, resolution: draft.resolution, source: source)
+            let quote = try await api.quoteGeneration(kind: kind.rawValue, app: app, durationSeconds: draft.durationSeconds, resolution: draft.resolution, source: source)
+            // An answer about a video that has since been changed isn't this one's.
+            guard source == self.source else { return }
+            quoted = quote
         } catch {
+            guard source == self.source else { return }
             quoted = nil
             // A video the model can't change is refused here, before it is paid for.
             if source != nil, !Task.isCancelled { self.error = Self.words(for: error) }
@@ -208,6 +213,7 @@ final class StudioModel {
         guard ready, let app else { return false }
         // What a change costs depends on the video, so it never starts before its price has been shown.
         if source != nil, quoted == nil {
+            error = nil
             await requote()
             return false
         }

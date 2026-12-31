@@ -90,7 +90,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
 
   const mode = modes.find((entry) => entry.value === draft.mode) ?? firstMode;
   const available = offeringsFor(mode, offerings).length > 0;
-  const slots = slotsFor(mode, offerings, draft.request.app);
+  const slots = slotsFor(mode, offerings, draft.request.app, draft.people ?? 1);
   const missing = missingInputs(slots, draft.inputs);
   // Asked of the instance, and again when what the price depends on changes. Null until it answers.
   const [quoted, setQuoted] = useState<Quote | null>(null);
@@ -134,6 +134,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
           ...current,
           mode: value,
           inputs: [],
+          people: 1,
           request: { ...fresh, aspect: current.request.aspect, resolution: onModel(current.request, fresh.app).resolution },
         };
       });
@@ -226,7 +227,10 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   // Another like this one: its words and settings, and its inputs where this mode has a place for them.
   const reuse = (source: Generation) => {
     const fits = offeringsFor(mode, offerings).some((offering) => offering.app === source.request.app);
-    setDraft((current) => ({ ...current, inputs: fits ? inputsFrom(source, slots) : current.inputs, request: { ...requestWithInputs(source.request, [], []), app: fits ? source.request.app : current.request.app } }));
+    // Every slot its model has, whoever the draft was of before.
+    const places = slotsFor(mode, offerings, source.request.app);
+    const people = source.inputs.filter(({ role }) => role === "reference").length > 1 ? 2 : 1;
+    setDraft((current) => ({ ...current, ...(fits ? { people, inputs: inputsFrom(source, places) } : {}), request: { ...requestWithInputs(source.request, [], []), app: fits ? source.request.app : current.request.app } }));
     show([]);
   };
 
@@ -236,7 +240,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   };
 
   const another = () => {
-    setDraft((current) => ({ ...current, inputs: [], request: { ...current.request, prompt: "", app: choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp } }));
+    setDraft((current) => ({ ...current, inputs: [], people: 1, request: { ...current.request, prompt: "", app: choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp } }));
     show([]);
   };
 
