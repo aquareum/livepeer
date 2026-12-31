@@ -8,6 +8,7 @@ import { useState, type FormEvent } from "react";
 import { useLink } from "../shell/link";
 import { MediaSlot, type SlotSources } from "../studio/media-slot";
 import type { SlotInput, SlotSpec } from "../studio/mediums";
+import { CharacterPreview } from "./character-preview";
 
 /** A character's pictures, as slots: the portrait, then three more. */
 const SLOTS: SlotSpec[] = [
@@ -69,68 +70,83 @@ export function CharacterForm({ matureAllowed, editing, cancelHref, pictures, on
   };
 
   return (
-    <Page title={editing ? `Edit ${editing.name}` : "New character"} description="How they look, who they are, and how they speak." width="narrow">
-      <form onSubmit={submit} className="flex flex-col gap-5">
-        {pictures ? (
-          <div role="group" aria-label="Pictures">
-            <span className="mb-1.5 block text-caption font-medium text-foreground">Pictures</span>
-            <div className="flex gap-2">
-              {SLOTS.map((slot, index) => (
-                <MediaSlot
-                  key={index}
-                  slot={slot}
-                  value={slots[index] ?? null}
-                  onChange={(next) => setSlots((current) => current.map((entry, at) => (at === index ? next : entry)))}
-                  onSending={(busy) => setSending((count) => Math.max(0, count + (busy ? 1 : -1)))}
-                  sources={pictures}
-                  note={TRAY_NOTE}
-                />
-              ))}
+    <Page title={editing ? `Edit ${editing.name}` : "New character"} description="How they look, who they are, and how they speak." width="wide">
+      <div className="@container">
+        <div className="flex items-start gap-10">
+          <form onSubmit={submit} className="flex min-w-0 max-w-[720px] flex-1 flex-col gap-5">
+            {pictures ? (
+              <div role="group" aria-label="Pictures">
+                <span className="mb-1.5 block text-caption font-medium text-foreground">Pictures</span>
+                <div className="flex gap-2">
+                  {SLOTS.map((slot, index) => (
+                    <MediaSlot
+                      key={index}
+                      slot={slot}
+                      value={slots[index] ?? null}
+                      onChange={(next) => setSlots((current) => current.map((entry, at) => (at === index ? next : entry)))}
+                      onSending={(busy) => setSending((count) => Math.max(0, count + (busy ? 1 : -1)))}
+                      sources={pictures}
+                      note={TRAY_NOTE}
+                    />
+                  ))}
+                </div>
+                <span className="mt-1.5 block text-caption text-subtle-foreground">Up to four. The first is their portrait. A photo you upload stays private to you, so a shared character can only use pictures made here.</span>
+              </div>
+            ) : null}
+            {asksRights ? (
+              <Card>
+                <Row label="I have the right to use these pictures" hint="And anyone shown in them has agreed to it.">
+                  <Switch checked={rights} onCheckedChange={setRights} aria-label="I have the right to use these pictures, and anyone shown in them has agreed" />
+                </Row>
+              </Card>
+            ) : null}
+            <Field label="Name">
+              <Input value={value.name} onChange={(event) => set({ name: event.target.value })} maxLength={40} placeholder="Mara" required />
+            </Field>
+            <Field label="One line about them" hint="Shown under their name.">
+              <Input value={value.tagline} onChange={(event) => set({ tagline: event.target.value })} maxLength={80} placeholder="A film director who thinks in shots." />
+            </Field>
+            <Field label="How they look" hint="Face, hair, build and what they wear. This is what's drawn each time you cast them, so say what should stay the same from shot to shot.">
+              <Textarea rows={3} value={value.look} onChange={(event) => set({ look: event.target.value })} maxLength={400} placeholder="A woman in her fifties with cropped silver hair and round tortoiseshell glasses, in a charcoal work jacket." />
+            </Field>
+            <Field label="Who they are" hint="How they move and speak, and what they care about. With no look written above, they are drawn from this.">
+              <Textarea rows={6} value={value.description} onChange={(event) => set({ description: event.target.value })} maxLength={2000} required />
+            </Field>
+            <Field label="How they open" hint="The first thing they say in a new conversation.">
+              <Textarea rows={2} value={value.greeting} onChange={(event) => set({ greeting: event.target.value })} maxLength={300} required />
+            </Field>
+            <Section title="Sharing">
+              <Row label="Share with everyone on this instance" hint="Off keeps the character private to you.">
+                <Switch checked={value.visibility === "public"} onCheckedChange={(checked) => set({ visibility: checked ? "public" : "private" })} aria-label="Share with everyone" />
+              </Row>
+              {matureAllowed ? (
+                <Row label="For adults only" hint="Hidden from anyone who hasn't switched adult content on.">
+                  <Switch checked={value.mature} onCheckedChange={(mature) => set({ mature })} aria-label="For adults only" />
+                </Row>
+              ) : null}
+            </Section>
+            {error ? <p role="alert" className="text-body text-destructive">{error}</p> : null}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" variant="primary" size="lg" disabled={!valid || saving}>
+                {saving ? "Saving…" : editing ? "Save changes" : "Create character"}
+              </Button>
+              {editing && cancelHref ? <Button asChild size="lg"><Link href={cancelHref}>Cancel</Link></Button> : null}
             </div>
-            <span className="mt-1.5 block text-caption text-subtle-foreground">Up to four. The first is their portrait. A photo you upload stays private to you, so a shared character can only use pictures made here.</span>
-          </div>
-        ) : null}
-        {asksRights ? (
-          <Card>
-            <Row label="I have the right to use these pictures" hint="And anyone shown in them has agreed to it.">
-              <Switch checked={rights} onCheckedChange={setRights} aria-label="I have the right to use these pictures, and anyone shown in them has agreed" />
-            </Row>
-          </Card>
-        ) : null}
-        <Field label="Name">
-          <Input value={value.name} onChange={(event) => set({ name: event.target.value })} maxLength={40} placeholder="Mara" required />
-        </Field>
-        <Field label="One line about them" hint="Shown under their name.">
-          <Input value={value.tagline} onChange={(event) => set({ tagline: event.target.value })} maxLength={80} placeholder="A film director who thinks in shots." />
-        </Field>
-        <Field label="How they look" hint="Face, hair, build and what they wear. This is what's drawn each time you cast them, so say what should stay the same from shot to shot.">
-          <Textarea rows={3} value={value.look} onChange={(event) => set({ look: event.target.value })} maxLength={400} placeholder="A woman in her fifties with cropped silver hair and round tortoiseshell glasses, in a charcoal work jacket." />
-        </Field>
-        <Field label="Who they are" hint="How they move and speak, and what they care about. With no look written above, they are drawn from this.">
-          <Textarea rows={6} value={value.description} onChange={(event) => set({ description: event.target.value })} maxLength={2000} required />
-        </Field>
-        <Field label="How they open" hint="The first thing they say in a new conversation.">
-          <Textarea rows={2} value={value.greeting} onChange={(event) => set({ greeting: event.target.value })} maxLength={300} required />
-        </Field>
-        <Section title="Sharing">
-          <Row label="Share with everyone on this instance" hint="Off keeps the character private to you.">
-            <Switch checked={value.visibility === "public"} onCheckedChange={(checked) => set({ visibility: checked ? "public" : "private" })} aria-label="Share with everyone" />
-          </Row>
-          {matureAllowed ? (
-            <Row label="For adults only" hint="Hidden from anyone who hasn't switched adult content on.">
-              <Switch checked={value.mature} onCheckedChange={(mature) => set({ mature })} aria-label="For adults only" />
-            </Row>
-          ) : null}
-        </Section>
-        {error ? <p role="alert" className="text-body text-destructive">{error}</p> : null}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="primary" size="lg" disabled={!valid || saving}>
-            {saving ? "Saving…" : editing ? "Save changes" : "Create character"}
-          </Button>
-          {editing && cancelHref ? <Button asChild size="lg"><Link href={cancelHref}>Cancel</Link></Button> : null}
+            {written && waiting ? <p className="-mt-2 text-caption text-muted-foreground">{waiting}</p> : null}
+          </form>
+          {/* Beside the form where there is room for both. It stays in view while the form scrolls. */}
+          <CharacterPreview
+            name={value.name.trim()}
+            tagline={value.tagline.trim()}
+            greeting={value.greeting.trim()}
+            mature={value.mature}
+            shared={value.visibility === "public"}
+            image={slots[0]?.image}
+            written={[value.name, value.tagline, value.look, value.description, value.greeting].filter((words) => words.trim() !== "").length / 5}
+            className="sticky top-[calc(var(--page-bar)+24px)] hidden w-[300px] shrink-0 @min-[820px]:block"
+          />
         </div>
-        {written && waiting ? <p className="-mt-2 text-caption text-muted-foreground">{waiting}</p> : null}
-      </form>
+      </div>
     </Page>
   );
 }

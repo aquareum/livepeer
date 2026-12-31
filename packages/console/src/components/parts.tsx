@@ -68,8 +68,8 @@ export function ConsolePage({ title, description, detail, actions, ask, sources,
           </>
         }
       />
-      <div className={cn("w-full max-w-[1680px] px-4 pb-12 md:px-6 md:pt-5", description || detail ? "pt-1.5" : "pt-5")}>
-        <div className={cn(narrow && "max-w-[720px]")}>
+      <div className={cn("w-full max-w-[1680px] px-4 pb-12 md:px-6 md:pt-6", description || detail ? "pt-1.5" : "pt-5")}>
+        <div className={cn(narrow && "max-w-[1040px]")}>
           {description || detail ? <p className="mb-5 text-pretty text-[13px] text-muted-foreground md:hidden">{detail ?? description}</p> : null}
           {children}
         </div>

@@ -254,7 +254,7 @@ export function AlertSettingsView({ email, team, phones, Link }: AlertSettingsVi
 
   return (
     <ConsolePage title="Alert settings" description="Where alerts go when you aren’t looking, and which ones." actions={<Button asChild size="sm"><Link href="/console/alerts">All alerts</Link></Button>}>
-      <div className="max-w-[720px]">
+      <div className="max-w-[1040px]">
         <Panel title="Only you" description="Everyone on the team chooses their own.">
           <ul className={LIST}>
             <Place mark={<Mail strokeWidth={1.75} />} name="Email" wrong={email.connection.state === "problem"} onOpen={address ? () => open("email") : undefined}>

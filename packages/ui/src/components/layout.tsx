@@ -62,13 +62,13 @@ export function Page({ title, description, actions, tabs, children, width = "def
   actions?: ReactNode;
   tabs?: ReactNode;
   children: ReactNode;
-  width?: "default" | "wide" | "narrow";
+  width?: "default" | "wide";
 }) {
-  const max = width === "wide" ? "max-w-[1680px]" : width === "narrow" ? "max-w-[720px]" : "max-w-[1040px]";
+  const max = width === "wide" ? "max-w-[1680px]" : "max-w-[1040px]";
   return (
     <>
-      <PageBar title={title} beside={<AboutPage title={title} description={description} />} actions={actions} className="max-md:pt-6 md:px-8" />
-      <div className={cn("w-full px-4 pb-16 md:px-8 md:pt-6", description ? "pt-2" : "pt-6", max)}>
+      <PageBar title={title} beside={<AboutPage title={title} description={description} />} actions={actions} className="max-md:pt-6 md:px-6" />
+      <div className={cn("w-full px-4 pb-16 md:px-6 md:pt-6", description ? "pt-2" : "pt-6", max)}>
         {description ? <p className="mb-6 max-w-[60ch] text-body text-muted-foreground md:hidden">{description}</p> : null}
         {tabs ? <div className="mb-6">{tabs}</div> : null}
         {children}

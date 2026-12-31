@@ -24,7 +24,7 @@ export function StudioHeader({ current, onChange, hidden = [], characters = fals
   const Link = useLink();
   const tabs = <Segmented label="Media type" options={TABS.filter((tab) => !hidden.includes(tab.value))} value={current} onValueChange={onChange} className="max-sm:[&>button]:px-3 sm:-mr-1.5 md:mr-0 md:gap-1 md:[&>button]:h-8 md:[&>button]:px-3 md:[&>button]:text-caption" />;
   return (
-    <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 sm:gap-3 md:sticky md:top-0 md:z-20 md:mb-5 md:h-(--page-bar) md:border-b md:border-hairline md:bg-panel md:px-8">
+    <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 sm:gap-3 md:sticky md:top-0 md:z-20 md:mb-5 md:h-(--page-bar) md:border-b md:border-hairline md:bg-panel md:px-6">
       <h1 className="text-foreground max-md:page-title max-sm:sr-only md:bar-title">Create</h1>
       <span className="sm:hidden" />
       {tabs}

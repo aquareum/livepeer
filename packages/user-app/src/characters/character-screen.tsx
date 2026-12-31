@@ -44,12 +44,12 @@ export function CharacterScreen({ character, onStartChat, callHref, castHref, vi
 
   return (
     <>
-      <PageBar className="max-md:pt-6 md:px-8" before={
+      <PageBar className="max-md:pt-6 md:px-6" before={
         <Link href="/studio/characters" className="inline-flex h-9 items-center gap-1.5 rounded-full pr-3 text-body text-muted-foreground transition-colors hover:text-foreground">
           <ArrowLeft className="size-4" />Characters
         </Link>
       } />
-      <div className="w-full max-w-[880px] px-4 pb-16 pt-5 md:px-8 md:pt-6">
+      <div className="w-full max-w-[880px] px-4 pb-16 pt-5 md:px-6 md:pt-6">
         <div className="flex flex-col gap-6 md:flex-row">
           <div ref={portrait} data-portrait className="relative aspect-[4/5] w-full shrink-0 overflow-hidden rounded-card ring-1 ring-hairline md:w-[280px] md:self-start">
             <CharacterPortrait character={character} eager initialClassName="text-[96px]" />

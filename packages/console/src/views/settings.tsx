@@ -187,12 +187,12 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
       <OwnersOnly allowed={can("change_settings")} what="these settings">
       <form onSubmit={submit}>
         {kept.ignored ? (
-          <div role="status" className="mb-2 flex max-w-[920px] items-start gap-3 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]">
+          <div role="status" className="mb-2 flex max-w-[1040px] items-start gap-3 rounded-card border border-hairline bg-card px-4 py-3 text-[13px]">
             <Badge tone="warn" className="shrink-0 whitespace-nowrap">Not applied</Badge>
             <p className="text-muted-foreground">What was saved here no longer makes a valid config in this version, so the instance is running on {deployed} as deployed. Save again to replace it, or reset.</p>
           </div>
         ) : null}
-        <div className="max-w-[920px] divide-y divide-hairline">
+        <div className="max-w-[1040px] divide-y divide-hairline">
           <Section title="Identity" description="What the instance is called, and where it lives.">
             <div className="flex flex-col gap-4 rounded-card border border-hairline bg-card p-4">
               <Field label="Name"><Input value={value.name} onChange={(event) => set({ name: event.target.value })} maxLength={40} required /></Field>
