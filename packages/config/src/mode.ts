@@ -37,7 +37,7 @@ export function modeIssues(config: ModeInput): Array<{ path: string; message: st
 export type AdminPage =
   | "home" | "chat" | "customers" | "workspaces" | "jobs" | "reports"
   | "connect" | "api" | "playground"
-  | "pricing" | "billing" | "costs" | "funding"
+  | "pricing" | "billing" | "costs" | "funding" | "statements"
   | "models" | "compute"
   | "settings" | "team" | "activity" | "alerts" | "system";
 
@@ -73,7 +73,7 @@ export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">):
     ...(api || mcp ? (["api"] as const) : []),
     "playground",
     ...(merchant ? (["pricing", "billing"] as const) : []),
-    "costs", "funding", "models", "compute", "settings", "team", "activity", "alerts", "system",
+    "costs", "funding", "statements", "models", "compute", "settings", "team", "activity", "alerts", "system",
   ];
 }
 

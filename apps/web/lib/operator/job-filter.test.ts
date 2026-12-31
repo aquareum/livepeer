@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { matchesJob, narrowJobs, readJobsSearch } from "./job-filter";
 import { shownOf } from "./list-filter";
-import { jobsHref } from "./list-href";
+import { customerJobsHref, jobsHref } from "./list-href";
 
 const job = { id: "0193-aa", app: "livepeer/text-to-video", actor_id: "cus_5eh" };
 
@@ -16,6 +16,18 @@ describe("searching jobs", () => {
   it("finds one by the app's own id for its customer", () => {
     expect(matchesJob(job, "team-1", "Website", "team-1")).toBe(true);
     expect(narrowJobs([{ ...job, state: "succeeded", created_at: "2026-12-27T12:00:00Z" }, { ...job, id: "other", state: "succeeded", created_at: "2026-12-27T12:00:00Z" }], readJobsSearch({ q: "team-1" }), {}, {}, { other: "team-1" }).map(({ id }) => id)).toEqual(["other"]);
+  });
+
+  it("opens one customer's jobs from Costs without another's that looks like it, or the same id on another key", () => {
+    const made = (id: string, actor_id: string) => ({ ...job, id, actor_id, state: "succeeded" as const, created_at: "2026-12-27T12:00:00Z" });
+    const jobs = [made("a", "key_1"), made("b", "key_1"), made("c", "key_2"), made("d", "key_1")];
+    const long = "x".repeat(128);
+    const opened = (customer: string) => {
+      const search = new URL(customerJobsHref("key_1", customer), "http://localhost").searchParams;
+      return narrowJobs(jobs, readJobsSearch({ q: search.get("q")!, person: search.get("person")! }), {}, {}, { a: "team-1", b: "team-10", c: "team-1", d: long }).map(({ id }) => id);
+    };
+    expect(opened("team-1")).toEqual(["a"]);
+    expect(opened(long)).toEqual(["d"]);
   });
 });
 

@@ -11,7 +11,8 @@ through one shared key says who each request is for, and whoever runs the instan
   to what it spent.
 - The Customer view is shown once a shared key exists. Before any customer is named, it says how to name one, with the line
   to add to a request.
-- A row opens Jobs, narrowed to that customer. An opened job says which customer it was for.
+- A row opens Jobs, narrowed to that shared key and that customer. The id is in quotes in the search, which finds only what is
+  exactly that, so `team-1` doesn't bring `team-10`. An opened job says which customer it was for.
 - Where the instance sells, these rows have a cost and no revenue: the app charges its customers, and the instance doesn't.
 
 ## What an app sends

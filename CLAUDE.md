@@ -30,7 +30,7 @@ reading them through.
 | What each of an app's customers costs | `docs/customer-costs.md` |
 | Requests in OpenAI's format (`/api/v1/models`, `/images`, `/videos`) | `docs/openai-format.md` |
 | Requests in fal's format (`/api/fal`) | `docs/switching-from-fal.md` |
-| One feature | Its own plan: `generation`, `characters`, `memory`, `media-storage`, `preferences`, `workspaces`, `api-keys`, `agents`, `web-sessions`, `operator-invitations`, `confirm-in-place`, `team-agents`, `console-chat`, `server-logs`, `developer-only-instance`, `sign-in-keycloak`, `updates` or `railway`, each `docs/<name>.md` |
+| One feature | Its own plan: `generation`, `characters`, `memory`, `media-storage`, `preferences`, `workspaces`, `api-keys`, `agents`, `web-sessions`, `operator-invitations`, `confirm-in-place`, `team-agents`, `console-chat`, `monthly-statements`, `server-logs`, `developer-only-instance`, `sign-in-keycloak`, `updates` or `railway`, each `docs/<name>.md` |
 | `apps/example`, or moving Studio out of `apps/web` | `docs/studio-as-an-app.md` |
 | The iOS or Android app | The section of `docs/mobile/plan.md` you need, and `docs/mobile/console-testing-notes.md` to run and capture the console on phones |
 | What the product was first asked to be | `docs/brief.md`, the complete brief. Where a later decision differs, the decision wins |

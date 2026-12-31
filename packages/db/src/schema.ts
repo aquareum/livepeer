@@ -951,3 +951,20 @@ export const personInvitationJoins = pgTable(
   },
   (table) => [primaryKey({ columns: [table.invitationId, table.userId] }), index("person_invitation_joins_user").on(table.userId)],
 );
+
+/**
+ * What each fund had been given in all, whenever that was seen to have changed (`docs/monthly-statements.md`). No provider says
+ * when money came in, so a statement tells it from these. It is a note of the provider's own total and never a balance.
+ */
+export const fundingReadings = pgTable(
+  "funding_readings",
+  {
+    grantId: text("grant_id").notNull(),
+    fundedUsd: text("funded_usd").notNull(),
+    seenAt: time("seen_at").notNull(),
+    /** How much ETH the rise was, where the instance saw it arrive. */
+    eth: text("eth"),
+  },
+  // The same total is written down once, however many servers see it.
+  (table) => [primaryKey({ columns: [table.grantId, table.fundedUsd] })],
+);
