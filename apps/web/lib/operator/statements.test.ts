@@ -1,6 +1,6 @@
 import { inflateSync } from "node:zlib";
 
-import { createMockProvider, createOperatorClient, type Statement } from "@livepeer/api-client";
+import { createApiClient, createMockProvider, createOperatorClient, type Statement } from "@livepeer/api-client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -45,6 +45,13 @@ describe("monthly statements", () => {
       expect(one).toMatchObject({ spent_cents: spent, added_cents: added, jobs });
       expect([sum(one.by_model), sum(one.by_account), sum(one.additions)]).toEqual([spent, spent, added]);
     }
+  });
+
+  it("leaves a month that has ended as it was while more is run", async () => {
+    const before = await read("2026-11");
+    const run = await createApiClient({ env: { MOCK_ONLY: "1" }, user: { id: "usr_later", name: "Rae" }, provider: createMockProvider() }).createGeneration({ kind: "image", prompt: "A quiet harbor", app: "text-to-image", aspect: "1:1", duration_seconds: null, resolution: null }).catch((cause: unknown) => cause);
+    expect(run).not.toBeInstanceOf(Error);
+    expect(await read("2026-11")).toEqual(before);
   });
 
   it("has none for a month that hasn't come, or for what isn't one", async () => {
