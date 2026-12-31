@@ -72,3 +72,22 @@ export async function listChats(account: string): Promise<ConversationSummary[]>
   const chats = (await run<KeptChat[]>("readonly", (store) => store.index("account").getAll(account)).catch(() => null)) ?? [];
   return chats.map(({ id, title, updated_at }) => ({ id, title, updated_at })).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
+
+/** The conversation this device last saw something made in, with a look at it. */
+export interface LastMade extends Pick<Generation, "image" | "video" | "artwork"> {
+  id: string;
+  title: string;
+  kind: Generation["request"]["kind"];
+  /** How many of that kind it has made. */
+  count: number;
+}
+
+export async function lastMade(account: string): Promise<LastMade | null> {
+  const chats = (await run<KeptChat[]>("readonly", (store) => store.index("account").getAll(account)).catch(() => null)) ?? [];
+  for (const { id, title, conversation, generations } of chats.sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
+    const made = conversation.messages.flatMap((message) => (message.role === "agent" ? message.generation_ids : [])).flatMap((made) => generations[made] ?? []).filter(({ state }) => state === "succeeded");
+    const last = made.at(-1);
+    if (last) return { id, title, kind: last.request.kind, count: made.filter(({ request }) => request.kind === last.request.kind).length, image: last.image, video: last.video, artwork: last.artwork };
+  }
+  return null;
+}

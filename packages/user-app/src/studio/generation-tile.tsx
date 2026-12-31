@@ -7,6 +7,8 @@ import { Clapperboard, Download, Flag, Play, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 
+import { LONG_SECONDS } from "../creature/doing";
+import { ShotDots } from "../chat/shot-dots";
 import { MediaStill } from "../media/media-still";
 import { ResultReportSheet, resultReportTitle, type ResultReporting } from "../reporting/result-report";
 import { downloadName } from "./download-name";
@@ -19,7 +21,15 @@ export interface GenerationTileProps {
   onCancel?: (generation: Generation) => void;
   /** How a finished one is reported. Left out, it has no Report. */
   reporting?: ResultReporting | undefined;
+  /**
+   * In Studio's own conversation it is made from the dots of the floor. How it is getting on is said over the turn
+   * there, so the frame is left to the picture.
+   */
+  dots?: boolean;
 }
+
+/** Long enough ago that nobody saw it being asked for. */
+const JUST_SECONDS = 8;
 
 const ASPECT_CLASS: Record<Generation["request"]["aspect"], string> = {
   "16:9": "aspect-video",
@@ -67,7 +77,7 @@ function TileAction({ label, children, onClick }: { label: string; children: Rea
  * One tile from request to result. The frame is there from the start, out of focus and breathing;
  * as the job renders it sharpens into the finished shot. Nothing is swapped out.
  */
-export function GenerationTile({ generation, onOpenInStudio, onCancel, reporting }: GenerationTileProps) {
+export function GenerationTile({ generation, onOpenInStudio, onCancel, reporting, dots = false }: GenerationTileProps) {
   const done = generation.state === "succeeded";
   const failed = generation.state === "failed";
   const working = !done && !failed;
@@ -82,6 +92,10 @@ export function GenerationTile({ generation, onOpenInStudio, onCancel, reporting
     .join(" · ");
   // A shot that is already finished when it first appears (a reloaded page) has nothing to announce.
   const [arrivedDone] = useState(done);
+  // Made from dots, it is finished once the picture has come out of them.
+  const [shown, setShown] = useState<"dots" | "under" | "whole">(dots && !done && !failed ? "dots" : "whole");
+  const [travels] = useState(() => !arrivedDone && elapsed < JUST_SECONDS);
+  const quiet = dots && !done;
   const [playing, setPlaying] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const file = generation.image ?? generation.video;
@@ -89,7 +103,7 @@ export function GenerationTile({ generation, onOpenInStudio, onCancel, reporting
   return (
     <motion.li
       layout
-      initial={arrivedDone ? false : { opacity: 0, scale: 0.94, y: 12, filter: "blur(6px)" }}
+      initial={arrivedDone || dots ? false : { opacity: 0, scale: 0.94, y: 12, filter: "blur(6px)" }}
       animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
       transition={{ duration: 0.36, ease: EASE_OUT_EXPO, layout: { type: "spring", stiffness: 420, damping: 36 } }}
       className="flex flex-col gap-2"
@@ -98,18 +112,27 @@ export function GenerationTile({ generation, onOpenInStudio, onCancel, reporting
         className={cn(
           "group relative w-full overflow-hidden rounded-media ring-1 ring-hairline",
           audio ? "aspect-[16/5]" : ASPECT_CLASS[generation.request.aspect],
-          done && !arrivedDone && "animate-settle",
+          dots && "bg-background",
+          done && !arrivedDone && shown === "whole" && "animate-settle",
         )}
       >
-        <div
-          className={cn("absolute inset-0 transition-[filter,transform] duration-700 ease-out-expo", working && "animate-breathe")}
+        {shown === "whole" || failed ? null : (
+          <ShotDots
+            state={done ? "arrived" : generation.state === "queued" ? "waiting" : elapsed >= LONG_SECONDS ? "slow" : "making"}
+            travels={travels}
+            onRevealed={() => setShown("under")}
+            onDone={() => setShown("whole")}
+          />
+        )}
+        {quiet ? null : <div
+          className={cn("absolute inset-0 transition-[filter,transform] duration-700 ease-out-expo", working && "animate-breathe", shown === "dots" && "opacity-0")}
           style={{ filter: `blur(${blur}px) saturate(${done ? 1 : failed ? 0.15 : 0.7})`, transform: done ? "scale(1)" : "scale(1.12)" }}
         >
           {/* A shot that starts from an image, such as a character's portrait, shows that frame. */}
           <MediaStill image={generation.image ?? (generation.video ? null : stillFrom(generation.inputs))} video={generation.video} artwork={generation.artwork} still={!done} eager />
-        </div>
+        </div>}
 
-        {done ? (
+        {done && shown !== "whole" ? null : done ? (
           <>
             {audio ? <span className="text-white"><Waveform seed={generation.artwork.seed} /></span> : null}
             {playing && generation.video ? (
@@ -163,16 +186,17 @@ export function GenerationTile({ generation, onOpenInStudio, onCancel, reporting
             )}
           </>
         ) : failed ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/35 px-5 text-center" role="status" aria-live="polite">
-            <p className="max-w-[32ch] text-caption font-medium text-white">{generation.failure?.message ?? STATE_LABEL.failed}</p>
+          <div className={cn("absolute inset-0 flex flex-col items-center justify-center gap-3 px-5 text-center", !dots && "bg-black/35")} role="status" aria-live="polite">
+            <p className={cn("max-w-[32ch] text-caption font-medium", dots ? "text-muted-foreground" : "text-white")}>{generation.failure?.message ?? STATE_LABEL.failed}</p>
           </div>
         ) : (
           <>
             {onCancel && generation.state === "queued" ? (
-              <div className="absolute right-2 top-2">
+              <div className="absolute right-2 top-2 z-[2]">
                 <TileAction label="Cancel" onClick={() => onCancel(generation)}><X className="size-4" /></TileAction>
               </div>
             ) : null}
+            {dots ? null : <>
             {/* The words sit on a shade of their own, so they read over artwork of any brightness. */}
             <span aria-hidden className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/60 to-transparent" />
             <div className="absolute inset-x-3 bottom-3 flex flex-col gap-1.5" role="status" aria-live="polite">
@@ -193,6 +217,7 @@ export function GenerationTile({ generation, onOpenInStudio, onCancel, reporting
                 <span className="text-[11px] text-white/80">Cancelling now costs nothing.</span>
               ) : null}
             </div>
+            </>}
           </>
         )}
       </div>

@@ -49,7 +49,10 @@ kept for multi-step, transient tasks. (d) Agents are designed for explicitly, wh
 
 ## 3. Our system (decisions beyond the anchors; logged in `design-proposals.md`)
 
-- **Radii**: controls are pills; fields and chips 12; cards 20; composer and sheets 28; media 16.
+- **Radii**: controls are pills; fields and chips 12; cards 20; sheets 28; media 16. Studio's message box steps
+  inwards as the website's corners do: 16 outside, 8 of space, 8 for what is in it, send included.
+- **Livepeer's own**: the pixel heading, the creature and the floor of dots are Livepeer's. The heading and the
+  creature show only under Livepeer's name and marks; the dots are what any instance has without a background.
 - **Depth**: layers by lightness plus a hairline ring; shadows only on things that float.
 - **Density**: user app 44px controls, 16/24 body; console 32px controls, 13/18 body, same tokens.
 - **Motion tokens**: `ease-out-expo` (0.19, 1, 0.22, 1); enter 240ms, exit 150ms; press scale 0.97 (text

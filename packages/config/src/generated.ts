@@ -258,7 +258,7 @@ export interface InstanceConfig {
      */
     backgroundPoster?: string;
     /**
-     * URL or public path of a photograph shown behind the composer when there is no video, brought gently to life with a slow drift and a shimmer in its coloured light. With neither, soft drifting light is shown.
+     * URL or public path of a photograph shown behind the composer when there is no video, brought gently to life with a slow drift and a shimmer in its coloured light. With neither, Studio shows a floor of fine dots lit from under the message box, which it also does for the sky the full preset comes with.
      */
     backgroundImage?: string;
     /**

@@ -6,25 +6,43 @@ import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { EASE_OUT_EXPO } from "@livepeer/ui";
 
 import { Composer, messageFrom, type ComposerValue } from "../home/composer";
+import { StageFloor, floorIsHere } from "../home/stage-floor";
 import { AgentTurn } from "./agent-turn";
 import { ChatFrame, NEXT_MESSAGE, SentMessage } from "./chat-frame";
 
-/** Moves what was said from the box it was written in to its place in the conversation. */
-function useCarried(from: DOMRect | null) {
-  const said = useRef<HTMLDivElement>(null);
+/** Where the words were written and the creature stood when they were sent. */
+export interface OpenedFrom {
+  words: DOMRect;
+  creature: DOMRect | null;
+}
+
+/** Moves what was said from the box it was written in to its place in the conversation, and the creature after it. */
+function useCarried(from: OpenedFrom | null) {
+  const chat = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const words = said.current?.querySelector("p");
+    const words = chat.current?.querySelector("[data-said] p");
     if (!from || !words || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const to = words.getBoundingClientRect();
     const easing = `cubic-bezier(${EASE_OUT_EXPO.join(",")})`;
-    // Both hold their words 16px in. The box starts them 2px lower.
+    // The box holds its words 10px in and 8 down, what was said 16 and 10.
     const moves = [
-      words.animate([{ transform: `translate(${from.left - to.left}px, ${from.top + 2 - to.top}px)` }, { transform: "none" }], { duration: 680, easing }),
+      words.animate([{ transform: `translate(${from.words.left - to.left - 6}px, ${from.words.top - to.top - 2}px)` }, { transform: "none" }], { duration: 680, easing }),
       words.animate([{ backgroundColor: "transparent" }, { backgroundColor: getComputedStyle(words).backgroundColor }], { duration: 420, delay: 200, fill: "backwards" }),
     ];
+    const creature = chat.current?.querySelector("[data-creature]");
+    if (creature && from.creature) {
+      const there = creature.getBoundingClientRect();
+      const [x, y, size] = [from.creature.left - there.left, from.creature.top - there.top, from.creature.width / there.width];
+      // It hops there: along an arc, and down to the size it has in a conversation.
+      const hop = [0, 0.25, 0.5, 0.75, 1].map((at) => ({ transformOrigin: "0 0", transform: `translate(${x * (1 - at)}px, ${y * (1 - at) - Math.sin(Math.PI * at) * 36}px) scale(${size + (1 - size) * at})` }));
+      moves.push(creature.animate(hop, { duration: 620, delay: 70, easing: "cubic-bezier(0.4, 0, 0.3, 1)", fill: "backwards" }));
+      // What it is doing is said once it has passed.
+      const says = creature.nextElementSibling;
+      if (says) moves.push(says.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, delay: 450, fill: "backwards" }));
+    }
     return () => moves.forEach((move) => move.cancel());
   }, [from]);
-  return said;
+  return chat;
 }
 
 const nothing = () => undefined;
@@ -48,8 +66,7 @@ const firstStep = (app: string | null): AgentMessage => ({
  */
 export function OpeningChat({ sent, from = null, empty, offerings, agentModels, sources }: {
   sent: ComposerValue;
-  /** Where its words were written. */
-  from?: DOMRect | null;
+  from?: OpenedFrom | null;
   empty: ComposerValue;
   offerings: ReadonlyArray<Offering>;
   agentModels: ReadonlyArray<AgentModel>;
@@ -58,17 +75,21 @@ export function OpeningChat({ sent, from = null, empty, offerings, agentModels, 
 }) {
   const [message] = useState(() => firstStep(sent.model));
   const { text } = messageFrom(sent);
-  const said = useCarried(from);
+  const chat = useCarried(from);
+  const [floor] = useState(floorIsHere);
   return (
+    <div ref={chat} className="flex min-h-0 flex-1 flex-col">
     <ChatFrame
+      behind={floor ? <StageFloor held /> : null}
       foot={
         <div inert>
           <Composer value={{ ...empty, cast: sent.cast, model: sent.model }} onChange={nothing} onSubmit={nothing} offerings={offerings} agentModels={agentModels} placeholder={NEXT_MESSAGE} compact {...sources} />
         </div>
       }
     >
-      <div ref={said}><SentMessage message={{ text, cast: sent.cast }} /></div>
-      <AgentTurn message={message} generations={[]} models={agentModels.map(({ app, model, context_tokens }) => ({ app, model, context_tokens }))} onOpenInStudio={nothing} onOpenMoment={nothing} conversationId="" asked={text} />
+      <div data-said><SentMessage message={{ text, cast: sent.cast }} /></div>
+      <AgentTurn newest message={message} generations={[]} models={agentModels.map(({ app, model, context_tokens }) => ({ app, model, context_tokens }))} onOpenInStudio={nothing} onOpenMoment={nothing} conversationId="" asked={text} />
     </ChatFrame>
+    </div>
   );
 }

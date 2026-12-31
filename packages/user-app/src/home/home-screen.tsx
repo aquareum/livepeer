@@ -7,11 +7,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Composer, type ComposerValue } from "./composer";
 import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "./composer-defaults";
-import { OpeningChat } from "../chat/opening-chat";
-import { AgentMark } from "../connect/agent-mark";
+import { OpeningChat, type OpenedFrom } from "../chat/opening-chat";
+import { BoxCreature, useHouseBrand } from "../creature/creature";
 import { HomeBackdrop } from "./home-backdrop";
 import { HomeWords } from "./home-words";
-import { useLink } from "../shell/link";
+import { PickUp } from "./pick-up";
 import { usePresentsDoor, useSignInDoor, type SignInReason } from "../shell/sign-in-door";
 
 export interface HomeScreenProps {
@@ -44,8 +44,8 @@ export interface HomeScreenProps {
   trouble?: { name: string; state: "gone" | "back"; /** What else they can do meanwhile. */ instead?: ReactNode } | null;
   /** A character already put on screen, arriving from their page. */
   cast?: CharacterCast | null;
-  /** Whether agents can connect, which puts a line under the starting points saying so. */
-  connect?: boolean;
+  /** Whose conversations on this device to offer the last of, to carry on with. Absent for a guest. */
+  deviceAccount?: string | null;
   /** The shape and length the composer starts at, and what Enter does. The person's own, when they have any. */
   defaults?: ComposerDefaults;
 }
@@ -60,8 +60,8 @@ const STARTER_ICONS: Record<string, LucideIcon> = {
   "restyle-live": Radio,
 };
 
-export function HomeScreen({ starters, offerings, agentModels, chatUnavailable = false, onSubmit, loadLibrary, loadCharacters, upload, guest, keep, brought = null, trouble = null, cast = null, backdrop, connect = false, defaults = COMPOSER_DEFAULTS }: HomeScreenProps) {
-  const Link = useLink();
+export function HomeScreen({ starters, offerings, agentModels, chatUnavailable = false, onSubmit, loadLibrary, loadCharacters, upload, guest, keep, brought = null, trouble = null, cast = null, backdrop, deviceAccount = null, defaults = COMPOSER_DEFAULTS }: HomeScreenProps) {
+  const house = useHouseBrand();
   const [empty] = useState(() => emptyComposer(defaults));
   const [value, setValue] = useState<ComposerValue>(() =>
     cast ? { ...empty, cast, app: offerings.some((offering) => offering.app === "image-to-video") ? "image-to-video" : null } : empty,
@@ -69,8 +69,9 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
   // What was sent, while its conversation opens in place of this page.
   const [sent, setSent] = useState<ComposerValue | null>(null);
   const [failed, setFailed] = useState(false);
-  // Where the words were when they were sent, for the conversation to take them from.
-  const [from, setFrom] = useState<DOMRect | null>(null);
+  // Where the words and the creature were when they were sent, for the conversation to take them from.
+  const [from, setFrom] = useState<OpenedFrom | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const door = useSignInDoor();
   const question = guest?.question ?? null;
   usePresentsDoor(question !== null);
@@ -101,7 +102,8 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
       return door.ask("send");
     }
     setFailed(false);
-    setFrom(textareaRef.current?.getBoundingClientRect() ?? null);
+    const words = textareaRef.current?.getBoundingClientRect();
+    setFrom(words ? { words, creature: boxRef.current?.querySelector("[data-creature-box]")?.getBoundingClientRect() ?? null } : null);
     setSent(input);
     try {
       await onSubmit(input);
@@ -136,9 +138,10 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
 
   return (
     <div className="relative flex flex-1 flex-col overflow-y-auto">
-      <HomeBackdrop video={backdrop?.video ?? null} poster={backdrop?.poster ?? null} image={backdrop?.image ?? null} aurora={backdrop?.aurora ?? false} tint={gone ? null : (backdrop?.tint ?? null)} lights={gone ? "out" : "up"} />
+      <HomeBackdrop video={backdrop?.video ?? null} poster={backdrop?.poster ?? null} image={backdrop?.image ?? null} aurora={backdrop?.aurora ?? false} tint={gone ? null : (backdrop?.tint ?? null)} lights={gone ? "out" : "up"} lit={gone ? 0 : Math.min(1, value.prompt.length / 46)} />
       <HomeWords {...(gone ? { lines: { title: `${trouble.name} isn’t answering`, under: "Studio keeps trying. Your words are safe." } } : {})}>
-        <div className={cn("relative mt-8 w-full rounded-sheet", trouble?.state === "back" && "animate-settle")}>
+        <div ref={boxRef} className={cn("relative mt-12 w-full rounded-media md:mt-10", trouble?.state === "back" && "animate-settle")}>
+          {house ? <BoxCreature letters={value.prompt.length} /> : null}
           <Composer
             value={value}
             onChange={setValue}
@@ -152,7 +155,7 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
             held={gone ? "Trying again" : null}
             {...(guest ? { guest: { characters: guest.characters, signIn: question !== null && door ? () => door.ask("enter") : guest.signIn } } : {})}
           />
-          {gone ? <span aria-hidden className="pointer-events-none absolute inset-x-8 bottom-0 h-px animate-breathe bg-gradient-to-r from-transparent via-foreground to-transparent" /> : null}
+          {gone ? <span aria-hidden className="pointer-events-none absolute inset-x-4 bottom-0 h-px animate-breathe bg-gradient-to-r from-transparent via-foreground to-transparent" /> : null}
         </div>
 
         {gone && trouble.instead ? <div className="mt-4">{trouble.instead}</div> : null}
@@ -168,26 +171,22 @@ export function HomeScreen({ starters, offerings, agentModels, chatUnavailable =
           </p>
         ) : null}
 
-        <div inert={gone} className={cn("flex w-full flex-col items-center transition-opacity duration-300", gone && "opacity-0")}>
+        <div inert={gone} className={cn("relative flex w-full flex-col items-center transition-opacity duration-300", gone && "opacity-0")}>
         {/* One row, inside the composer's width; on a phone it swipes, running to the screen's edges. */}
-        <div className="scrollbar-none -mx-4 mt-3 flex w-[calc(100%+2rem)] justify-center-safe gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:w-full md:px-0">
+        <div className="scrollbar-none -mx-4 mt-3.5 flex w-[calc(100%+2rem)] justify-center-safe gap-2 overflow-x-auto px-4 py-1">
           {starters.map((entry) => {
             const Icon = STARTER_ICONS[entry.id] ?? Film;
             return (
-              <Chip key={entry.id} disabled={chatUnavailable} onClick={() => void start(entry)} className="glass h-9 border-glass-edge px-3.5 text-body text-foreground/85 disabled:opacity-50">
+              <Chip key={entry.id} disabled={chatUnavailable} onClick={() => void start(entry)} className="h-[38px] gap-2 border-input bg-panel text-[14.5px] font-normal text-foreground/85 hover:border-foreground/30 hover:bg-panel disabled:opacity-50 [&_svg]:size-4">
                 <Icon aria-hidden />
                 {entry.label}
               </Chip>
             );
           })}
         </div>
-        {connect ? (
-          <p className="mt-6 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
-            Or create from
-            <span aria-hidden className="inline-flex items-center gap-1.5 px-0.5">{["Claude", "Grok Build", "ChatGPT"].map((name) => <AgentMark key={name} name={name} className="size-3.5" />)}</span>
-            <Link href="/studio/connect" className="text-foreground/85 underline underline-offset-2 transition-colors hover:text-foreground">Claude, Grok Build and other agents</Link>
-          </p>
-        ) : null}
+        {deviceAccount ? <PickUp account={deviceAccount} /> : null}
+        {/* The floor begins where this ends, under the way back. */}
+        <span aria-hidden data-floor-edge className={cn("pointer-events-none absolute top-full", deviceAccount ? "h-24 [@media(max-height:620px)]:h-[70px]" : "h-8")} />
         </div>
       </HomeWords>
       {question}

@@ -2,6 +2,7 @@
 
 import { Button, EASE_OUT_EXPO, cn, useCopied } from "@livepeer/ui";
 import { ExternalLink, Plus } from "lucide-react";
+import { OPENING_LINE } from "@livepeer/user-app";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,7 +16,7 @@ import { NOT_FOUND } from "@/lib/gateway/words";
 import type { GatewayNotice } from "@/lib/paths";
 
 import { GatewayMark } from "./mark";
-import { UnderSky } from "./under-sky";
+import { OnStage } from "./on-stage";
 import { Breath, ProviderRow, WaysIn } from "./ways-in";
 
 type Used = KeptGateway & { signedIn: boolean };
@@ -41,7 +42,7 @@ function Words({ title, children }: { title: string; children: string | null }) 
     <div className="grid w-full justify-items-center">
       <AnimatePresence initial={false}>
         <motion.div key={title} {...SWAP} className="col-start-1 row-start-1 flex flex-col items-center">
-          <h1 className="text-balance text-[32px] font-semibold leading-[1.1] tracking-[-0.02em] md:text-display">{title}</h1>
+          <h1 className={cn("text-balance text-[34px] leading-[1.06] md:text-[44px]", OPENING_LINE.house)}>{title}</h1>
           {children ? <p className="mt-3 max-w-[420px] text-balance text-lead text-muted-foreground">{children}</p> : null}
         </motion.div>
       </AnimatePresence>
@@ -150,7 +151,7 @@ export function GatewayDoor({ used, current, start, typed, adding, back }: Gatew
 
   return (
     <MotionConfig reducedMotion="user">
-      <UnderSky tint={found?.color ?? null}>
+      <OnStage tint={found?.color ?? null}>
         <main className="relative mx-auto flex w-full max-w-[520px] flex-1 flex-col items-center justify-center px-4 pb-[16vh] pt-6 text-center">
           <Words title={words.title}>{words.under}</Words>
 
@@ -241,7 +242,7 @@ export function GatewayDoor({ used, current, start, typed, adding, back }: Gatew
             )}
           </div>
         </main>
-      </UnderSky>
+      </OnStage>
     </MotionConfig>
   );
 }
