@@ -786,6 +786,47 @@ What a generation that failed is called is not known, so any other state is read
 - **Not built.** A shot from a picture or a character in chat. Create has both. The mock
   agent does not ask before a video, since it spends nothing.
 
+## 18. Changing a video someone already has
+
+31 December 2026. Create's Edit mode was there from the start, with nothing on the network behind it. Two of the control
+center's models now are:
+
+| Model | What it does | Takes | Sold at |
+|---|---|---|---|
+| HappyWan Edit, `storyboard/fal-happywan-edit` | Restyles a video, or changes one thing in it | A video of 2 to 15 seconds, words, and a guide picture if wanted | 480p 3 s $0.15, 11 s $0.55; 720p 3 s $0.30, 13 s $1.30; 1080p 5 s $1.00, 30 s $6.00 |
+| MiniMax H3 Recast, `storyboard/fal-h3-max-recast` | Puts someone else in a video | A video of 5 to 15 seconds and one to four photos; words are optional | 768p 5 s $1.50; 1080p 5 s $2.25, 8 s $3.60, 15 s $6.75 |
+
+Sizes and prices are what the network listed that day, not all of them. Both models keep the video's length, movement and
+sound, as their hosts describe them.
+
+- **The video is measured before it is priced.** A model of this kind is paid for by the length of the video it is given,
+  and its runner says 413 to one that is worth more than was paid, after payment. So `measureClip` reads the length, size
+  and frame rate from the file's own description (an MP4 or MOV's `moov`), wherever it is in the file, without reading the
+  rest. It is kept in `media_files.clip`. `clipProblem` holds it against the model's limits. The price and the start ask the
+  same question, so neither says yes to what the other refuses.
+- **HappyWan is paid for twice its video.** fal charges for the video given as well as the one made, both at the size
+  asked for ([its page](https://fal.ai/models/alibaba/happy-wan/edit-video/llms.txt), read 31 December 2026), and a size's
+  price on the network is the most its request may cost. So `charged: 2` buys 6 seconds for a video of 3, and the longest it
+  can change is 15 seconds, where the network sells 30. fal is taking half off until 14 January 2027. Whether a runner counts
+  that isn't known, so it may cost less than we pay for. It is never too little.
+- **Recast may be paid for more than it needs.** fal charges it by a different sum, about $1.09 for 5 seconds at 768p. A video
+  of 5.04 seconds is bought as 6 seconds at 1080p ($2.70), since the 5 second size at 768p ($1.50) may be held to its seconds.
+- **A WebM can't be measured**, so it can't be changed. The refusal says to use an MP4 or MOV.
+- **A made video is a little over its length.** "5 seconds" is 5.04, so it is charged at the next size up. Nothing is rounded down, since we don't know that a runner would.
+- **Limits are in `SESSION_APPS`, as `clip`.** Recast's 5 to 30 seconds is fal's own
+  ([its page](https://fal.ai/models/minimax/h3-max/recast/llms.txt)), held to the 15 the network sells. fal also refuses a
+  single shot of more than 15 seconds, which that covers. It gives no limits on HappyWan's video but 45 seconds in all, so its
+  size, frame rate and file size come from companies that resell it
+  ([Runware](https://runware.ai/docs/models/alibaba-happywan/guides/editing-video),
+  [Atlas Cloud](https://www.atlascloud.ai/models/alibaba/happywan/video-edit)), the stricter where they differ.
+- **Two people are swapped from left to right.** fal's page says each photo replaces one of the main people in that order, and that words
+  can say who becomes whom or what to keep. Create offers both, and only the face, as prompts to try. The prompts haven't been tried on a
+  paid run. The model takes four photos; an agent can send them all.
+- **Left out.** Muse Video 2 takes a video too, but how its length setting relates to the video isn't known. In fal's format
+  (`docs/switching-from-fal.md`) neither model is offered, since a file given by address isn't in the library to be measured.
+- **Not proven yet.** No paid run of either has been made, so it isn't known that a runner counts seconds as we do.
+- **Next.** Trimming a video that is too long, in Create.
+
 ## Sources
 
 - The engine's `docs/contracts/engine.md` (async jobs, results, cancel, polling, failures),

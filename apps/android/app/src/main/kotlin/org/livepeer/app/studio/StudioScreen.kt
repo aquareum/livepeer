@@ -94,7 +94,7 @@ fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account
 
     LaunchedEffect(Unit) { if (state.mediums.isEmpty()) studio.load() }
     // Requote when anything that sets the price changes.
-    LaunchedEffect(state.kind, state.draft.mode, state.draft.hasInput, state.draft.durationSeconds, state.draft.resolution, state.mediums.size) { studio.requote() }
+    LaunchedEffect(state.kind, state.draft.mode, state.draft.inputs.map { it?.id }, state.draft.durationSeconds, state.draft.resolution, state.mediums.size) { studio.requote() }
     // Follows what is rendering while the screen is in front.
     LaunchedEffect(state.rendering, state.results.size) { if (state.rendering) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { studio.follow() } }
 

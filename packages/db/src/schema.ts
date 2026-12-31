@@ -845,6 +845,8 @@ export const mediaFiles = pgTable(
     /** What a made file was asked for with. Null for an upload. */
     app: text("app"),
     prompt: text("prompt"),
+    /** A video's length, size and frame rate, read from the file. Null for a picture, and for one not read yet. */
+    clip: jsonb("clip"),
     createdAt: time("created_at").notNull(),
     expiresAt: time("expires_at").notNull(),
   },

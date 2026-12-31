@@ -79,6 +79,11 @@ class StudioTest {
         assertTrue(edit.slots.first().takes(item("med_b", MediaKind.Video)))
         val filled = edit.copy(drafts = mapOf(MediaKind.Video to edit.withInput(0, item("med_b", MediaKind.Video))))
         assertEquals(null, filled.missing)
+        // Offered, it waits for the video's price too, and is on again when reading the price failed, to ask once more.
+        val offered = filled.copy(mediums = mediums.map { medium -> medium.copy(modes = medium.modes.map { it.copy(available = true) }) })
+        assertFalse(offered.ready)
+        assertTrue(offered.copy(quoted = fixture("quote_generation", Quote.serializer())).ready)
+        assertTrue(offered.copy(error = "The price couldn’t be read.").ready)
         // A file on its way holds Generate too.
         assertFalse(filled.copy(sending = 1).ready)
         // A slot the mode doesn't have changes nothing.

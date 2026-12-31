@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 import { postgresUploadRecords } from "./postgres";
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 10, 27, 12, minute)).toISOString();
-const upload = (id: string, extra: Partial<UploadRecord> = {}): UploadRecord => ({ id, media_id: `med_${id}`, user_id: "usr_adam", workspace_id: null, kind: "image", content_type: "image/png", size_bytes: 2048, title: "Tide pool", aspect: "1:1", object_key: `uploads/${id}`, state: "pending", source: "upload", app: null, prompt: null, created_at: at(0), expires_at: at(60), ...extra });
+const upload = (id: string, extra: Partial<UploadRecord> = {}): UploadRecord => ({ id, media_id: `med_${id}`, user_id: "usr_adam", workspace_id: null, kind: "image", content_type: "image/png", size_bytes: 2048, title: "Tide pool", aspect: "1:1", object_key: `uploads/${id}`, state: "pending", source: "upload", app: null, prompt: null, clip: null, created_at: at(0), expires_at: at(60), ...extra });
 
 interface Opened {
   records: UploadRecords;
@@ -29,7 +29,7 @@ const implementations: Array<[string, () => Promise<Opened>]> = [
     async () => {
       let records = memoryUploadRecords();
       // Handed out through one object, so a reset is seen by the tests that already hold it.
-      const through: UploadRecords = { insert: (r) => records.insert(r), insertOnce: (r) => records.insertOnce(r), find: (id) => records.find(id), findStoredMedia: (id) => records.findStoredMedia(id), markStored: (id) => records.markStored(id), listStored: (a) => records.listStored(a), abandoned: (n, l) => records.abandoned(n, l), stored: () => records.stored(), delete: (id) => records.delete(id) };
+      const through: UploadRecords = { insert: (r) => records.insert(r), insertOnce: (r) => records.insertOnce(r), find: (id) => records.find(id), findStoredMedia: (id) => records.findStoredMedia(id), markStored: (id) => records.markStored(id), setClip: (id, clip) => records.setClip(id, clip), listStored: (a) => records.listStored(a), abandoned: (n, l) => records.abandoned(n, l), stored: () => records.stored(), delete: (id) => records.delete(id) };
       return { records: through, reset: async () => void (records = memoryUploadRecords()), close: async () => undefined };
     },
   ],

@@ -1492,7 +1492,7 @@
     "/generations/quote": {
       "get": {
         "operationId": "quote_generation",
-        "summary": "What one result of a generation would cost, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
+        "summary": "What one result of a generation would cost, before starting it, and whether the balance covers it. To change a video, send its library id as source: the price depends on how long it is, and one the model can't take is refused here with why. `approximate` marks a price that depends on how long the job takes.",
         "security": [],
         "parameters": [
           {
@@ -1540,6 +1540,15 @@
                 null
               ]
             }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Library id of the video to change, for a capability that changes one"
+            }
           }
         ],
         "responses": {
@@ -1569,7 +1578,7 @@
     "/generations": {
       "post": {
         "operationId": "create_generation",
-        "summary": "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when as many as the account may have are already in flight (four for a person, more for a shared key); nothing is charged for a refusal. Send your own operation_ref to make a retry safe: the same one starts, and charges for, one generation. A capability that works from an input takes it as a library item id (from search_library, or a finished generation's media_id): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
+        "summary": "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when as many as the account may have are already in flight (four for a person, more for a shared key); nothing is charged for a refusal. Send your own operation_ref to make a retry safe: the same one starts, and charges for, one generation. A capability that works from an input takes it as a library item id (from search_library, or a finished generation's media_id): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference, or on a model that swaps people a photo of each new person, up to four, from left to right. A model that changes a video keeps its length, and list_studio_mediums says how long it may be and whether a reference is needed. A video it can't take is refused with input_unsuitable before anything is charged.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1590,7 +1599,8 @@
                   },
                   "prompt": {
                     "type": "string",
-                    "description": "What to make"
+                    "description": "What to make. May be empty on a model that swaps people, which works from the photos",
+                    "minLength": 0
                   },
                   "aspect": {
                     "enum": [
@@ -11195,6 +11205,13 @@
             ],
             "description": "The capability a draft runs once it has an input, when that isn't `app`. Null otherwise."
           },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioModeModel"
+            },
+            "description": "Everything on offer that this mode can run. `app` is the first that needs no input."
+          },
           "needs_input": {
             "type": "boolean",
             "description": "The mode only makes sense with an input (a source to edit, references to follow)."
@@ -11210,6 +11227,7 @@
           "durations",
           "inputs",
           "input_app",
+          "models",
           "needs_input"
         ],
         "additionalProperties": false,
@@ -11247,6 +11265,59 @@
         ],
         "additionalProperties": false,
         "description": "One place in a studio mode for an input: what it is for and what it takes."
+      },
+      "StudioModeModel": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioSlot"
+            }
+          },
+          "clip_seconds": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "number"
+                  },
+                  "max": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "min",
+                  "max"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The shortest and longest video it changes. What it makes is as long as that video. Null for one that doesn't change a video, or doesn't say."
+          }
+        },
+        "required": [
+          "app",
+          "name",
+          "description",
+          "inputs",
+          "clip_seconds"
+        ],
+        "additionalProperties": false,
+        "description": "One model a studio mode can run: what it does, what it is given, and for one that changes a video, how long that may be."
       },
       "UploadTicket": {
         "type": "object",

@@ -370,6 +370,39 @@ const FLOWS = [
     },
   },
   {
+    name: "Create prices a change to a video by its length, and refuses one the model can't take",
+    // Not the user's account: another flow deletes the newest thing in that library, which would be this one's video.
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/studio/create/video`);
+      // Another flow's shot may be on the surface already, since they share an account.
+      const again = page.getByRole("button", { name: "New shot" });
+      await page.getByText("Edit", { exact: true }).or(again).first().waitFor();
+      if (await again.isVisible()) await again.click();
+      await page.getByText("Edit", { exact: true }).first().click();
+      await page.getByRole("button", { name: "Restyle it" }).waitFor();
+      await page.getByRole("button", { name: /^Add video/ }).waitFor();
+      const file = page.locator('input[type="file"][accept^="video"]');
+      // A file that says nothing of its length can't be priced.
+      await file.setInputFiles({ name: "clip.webm", mimeType: "video/webm", buffer: Buffer.from("not measured") });
+      await page.getByText("Use an MP4 or MOV file.").waitFor({ timeout: 45_000 });
+      if (await page.getByRole("button", { name: /^Generate/ }).isEnabled()) throw new Error("Generate is on for a video that can't be priced");
+      await page.getByRole("button", { name: "Remove video" }).click();
+      await file.setInputFiles("apps/web/public/samples/fox.mp4");
+      await page.getByRole("button", { name: /^Video: fox/ }).waitFor({ timeout: 45_000 });
+      await page.getByRole("button", { name: "Replace the main person" }).click();
+      await page.getByText("Add a photo of the new person to generate.").waitFor();
+      await page.getByRole("button", { name: "Replace two people" }).click();
+      await page.getByRole("button", { name: /^Add 2nd person/ }).waitFor();
+      await page.getByRole("button", { name: "Change only the face" }).click();
+      await page.getByRole("button", { name: /^Add 2nd person/ }).waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Restyle it" }).click();
+      await page.keyboard.type("a watercolour");
+      await page.getByRole("button", { name: /^Generate.*\d/ }).click({ timeout: 20_000 });
+      await page.getByText("In your library", { exact: true }).waitFor({ timeout: 45_000 });
+    },
+  },
+  {
     name: "Create changes a picture, and shows it beside the one before",
     role: "user",
     async run(page) {

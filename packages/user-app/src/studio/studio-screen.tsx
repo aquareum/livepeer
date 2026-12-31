@@ -1,7 +1,8 @@
 "use client";
 
 import type { AppModel, CharacterCast, Generation, GenerationRequest, Offering, Quote } from "@livepeer/api-client/types";
-import { usualResolution } from "@livepeer/config/session-apps";
+import { inputsOf } from "@livepeer/api-client/generation-inputs";
+import { clipRulesFor, usualResolution } from "@livepeer/config/session-apps";
 import { Button, GrowingSurface, SurfacePart } from "@livepeer/ui";
 import { Info } from "lucide-react";
 import { AnimatePresence, MotionConfig } from "motion/react";
@@ -36,8 +37,8 @@ export interface StudioScreenProps {
   cast?: CharacterCast;
   /** The shape and length a new video starts at: the person's own, when they have any. */
   defaults?: StudioDefaults | null;
-  /** What one result of this draft would cost, in credits. */
-  quote: (request: GenerationRequest) => Promise<Quote | null>;
+  /** What one result of this draft would cost, in credits, or why it can't be made as it is. */
+  quote: (request: GenerationRequest) => Promise<Quote | { refused: string } | null>;
   /** Starts one. A refusal comes back as the words to show: not enough credits, too many in flight. */
   createGeneration: (request: GenerationRequest) => Promise<{ generation: Generation } | { refused: string }>;
   /** Cancels one that is still waiting. Null when it is gone. */
@@ -89,26 +90,38 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
 
   const mode = modes.find((entry) => entry.value === draft.mode) ?? firstMode;
   const available = offeringsFor(mode, offerings).length > 0;
-  const slots = slotsFor(mode, offerings, draft.request.app);
+  const slots = slotsFor(mode, offerings, draft.request.app, draft.people ?? 1);
   const missing = missingInputs(slots, draft.inputs);
   // Asked of the instance, and again when what the price depends on changes. Null until it answers.
   const [quoted, setQuoted] = useState<Quote | null>(null);
+  const [unsuitable, setUnsuitable] = useState<string | null>(null);
+  // A changed video is as long as the one it is made from, so there is no price until there is one.
+  const byLength = clipRulesFor(draft.request.app) !== null;
+  const pricedSource = byLength ? (draft.inputs[slots.findIndex(({ role }) => role === "source")]?.id ?? null) : null;
   const quoteRef = useRef(quote);
   quoteRef.current = quote;
   const { kind: pricedKind, app: pricedApp, duration_seconds: pricedSeconds, resolution: pricedResolution } = draft.request;
-  const priced = useRef(draft.request);
-  priced.current = draft.request;
+  const asked = pricedSource === null ? draft.request : { ...draft.request, source: pricedSource };
+  const priced = useRef(asked);
+  priced.current = asked;
   useEffect(() => {
     let gone = false;
+    setUnsuitable(null);
+    // Another video or model is another price: the last one isn't left on the button while it is asked for.
+    if (byLength) setQuoted(null);
+    if (byLength && pricedSource === null) return;
     void quoteRef.current(priced.current).then((answer) => {
-      if (!gone) setQuoted(answer);
+      if (gone) return;
+      const refused = answer && "refused" in answer ? answer.refused : byLength && answer === null ? "The price couldn’t be read. Take the video out and add it again to retry." : null;
+      setUnsuitable(refused);
+      setQuoted(answer && "refused" in answer ? null : answer);
     });
     return () => {
       gone = true;
     };
-  }, [pricedKind, pricedApp, pricedSeconds, pricedResolution]);
+  }, [pricedKind, pricedApp, pricedSeconds, pricedResolution, pricedSource, byLength]);
   const cost = quoted === null ? null : quoted.credits * draft.variants;
-  const ready = available && draft.request.prompt.trim().length > 0 && !submitting && sending === 0 && missing.length === 0;
+  const ready = available && (draft.request.prompt.trim().length > 0 || inputsOf(draft.request.app).referenceNeeded === true) && (!byLength || quoted !== null) && !submitting && sending === 0 && missing.length === 0;
   const short = !guest && quoted !== null && (!quoted.affordable || (cost ?? 0) > credits);
 
   const changeMode = useCallback(
@@ -121,6 +134,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
           ...current,
           mode: value,
           inputs: [],
+          people: 1,
           request: { ...fresh, aspect: current.request.aspect, resolution: onModel(current.request, fresh.app).resolution },
         };
       });
@@ -131,7 +145,8 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   // Work of this medium started somewhere else is shown too, and followed.
   const listRef = useRef(listOpenGenerations);
   const untouched = useRef(initialPrompt === "" && !cast);
-  untouched.current &&= draft.request.prompt === "" && staged.length === 0;
+  // A draft can start from a mode or a file as well as from words, and nothing takes its place once it has.
+  untouched.current &&= draft.request.prompt === "" && draft.mode === firstMode.value && !draft.inputs.some(Boolean) && sending === 0 && staged.length === 0;
   useEffect(() => {
     let gone = false;
     void listRef.current?.().catch(() => []).then((open) => {
@@ -212,7 +227,10 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   // Another like this one: its words and settings, and its inputs where this mode has a place for them.
   const reuse = (source: Generation) => {
     const fits = offeringsFor(mode, offerings).some((offering) => offering.app === source.request.app);
-    setDraft((current) => ({ ...current, inputs: fits ? inputsFrom(source, slots) : current.inputs, request: { ...requestWithInputs(source.request, [], []), app: fits ? source.request.app : current.request.app } }));
+    // Every slot its model has, whoever the draft was of before.
+    const places = slotsFor(mode, offerings, source.request.app);
+    const people = source.inputs.filter(({ role }) => role === "reference").length > 1 ? 2 : 1;
+    setDraft((current) => ({ ...current, ...(fits ? { people, inputs: inputsFrom(source, places) } : {}), request: { ...requestWithInputs(source.request, [], []), app: fits ? source.request.app : current.request.app } }));
     show([]);
   };
 
@@ -222,7 +240,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   };
 
   const another = () => {
-    setDraft((current) => ({ ...current, inputs: [], request: { ...current.request, prompt: "", app: choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp } }));
+    setDraft((current) => ({ ...current, inputs: [], people: 1, request: { ...current.request, prompt: "", app: choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp } }));
     show([]);
   };
 
@@ -270,9 +288,10 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
       ) : null}
       {available && !guest && (sending > 0 || missing.length > 0) ? (
         <p role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">
-          {sending > 0 ? "Generate turns on when the upload finishes." : `Add ${/^[aeiou]/i.test(missing[0]?.label ?? "") ? "an" : "a"} ${missing[0]?.label.toLowerCase()} to generate.`}
+          {sending > 0 ? "Generate turns on when the upload finishes." : `Add ${missing[0]?.add ?? `${/^[aeiou]/i.test(missing[0]?.label ?? "") ? "an" : "a"} ${missing[0]?.label.toLowerCase()}`} to generate.`}
         </p>
       ) : null}
+      {available && unsuitable && missing.length === 0 && sending === 0 ? <p role="alert" className="mt-2.5 px-1 text-caption text-destructive">{unsuitable}</p> : null}
       {available ? null : (
         <p role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">
           No compute operator on the network is offering {mode.fallbackApp.replace(/-/g, " ")} right now. You can still write your draft; Generate turns on when one comes online.

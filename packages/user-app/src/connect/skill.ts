@@ -88,7 +88,10 @@ Pick a resolution that suits where it will be shown, and tell them which. The li
 - **From a picture:** use this when the opening matters or something must look exact. It works only where the mode lists \`inputs\`. With none listed, nothing can start from a picture now, so don't offer it. If the mode has an \`input_app\`, that is the capability to use once you give it an input.
   - \`first_frame\` is the exact picture the shot opens on, and \`last_frame\` the one it ends on.
   - \`references\` keep a person, a product or a style the same. The shot doesn't open on them. Send every input with the role \`reference\` in this one list.
-- **Changing something that exists:** an edit mode, with the video or picture as \`source\`.
+- **Changing something that exists:** an edit mode, with the video or picture as \`source\`. For a video, look through the mode's \`models\` and pick by what they want done:
+  - **Restyle it, or change one thing in it:** a model whose \`source\` is the only required input.
+  - **Put someone else in it:** a model that also requires a \`reference\`, which is a photo of the new person. For more than one, send a photo each, in the order they stand from left to right. Ask for a clear one of their face, and make sure they may use it.
+  - The result keeps the video's length, movement and camera, so don't ask for a length or a shape. \`clip_seconds\` is how long the video may be. Send \`source\` when you quote: the price depends on how long it is, and a video the model can't take is refused there, before anything is spent. If it is too long, say so and ask them to trim it. You can't trim it here.
 
 Inputs are ids from their library. Find them with \`search_library\`. You can also make a picture first, and use its \`media_id\`. A picture usually costs much less than a video, so for a shot that matters, and where the mode takes a \`first_frame\`, offer to make that picture first, and let them approve it before any video. Starting from a picture uses another capability, which can have another price, so quote the picture and the video together. You can't upload a file for them${studio ? `: they add it at ${origin}/studio/library, and then you search for it` : ""}.
 
@@ -103,7 +106,7 @@ Describe what the camera sees, in two to five plain sentences:
 5. The look: film stock, animation style or lens, if they want one.
 
 - With a first frame, the picture already shows the subject, the place and the look. Write what moves, how the camera behaves and where it ends. Describing a different scene makes the shot jump.
-- For an edit, say what changes and what must stay as it is.
+- For an edit, say what changes and what must stay as it is. Leave out what the video already shows.
 - Put what to keep out in \`negative_prompt\`, not in the prompt.
 - Leave out feelings and backstory that can't be seen.
 
@@ -158,6 +161,7 @@ A refused tool call says why and ends with a code. Nothing was started or charge
 | \`not_available\`, \`not_offered\` | Nothing can make this here right now. Read \`list_studio_mediums\` again and offer what is available, with a new quote. |
 | \`operation_ref_conflict\` | That reference was used for something else, or for something since deleted. Look in \`list_generations\`. If what they wanted is there, follow it. If not, it is a new generation: a new quote, a new yes and a new reference. |
 | \`input_required\`, \`input_not_allowed\`, \`input_wrong_kind\`, \`input_not_found\` | The message says which input. Fix it, and ask first if the result would be different from what they approved. |
+| \`input_unsuitable\` | The video is too long, too short or the wrong size for that model. The message says which. Offer another of the mode's \`models\` whose \`clip_seconds\` fits, or ask them to trim it. |
 | \`missing_input\` | You left out something the tool needs. The message names it. |
 | \`already_started\`, \`not_yours\` | It can't be cancelled. Follow it to the end. |
 | \`account_required\` | Only the person can do this, on ${origin}. |
@@ -203,7 +207,7 @@ export function agentInstructions({ origin, instanceName }: Pick<SkillOptions, "
   return `${plain(instanceName)} makes and edits video, pictures and audio, paid for from the person's balance. Work in this order:
 1. Settle the shot with the person: subject, one action, place and light, camera, look. Offer a better version of a vague idea.
 2. Call list_studio_mediums for what can be made now: capabilities, lengths, shapes and inputs. Never state these, or a price, from memory. first_frame and last_frame are exact pictures to open and end on; references keep a subject or style the same. Inputs are library ids, from search_library or a finished generation's media_id.
-3. Call quote_generation. Show the full prompt, the settings and the price, then ask, and wait for a yes. Never call create_generation before the person has said yes to that price.
+3. Call quote_generation, with source to change a video. Show the full prompt, the settings and the price, then ask, and wait for a yes. Never call create_generation before the person has said yes to that price.
 4. Call create_generation once, with a new unique operation_ref. If the answer is lost, send the same request with the same operation_ref: it is made and charged once. A new version needs a new quote, a new yes and a new reference.
 5. Poll get_generation every few seconds until it succeeds or fails. Then give the person the video or image link and what it cost. If it failed, say why and whether it was charged, and ask before trying again.
 A refusal ends with a code. insufficient_credits: say the price and the balance, and don't retry. agent_limit_reached or key_limit_reached: say what is left of the limit they gave you. too_many_in_progress, busy or rate_limited: wait, then send the same request. not_available: offer something that is. operation_ref_conflict: look in list_generations first.

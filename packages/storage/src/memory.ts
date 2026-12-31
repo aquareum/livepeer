@@ -29,6 +29,9 @@ export function memoryStorage(): MemoryStorage {
       const held = objects.get(key);
       return held ? { size: held.bytes.byteLength, contentType: held.contentType } : null;
     },
+    async read(key, start, end) {
+      return objects.get(key)?.bytes.slice(start, end + 1) ?? null;
+    },
     async remove(key) {
       objects.delete(key);
     },

@@ -1,7 +1,8 @@
 "use client";
 
 import type { AppModel, GenerationRequest, Offering } from "@livepeer/api-client/types";
-import { lengthsFor, resolutionsFor, shapesFor } from "@livepeer/config/session-apps";
+import { inputsOf } from "@livepeer/api-client/generation-inputs";
+import { clipRulesFor, lengthsFor, resolutionsFor, shapesFor } from "@livepeer/config/session-apps";
 import { Button, Chip, EASE_OUT_EXPO, Popover, PopoverContent, PopoverTrigger, RollingNumber, Segmented, SurfacePart, cn } from "@livepeer/ui";
 import { SlidersHorizontal, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -12,7 +13,7 @@ import { useLink } from "../shell/link";
 import { land } from "./flight";
 import { Frame } from "./frame";
 import { MediaSlot, type SlotSources } from "./media-slot";
-import { choicesFor, inputAppFor, onModel, slotsFor, type MediumSpec, type ModeSpec, type SlotInput } from "./mediums";
+import { choicesFor, inputAppFor, inputsOn, onModel, slotsFor, type MediumSpec, type ModeSpec, type SlotInput, type SlotSpec } from "./mediums";
 import { ShapeMark } from "./shape-mark";
 
 export interface Draft {
@@ -22,6 +23,8 @@ export interface Draft {
   request: GenerationRequest;
   /** What fills each of the mode's slots, in their order. */
   inputs: Array<SlotInput | null>;
+  /** How many people a swap is of. One until someone says two. */
+  people?: 1 | 2;
 }
 
 export interface DraftCardProps {
@@ -76,7 +79,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
   const Link = useLink();
   const { request } = draft;
   const set = (patch: Partial<GenerationRequest>) => onChange({ ...draft, request: { ...request, ...patch } });
-  const slots = slotsFor(mode, offerings, request.app);
+  const slots = slotsFor(mode, offerings, request.app, draft.people ?? 1);
   const inputApp = inputAppFor(mode, offerings);
   const filled = slots.some((_, at) => draft.inputs[at]);
   // Once a draft has an input, only what can take one is on offer.
@@ -86,11 +89,35 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
     const has = inputs.some(Boolean);
     // A frame moves the draft to what can start from one; taking the last away moves it back.
     const app = !inputApp || has === filled ? request.app : has ? inputApp : (choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp);
-    onChange({ ...draft, inputs, request: onModel(request, app) });
+    // A changed video keeps the shape of the one it is made from.
+    const aspect = slots[index]?.role === "source" ? value?.aspect : undefined;
+    onChange({ ...draft, inputs, request: { ...onModel(request, app), ...(aspect ? { aspect } : {}) } });
+  };
+  const swaps = inputsOf(request.app).referenceNeeded === true;
+  const move = (app: string) => ({ ...draft, inputs: inputsOn(draft.inputs, slots, request.app, app), request: onModel(request, app) });
+  // A file lands some time after it was chosen: it joins the draft as it is by then, and not as it was.
+  const latest = useRef({ slots, setInput, swaps });
+  latest.current = { slots, setInput, swaps };
+  const arrive = (index: number, { role, accepts }: SlotSpec, value: SlotInput | null) => {
+    const now = latest.current.slots[index];
+    if (now?.role === role && now.accepts.join() === accepts.join() && (role !== "reference" || latest.current.swaps === swaps)) latest.current.setInput(index, value);
   };
 
   const castAt = slots.findIndex((_, at) => draft.inputs[at]?.who);
   const cast = draft.inputs[castAt];
+  const changes = clipRulesFor(request.app) !== null;
+  const starters = (mode.starters ?? []).flatMap((starter) => {
+    const app = available.find((offering) => (inputsOf(offering.app).referenceNeeded === true) === (starter.people !== undefined))?.app;
+    return app ? [{ ...starter, app }] : [];
+  });
+  const tried = starters.find(({ words }) => words === request.prompt);
+  const prompt = useRef<HTMLTextAreaElement>(null);
+  /** Another model. A prompt that was only tried goes when it asks for what the new one doesn't do. */
+  const choose = (app: string) => {
+    const moved = move(app);
+    const lost = tried && (tried.people !== undefined) !== (inputsOf(app).referenceNeeded === true);
+    onChange(lost ? { ...moved, people: 1, request: { ...moved.request, prompt: "" } } : moved);
+  };
 
   return (
     <>
@@ -112,7 +139,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
                 className="flex gap-2"
               >
                 {slots.map((slot, index) => (
-                  <MediaSlot key={`${slot.label}-${index}`} slot={slot} value={draft.inputs[index] ?? null} onChange={(value) => setInput(index, value)} onSending={onSending} sources={sources} onGuest={onGuest} />
+                  <MediaSlot key={`${slot.label}-${index}`} slot={slot} value={draft.inputs[index] ?? null} onChange={(value) => arrive(index, slot, value)} onSending={onSending} sources={sources} onGuest={onGuest} />
                 ))}
               </motion.div>
             ) : null}
@@ -120,15 +147,41 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
           <div className="flex gap-3.5">
           {cast?.image ? <Cast image={cast.image} name={cast.title} /> : null}
           <textarea
+            ref={prompt}
             value={request.prompt}
             maxLength={spec.promptLimit}
             onChange={(event) => set({ prompt: event.target.value })}
             aria-label="Prompt"
-            placeholder={cast ? `What happens to ${cast.title}?` : slots.length > 0 ? mode.placeholder : (mode.wordsPlaceholder ?? mode.placeholder)}
+            placeholder={cast ? `What happens to ${cast.title}?` : swaps ? (draft.people === 2 ? "Say who becomes whom, or leave this empty to go from left to right…" : "Say who to swap, or leave this empty to swap the main person…") : slots.length > 0 ? mode.placeholder : (mode.wordsPlaceholder ?? mode.placeholder)}
             rows={3}
             className="block field-sizing-content max-h-[336px] min-h-[84px] w-full min-w-0 resize-none bg-transparent text-[20px] font-medium leading-7 tracking-[-0.014em] text-foreground outline-none placeholder:text-subtle-foreground"
           />
           </div>
+          {starters.length > 1 && (!request.prompt || tried) ? (
+            <div role="group" aria-label="Prompts to try" className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+              {starters.map(({ label, words, app, people = 1 }) => (
+                <Chip
+                  key={label}
+                  className={cn("h-9 shrink-0 px-3.5 text-[13px]", tried?.label === label ? "bg-foreground text-background hover:bg-foreground hover:text-background" : "bg-muted text-foreground")}
+                  aria-pressed={tried?.label === label}
+                  onClick={(event) => {
+                    // On a phone they are one row to swipe, which may have cut this one off.
+                    event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" });
+                    const moved = move(app);
+                    // The second person's photo goes with them.
+                    onChange({ ...moved, people, inputs: people === 2 ? moved.inputs : moved.inputs.slice(0, 2), request: { ...moved.request, prompt: words } });
+                    // The words end where the person goes on.
+                    requestAnimationFrame(() => {
+                      prompt.current?.focus();
+                      prompt.current?.setSelectionRange(words.length, words.length);
+                    });
+                  }}
+                >
+                  {label}
+                </Chip>
+              ))}
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-1.5">
             {cast ? (
               <Chip className={SETTING} onClick={() => setInput(castAt, null)}><X />Without {cast.title}</Chip>
@@ -136,8 +189,8 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
               // Only before there are words, which leaving would lose.
               <Button asChild variant="ghost" className={SETTING}><Link href="/studio/characters"><Users />Add a character</Link></Button>
             ) : null}
-            {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={(app) => onChange({ ...draft, request: onModel(request, app) })} className={cn(SETTING, "pr-2.5")} /> : null}
-            {spec.aspects ? (
+            {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={choose} className={cn(SETTING, "pr-2.5")} /> : null}
+            {spec.aspects && !changes ? (
               <Setting name={`Aspect ratio ${request.aspect}`} options={shapesFor(request.app, spec.aspects)} value={request.aspect} onChange={(aspect) => set({ aspect })}>
                 <ShapeMark shape={request.aspect} />
                 <span className="tabular-nums">{request.aspect}</span>
