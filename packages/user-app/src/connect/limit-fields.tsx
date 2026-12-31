@@ -74,10 +74,12 @@ export function spentLines(of: ApiKeySpending, { figure, amount }: Pick<Money, "
   return [line(of.spent_credits, of.limit_credits, "this month"), ...(of.daily_limit_credits === null ? [] : [line(of.spent_today_credits, of.daily_limit_credits, "today")])];
 }
 
-/** Changes the limits of an agent or a key. `save` answers with it as it now is, or null when they couldn't be changed. */
+/** A limit as it goes in its field, in what the instance shows. */
+export const typedOf = (credits: number | null, { ownerPays, creditsPerUsd }: Pick<MoneyShown, "ownerPays" | "creditsPerUsd">): string => (credits === null ? "" : ownerPays ? (credits / creditsPerUsd).toFixed(2) : String(credits));
+
+/** Changes the limits of an agent. `save` answers with it as it now is, or null when they couldn't be changed. */
 export function LimitForm<Changed>({ limits, save, onSaved }: { limits: Pick<ApiKeySpending, "limit_credits" | "daily_limit_credits">; save: (typed: TypedLimits) => Promise<Changed | null>; onSaved: (changed: Changed) => void }) {
-  const { ownerPays, creditsPerUsd } = useMoney();
-  const typed = (credits: number | null) => (credits === null ? "" : ownerPays ? (credits / creditsPerUsd).toFixed(2) : String(credits));
+  const money = useMoney();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -92,7 +94,7 @@ export function LimitForm<Changed>({ limits, save, onSaved }: { limits: Pick<Api
   };
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      <AgentLimitFields month={typed(limits.limit_credits)} day={typed(limits.daily_limit_credits)} ownerPays={ownerPays} creditsPerUsd={creditsPerUsd} />
+      <AgentLimitFields month={typedOf(limits.limit_credits, money)} day={typedOf(limits.daily_limit_credits, money)} ownerPays={money.ownerPays} creditsPerUsd={money.creditsPerUsd} />
       {failed ? <p role="alert" className="text-caption text-destructive">The limit wasn’t changed. Check the amount and try again.</p> : null}
       <Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
     </form>

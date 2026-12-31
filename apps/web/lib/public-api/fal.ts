@@ -61,7 +61,7 @@ export function appForModel(model: string, offered: ReadonlySet<string>): Sessio
   const found = here.find(([, entry]) => entry.model === model);
   if (found) return found[0];
   const names = here.map(([, entry]) => entry.model);
-  throw new FalRefusal(404, `This instance doesn't have ${model}. ${names.length > 0 ? `It has: ${names.join(", ")}.` : "It has none of fal's models right now."}`);
+  throw new FalRefusal(404, `This instance doesn't have ${model}, or this key may not use it. ${names.length > 0 ? `There is: ${names.join(", ")}.` : "There is none of fal's models right now."}`);
 }
 
 /** The inputs that decide what comes back, and what it costs. One that can't be kept to is refused, never quietly changed. */

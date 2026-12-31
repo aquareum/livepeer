@@ -189,7 +189,7 @@ export async function openAi(request: NextRequest, path: string[]): Promise<Next
       const listed = await priced(run, id ? models.filter((model) => model.id === id) : models, context.instance.name);
       if (!id) return answer({ object: "list", data: listed });
       if (listed[0]) return answer(listed[0]);
-      throw new OpenAiRefusal(404, "model_not_found", `This instance has no model called ${id}. GET /models lists what it has.`, "model");
+      throw new OpenAiRefusal(404, "model_not_found", `This instance has no model called ${id}, or this key may not use it. GET /models lists those it may.`, "model");
     }
 
     if (what === "images" && method === "POST" && rest.length === 1 && (rest[0] === "generations" || rest[0] === "edits")) {

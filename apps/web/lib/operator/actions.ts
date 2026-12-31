@@ -3,7 +3,7 @@
 import { OPERATOR_ROLES, PROPOSALS, buyerContact, madeInPublic, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
 import type { KeyNoticesState, UpdateProgress, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, BuyerChecks, BuyerContact, EthQuote, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey } from "@livepeer/api-client";
-import type { SharedKeyRow } from "@livepeer/user-app";
+import type { KeyTerms, SharedKeyRow } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
 import { type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type ReportQueue, type DestinationAdded, type DestinationsChanged } from "@livepeer/console";
 import { browserLabel } from "@livepeer/ui/browser-label";
@@ -406,12 +406,43 @@ export const revokePersonApiKeyAction = change("revokePersonApiKey", { doing: "R
  * Makes a key that belongs to the instance, with a budget of its own out of the funding (`docs/api-keys.md`).
  * The full key is in the answer and nowhere else afterwards.
  */
-export const createSharedApiKeyAction = change("createSharedApiKey", { doing: "Making the key", done: "Key made.", record: (_label, budgetUsd) => `Key made with a budget of ${dollars(budgetUsd)}.`, shown: (result) => ("secret" in result ? { title: "Copy the key now", description: "It's shown once. Store it somewhere safe.", value: result.secret, kind: "secret" } : null) }, async (label: string, budgetUsd: number): Promise<{ row: SharedKeyRow; secret: string } | { refused: string }> => {
+export const createSharedApiKeyAction = change("createSharedApiKey", { doing: "Making the key", done: "Key made.", record: (_label, budgetUsd) => `Key made with a budget of ${dollars(budgetUsd)}.`, shown: (result) => ("secret" in result ? { title: "Copy the key now", description: "It's shown once. Store it somewhere safe.", value: result.secret, kind: "secret" } : null) }, async (label: string, budgetUsd: number, terms: KeyTerms): Promise<{ row: SharedKeyRow; secret: string } | { refused: string }> => {
   const { session } = await requireOperator("manage_keys");
   if (typeof label !== "string" || !Number.isFinite(budgetUsd)) return { refused: "Give the key a name and a budget." };
   const client = await operatorApi("manage_keys");
   try {
-    const { secret, ...key } = (await client.createSharedApiKey({ label, budget: usd(budgetUsd), madeBy: session.userId })).data;
+    const { secret, ...key } = (await client.createSharedApiKey({ label, budget: usd(budgetUsd), madeBy: session.userId, expiresAt: terms.expiresAt, models: terms.models })).data;
+    revalidatePath("/console", "layout");
+    const [row] = await sharedKeyRows(client, [key]);
+    return { row: row as SharedKeyRow, secret };
+  } catch (error) {
+    if (error instanceof ApiKeyRefused) return { refused: error.message };
+    throw error;
+  }
+});
+
+/** Changes when a shared key ends and which models it may use. */
+export const changeSharedApiKeyAction = change("changeSharedApiKey", { doing: "Changing the key", done: "Key changed." }, async (id: string, terms: Partial<KeyTerms>): Promise<{ row: SharedKeyRow } | { refused: string }> => {
+  const client = await operatorApi("manage_keys");
+  try {
+    const key = (await client.changeSharedApiKey(id, { expiresAt: terms.expiresAt, models: terms.models })).data;
+    if (!key) return { refused: "That key isn't here any more." };
+    revalidatePath("/console", "layout");
+    const [row] = await sharedKeyRows(client, [key]);
+    return { row: row as SharedKeyRow };
+  } catch (error) {
+    if (error instanceof ApiKeyRefused) return { refused: error.message };
+    throw error;
+  }
+});
+
+/** Puts a new key in the place of a shared one, on the same budget. The full key is in the answer and nowhere else afterwards. */
+export const replaceSharedApiKeyAction = change("replaceSharedApiKey", { doing: "Replacing the key", done: "Key replaced.", record: (_id, keepOld) => (keepOld ? "Key replaced. The old one works for another day." : "Key replaced. The old one stopped."), shown: (result) => ("secret" in result ? { title: "Copy the new key now", description: "It's shown once. Store it somewhere safe.", value: result.secret, kind: "secret" } : null) }, async (id: string, keepOld: boolean): Promise<{ row: SharedKeyRow; secret: string } | { refused: string }> => {
+  const client = await operatorApi("manage_keys");
+  try {
+    const replaced = (await client.replaceSharedApiKey(id, keepOld === true)).data;
+    if (!replaced) return { refused: "That key isn't here any more." };
+    const { secret, ...key } = replaced;
     revalidatePath("/console", "layout");
     const [row] = await sharedKeyRows(client, [key]);
     return { row: row as SharedKeyRow, secret };

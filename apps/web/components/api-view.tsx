@@ -1,10 +1,11 @@
-import { can, operatorCan, type Generation, type OperatorClient } from "@livepeer/api-client";
+import { can, operatorCan, type Generation, type Offering, type OperatorClient } from "@livepeer/api-client";
+import { byModel, makes, modelOf, modelWords } from "@livepeer/api-client/makes";
 import { ModelRecordView, networkPrice } from "@livepeer/console";
-import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, callFor, offeringDescription, offeringLabel, type KeyList } from "@livepeer/user-app";
+import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, callFor, offeringDescription, offeringLabel, type KeyList, type KeyModel } from "@livepeer/user-app";
 import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { notFound } from "next/navigation";
 
-import { createApiKeyAction, makeInPlaygroundAction, quoteInPlaygroundAction, revokeApiKeyAction, setApiKeyLimitAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
+import { createApiKeyAction, makeInPlaygroundAction, quoteInPlaygroundAction, changeApiKeyAction, replaceApiKeyAction, revokeApiKeyAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
 import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api, currentAccount } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
@@ -12,7 +13,7 @@ import { catalogue } from "@/lib/catalogue";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
 import { appModels } from "@/lib/models";
-import { addToSharedApiKeyAction, createSharedApiKeyAction, revokePersonApiKeyAction, revokeSharedApiKeyAction, removeKeyNoticesAction, setKeyNoticesAction, testKeyNoticesAction } from "@/lib/operator/actions";
+import { addToSharedApiKeyAction, changeSharedApiKeyAction, createSharedApiKeyAction, replaceSharedApiKeyAction, revokePersonApiKeyAction, revokeSharedApiKeyAction, removeKeyNoticesAction, setKeyNoticesAction, testKeyNoticesAction } from "@/lib/operator/actions";
 import { operatorApi, operatorRoleOf, pricing } from "@/lib/operator/client";
 import { sharedKeyRows } from "@/lib/operator/shared-keys";
 import { teamKeys } from "@/lib/operator/team-keys";
@@ -27,15 +28,21 @@ import { runPrice } from "@/lib/playground-models";
  * app for its customers. The frame around it, and where its links go, are the page's.
  */
 
+/** What a key can be held to: each model on offer once, whatever sizes it is sold in. */
+const keyModels = (offerings: Offering[]): KeyModel[] => {
+  const seen = new Set<string>();
+  return byModel(offerings, (offering) => offering).flatMap(({ model, group }) => (seen.has(model) ? [] : (seen.add(model), [{ model, group, name: modelWords(model), makes: makes(model) }])));
+};
+
 /** The keys the reader may see: the team's in the admin for those who run the instance, and otherwise their own. */
-async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sources: Parameters<typeof DataSourceBadge>[0]["sources"] }> {
+async function keyList(everyone: boolean, models: KeyModel[]): Promise<{ list: KeyList | null; sources: Parameters<typeof DataSourceBadge>[0]["sources"] }> {
   const session = await getSession();
   if (!session) return { list: null, sources: [] };
   const [using, role, config] = await Promise.all([currentAccount(), everyone ? operatorRoleOf(session) : null, instance()]);
   const current = using?.kind === "workspace" ? using : null;
   const keptBy = current && !can(current.role, "manage_keys") ? current.name : null;
   const account = current && role ? { name: current.name, href: `${ADMIN_PATHS.workspaces}/${encodeURIComponent(current.id)}` } : null;
-  const actions = { keptBy, account, create: createApiKeyAction, revoke: revokeApiKeyAction, setLimit: setApiKeyLimitAction };
+  const actions = { keptBy, account, create: createApiKeyAction, revoke: revokeApiKeyAction, edit: changeApiKeyAction, replace: replaceApiKeyAction, models };
   // The keys of the account in use: the reader's own, or a workspace's, which are on no one person's list.
   const own = (!role || current) && keptBy === null ? await (await api()).listApiKeys() : null;
   if (!role) {
@@ -56,7 +63,7 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
       shared: shared.data && {
         instance: config.name,
         keys: await sharedKeyRows(client, shared.data),
-        change: mayChange ? { create: createSharedApiKeyAction, revoke: revokeSharedApiKeyAction, addBudget: addToSharedApiKeyAction, setNotices: setKeyNoticesAction, removeNotices: removeKeyNoticesAction, testNotices: testKeyNoticesAction } : null,
+        change: mayChange ? { create: createSharedApiKeyAction, edit: changeSharedApiKeyAction, replace: replaceSharedApiKeyAction, revoke: revokeSharedApiKeyAction, addBudget: addToSharedApiKeyAction, setNotices: setKeyNoticesAction, removeNotices: removeKeyNoticesAction, testNotices: testKeyNoticesAction } : null,
       },
     },
     sources: [{ name: "listPeopleApiKeys", source: all.source }, { name: "listSharedApiKeys", source: shared.source }, { name: "listKeyNotices", source: shared.source }, { name: "budgets.getAllocation", source: shared.source }],
@@ -67,10 +74,10 @@ async function keyList(everyone: boolean): Promise<{ list: KeyList | null; sourc
 export async function ApiKeysAndCode({ everyone = false }: { everyone?: boolean }) {
   const { surfaces } = await instance();
   const offerings = await (await api()).listOfferings();
-  const [{ list, sources }, [first], from] = await Promise.all([keyList(everyone), playgroundModels(offerings.data), origin()]);
+  const [{ list, sources }, [first], from] = await Promise.all([keyList(everyone, keyModels(offerings.data)), playgroundModels(offerings.data), origin()]);
   return (
     <>
-      <ApiScreen list={list} signInHref="/sign-in?next=%2Fdevelopers" surfaces={surfaces} use={{ origin: from, call: first ? callFor(first, first.request) : null }} />
+      <ApiScreen list={list} signInHref="/sign-in?next=%2Fdevelopers" surfaces={surfaces} use={{ origin: from, call: first ? callFor(first, first.request) : null, model: first ? modelOf(first.app) : null }} />
       {isDev ? <DataSourceBadge sources={[...sources, { name: "listOfferings", source: offerings.source }]} /> : null}
     </>
   );
