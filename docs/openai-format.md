@@ -38,7 +38,9 @@ A model's `id` is its name everywhere else on the instance. Beside OpenAI's own 
 - `price`: for the length and resolution in `for`, which are what a request gets when it names none. For another, ask
   `GET /generations/quote`.
 
-A request that names no model gets the first one for the work. Where the network has one model under two names, one from
+A request that names no model gets the first one for the work, except that a video gets Grok Imagine Lite where it is on
+offer. The best video model is listed first, but costs several times as much and doesn't make every size, so name the
+model to get it. Where the network has one model under two names, one from
 words and one from a picture, either name does both. The answer's `model` says which ran.
 
 ## What is different

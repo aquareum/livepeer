@@ -253,14 +253,16 @@ describe("requests put into this instance's words", () => {
   it("uses the first model for the work when none is named", () => {
     expect(modelFor(undefined, "image", false, models).id).toBe(FLUX);
     expect(modelFor(undefined, "image", true, models).id).toBe(KONTEXT);
-    expect(modelFor(undefined, "video", false, models).id).toBe(RAY);
+    // A better model is listed first, but a request that names none keeps the usual one's price and sizes.
+    expect(modelFor(undefined, "video", false, models).id).toBe(LITE);
+    expect(modelFor(undefined, "video", false, models.filter(({ id }) => id !== LITE)).id).toBe(RAY);
     expect(modelFor("text-to-video", "video", true, models).id).toBe("image-to-video");
   });
 
   it("takes a video's settings in either of the ways they are written", () => {
     expect(videoInput({ model: LITE, prompt: "x", seconds: 8, size: "1920x1080" }, null, models)).toMatchObject({ aspect: "16:9", resolution: "1080p", duration_seconds: 8 });
     expect(videoInput({ model: LITE, prompt: "x", duration: "8s", aspect_ratio: "9:16", resolution: "1080p" }, null, models)).toMatchObject({ aspect: "9:16", resolution: "1080p", duration_seconds: 8 });
-    expect(videoInput({ prompt: "x" }, null, models)).toMatchObject({ app: RAY, aspect: "16:9", resolution: "720p", duration_seconds: 5 });
+    expect(videoInput({ prompt: "x" }, null, models)).toMatchObject({ app: LITE, aspect: "16:9", resolution: "720p", duration_seconds: 5 });
   });
 
   it("takes a picture's size as its shape", () => {
