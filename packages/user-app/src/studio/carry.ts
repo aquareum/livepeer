@@ -30,8 +30,8 @@ export function carryToLibrary(made: HTMLElement): void {
   const at = (left: number, top: number, scale: number) => `translate(${left}px, ${top}px) scale(${scale})`;
   copy.animate(
     [
-      { transform: at(from.left, from.top, large), opacity: 0, borderRadius: `${18 / large}px` },
-      { transform: at(from.left + from.width * 0.1, from.top + from.height * 0.08, large * 0.8), opacity: 1, borderRadius: `${18 / large}px`, offset: 0.22, easing: "cubic-bezier(.4,0,.3,1)" },
+      { transform: at(from.left, from.top, large), opacity: 0, borderRadius: `${16 / large}px` },
+      { transform: at(from.left + from.width * 0.1, from.top + from.height * 0.08, large * 0.8), opacity: 1, borderRadius: `${16 / large}px`, offset: 0.22, easing: "cubic-bezier(.4,0,.3,1)" },
       { transform: at(x, y, small), opacity: 1, borderRadius: "40px", offset: 0.92 },
       { transform: at(x, y, small * 0.6), opacity: 0, borderRadius: "40px" },
     ],

@@ -2,7 +2,8 @@
 
 import type { Accounts, ConversationSummary } from "@livepeer/api-client";
 import type { Brand } from "@livepeer/ui";
-import { AppShell, listChats, mergeRecents, type Account, type LinkProps, type MoneyShown } from "@livepeer/user-app";
+import { AppShell, HouseBrandProvider, listChats, mergeRecents, type Account, type LinkProps, type MoneyShown } from "@livepeer/user-app";
+import { GeistPixelSquare } from "geist/font/pixel/square";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -74,23 +75,27 @@ export function Shell({
     };
   }, [deviceAccount, pathname]);
   return (
-    <AppShell
-      brand={brand}
-      badge={studioBadge ? "Studio" : null}
-      pathname={pathname}
-      Link={Link}
-      availableRoutes={AVAILABLE_ROUTES}
-      features={{ app: appAvailable, characters, connect, developers, admin: admin && account !== null, phones: phonesAvailable }}
-      money={money}
-      account={account}
-      switching={accounts ? { accounts, invitations: accounts.invitations.map(({ id, workspace_name, invited_by_name, token }) => ({ id, workspace_name, invited_by_name, href: `/join/${token}` })), switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
-      consoleAvailable={admin || (consoleAvailable && account?.role === "operator")}
-      initialOpen={sidebarOpen}
-      signOutAction="/auth/sign-out"
-      signInHref="/sign-in"
-      recents={mergeRecents(recents, onDevice, RECENTS).map(({ id, title }) => ({ href: `/studio/chat/${id}`, title }))}
-    >
-      {children}
-    </AppShell>
+    <HouseBrandProvider value={studioBadge}>
+      <div className={`contents ${GeistPixelSquare.variable}`}>
+        <AppShell
+          brand={brand}
+          badge={studioBadge ? "Studio" : null}
+          pathname={pathname}
+          Link={Link}
+          availableRoutes={AVAILABLE_ROUTES}
+          features={{ app: appAvailable, characters, connect, developers, admin: admin && account !== null, phones: phonesAvailable }}
+          money={money}
+          account={account}
+          switching={accounts ? { accounts, invitations: accounts.invitations.map(({ id, workspace_name, invited_by_name, token }) => ({ id, workspace_name, invited_by_name, href: `/join/${token}` })), switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
+          consoleAvailable={admin || (consoleAvailable && account?.role === "operator")}
+          initialOpen={sidebarOpen}
+          signOutAction="/auth/sign-out"
+          signInHref="/sign-in"
+          recents={mergeRecents(recents, onDevice, RECENTS).map(({ id, title }) => ({ href: `/studio/chat/${id}`, title }))}
+        >
+          {children}
+        </AppShell>
+      </div>
+    </HouseBrandProvider>
   );
 }

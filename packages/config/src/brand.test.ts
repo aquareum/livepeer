@@ -25,7 +25,7 @@ describe("the marks every instance starts with", () => {
 
   it.each([
     ["livepeer-symbol.svg", "livepeer-icon-black.svg", ["apps/web/public/brand", "apps/studio/public/studio/brand", "packages/identity/public"]],
-    ["livepeer-wordmark.svg", "livepeer-wordmark-black.svg", ["apps/web/public/brand", "apps/studio/public/studio/brand"]],
+    ["livepeer-wordmark.svg", "livepeer-logo-black.svg", ["apps/web/public/brand", "apps/studio/public/studio/brand"]],
     ["livepeer-tab-icon.svg", "livepeer-tab-icon.svg", ["apps/web/public/brand", "apps/studio/public/studio/brand"]],
   ])("serves the logo in the brand folder as %s", (served, drawn, folders) => {
     for (const folder of folders) expect(file(`${folder}/${served}`), folder).toBe(file(`brand/logo/${drawn}`));

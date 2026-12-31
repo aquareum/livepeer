@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 
 import { Alone } from "@/components/alone";
 import { OnStage } from "@/components/gateway/on-stage";
+import { instance } from "@/lib/api";
+import { STUDIO_BRAND } from "@/lib/brand";
 import { anyGateway } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Signed out" };
@@ -21,11 +23,16 @@ export default async function SignedOutPage({ searchParams }: { searchParams: Pr
   const { notice } = await searchParams;
   const said = (typeof notice === "string" && Object.hasOwn(NOTICES, notice) ? NOTICES[notice] : undefined) ?? LEFT;
   const any = anyGateway();
-  const words = (
-    <Alone {...said} under={any}>
-      {/* Not a <Link>: a link fetched ahead of time would begin a sign-in nobody asked for. */}
-      <Button asChild variant="primary" size="lg"><a href={any ? "/studio?sign-in=%2Fstudio" : "/studio/sign-in"}>Sign in</a></Button>
-    </Alone>
+  // The page is also for when the instance can't be reached, and then it has no name at the top.
+  const here = any ? null : await instance().catch(() => null);
+  const brand = any ? STUDIO_BRAND : here && { name: here.name, symbol: here.logo.symbol ?? undefined, wordmark: here.logo.wordmark ?? undefined, tint: here.logo.tint };
+  const house = any || (here !== null && !here.own_brand);
+  return (
+    <OnStage brand={brand} house={house}>
+      <Alone {...said} under>
+        {/* Not a <Link>: a link fetched ahead of time would begin a sign-in nobody asked for. */}
+        <Button asChild variant="primary" size="lg"><a href={any ? "/studio?sign-in=%2Fstudio" : "/studio/sign-in"}>Sign in</a></Button>
+      </Alone>
+    </OnStage>
   );
-  return any ? <OnStage>{words}</OnStage> : words;
 }

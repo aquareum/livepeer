@@ -11,7 +11,7 @@ describe("where a shot goes when the lights are down", () => {
     const box = roomBox("9:16", { width: 430, height: 700 });
     expect(box.height).toBe(700);
     expect(box.width).toBeLessThan(430);
-    expect(box.radius).toBe(18);
+    expect(box.radius).toBe(16);
   });
 
   it("keeps a margin on a larger window, in every shape", () => {
@@ -41,7 +41,7 @@ describe("where something from the library is looked at", () => {
   it("reaches both edges of a phone, and leaves room for the words", () => {
     expect(lookBox(16 / 9, { width: 390, height: 844 })).toMatchObject({ x: 0, width: 390, radius: 0 });
     const tall = lookBox(9 / 16, { width: 390, height: 844 });
-    expect(tall.radius).toBe(18);
+    expect(tall.radius).toBe(16);
     expect(tall.y + tall.height).toBeLessThanOrEqual(844 - 218);
   });
 });

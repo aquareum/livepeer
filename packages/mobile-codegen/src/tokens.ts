@@ -45,9 +45,11 @@ const colours = [...dark.keys()].flatMap((name) => {
   return inDark && inLight ? [{ name, dark: inDark, light: inLight }] : [];
 });
 
+if (colours.length === 0) throw new Error('tokens.css: the first ":root" block has no colours');
+
 const px = (name: string): number => {
-  const value = theme.get(name);
-  if (!value?.endsWith("px")) throw new Error(`tokens.css: --${name} should be a px length`);
+  const value = resolve(theme.get(name) ?? "", dark);
+  if (!value.endsWith("px")) throw new Error(`tokens.css: --${name} should be a px length`);
   return Number(value.slice(0, -2));
 };
 const radii = ["field", "media", "card", "sheet"].map((name) => ({ name, value: px(`radius-${name}`) }));

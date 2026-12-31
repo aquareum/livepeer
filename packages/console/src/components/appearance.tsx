@@ -24,8 +24,7 @@ export function BrandPreview({ brand, primary }: { brand: Brand; primary: { dark
     <div className="grid grid-cols-2 self-start overflow-hidden rounded-card ring-1 ring-hairline">
       {THEMES.map((theme) => (
         <div key={theme.key} className="flex min-w-0 flex-col gap-5 p-4" style={{ background: theme.surface, color: theme.ink }}>
-          <div className="flex min-w-0 items-center gap-3">
-            <BrandSymbol brand={brand} className="h-6 w-auto shrink-0" />
+          <div className="flex min-w-0 items-center">
             <BrandWordmark brand={brand} className="h-3 w-auto min-w-0 max-w-full" />
           </div>
           <div className="flex items-center justify-between gap-2">
@@ -90,7 +89,7 @@ export function MarkRow({ kind, label, fallback, value, brand, onChange }: MarkR
     <div className="flex items-center gap-3 px-4 py-3">
       {/* A checkerboard behind the mark, so a transparent image reads as one. */}
       <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-field bg-[repeating-conic-gradient(var(--hover)_0%_25%,transparent_0%_50%)] bg-[length:10px_10px] ring-1 ring-hairline">
-        {kind === "symbol" ? <BrandSymbol brand={brand} className="h-[18px] w-auto" /> : <BrandWordmark brand={brand} className="h-2 w-auto max-w-[32px]" />}
+        {kind === "symbol" ? <BrandSymbol brand={brand} className="h-[18px] w-auto" /> : <BrandWordmark brand={brand} className="h-auto w-8" />}
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium">{label}</p>

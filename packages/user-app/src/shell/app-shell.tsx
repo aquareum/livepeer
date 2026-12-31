@@ -5,6 +5,7 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
 
+import { useHouseBrand } from "../creature/creature";
 import { AccountMenu, type Account, type AccountGateway, type AccountSwitching } from "./account-menu";
 import type { LinkProps } from "./link";
 import type { MoneyShown } from "./money";
@@ -16,7 +17,7 @@ export interface AppShellProps {
   /** The instance's name and marks, from its config. */
   brand: Brand;
   /** The product's own name, in a badge beside the logo. Null where the instance has a brand of its own. */
-  badge: string | null;
+  badge: "Studio" | "Console" | null;
   pathname: string;
   /** The host's link component, so the shell stays framework-agnostic. */
   Link: ComponentType<LinkProps>;
@@ -106,12 +107,13 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
     });
   }, []);
 
+  const house = useHouseBrand();
   const reachable = (href: string) => !features.app || availableRoutes.includes(href);
 
   return (
     <AppProviders brand={brand} Link={Link} account={current} app={features.app} phones={features.phones} money={money}>
     {/* Fades in once when the page loads; the layout persists across navigation, so it doesn't repeat. */}
-    <div className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
+    <div data-studio={house ? "house" : ""} className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
       {/* Sidebar (tablet and up): a rail of icons, or open with the wordmark and labels */}
       <nav
         aria-label="Primary"
@@ -121,7 +123,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
         <div className={open ? cn(SIDEBAR.header, "justify-between") : "mb-3 flex h-10 items-center"}>
           {open ? (
             <>
-              <Link href={home} aria-label={homeLabel} className="inline-flex h-8 items-center gap-2.5 rounded-full px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
+              <Link href={home} aria-label={homeLabel} className="inline-flex h-8 items-center gap-2 rounded-full px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
                 <BrandWordmark className={SIDEBAR.wordmark} />
                 {badge ? <BrandBadge label={badge} /> : null}
               </Link>
@@ -195,7 +197,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         {/* Top bar (phone) */}
         <header className="flex h-14 items-center justify-between px-4 md:hidden">
-          <Link href={home} aria-label={homeLabel} className="inline-flex h-10 items-center gap-2.5 rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
+          <Link href={home} aria-label={homeLabel} className="inline-flex h-10 items-center gap-2 rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
             <BrandWordmark className={SIDEBAR.wordmark} />
             {badge ? <BrandBadge label={badge} /> : null}
           </Link>

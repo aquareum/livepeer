@@ -69,3 +69,4 @@ export { WorkspaceSettings, type WorkspaceSettingsProps } from "./workspace/work
 export { JoinWorkspace, type JoinWorkspaceProps } from "./workspace/join";
 export type { Outcome } from "./workspace/shared";
 export { CharactersLoading, CreateLoading, HomeLoading, LibraryLoading } from "./shell/page-loading";
+export { FrameDots } from "./home/frame-dots";

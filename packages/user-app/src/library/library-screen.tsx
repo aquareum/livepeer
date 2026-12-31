@@ -5,10 +5,12 @@ import { Button, Chip, EmptyState, Input, Page, cn } from "@livepeer/ui";
 import { AudioLines, FolderOpen, Image as ImageIcon, Play, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Develops } from "../media/develops";
 import { MediaStill } from "../media/media-still";
 import type { ResultReporting } from "../reporting/result-report";
 import { useAccount } from "../shell/account";
 import { LIBRARY_HEAD } from "../shell/page-heads";
+import { LibraryEmpty } from "./library-empty";
 import { LibraryRoom } from "./library-room";
 
 export interface LibraryScreenProps {
@@ -119,7 +121,7 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
             onChange={(event) => setQuery(event.target.value)}
             placeholder="A runner at night, neon, harbour…"
             aria-label="Search your library by content"
-            className="rounded-full pl-10"
+            className="pl-10"
           />
         </div>
         <div className="flex gap-1.5" role="group" aria-label="Media type">
@@ -137,8 +139,7 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
         filtered ? (
           <EmptyState icon={Search} title="Nothing matches" body="Try describing what's on screen: a place, an action, a colour, a time of day." />
         ) : (
-          <EmptyState
-            icon={FolderOpen}
+          <LibraryEmpty
             title={workspace ? `${workspace}'s library is empty` : "Your library is empty"}
             body={workspace ? "Shots anyone here generates in Chat or Create are saved here for everyone in the workspace, along with anything uploaded." : "Shots you generate in Chat or Create are saved here, along with anything you upload."}
           />
@@ -153,14 +154,14 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
                   type="button"
                   data-item={item.id}
                   onClick={() => setSelected(item)}
-                  className={cn("group relative block w-full overflow-hidden rounded-media text-left ring-1 ring-hairline transition-transform duration-300 ease-out-expo active:scale-[0.985]", item.kind === "audio" ? "aspect-[16/7]" : ASPECT[item.aspect])}
+                  className={cn("group relative block w-full overflow-hidden rounded-media bg-muted text-left ring-1 ring-hairline transition-transform duration-300 ease-out-expo active:scale-[0.985]", item.kind === "audio" ? "aspect-[16/7]" : ASPECT[item.aspect])}
                 >
-                  <MediaStill image={item.image} video={item.video} artwork={item.artwork} still />
-                  <span className="absolute left-2.5 top-2.5 inline-flex h-6 items-center gap-1 rounded-full bg-black/45 px-2 font-mono text-[11px] text-white backdrop-blur-md">
+                  <Develops><MediaStill image={item.image} video={item.video} artwork={item.artwork} still /></Develops>
+                  <span className="absolute left-2.5 top-2.5 z-[2] inline-flex h-6 items-center gap-1 rounded-full bg-black/45 px-2 font-mono text-[11px] text-white backdrop-blur-md">
                     <Icon className="size-3" aria-hidden />
                     {item.duration_seconds ? `${item.duration_seconds}s` : item.kind}
                   </span>
-                  <span className="absolute inset-x-0 bottom-0 p-3 text-body font-medium leading-5 text-white">{item.title}</span>
+                  <span className="absolute inset-x-0 bottom-0 z-[2] p-3 text-body font-medium leading-5 text-white">{item.title}</span>
                 </button>
               </li>
             );

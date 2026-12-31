@@ -21,8 +21,9 @@ design follow Benji Taylor's work. Sources: `docs/research/design-references.md`
   kept for what has failed or stopped), and other companies' own marks. A shape or a word always says the same thing.
   Cost against margin, and the three media, pass the colour-blindness checks in both themes; check again before adding one.
 - **Type**: Inter Variable (`cv11`, `ss01`) for interface text; Geist Mono for code, ids, prices and
-  technical labels. Sizes 12/16 caption, 14/20 body, 26/32 page title.
-- **Logo**: the instance's own marks from `logo` in the instance config, drawn by `BrandSymbol` / `BrandWordmark`; with `tint` on (the default) in `currentColor` (black or white). The flagship's are Livepeer's, in `apps/web/public/brand/`, copied from `brand/` by `marks.py`. Draw the wordmark 12px tall and the symbol 24px: Livepeer's is made of squares, twelve high, and they blur or turn uneven in between. With no logo, the name is set in type.
+  technical labels. Sizes 12/16 caption, 14/20 body, 26/32 page title. In Studio, under Livepeer's own name, a page's one title is 34/36 in pixel letters
+  (`page-title`).
+- **Logo**: the instance's own marks from `logo` in the instance config, drawn by `BrandSymbol` / `BrandWordmark`; with `tint` on (the default) in `currentColor` (black or white). The flagship's are Livepeer's, in `apps/web/public/brand/`, copied from `brand/` by `marks.py`. The full logo is the creature and the name. Draw it 12px tall and the symbol 24px: Livepeer's is made of squares, twelve high, and they blur or turn uneven in between. With no logo, the name is set in type.
 - **Icons**: lucide (Explorer's set), 1.75 stroke; a few custom morphing glyphs (see 3).
 - **Spacing**: 4px rhythm. Chart series colours 1–7 for the console.
 
@@ -49,10 +50,11 @@ kept for multi-step, transient tasks. (d) Agents are designed for explicitly, wh
 
 ## 3. Our system (decisions beyond the anchors; logged in `design-proposals.md`)
 
-- **Radii**: controls are pills; fields and chips 12; cards 20; sheets 28; media 16. Studio's message box steps
-  inwards as the website's corners do: 16 outside, 8 of space, 8 for what is in it, send included.
+- **Radii**: controls are pills; fields and chips 12; cards 20; sheets 28; media 16. Studio steps
+  inwards as the website's corners do: 16 outside, 8 of space, 8 for what is in it. There, what is filled in or pressed
+  is squared, and what is a place or a choice is round. Its pages carry `data-studio`, which is what `studio:` answers to.
 - **Livepeer's own**: the pixel heading, the creature and the floor of dots are Livepeer's. The heading and the
-  creature show only under Livepeer's name and marks; the dots are what any instance has without a background.
+  creature show only under Livepeer's name and marks; the dots are what any instance has without a background. In Studio dots always mean something that isn't there yet.
 - **Depth**: layers by lightness plus a hairline ring; shadows only on things that float.
 - **Density**: user app 44px controls, 16/24 body; console 32px controls, 13/18 body, same tokens.
 - **Motion tokens**: `ease-out-expo` (0.19, 1, 0.22, 1); enter 240ms, exit 150ms; press scale 0.97 (text

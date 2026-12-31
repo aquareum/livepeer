@@ -16,8 +16,8 @@ export function Page({ title, description, actions, tabs, children, width = "def
     <div className={cn("mx-auto w-full px-4 pb-16 pt-6 md:px-8 md:pt-8", max)}>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="text-title font-semibold tracking-[-0.01em] text-foreground">{title}</h1>
-          {description ? <p className="mt-1 max-w-[60ch] text-body text-muted-foreground">{description}</p> : null}
+          <h1 className="page-title text-foreground">{title}</h1>
+          {description ? <p className="mt-1 max-w-[60ch] text-body studio:mt-2 text-muted-foreground">{description}</p> : null}
         </div>
         {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
       </header>

@@ -3,12 +3,11 @@
 import type { AppModel, CharacterCast, Generation, GenerationRequest, Offering, Quote } from "@livepeer/api-client/types";
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import { clipRulesFor, usualResolution } from "@livepeer/config/session-apps";
-import { Button, GrowingSurface, SurfacePart } from "@livepeer/ui";
+import { Button, cn } from "@livepeer/ui";
 import { Info } from "lucide-react";
-import { AnimatePresence, MotionConfig } from "motion/react";
+import { MotionConfig } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Glow } from "../media/film";
 import type { ResultReporting } from "../reporting/result-report";
 import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
@@ -262,22 +261,19 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   const composer = (
     <>
       <h2 tabIndex={-1} className="sr-only">What to make</h2>
-      <DraftCard spec={spec} modes={modes} mode={mode} draft={draft} onChange={setDraft} onModeChange={changeMode} offerings={offerings} models={models} sources={sources} onGuest={signInHref ? () => window.location.assign(signInHref) : undefined} onSending={(on) => setSending((count) => count + (on ? 1 : -1))} />
-      <SurfacePart className="mt-3.5">
-        <Button variant="primary" size="lg" className="w-full" disabled={guest || !ready || short} onClick={() => void generate()} aria-describedby={error ? "generate-error" : short ? "generate-short" : undefined}>
+      <DraftCard spec={spec} modes={modes} mode={mode} draft={draft} onChange={setDraft} onModeChange={changeMode} offerings={offerings} models={models} sources={sources} onGuest={signInHref ? () => window.location.assign(signInHref) : undefined} onSending={(on) => setSending((count) => count + (on ? 1 : -1))} action={
+        <Button variant={ready && !short ? "primary" : "secondary"} className={cn("h-11 max-md:w-full md:ml-2 md:h-9 md:pl-3.5 md:pr-3", !(ready && !short) && "bg-active text-muted-foreground disabled:opacity-100")} disabled={guest || !ready || short} onClick={() => void generate()} aria-describedby={error ? "generate-error" : short ? "generate-short" : undefined}>
           {submitting ? "Starting…" : "Generate"}
           {cost === null ? null : <Price credits={cost} approximate={quoted?.approximate} />}
         </Button>
-      </SurfacePart>
+      } />
       {guest ? (
-        <SurfacePart>
-          <p role="status" className="mt-2.5 flex items-start gap-2 px-1 text-caption text-muted-foreground">
-            <Info className="mt-px size-4 shrink-0" aria-hidden />
-            <span>
-              <Link href={signInHref} className="font-medium text-foreground underline underline-offset-2">Sign in or create an account</Link> to generate. Your draft stays here.
-            </span>
-          </p>
-        </SurfacePart>
+        <p role="status" className="mt-2.5 flex items-start gap-2 px-1 text-caption text-muted-foreground">
+          <Info className="mt-px size-4 shrink-0" aria-hidden />
+          <span>
+            <Link href={signInHref} className="font-medium text-foreground underline underline-offset-2">Sign in or create an account</Link> to generate. Your draft stays here.
+          </span>
+        </p>
       ) : null}
       {/* Said beside the price, so it reads as being about the next one and not the one being made. */}
       {short && cost !== null ? (
@@ -287,7 +283,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
         </p>
       ) : null}
       {available && !guest && (sending > 0 || missing.length > 0) ? (
-        <p role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">
+        <p role="status" className="mt-3 px-1 text-caption text-muted-foreground md:text-center">
           {sending > 0 ? "Generate turns on when the upload finishes." : `Add ${missing[0]?.add ?? `${/^[aeiou]/i.test(missing[0]?.label ?? "") ? "an" : "a"} ${missing[0]?.label.toLowerCase()}`} to generate.`}
         </p>
       ) : null}
@@ -303,17 +299,12 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <StudioHeader column current={medium} onChange={onTabChange} hidden={MEDIUM_ORDER.filter((entry) => studioModes(entry, withdrawn).length === 0)} />
-      <div className="mx-auto w-full max-w-[680px] px-4 pb-10 pt-1">
+      <div className="mx-auto w-full max-w-[768px] px-4 pb-10 pt-1 md:px-6">
         <div ref={surface} className="relative isolate scroll-mt-4">
           <MotionConfig reducedMotion="user">
-            <AnimatePresence>{lit ? <Glow key={lit.id} footage={lit} first={false} /> : null}</AnimatePresence>
+            {stage.length > 0 ? <ShotStage key={step} spec={spec} shots={stage} lit={lit} onCancel={(targets) => void cancel(targets)} onRetry={(shot) => void retry(shot)} onReuse={reuse} onAnother={another} onChoose={(shot) => show([shot.id])} change={change} reporting={reporting} /> : composer}
+            {error ? <p id="generate-error" role="alert" className="mt-2.5 px-1 text-caption text-destructive">{error}</p> : null}
           </MotionConfig>
-          <GrowingSurface step={step} className="max-w-none">
-            <div className="p-3.5 text-body sm:p-[18px]">
-              {stage.length > 0 ? <ShotStage key={step} spec={spec} shots={stage} onCancel={(targets) => void cancel(targets)} onRetry={(shot) => void retry(shot)} onReuse={reuse} onAnother={another} onChoose={(shot) => show([shot.id])} change={change} reporting={reporting} /> : composer}
-              {error ? <p id="generate-error" role="alert" className="mt-2.5 px-1 text-caption text-destructive">{error}</p> : null}
-            </div>
-          </GrowingSurface>
         </div>
         <ShotStrip
           spec={spec}

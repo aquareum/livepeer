@@ -1,7 +1,7 @@
 "use client";
 
 import type { Quote } from "@livepeer/api-client/types";
-import { Button, Chip, SurfacePart } from "@livepeer/ui";
+import { Button, Chip, SurfacePart, cn } from "@livepeer/ui";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -9,6 +9,7 @@ import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
 import { CHANGES } from "./changes";
+import { BOX } from "./frame";
 import { shortfallWords } from "./mediums";
 import { Price } from "./price";
 
@@ -20,7 +21,7 @@ export interface ChangeBoxProps {
   onBack: () => void;
 }
 
-const GROWN_MS = 540;
+const ARRIVED_MS = 540;
 
 /** What should be different about a finished shot, in words, under the shot itself. */
 export function ChangeBox({ quote, onMake, onBack }: ChangeBoxProps) {
@@ -42,14 +43,15 @@ export function ChangeBox({ quote, onMake, onBack }: ChangeBoxProps) {
       else setQuoted(answer);
     });
     box.current?.focus({ preventScroll: true });
-    // Once the surface has grown to fit it, so that the button is on the screen too.
-    const timer = setTimeout(() => all.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), GROWN_MS);
+    // Once it has arrived, so that the button is on the screen too.
+    const timer = setTimeout(() => all.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), ARRIVED_MS);
     return () => {
       gone = true;
       clearTimeout(timer);
     };
   }, []);
   const short = quoted !== null && (!quoted.affordable || quoted.credits > credits);
+  const ready = words.trim() !== "" && !starting && !short && refused === null;
   const make = async () => {
     setStarting(true);
     try {
@@ -61,11 +63,11 @@ export function ChangeBox({ quote, onMake, onBack }: ChangeBoxProps) {
 
   return (
     <div ref={all} className="scroll-mb-28 md:scroll-mb-6" onKeyDown={(event) => event.key === "Escape" && onBack()}>
-      <SurfacePart className="mt-3 flex items-center justify-between pl-0.5">
-        <h3 id="change-words" className="text-[15px] font-medium tracking-[-0.008em]">What should change?</h3>
-        <Button size="icon-sm" variant="ghost" onClick={onBack} aria-label="Leave it as it is" title="Leave it as it is"><X /></Button>
-      </SurfacePart>
-      <SurfacePart className="mt-1.5 rounded-[18px] border border-hairline bg-muted px-3.5 pb-2.5 pt-3 transition-colors duration-200 focus-within:border-input">
+      <SurfacePart className={cn(BOX, "mt-3")}>
+        <div className="flex items-center justify-between pl-2.5">
+          <h3 id="change-words" className="text-body text-muted-foreground">What should change?</h3>
+          <Button size="icon-sm" variant="ghost" onClick={onBack} aria-label="Leave it as it is" title="Leave it as it is"><X /></Button>
+        </div>
         <textarea
           ref={box}
           value={words}
@@ -74,19 +76,19 @@ export function ChangeBox({ quote, onMake, onBack }: ChangeBoxProps) {
           onChange={(event) => setWords(event.target.value)}
           aria-labelledby="change-words"
           placeholder="Later in the day, colder, closer…"
-          className="block field-sizing-content max-h-40 min-h-12 w-full resize-none bg-transparent text-[16px] leading-6 text-foreground outline-none placeholder:text-subtle-foreground"
+          className="block field-sizing-content max-h-40 min-h-[60px] w-full resize-none bg-transparent px-2.5 pt-1 text-[17px] leading-[1.5] text-foreground outline-none placeholder:text-subtle-foreground"
         />
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {CHANGES.map((change) => (
-            <Chip key={change} className="h-9 border border-hairline bg-card px-3.5 text-[13px] text-foreground" onClick={() => { setWords(change); box.current?.focus({ preventScroll: true }); }}>{change.split(",", 1)[0]}</Chip>
-          ))}
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          <div className="scrollbar-none flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 max-md:basis-full">
+            {CHANGES.map((change) => (
+              <Chip key={change} onClick={() => { setWords(change); box.current?.focus({ preventScroll: true }); }}>{change.split(",", 1)[0]}</Chip>
+            ))}
+          </div>
+          <Button variant={ready ? "primary" : "secondary"} className={cn("h-11 max-md:w-full md:h-9 md:px-3.5", !ready && "bg-active text-muted-foreground disabled:opacity-100")} disabled={!ready} onClick={() => void make()} aria-describedby={refused ? "change-refused" : short ? "change-short" : undefined}>
+            {starting ? "Starting…" : "Make the change"}
+            {quoted ? <Price credits={quoted.credits} approximate={quoted.approximate} /> : null}
+          </Button>
         </div>
-      </SurfacePart>
-      <SurfacePart className="mt-3">
-        <Button variant="primary" size="lg" className="w-full" disabled={!words.trim() || starting || short || refused !== null} onClick={() => void make()} aria-describedby={refused ? "change-refused" : short ? "change-short" : undefined}>
-          {starting ? "Starting…" : "Make the change"}
-          {quoted ? <Price credits={quoted.credits} approximate={quoted.approximate} /> : null}
-        </Button>
       </SurfacePart>
       {refused ? <p id="change-refused" role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">{refused}</p> : null}
       {short && quoted ? (

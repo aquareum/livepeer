@@ -50,6 +50,7 @@ COLORS = {"white": "#fff", "black": "#000"}
 TAB = [row[:8] + row[9:] for row in CREATURE]
 
 REPO = Path(__file__).parent.parent.parent
+# The apps show the creature and the name. It keeps the address that every instance's config already has.
 SYMBOL, NAME = "livepeer-symbol.svg", "livepeer-wordmark.svg"
 APPS = {"apps/web/public/brand": (SYMBOL, NAME), "apps/studio/public/studio/brand": (SYMBOL, NAME), "packages/identity/public": (SYMBOL,)}
 
@@ -127,7 +128,7 @@ if __name__ == "__main__":
     (folder / "livepeer-tab-icon.svg").write_text(tab_icon())
     (folder / "livepeer-home-screen-icon.svg").write_text(home_screen_icon())
 
-    drawn = {SYMBOL: svg(CREATURE, COLORS["black"]), NAME: svg(WORDMARK, COLORS["black"])}
+    drawn = {SYMBOL: svg(CREATURE, COLORS["black"]), NAME: svg(LOGO, COLORS["black"])}
     for app, names in APPS.items():
         for name in names:
             (REPO / app / name).write_text(drawn[name])

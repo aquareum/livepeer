@@ -17,7 +17,7 @@ export function roomBox(shape: Shape, window: { width: number; height: number })
   const margin = window.width < PHONE ? 0 : MARGIN;
   const width = Math.min(window.width - margin * 2, (window.height - margin * 2) * RATIO[shape]);
   const height = width / RATIO[shape];
-  return { x: (window.width - width) / 2, y: (window.height - height) / 2, width, height, radius: margin === 0 && width >= window.width - 1 ? 0 : 18 };
+  return { x: (window.width - width) / 2, y: (window.height - height) / 2, width, height, radius: margin === 0 && width >= window.width - 1 ? 0 : 16 };
 }
 
 /** What is said beside or under something being looked at, and how much room that takes. */
@@ -41,5 +41,5 @@ export function lookBox(ratio: number, window: { width: number; height: number }
   const height = Math.max(SMALLEST, Math.min(window.height - top - foot, across / ratio));
   const width = height * ratio;
   const space = beside ? window.width - BESIDE : window.width;
-  return { x: (space - width) / 2, y: top + Math.max(0, (window.height - top - foot - height) / 2), width, height, radius: phone && width >= window.width - 1 ? 0 : 18, beside };
+  return { x: (space - width) / 2, y: top + Math.max(0, (window.height - top - foot - height) / 2), width, height, radius: phone && width >= window.width - 1 ? 0 : 16, beside };
 }

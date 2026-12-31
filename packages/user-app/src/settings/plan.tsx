@@ -4,8 +4,9 @@ import type { CreditBalance, CreditPurchase, Money, Plan, PlanAndCredits } from 
 import { topUpCredits } from "@livepeer/api-client/provider";
 import { Badge, Button, Card, PaymentReturn, RollingNumber, Section, Sheet, cn, useOperationRefs } from "@livepeer/ui";
 import { ArrowUpRight, Check, Coins } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { FrameDots } from "../home/frame-dots";
 import { planLadder } from "../lib/plan-ladder";
 import { useCredits } from "../shell/credits";
 import type { Outcome } from "../workspace/shared";
@@ -34,104 +35,6 @@ export interface PlanSettingsProps {
 const money = (amount: string, currency: string) => new Intl.NumberFormat("en", { style: "currency", currency, maximumFractionDigits: Number(amount) % 1 === 0 ? 0 : 2 }).format(Number(amount));
 const count = (value: number) => new Intl.NumberFormat("en").format(value);
 const symbol = (currency: string) => new Intl.NumberFormat("en", { style: "currency", currency }).formatToParts(0).find((part) => part.type === "currency")?.value ?? currency;
-
-/**
- * What a plan card is made of, stepping up with the tier: the plain card for the first plan, a
- * lifted surface for the middle, and lit glass over the aurora for the top, with an edge running
- * from brand green into teal. The materials are the product's own (Home's glass and aurora), so the
- * top plan feels like the product at its fullest. By position, so it suits any operator's plans.
- */
-type Material = "plain" | "lifted" | "lit";
-
-function materialFor(tier: number, tiers: number): Material {
-  if (tiers > 1 && tier === tiers) return "lit";
-  return tier === 1 ? "plain" : "lifted";
-}
-
-/** A percentage scaled by the theme's aurora strength (gentler on the light theme). */
-const k = (percent: number) => `calc(${percent}% * var(--aurora-strength))`;
-
-/** An edge that runs through the given colours, over a fill: the fill paints the padding box, the gradient shows through a transparent border. */
-const edged = (fill: string, stops: string) => `linear-gradient(${fill}, ${fill}) padding-box, linear-gradient(140deg, ${stops}) border-box`;
-
-const SURFACE: Record<Material, { className?: string; style?: CSSProperties }> = {
-  plain: {},
-  lifted: {
-    className: "border-transparent",
-    style: {
-      background: edged("var(--surface-lifted)", `color-mix(in oklch, var(--brand) ${k(45)}, var(--surface-lifted-edge)), var(--surface-lifted-edge) 45%`),
-      boxShadow: "var(--surface-lifted-depth)",
-    },
-  },
-  lit: {
-    className: "border-transparent",
-    style: {
-      background: edged("var(--card)", `color-mix(in oklch, var(--brand) ${k(60)}, transparent), color-mix(in oklch, var(--aurora-teal) ${k(40)}, transparent) 40%, color-mix(in oklch, var(--foreground) 10%, transparent) 75%`),
-      boxShadow: "var(--glass-depth)",
-    },
-  },
-};
-
-/**
- * The aurora inside a card, frosted under blur: green alone on the middle plan, green, teal and a
- * trace of violet on the top one, which also gets a sheen that crosses it while its button is hovered.
- */
-function Aurora({ full }: { full: boolean }) {
-  const fields = full
-    ? [
-        `radial-gradient(ellipse 70% 34% at 15% 0%, color-mix(in oklch, var(--brand) ${k(34)}, transparent), transparent 72%)`,
-        `radial-gradient(ellipse 65% 30% at 88% 0%, color-mix(in oklch, var(--aurora-teal) ${k(28)}, transparent), transparent 72%)`,
-        `radial-gradient(ellipse 40% 22% at 50% 0%, color-mix(in oklch, var(--aurora-violet) ${k(14)}, transparent), transparent 72%)`,
-      ]
-    : [`radial-gradient(ellipse 75% 30% at 30% 0%, color-mix(in oklch, var(--brand) ${k(20)}, transparent), transparent 72%)`];
-  return (
-    <>
-      {/* Dark theme: soft fields of light, frosted. Rounded itself: Chrome doesn't clip backdrop blur to a parent's rounded corners. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-20 rounded-[inherit] light:hidden" style={{ background: fields.join(", ") }} />
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] backdrop-blur-xl backdrop-saturate-150 light:hidden" />
-      {/* Light theme: on white, fields read as smudges, so one even wash across the top instead, fading down. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 hidden h-40 rounded-t-[inherit] [mask-image:linear-gradient(to_bottom,black,transparent)] light:block"
-        style={{
-          background: full
-            ? `linear-gradient(90deg, color-mix(in oklch, var(--brand) ${k(22)}, transparent), color-mix(in oklch, var(--aurora-teal) ${k(20)}, transparent))`
-            : `color-mix(in oklch, var(--brand) ${k(14)}, transparent)`,
-        }}
-      />
-      {full ? (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -translate-x-full transition-transform duration-[1400ms] ease-out-expo group-has-[button:hover]/plan:translate-x-full group-has-[button:focus-visible]/plan:translate-x-full motion-reduce:hidden"
-          style={{ background: "linear-gradient(105deg, transparent 35%, color-mix(in oklch, var(--foreground) 6%, transparent) 50%, transparent 65%)" }}
-        />
-      ) : null}
-    </>
-  );
-}
-
-/**
- * Light along a plan card's top edge, a little stronger for each tier, so the plans read as a
- * progression without the page claiming one is "most popular". The current plan glows most, and a
- * card brightens while its button is hovered or focused: the light follows the choice, not the card,
- * since only the button does anything. Brand green here is expression, never a control.
- */
-function TierLight({ step, strong }: { step: number; strong: boolean }) {
-  const glow = strong ? 26 : Math.round(6 + step * 12);
-  const edge = strong ? 70 : Math.round(20 + step * 35);
-  const radial = (amount: number) => `radial-gradient(ellipse 80% 100% at 50% 0%, color-mix(in oklch, var(--brand) ${k(amount)}, transparent), transparent 70%)`;
-  const line = (amount: number) => `linear-gradient(90deg, transparent, color-mix(in oklch, var(--brand) ${k(amount)}, transparent), transparent)`;
-  const lit = "pointer-events-none absolute opacity-0 transition-opacity duration-300 ease-out-expo group-has-[button:hover]/plan:opacity-100 group-has-[button:focus-visible]/plan:opacity-100";
-  return (
-    <>
-      {/* The glow is for the dark theme; on white it smudges, so the light theme keeps only the edge line. */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-32 light:hidden" style={{ background: radial(glow) }} />
-      <div aria-hidden className={`${lit} inset-x-0 top-0 -z-10 h-40 light:hidden`} style={{ background: radial(Math.min(34, glow + 12)) }} />
-      <div aria-hidden className="pointer-events-none absolute inset-x-6 top-0 h-px" style={{ background: line(edge) }} />
-      <div aria-hidden className={`${lit} inset-x-3 top-0 h-px`} style={{ background: line(Math.min(90, edge + 30)) }} />
-    </>
-  );
-}
 
 /** What a plan gives each period, with a bar against the largest plan so the difference in size reads at a glance. */
 function Allowance({ allowance, scale }: { allowance: Plan["allowance"]; scale: number }) {
@@ -314,16 +217,15 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
           <div className="grid gap-3 @min-[600px]:grid-cols-3">
             {planLadder(account.plans).map(({ plan: entry, tier, tiers, scale, previous, additions }) => {
               const current = plan?.id === entry.id;
-              const material = materialFor(tier, tiers);
-              const surface = SURFACE[material];
               return (
                 <Card
                   key={entry.id}
-                  className={cn("group/plan relative isolate flex flex-col overflow-hidden p-5", surface.className, current && material === "plain" && "border-[color-mix(in_oklch,var(--brand)_45%,var(--hairline))]")}
-                  {...(surface.style ? { style: surface.style } : {})}
+                  className={cn("flex flex-col overflow-hidden p-2 [&>*:not(:first-child)]:mx-2 [&>*:last-child]:mb-2")}
                 >
-                  {material === "plain" ? null : <Aurora full={material === "lit"} />}
-                  <TierLight step={tier / tiers} strong={current} />
+                  {/* More light for a larger plan, by its place in the row, so it suits whatever plans an owner sells. */}
+                  <div aria-hidden className="relative mb-4 h-[84px] overflow-hidden rounded-tool bg-background">
+                    <FrameDots lit={((tier - 1) / Math.max(1, tiers - 1)) * 1.4} strength={0.45 + 0.55 * (tier / tiers)} />
+                  </div>
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-lead font-semibold">{entry.name}</h3>
                     {current ? <Badge tone="live">{readOnly ? "Current plan" : "Your plan"}</Badge> : null}

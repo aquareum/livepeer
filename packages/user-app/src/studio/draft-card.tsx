@@ -3,15 +3,15 @@
 import type { AppModel, GenerationRequest, Offering } from "@livepeer/api-client/types";
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import { clipRulesFor, lengthsFor, resolutionsFor, shapesFor } from "@livepeer/config/session-apps";
-import { Button, Chip, EASE_OUT_EXPO, Popover, PopoverContent, PopoverTrigger, RollingNumber, Segmented, SurfacePart, cn } from "@livepeer/ui";
-import { SlidersHorizontal, Users, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { Button, Chip, Popover, PopoverContent, PopoverTrigger, RollingNumber, cn } from "@livepeer/ui";
+import { Clapperboard, GalleryHorizontalEnd, ImagePlus, Images, Mic, Music, SlidersHorizontal, UserRound, Wand2, X, type LucideIcon } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
+import { FrameDots } from "../home/frame-dots";
 import { OfferingPicker } from "../home/offering-picker";
 import { useLink } from "../shell/link";
 import { land } from "./flight";
-import { Frame } from "./frame";
+import { BOX, FRAME, Frame, SET } from "./frame";
 import { MediaSlot, type SlotSources } from "./media-slot";
 import { choicesFor, inputAppFor, inputsOn, onModel, slotsFor, type MediumSpec, type ModeSpec, type SlotInput, type SlotSpec } from "./mediums";
 import { ShapeMark } from "./shape-mark";
@@ -41,10 +41,13 @@ export interface DraftCardProps {
   sources?: SlotSources | undefined;
   onGuest?: (() => void) | undefined;
   onSending: (sending: boolean) => void;
+  /** Starts it, at the end of the box. */
+  action: ReactNode;
 }
 
 /** A setting to press, on the ground the words are written on. */
-const SETTING = "h-9 border border-hairline bg-card px-3.5 text-[13px] text-foreground [&_svg]:text-muted-foreground";
+const SETTING = "h-10 rounded-tool border-transparent bg-transparent px-2.5 text-body font-normal text-muted-foreground md:h-9";
+const MODE_ICON: Record<string, LucideIcon> = { frames: GalleryHorizontalEnd, references: Images, edit: Wand2, create: ImagePlus, music: Music, voice: Mic };
 
 function next<T>(options: ReadonlyArray<T>, current: T): T {
   return options[(options.indexOf(current) + 1) % options.length] ?? current;
@@ -60,22 +63,25 @@ function Setting<T>({ name, options, value, onChange, children }: { name: string
   );
 }
 
-/** Who is in the shot: the portrait it starts from, at the size of the words beside it. */
-function Cast({ image, name }: { image: string; name: string }) {
+/** Who is in the shot: the portrait it starts from, standing in the frame. */
+function Cast({ image, name, onRemove }: { image: string; name: string; onRemove: () => void }) {
   const place = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (place.current) land(place.current);
   }, []);
   return (
-    <div ref={place} className="relative aspect-[3/4] w-[108px] shrink-0 overflow-hidden rounded-media ring-1 ring-hairline sm:w-[148px]">
-      {/* eslint-disable-next-line @next/next/no-img-element -- the character's own picture; the frame reserves its size */}
-      <img src={image} alt={name} className="absolute inset-0 size-full object-cover" />
+    <div className="absolute inset-0 grid place-items-center p-3">
+      <div ref={place} data-clear className="relative aspect-[3/4] h-full max-w-full overflow-hidden rounded-tool ring-1 ring-hairline">
+        {/* eslint-disable-next-line @next/next/no-img-element -- the character's own picture; the frame reserves its size */}
+        <img src={image} alt={name} className="absolute inset-0 size-full object-cover" />
+        <button type="button" onClick={onRemove} aria-label={`Without ${name}`} title={`Without ${name}`} className="absolute right-2 top-2 inline-flex size-[26px] items-center justify-center rounded-[6px] bg-black/65 text-white backdrop-blur-md transition-transform active:scale-[0.92]"><X className="size-3.5" /></button>
+      </div>
     </div>
   );
 }
 
-/** One draft: what to make, in words, with what it starts from above them and its settings below. */
-export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, offerings, models, sources, onGuest, onSending }: DraftCardProps) {
+/** One draft: what to make, in words, with what it starts from in the frame above them and its settings below. */
+export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, offerings, models, sources, onGuest, onSending, action }: DraftCardProps) {
   const Link = useLink();
   const { request } = draft;
   const set = (patch: Partial<GenerationRequest>) => onChange({ ...draft, request: { ...request, ...patch } });
@@ -119,77 +125,68 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
     onChange(lost ? { ...moved, people: 1, request: { ...moved.request, prompt: "" } } : moved);
   };
 
+  const whole = slots.length === 1 ? slots[0] : undefined;
+  const words = cast ? `What happens to ${cast.title}?` : swaps ? (draft.people === 2 ? "Say who becomes whom, or leave this empty to go from left to right…" : "Say who to swap, or leave this empty to swap the main person…") : slots.length > 0 ? mode.placeholder : (mode.wordsPlaceholder ?? mode.placeholder);
   return (
     <>
-      {modes.length > 1 ? (
-        <SurfacePart className="mb-2.5">
-          <Segmented label="Composer mode" size="sm" options={modes.map(({ value, label }) => ({ value, label }))} value={draft.mode} onValueChange={onModeChange} className="w-full [&>button]:flex-1" />
-        </SurfacePart>
-      ) : null}
-      <Frame className="transition-colors duration-200 focus-within:border-input">
-        <SurfacePart className="flex flex-col gap-3 px-4 pb-2.5 pt-4">
-          <AnimatePresence mode="popLayout" initial={false}>
-            {slots.length > 0 && !cast ? (
-              <motion.div
-                key={draft.mode}
-                initial={{ opacity: 0, scale: 0.97, filter: "blur(4px)" }}
-                animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-                exit={{ opacity: 0, scale: 0.98, filter: "blur(2px)", transition: { duration: 0.15 } }}
-                transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-                className="flex gap-2"
-              >
-                {slots.map((slot, index) => (
-                  <MediaSlot key={`${slot.label}-${index}`} slot={slot} value={draft.inputs[index] ?? null} onChange={(value) => arrive(index, slot, value)} onSending={onSending} sources={sources} onGuest={onGuest} />
-                ))}
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
-          <div className="flex gap-3.5">
-          {cast?.image ? <Cast image={cast.image} name={cast.title} /> : null}
-          <textarea
-            ref={prompt}
-            value={request.prompt}
-            maxLength={spec.promptLimit}
-            onChange={(event) => set({ prompt: event.target.value })}
-            aria-label="Prompt"
-            placeholder={cast ? `What happens to ${cast.title}?` : swaps ? (draft.people === 2 ? "Say who becomes whom, or leave this empty to go from left to right…" : "Say who to swap, or leave this empty to swap the main person…") : slots.length > 0 ? mode.placeholder : (mode.wordsPlaceholder ?? mode.placeholder)}
-            rows={3}
-            className="block field-sizing-content max-h-[336px] min-h-[84px] w-full min-w-0 resize-none bg-transparent text-[20px] font-medium leading-7 tracking-[-0.014em] text-foreground outline-none placeholder:text-subtle-foreground"
-          />
-          </div>
-          {starters.length > 1 && (!request.prompt || tried) ? (
-            <div role="group" aria-label="Prompts to try" className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-              {starters.map(({ label, words, app, people = 1 }) => (
-                <Chip
-                  key={label}
-                  className={cn("h-9 shrink-0 px-3.5 text-[13px]", tried?.label === label ? "bg-foreground text-background hover:bg-foreground hover:text-background" : "bg-muted text-foreground")}
-                  aria-pressed={tried?.label === label}
-                  onClick={(event) => {
-                    // On a phone they are one row to swipe, which may have cut this one off.
-                    event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" });
-                    const moved = move(app);
-                    // The second person's photo goes with them.
-                    onChange({ ...moved, people, inputs: people === 2 ? moved.inputs : moved.inputs.slice(0, 2), request: { ...moved.request, prompt: words } });
-                    // The words end where the person goes on.
-                    requestAnimationFrame(() => {
-                      prompt.current?.focus();
-                      prompt.current?.setSelectionRange(words.length, words.length);
-                    });
-                  }}
-                >
-                  {label}
-                </Chip>
+      <div className={cn(SET, request.kind === "audio" && "md:h-[168px]")}>
+        <Frame className={cn("transition-[border-color] duration-200", request.kind === "audio" ? "h-[132px] w-full md:h-full" : FRAME[request.aspect])}>
+          <FrameDots lit={Math.min(1, request.prompt.length / 70)} sound={request.kind === "audio"} />
+          {cast?.image ? (
+            <Cast image={cast.image} name={cast.title} onRemove={() => setInput(castAt, null)} />
+          ) : whole ? (
+            <MediaSlot place="frame" slot={whole} value={draft.inputs[0] ?? null} onChange={(value) => arrive(0, whole, value)} onSending={onSending} sources={sources} onGuest={onGuest} />
+          ) : slots.length > 1 ? (
+            <div className="absolute inset-0 flex items-center justify-center gap-2 px-4">
+              {slots.map((slot, index) => (
+                <div key={`${slot.label}-${index}`} data-clear className="flex min-w-0 max-w-[168px] flex-1">
+                  <MediaSlot place="tile" slot={slot} value={draft.inputs[index] ?? null} onChange={(value) => arrive(index, slot, value)} onSending={onSending} sources={sources} onGuest={onGuest} />
+                </div>
               ))}
             </div>
           ) : null}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {cast ? (
-              <Chip className={SETTING} onClick={() => setInput(castAt, null)}><X />Without {cast.title}</Chip>
-            ) : mode.inputApp && slots.length > 0 && !filled && !request.prompt ? (
-              // Only before there are words, which leaving would lose.
-              <Button asChild variant="ghost" className={SETTING}><Link href="/studio/characters"><Users />Add a character</Link></Button>
+        </Frame>
+      </div>
+      <div data-composer className={cn(BOX, "mt-3")}>
+        <textarea
+          ref={prompt}
+          value={request.prompt}
+          maxLength={spec.promptLimit}
+          onChange={(event) => set({ prompt: event.target.value })}
+          aria-label="Prompt"
+          placeholder={words}
+          rows={2}
+          className="block field-sizing-content max-h-[220px] min-h-[60px] w-full resize-none bg-transparent px-2.5 pt-2 text-[17px] leading-[1.5] text-foreground outline-none placeholder:text-subtle-foreground"
+        />
+        {starters.length > 1 && (!request.prompt || tried) ? (
+          <div role="group" aria-label="Prompts to try" className="scrollbar-none flex gap-1.5 overflow-x-auto px-2 pb-1 pt-1">
+            {starters.map(({ label, words, app, people = 1 }) => (
+              <Chip key={label} selected={tried?.label === label} aria-pressed={tried?.label === label} onClick={(event) => {
+                // They are one row to swipe, which may have cut this one off.
+                event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" });
+                const moved = move(app);
+                // The second person's photo goes with them.
+                onChange({ ...moved, people, inputs: people === 2 ? moved.inputs : moved.inputs.slice(0, 2), request: { ...moved.request, prompt: words } });
+                // The words end where the person goes on.
+                requestAnimationFrame(() => {
+                  prompt.current?.focus();
+                  prompt.current?.setSelectionRange(words.length, words.length);
+                });
+              }}>{label}</Chip>
+            ))}
+          </div>
+        ) : null}
+        <div className="mt-1.5 flex flex-wrap items-center gap-y-2">
+          <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto max-md:basis-full">
+            {mode.inputApp && slots.length > 0 && !cast ? (
+              // Leaving would lose what is here, so it is only for a draft with nothing in it yet.
+              filled || request.prompt ? (
+                <Button variant="ghost" size="icon" disabled aria-label="Add a character" className="md:size-9"><UserRound strokeWidth={1.6} /></Button>
+              ) : (
+                <Button asChild variant="ghost" size="icon" className="md:size-9"><Link href="/studio/characters" aria-label="Add a character"><UserRound strokeWidth={1.6} /></Link></Button>
+              )
             ) : null}
-            {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={choose} className={cn(SETTING, "pr-2.5")} /> : null}
+            {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={choose} className={cn(SETTING, "shrink-0 whitespace-nowrap pr-1.5")} /> : null}
             {spec.aspects && !changes ? (
               <Setting name={`Aspect ratio ${request.aspect}`} options={shapesFor(request.app, spec.aspects)} value={request.aspect} onChange={(aspect) => set({ aspect })}>
                 <ShapeMark shape={request.aspect} />
@@ -202,9 +199,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
               </Setting>
             ) : null}
             {spec.resolutions && request.resolution ? (
-              <Setting name={`Resolution ${request.resolution}`} options={resolutionsFor(request.app)} value={request.resolution} onChange={(resolution) => set({ resolution })}>
-                {request.resolution}
-              </Setting>
+              <Setting name={`Resolution ${request.resolution}`} options={resolutionsFor(request.app)} value={request.resolution} onChange={(resolution) => set({ resolution })}>{request.resolution}</Setting>
             ) : null}
             {spec.maxVariants > 1 ? (
               <Chip className={SETTING} aria-label={`${draft.variants} at once. Press to change.`} onClick={() => onChange({ ...draft, variants: (draft.variants % spec.maxVariants) + 1 })}>
@@ -213,32 +208,29 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
             ) : null}
             {request.kind === "audio" ? null : (
               <Popover>
-                <PopoverTrigger asChild>
-                  <Chip aria-label="More settings" className={cn(SETTING, "w-9 justify-center px-0")}>
-                    <SlidersHorizontal />
-                  </Chip>
-                </PopoverTrigger>
+                <PopoverTrigger asChild><Chip aria-label="More settings" className={cn(SETTING, "w-10 justify-center px-0 md:w-9")}><SlidersHorizontal /></Chip></PopoverTrigger>
                 <PopoverContent className="w-[300px] p-4">
-                  <label htmlFor="negative-prompt" className="text-caption font-medium text-foreground">
-                    Leave out
-                  </label>
+                  <label htmlFor="negative-prompt" className="text-caption font-medium text-foreground">Leave out</label>
                   <p className="mt-0.5 text-caption text-subtle-foreground">Things the result should avoid.</p>
-                  <textarea
-                    id="negative-prompt"
-                    rows={3}
-                    value={request.negative_prompt ?? ""}
-                    onChange={(event) => set({ negative_prompt: event.target.value })}
-                    placeholder="Text overlays, fast cuts…"
-                    className="mt-2 block w-full resize-none rounded-field bg-muted px-3 py-2 text-body outline-none placeholder:text-subtle-foreground"
-                  />
+                  <textarea id="negative-prompt" rows={3} value={request.negative_prompt ?? ""} onChange={(event) => set({ negative_prompt: event.target.value })} placeholder="Text overlays, fast cuts…" className="mt-2 block w-full resize-none rounded-field bg-muted px-3 py-2 text-body outline-none placeholder:text-subtle-foreground" />
                 </PopoverContent>
               </Popover>
             )}
-            {/* Said only when there is little room left. */}
-            {request.prompt.length > spec.promptLimit * 0.9 ? <span className="ml-auto text-caption tabular-nums text-subtle-foreground">{request.prompt.length}/{spec.promptLimit}</span> : null}
           </div>
-        </SurfacePart>
-      </Frame>
+          {/* Said only when there is little room left. */}
+          {request.prompt.length > spec.promptLimit * 0.9 ? <span className="px-2 text-caption tabular-nums text-subtle-foreground">{request.prompt.length}/{spec.promptLimit}</span> : null}
+          {action}
+        </div>
+      </div>
+      {modes.length > 1 ? (
+        <div role="radiogroup" aria-label="What it starts from" className="scrollbar-none -mx-4 mt-3.5 flex gap-2 overflow-x-auto px-4 md:mx-0 md:justify-center md:px-0">
+          {modes.map(({ value, label }) => {
+            const Icon = MODE_ICON[value] ?? Clapperboard;
+            const on = value === draft.mode;
+            return <button key={value} type="button" role="radio" aria-checked={on} onClick={() => onModeChange(value)} className={cn("inline-flex h-[38px] shrink-0 items-center gap-2 rounded-full border px-3.5 text-body transition-colors duration-200", on ? "border-transparent bg-active text-foreground" : "border-hairline text-muted-foreground hover:bg-hover hover:text-foreground")}><Icon className="size-4" strokeWidth={1.6} aria-hidden />{label}</button>;
+          })}
+        </div>
+      ) : null}
     </>
   );
 }

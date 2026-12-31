@@ -1,22 +1,33 @@
 "use client";
 
-import { BrandBadge, BrandWordmark } from "@livepeer/ui";
+import { BrandBadge, BrandWordmark, type Brand } from "@livepeer/ui";
 import { HomeBackdrop } from "@livepeer/user-app";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { STUDIO_BRAND, STUDIO_STAGE } from "@/lib/brand";
 
-/** A page of a Studio for any gateway that isn't on one yet: Studio's own mark and stage, and what it asks in the middle. */
-export function OnStage({ tint = null, children }: { tint?: string | null; children: ReactNode }) {
+export interface OnStageProps {
+  tint?: string | null;
+  /** Whose name is at the top: Studio's own unless the instance has another. Null when that couldn't be read, and there is none. */
+  brand?: Brand | null;
+  /** Whether that name is Livepeer's own. */
+  house?: boolean;
+  children: ReactNode;
+}
+
+/** A page with no shell round it, for someone who isn't in yet: the name, an empty set, and what is asked in the middle. */
+export function OnStage({ tint = null, brand = STUDIO_BRAND, house = true, children }: OnStageProps) {
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-panel text-foreground">
+    <div data-studio={house ? "house" : ""} className="relative flex min-h-dvh flex-col overflow-hidden bg-panel text-foreground">
       <HomeBackdrop {...STUDIO_STAGE} tint={tint} />
       <header className="relative z-10 flex h-16 items-center px-4 md:px-5">
-        <Link href="/studio" aria-label="Livepeer Studio home" className="inline-flex h-10 items-center gap-2.5 rounded-full">
-          <BrandWordmark brand={STUDIO_BRAND} className="h-3 w-auto shrink-0" />
-          <BrandBadge label="Studio" />
-        </Link>
+        {brand ? (
+          <Link href="/studio" aria-label={`${brand.name}${house ? " Studio" : ""} home`} className="inline-flex h-10 items-center gap-2 rounded-full">
+            <BrandWordmark brand={brand} className="h-3 w-auto shrink-0" />
+            {house ? <BrandBadge label="Studio" /> : null}
+          </Link>
+        ) : null}
       </header>
       {children}
     </div>
