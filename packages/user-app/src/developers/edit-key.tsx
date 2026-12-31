@@ -6,7 +6,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import { AgentLimitFields, typedLimits, typedOf, type TypedLimits } from "../connect/limit-fields";
 import { useMoney } from "../shell/money";
-import { EndsMenu, ModelsMenu, type KeyModel, type KeyTerms } from "./key-terms";
+import { EndsMenu, ModelsMenu, oldKeyWords, type KeyModel, type KeyTerms } from "./key-terms";
 
 export interface EditKeyProps<Changed> {
   of: ApiKey;
@@ -42,6 +42,7 @@ export function EditKey<Changed extends object>({ of: key, models: options, save
         <Rule name="End date"><EndsMenu value={expiresAt} onChange={setEnds} /></Rule>
         <Rule name="Models"><ModelsMenu options={options} value={models} onChange={setModels} /></Rule>
       </div>
+      {key.replaced_until ? <p className="text-caption text-muted-foreground">{oldKeyWords(key.replaced_until)}</p> : null}
       {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
       <Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
     </form>

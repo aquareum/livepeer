@@ -19,18 +19,18 @@ export function endOfDayValue(value: string): string | null {
   return Number.isNaN(at) ? null : endOfDay(at);
 }
 
-/** "Jan 30", with the year when it isn't this one. */
+/** "Jan 30", with the year only when that day is too far off to be the next one of its name. */
 export function shortDay(at: string, now: number | null = Date.now()): string {
-  const day = new Date(at);
-  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", ...(now !== null && day.getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }), ...(now === null ? { timeZone: "UTC" } : {}) }).format(day);
+  const near = now !== null && Math.abs(Date.parse(at) - now) < 300 * DAY_MS;
+  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", ...(near ? {} : { year: "numeric" }), ...(now === null ? { timeZone: "UTC" } : {}) }).format(new Date(at));
 }
 
-/** When a key ends, in words, and whether that is a week away or less. With no `now` it is only the day. */
+/** When a key ends, in words that go on from what it may use, and whether that is less than a week away. With no `now` it is only the day. */
 export function endsWords(at: string, now: number | null): { words: string; soon: boolean } {
-  if (now === null) return { words: `Ends ${shortDay(at, null)}`, soon: false };
+  if (now === null) return { words: `until ${shortDay(at, null)}`, soon: false };
   const left = Date.parse(at) - now;
-  if (left <= 0) return { words: `Ended ${shortDay(at, now)}`, soon: false };
+  if (left <= 0) return { words: `ended ${shortDay(at, now)}`, soon: false };
   const days = Math.floor(left / DAY_MS);
-  if (days >= 7) return { words: `Ends ${shortDay(at, now)}`, soon: false };
-  return { words: days === 0 ? "Ends in less than a day" : `Ends in ${days} ${days === 1 ? "day" : "days"}`, soon: true };
+  if (days >= 7) return { words: `until ${shortDay(at, now)}`, soon: false };
+  return { words: days === 0 ? "less than a day left" : `${days} ${days === 1 ? "day" : "days"} left`, soon: true };
 }

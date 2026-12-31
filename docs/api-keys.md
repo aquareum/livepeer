@@ -421,7 +421,7 @@ optional: a new key has no end date and may use every model unless its maker say
   replacing it a second time stops the one before last. The new secret is shown once.
 - Only the key's person changes or replaces it. A shared one needs `manage_keys`, and the change is on the Activity page.
 - A key can't do any of this to itself or to another: none of it is in `/api/v1` or over MCP.
-- Kept in `api_keys` (`expires_at`, `models`, `previous_hash`, `previous_until`, migration `0051_key_bounds`).
+- Kept in `api_keys` (`expires_at`, `models`, `previous_hash`, `previous_until`, migration `0052_key_bounds`).
 
 ## Built so far
 

@@ -11,7 +11,7 @@ const nameIn = (response: Response): string => /filename="([^"]+)"/.exec(respons
  * Saves a page's records as a spreadsheet. The whole file is read before any of it is saved, so one that couldn't be
  * finished is never kept looking as if it had been. Its times are by the reader's own clock.
  */
-export function DownloadButton({ href, what }: { href: string; /** What is in it, after "Download": "these jobs". */ what: string }) {
+export function DownloadButton({ href, what, label }: { href: string; /** What is in it, after "Download": "these jobs". */ what: string; /** What it says where "Download" alone could be any of several files. It stays on a phone too. */ label?: string }) {
   const [state, setState] = useState<"ready" | "reading" | "failed">("ready");
   const reading = useRef<AbortController | null>(null);
   // Whoever leaves the page has stopped waiting for it.
@@ -42,9 +42,9 @@ export function DownloadButton({ href, what }: { href: string; /** What is in it
     <Popover open={state === "failed"} onOpenChange={(open) => !open && setState("ready")}>
       <Tooltip content={`Download ${what} as a spreadsheet`}>
         <PopoverAnchor asChild>
-          <Button size="sm" aria-disabled={busy} aria-label={`Download ${what} as a spreadsheet`} className="max-md:w-8 max-md:px-0" onClick={() => void save()}>
+          <Button size="sm" aria-disabled={busy} aria-label={`Download ${what} as a spreadsheet`} className={label ? undefined : "max-md:w-8 max-md:px-0"} onClick={() => void save()}>
             <Icon aria-hidden className={busy ? "animate-spin motion-reduce:animate-none" : undefined} strokeWidth={1.75} />
-            <span className="max-md:hidden">Download</span>
+            <span className={label ? undefined : "max-md:hidden"}>{label ?? "Download"}</span>
           </Button>
         </PopoverAnchor>
       </Tooltip>

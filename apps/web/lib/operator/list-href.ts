@@ -22,5 +22,8 @@ export const jobsHref = ({ statuses, people, models, when, search }: JobsFilter,
 /** The jobs a choice leaves, as a spreadsheet. */
 export const jobsDownloadHref = (filter: JobsFilter): string => jobsHref(filter).replace(JOBS, `${JOBS}/download`);
 
+/** The jobs a shared key ran for one of its app's customers. In quotes, so that "team-1" doesn't find "team-10" too. */
+export const customerJobsHref = (account: string, customer: string): string => hrefOf(JOBS, [["q", [`"${customer}"`]], ["person", [account]]]);
+
 /** One job, opened in the list. */
 export const jobHref = (id: string): string => hrefOf(JOBS, [["q", [id]]]);

@@ -16,7 +16,7 @@ import type { DeveloperSurfaces } from "./describe";
 import { EditKey } from "./edit-key";
 import { KeyCell } from "./key-cell";
 import { KeyMenu } from "./key-menu";
-import { KeyTermsLine, type KeyModel, type KeyTerms } from "./key-terms";
+import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, type KeyModel, type KeyTerms } from "./key-terms";
 import { NewKey, type NewKeyProps } from "./new-key";
 import { ReplaceKey, type ReplaceKeyProps } from "./replace-key";
 import { SharedKeys, type SharedKeyRow, type SharedKeysProps } from "./shared-keys";
@@ -194,6 +194,9 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
     show?.();
     setReplacing(null);
   };
+  // The column is there once a key has something to say in it, and when a key was made gives way to it.
+  const terms = keys.some(hasTerms);
+  const made = terms ? "@6xl:table-cell" : "@4xl:table-cell";
   const making = creating || replacing !== null;
   useLayoutEffect(() => {
     if (making || !landing.current) return;
@@ -252,16 +255,17 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
         ) : keys.length === 0 ? (
           <EmptyState icon={KeyRound} title="No keys yet" body="Make one to call this instance from your own code or an agent." />
         ) : (
-          <Card className="overflow-hidden">
+          <Card className="@container overflow-hidden">
             <table className="w-full table-fixed border-collapse text-left text-[13px]">
               <caption className="sr-only">API keys</caption>
               <thead>
                 <tr className="border-b border-hairline text-[11px] uppercase tracking-[0.04em] text-subtle-foreground">
                   <SortHeading {...heading("key")} className="h-9 px-4 font-medium">Key</SortHeading>
-                  {everyone ? <SortHeading {...heading("owner")} className="hidden h-9 px-4 font-medium md:table-cell">Belongs to</SortHeading> : null}
-                  <SortHeading {...heading("spent")} className="hidden h-9 w-[190px] px-4 font-medium sm:table-cell">Spent</SortHeading>
-                  <SortHeading {...heading("made")} className="hidden h-9 w-[124px] px-4 font-medium lg:table-cell">Made</SortHeading>
-                  <SortHeading {...heading("used")} className="hidden h-9 w-[124px] px-4 font-medium md:table-cell">Last used</SortHeading>
+                  {everyone ? <SortHeading {...heading("owner")} className="hidden h-9 w-[140px] px-4 font-medium @3xl:table-cell">Belongs to</SortHeading> : null}
+                  <SortHeading {...heading("spent")} className="hidden h-9 w-[190px] px-4 font-medium @4xl:table-cell">Spent</SortHeading>
+                  {terms ? <th scope="col" className="hidden h-9 w-[200px] px-4 font-medium @4xl:table-cell">Access</th> : null}
+                  <SortHeading {...heading("made")} className={cn("hidden h-9 w-[124px] px-4 font-medium", made)}>Made</SortHeading>
+                  <SortHeading {...heading("used")} className="hidden h-9 w-[124px] px-4 font-medium @3xl:table-cell">Last used</SortHeading>
                   <th scope="col" className="h-9 w-[52px] px-2"><span className="sr-only">Change</span></th>
                 </tr>
               </thead>
@@ -275,19 +279,19 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                         <span className="flex flex-wrap items-center gap-x-2 font-medium">
                           <span className="truncate">{key.label}</span>
                           {key.status === "revoked" ? <Badge tone="warn">{key.revoked_by === "operator" ? "Revoked by the service" : "Revoked"}</Badge> : null}
-                          {key.status === "expired" ? <Badge tone="warn">Ended</Badge> : null}
+                          {key.status === "expired" ? <Badge tone="warn">Ended</Badge> : <OldKeyBadge of={key} />}
                           {key.status === "suspended" ? <Badge tone="warn">Suspended</Badge> : null}
                         </span>
-                        <span className="block truncate font-mono text-[11px] text-subtle-foreground">{key.prefix}…{key.created_by ? ` · made by ${key.created_by}` : ""}</span>
-                        <KeyTermsLine of={key} models={models} />
-                        <span className="block text-caption tabular-nums text-muted-foreground sm:hidden">{spent}</span>
+                        <KeyDetails of={key} models={models} />
+                        <span className="block text-caption tabular-nums text-muted-foreground @lg:hidden">{spent}</span>
                         {/* A narrow screen has no room for the other columns, so what matters of them goes under the name. */}
-                        <span className="block truncate text-caption text-muted-foreground md:hidden">{everyone ? <>{owner} · </> : null}<span>{key.last_used_at ? `${everyone ? "used" : "Used"} ${date(key.last_used_at)}` : everyone ? "never used" : "Never used"}</span></span>
+                        <span className="block truncate text-caption text-muted-foreground @3xl:hidden">{everyone ? <>{owner} · </> : null}<span>{key.last_used_at ? `${everyone ? "used" : "Used"} ${date(key.last_used_at)}` : everyone ? "never used" : "Never used"}</span></span>
                       </KeyCell></td>
-                      {everyone ? <td className="hidden truncate px-4 md:table-cell">{owner}</td> : null}
-                      <td className="hidden px-4 tabular-nums text-muted-foreground sm:table-cell">{spent}</td>
-                      <td className="hidden px-4 text-muted-foreground lg:table-cell">{date(key.created_at)}</td>
-                      <td className="hidden px-4 text-muted-foreground md:table-cell">{date(key.last_used_at)}</td>
+                      {everyone ? <td className="hidden truncate px-4 @3xl:table-cell">{owner}</td> : null}
+                      <td className="hidden px-4 tabular-nums text-muted-foreground @4xl:table-cell">{spent}</td>
+                      {terms ? <td className="hidden px-4 text-muted-foreground @4xl:table-cell"><KeyAccess of={key} models={models} /></td> : null}
+                      <td className={cn("hidden px-4 text-muted-foreground", made)}>{date(key.created_at)}</td>
+                      <td className="hidden px-4 text-muted-foreground @3xl:table-cell">{date(key.last_used_at)}</td>
                       <td className="px-2 py-1 text-right">
                         {key.status !== "revoked" ? (
                           <KeyMenu

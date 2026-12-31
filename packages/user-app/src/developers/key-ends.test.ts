@@ -15,9 +15,10 @@ describe("when a key ends", () => {
 
   it("says the day, then how long is left in its last week, then that it is over", () => {
     const at = (ms: number) => endsWords(new Date(NOW + ms).toISOString(), NOW);
-    expect(at(30 * DAY_MS)).toEqual({ words: "Ends Jan 30, 2027", soon: false });
-    expect(at(3.5 * DAY_MS)).toEqual({ words: "Ends in 3 days", soon: true });
-    expect(at(DAY_MS / 2)).toEqual({ words: "Ends in less than a day", soon: true });
-    expect(at(-DAY_MS)).toEqual({ words: "Ended Dec 30", soon: false });
+    expect(at(30 * DAY_MS)).toEqual({ words: "until Jan 30", soon: false });
+    expect(at(364 * DAY_MS)).toEqual({ words: "until Dec 30, 2027", soon: false });
+    expect(at(3.5 * DAY_MS)).toEqual({ words: "3 days left", soon: true });
+    expect(at(DAY_MS / 2)).toEqual({ words: "less than a day left", soon: true });
+    expect(at(-DAY_MS)).toEqual({ words: "ended Dec 30", soon: false });
   });
 });

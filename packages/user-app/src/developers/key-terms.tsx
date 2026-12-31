@@ -2,7 +2,7 @@
 
 import type { Makes } from "@livepeer/api-client/makes";
 import type { ApiKey } from "@livepeer/api-client/types";
-import { DURATION, EASE_OUT_EXPO, FilterButton, Input, MakesIcon, MultiSelect, Popover, PopoverContent, PopoverTrigger, Button } from "@livepeer/ui";
+import { Badge, cn, DURATION, EASE_OUT_EXPO, FilterButton, Input, MakesIcon, MultiSelect, Popover, PopoverContent, PopoverTrigger, Button } from "@livepeer/ui";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useId, useState, useSyncExternalStore } from "react";
@@ -103,20 +103,40 @@ export function ModelsMenu({ options, value, onChange }: { options: ReadonlyArra
 
 const never = () => () => {};
 
-/** What a key on a list is held to besides money, and whether the one before it still works. Nothing for one with no such rules. */
-export function KeyTermsLine({ of: key, models: options }: { of: Pick<ApiKey, "status" | "expires_at" | "models" | "replaced_until">; models: ReadonlyArray<KeyModel> }) {
+/** Whether a key is held to anything besides money. */
+export const hasTerms = ({ expires_at, models }: Pick<ApiKey, "expires_at" | "models">): boolean => expires_at !== null || models !== null;
+
+/** What a key may use and until when: "3 models until Jan 7". A long model name is what gives way. */
+export function KeyAccess({ of: key, models: options, className }: { of: Pick<ApiKey, "expires_at" | "models">; models: ReadonlyArray<KeyModel>; className?: string | undefined }) {
   // How far off a day is, and which day it is, depend on where the reader is, so a server says it in UTC until the browser takes over.
   const here = useSyncExternalStore(never, () => true, () => false);
-  if (key.status === "revoked") return null;
   const [only, ...more] = key.models ?? [];
   const ends = key.expires_at && endsWords(key.expires_at, here ? Date.now() : null);
-  if (!ends && !only && !key.replaced_until) return null;
+  const what = only ? (more.length > 0 ? `${more.length + 1} models` : (options.find(({ model }) => model === only)?.name ?? only)) : "Every model";
   return (
-    <span className="flex flex-wrap gap-x-1.5 text-caption text-muted-foreground">
-      {ends ? <span className={ends.soon ? "text-caution" : undefined}>{ends.words}</span> : null}
-      {ends && only ? <span aria-hidden>·</span> : null}
-      {only ? <span>{more.length > 0 ? `${more.length + 1} models` : `${options.find(({ model }) => model === only)?.name ?? only} only`}</span> : null}
-      {key.replaced_until ? <span className="basis-full">Old key works until {new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(here ? {} : { timeZone: "UTC" }) }).format(new Date(key.replaced_until))}</span> : null}
+    <span className={cn("flex min-w-0 gap-[0.3em]", className)}>
+      <span className="truncate">{what}{ends && !ends.words.startsWith("until") ? "," : ""}</span>
+      {ends ? <span className={cn("shrink-0", ends.soon && "text-caution")}>{ends.words}</span> : null}
+    </span>
+  );
+}
+
+/** Beside the name of a key whose last one still works. Until when is where the key is edited. */
+export function OldKeyBadge({ of: key }: { of: Pick<ApiKey, "replaced_until"> }) {
+  return key.replaced_until ? <Badge className="shrink-0 whitespace-nowrap">Old key still works</Badge> : null;
+}
+
+/** Until when the key this one replaced goes on working. Only for what opens in the browser: the time is the reader's own. */
+export const oldKeyWords = (until: string): string => `The key it replaced works until ${new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(until))}.`;
+
+/** The line under a key's name: how it starts, then who made it, or what it may use where that has no column of its own. */
+export function KeyDetails({ of: key, models }: { of: Pick<ApiKey, "prefix" | "created_by" | "expires_at" | "models">; models: ReadonlyArray<KeyModel> }) {
+  const terms = hasTerms(key);
+  return (
+    <span className="flex min-w-0 text-caption text-muted-foreground">
+      <span className="shrink-0 font-mono text-[11px] text-subtle-foreground">{key.prefix}…</span>
+      {terms ? <span className="flex min-w-0 @4xl:hidden"><span aria-hidden className="mx-1.5">·</span><KeyAccess of={key} models={models} /></span> : null}
+      {key.created_by ? <span className={cn("truncate font-mono text-[11px] text-subtle-foreground", terms && "hidden @4xl:block")}>&nbsp;· made by {key.created_by}</span> : null}
     </span>
   );
 }

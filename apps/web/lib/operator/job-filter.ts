@@ -4,8 +4,8 @@ import type { JobStatusChosen, JobsFilter } from "@livepeer/console";
 import { allOf, oneOf, whenOf, type ListSearch } from "./list-filter";
 
 const STATUSES: ReadonlySet<string> = new Set(Object.keys({ queued: true, running: true, failed: true, uncertain: true, succeeded: true } satisfies Record<JobStatusChosen, true>));
-/** The most of a search that is looked for. */
-const SEARCH_MAX = 100;
+/** The most of a search that is looked for: room for the longest id of an app's customer, in quotes. */
+const SEARCH_MAX = 130;
 
 export function readJobsSearch(search: ListSearch): JobsFilter {
   return {
@@ -22,10 +22,14 @@ type Asked = Pick<EngineJob, "id" | "app" | "actor_id">;
 /** An app's id as the console writes it: "livepeer/text-to-video" is "text to video". */
 const spoken = (app: string) => app.replace(/[_-]+/g, " ");
 
-/** Whether a job answers a search: who asked for it, which of their customers it was for, what ran, or an id, ignoring case. */
+/** Whether a job answers a search: who asked for it, which of their customers it was for, what ran, or an id, ignoring case. In quotes, only what is exactly that. */
 export function matchesJob(job: Asked, search: string, name?: string, customer?: string): boolean {
-  const needle = search.trim().toLowerCase();
-  return !needle || [job.id, job.actor_id, name ?? "", customer ?? "", job.app, spoken(job.app)].some((value) => value.toLowerCase().includes(needle));
+  const sought = search.trim();
+  const values = [job.id, job.actor_id, name ?? "", customer ?? "", job.app, spoken(job.app)];
+  const exact = /^"(.+)"$/.exec(sought)?.[1];
+  if (exact) return values.includes(exact);
+  const needle = sought.toLowerCase();
+  return !needle || values.some((value) => value.toLowerCase().includes(needle));
 }
 
 /** One nobody can say the end of didn't do what it was asked, so it is among the failed too, as Home counts them. */
