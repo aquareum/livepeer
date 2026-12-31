@@ -9,6 +9,12 @@ export class GenerationRefused extends Error {
   }
 }
 
+/**
+ * What may start while an update goes in (`docs/updates.md`). `holding`: what is made in a session waits in line, so that what is
+ * being made can finish. `closed`: so does everything else, and what can't wait is refused.
+ */
+export type NewWork = "open" | "holding" | "closed";
+
 /** Said for the minute before an update restarts everything. It is a `busy`, since trying again shortly is what to do. */
 export const updatingNow = (): GenerationRefused => new GenerationRefused("busy", "An update is being installed, so nothing was started or charged. Try again in a few minutes.");
 

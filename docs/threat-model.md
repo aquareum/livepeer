@@ -230,7 +230,7 @@ extra defence.
   for reading can't be used for it. The helper stops and starts the one program it was started with, at most once in
   three minutes, and takes no command, argument or setting from the request. A restart ends videos being made, so the
   console refuses while there are any. Agents can't propose it, and payments and the wallet can't be restarted.
-- On the Compose bundle an Owner with a recent sign-in can install an update (`docs/updates.md`, section 3). The app has no key to
+- On the Compose bundle an Owner with a recent sign-in can install an update (`docs/updates.md`, section 4). The app has no key to
   the host. A helper with Docker's socket, which listens on nothing, asks the app every five seconds what was pressed and
   takes only a version's number from it. It checks for itself that the number is a published release on `main` that follows what
   runs here, so whoever takes over the app can install a real release early and nothing of their own. Agents can't.

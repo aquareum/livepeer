@@ -473,6 +473,15 @@ export interface InstanceUpdates {
   install?: UpdateProgress | null;
 }
 
+/** What is being made at one moment, everyone's. */
+export interface UnderWay {
+  all: number;
+  /** Those that hold a session with a GPU operator, as every video does. A restart of the engine ends them, for ten minutes and more of work. */
+  sessions: number;
+  /** Those someone is waiting for an answer from, such as Chat's. */
+  runs: number;
+}
+
 /**
  * How far an update has got. `building` and `waiting` change nothing that runs, so they can be cancelled. `went_back`: the
  * new version didn't stay up, and the old one is back with everything it had. `failed`: it was never installed.

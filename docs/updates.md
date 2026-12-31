@@ -29,8 +29,7 @@ On a server of one's own, an owner installs it from there with one press.
    `updatesFrom` in `release.config.json` isn't newer than what runs here. A folder with changes or commits of its own is
    refused, since they would be lost.
 2. **Builds it** beside what runs. Nothing is stopped, and if it can't be built nothing has changed.
-3. **Waits until nothing is being made.** Work goes on as usual. At the first quiet moment new work is refused with "an update
-   is going in", and it counts once more, so a video that was asked for in that second finishes first. `--now` doesn't wait.
+3. **Waits for what is being made**, for a quarter of an hour at the most (section 3). `--now` doesn't wait.
 4. **Stops the instance and copies it**: each database, the engine's records, the code's commit, `.env` and the images. The
    newest three copies stay in `.data/before-update/`, readable by the server's own account only. They hold what the instance
    holds, passwords and keys included.
@@ -44,7 +43,29 @@ or the next `./livepeer update`, puts the old version back first.
 The payment provider's state is copied but never put back by itself: an older record of what was promised could promise the
 same money twice.
 
-## 3. The helper
+## 3. Videos during an update
+
+A busy gateway is never quiet, so the update doesn't wait for a quiet moment. It makes one, and nobody is refused a video:
+
+1. Once the new version is built, **new videos wait in line** instead of starting. People see "Waiting", as for any that
+   hasn't started, and can cancel one for nothing.
+2. **Those being made finish.** The engine makes 16 at once and none for longer than 15 minutes, so that is the longest this takes,
+   however many people ask for more. What waits in the engine's own queue is kept there over a restart.
+3. With none left, **everything else stops starting too**: an answer from Chat or a run in Playground is refused with "an update is
+   being installed". It counts once more, and answers on their way get to arrive.
+4. When the update is in, or was called off or went back, **the line starts by itself**, the first asked for first. As many start
+   as the engine takes, and whoever asks next waits behind the line until it is gone.
+
+A line is generations with `held_at` set and nothing sent to the engine, so nothing is charged while one waits, and it is in the
+database that is copied and put back. `apps/web/lib/updates/install.ts` decides what may start (`doorNow`),
+`packages/api-client/src/generation/line.ts` sends the line, and `apps/web/lib/generations/line.ts` looks every five seconds. A
+picture given to a model gets a new address as it is sent, since the first has run out. One that can't be sent for a day is given up,
+unpaid. If the helper falls silent the line goes within a minute.
+
+The engine finishes the queued jobs it has begun before it stops (`LPB_ASYNC_DRAIN_TIMEOUT_S` and `stop_grace_period` in
+`deploy/compose.yaml`), so those aren't waited for.
+
+## 4. The helper
 
 The console has no power over the server. The `updater` service has: it holds Docker's socket, which is the whole server. So:
 
@@ -60,7 +81,7 @@ agent or a script sets up, starts it with `./livepeer updates on`. `./livepeer u
 
 It isn't offered where the database is somewhere else (`DATABASE_URL`), since it couldn't put that back.
 
-## 4. Making a release
+## 5. Making a release
 
 Change `version` in `release.config.json` in a pull request. Once it is on `main` and its checks pass,
 `.github/workflows/release.yml` tags that commit and publishes the notes, which GitHub writes from the pull requests' titles. Merging
@@ -69,10 +90,10 @@ that change is releasing: every instance sees it within minutes.
 Set `updatesFrom` to the new version when an instance can't get there by itself, for example when the engine's database must be
 reset. The console then says to follow `AGENTS.md`, "Upgrade".
 
-## 5. Not yet
+## 6. Not yet
 
 - **One press on Railway.** Its smallest key can read the wallet's keys, so the console holds none, and approving on GitHub stays a
   person's to do. That update doesn't wait for videos either: the card says those being made are lost.
-- **Updating without waiting.** On a gateway that is never quiet, an update waits for as long as videos keep coming. Letting a second
-  engine take new work while the first finishes needs a change to the engine (#365).
+- **Updating with nothing in line.** New videos wait for up to a quarter of an hour. Letting a second engine take them while the
+  first finishes needs a change to the engine (#365).
 - **Settings on Railway.** An update that changes only a setting in `.railway/railway.ts`, and no version, isn't noticed.

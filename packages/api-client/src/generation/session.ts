@@ -145,6 +145,9 @@ const unread = (): never => {
  */
 export const SESSION_FOR_S = 15 * 60;
 
+/** The library file an address on this instance leads to. */
+export const fileAt = (address: string): string | null => /^\/api\/media\/([\w-]+)$/.exec(address)?.[1] ?? null;
+
 /** What opens a session for a generation. The same id again is the same session. */
 export const sessionOpening = (app: string, id: string): SessionBody => ({ app, operation_ref: id, max_duration_s: SESSION_FOR_S, idle_timeout_s: 60, keepalive_path: "/status" });
 

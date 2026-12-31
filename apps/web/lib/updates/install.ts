@@ -2,16 +2,20 @@ import "server-only";
 
 import { timingSafeEqual } from "node:crypto";
 
-import type { UpdateProgress } from "@livepeer/api-client";
-import { eq, schema, type Database } from "@livepeer/db";
+import type { NewWork, UpdateProgress } from "@livepeer/api-client";
+import { eq, schema, sql, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
 import { env } from "../env";
 
 /** What is kept of the update an owner asked for. The helper on the server does it and says how it is going (docs/updates.md). */
 interface UpdateRecord extends UpdateProgress {
-  /** Until when nothing new may be made, in milliseconds. It runs out by itself, so an update that died can't leave the door shut. */
+  /** Until when new videos wait in line, in milliseconds. This and the next run out by themselves, so an update that died can't leave the door shut. */
+  holding_until?: number;
+  /** Until when everything new waits or is refused. */
   closed_until?: number;
+  /** Since when, while it is. */
+  closed_at?: number;
 }
 
 /** What the helper says it is doing. */
@@ -20,6 +24,11 @@ export interface HelperSays {
   step: HelperStep;
   version?: string;
   why?: string;
+}
+/** What a restart would lose. `long`: videos and everything else held in a session. `short`: answers someone is waiting for. */
+export interface BeingMade {
+  long: number;
+  short: number;
 }
 /** What it is told: a version to install, or whether nothing is being made and it may go ahead. */
 export interface HelperTold {
@@ -31,8 +40,12 @@ export interface HelperTold {
 
 const ROW = "update";
 const HEARD_ROW = "update_helper";
-/** How long the door is shut for: longer than it takes to stop, copy and start again. */
-const CLOSED_MS = 15 * 60_000;
+/** How long the door is shut for once it goes in: longer than it takes to stop, copy and start again. */
+const INSTALLING_MS = 15 * 60_000;
+/** How long the line is held, and the door shut, without a word from the helper, which asks every five seconds while it waits. */
+const WAITING_MS = 60_000;
+/** The longest an answer can take. One still being made after the door was shut for this long has been lost sight of. */
+const ANSWERED_MS = 5.5 * 60_000;
 /** Longer than a request that was let in before the door shut takes to be written down. */
 const LAST_IN_MS = 3000;
 /** The helper asks every five seconds. */
@@ -53,6 +66,13 @@ const rows = storeOver((db: Database) => ({
     const values = { settings, updatedAt: new Date() };
     await db.insert(instanceSettings).values({ id, ...values }).onConflictDoUpdate({ target: instanceSettings.id, set: values });
   },
+  /** Writes an update's next step unless it was called off, looked at and written in one go. Answers with whether it was. */
+  async move(record: UpdateRecord): Promise<boolean> {
+    const values = { settings: record, updatedAt: new Date() };
+    const { settings } = instanceSettings;
+    const goesOn = sql`(${settings}->>'state' <> 'cancelled' or ${settings}->>'version' <> ${record.version})`;
+    return (await db.insert(instanceSettings).values({ id: ROW, ...values }).onConflictDoUpdate({ target: instanceSettings.id, set: values, setWhere: goesOn }).returning({ id: instanceSettings.id })).length > 0;
+  },
 }));
 
 const read = () => rows().read<UpdateRecord>(ROW);
@@ -63,15 +83,19 @@ const save = async (record: UpdateRecord): Promise<UpdateRecord> => {
 const now = (): string => new Date().toISOString();
 const shown = ({ version, state, making, why, at }: UpdateRecord): UpdateProgress => ({ version, state, making, why, at });
 
+/** The same with nothing held. */
+const opened = ({ holding_until: _held, closed_until: _shut, closed_at: _since, ...rest }: UpdateRecord): UpdateRecord => rest;
+
 const ENDED: ReadonlyArray<UpdateProgress["state"]> = ["done", "went_back", "failed", "cancelled"];
 /** Nothing that runs has been touched in these. */
 const EARLY: ReadonlyArray<UpdateProgress["state"]> = ["asked", "building", "waiting"];
 
-/** Whether an update is about to restart everything, so that nothing new may start. */
-export async function updating(): Promise<boolean> {
-  if (env("LIVEPEER_BUNDLE") !== "1") return false;
+/** Whether an update has the door open, holds new videos in line or has shut it. */
+export async function doorNow(): Promise<NewWork> {
+  if (env("LIVEPEER_BUNDLE") !== "1") return "open";
   const record = await read();
-  return (record?.closed_until ?? 0) > Date.now();
+  if ((record?.closed_until ?? 0) > Date.now()) return "closed";
+  return (record?.holding_until ?? 0) > Date.now() ? "holding" : "open";
 }
 
 /** Whether the helper is on the server and asking. */
@@ -101,9 +125,7 @@ export async function askForUpdate(version: string): Promise<UpdateProgress> {
 export async function callOffUpdate(): Promise<UpdateProgress | null> {
   const record = await read();
   if (!record || !EARLY.includes(record.state)) return null;
-  // The door may just have been shut for it.
-  const { closed_until: _shut, ...open } = record;
-  return shown(await save({ ...open, state: "cancelled", making: 0, at: now() }));
+  return shown(await save({ ...opened(record), state: "cancelled", making: 0, at: now() }));
 }
 
 export function isHelper(authorization: string | null): boolean {
@@ -114,46 +136,47 @@ export function isHelper(authorization: string | null): boolean {
 }
 
 /**
- * Hears what the helper is doing and answers with what it may do next. `making` counts everything being made right now. The
- * door is shut before it is counted, so nothing can start between the count and the restart, and opened again if there was anything.
+ * Hears what the helper is doing and answers with what it may do next. `making` counts what is being made right now.
+ *
+ * From the moment the new version is ready, new videos wait in line, so those being made run out within the quarter of an hour a
+ * video can take, however many people ask for more. Then the door is shut for everything else, it is counted once more, and
+ * answers that are on their way get to arrive. So nothing can start between the last count and the restart.
  */
-export async function hear({ step, version, why }: HelperSays, making: () => Promise<number>, pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<HelperTold> {
+export async function hear({ step, version, why }: HelperSays, making: () => Promise<BeingMade>, pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<HelperTold> {
   const record = await read();
   if (step === "waiting") {
     await rows().write(HEARD_ROW, { at: Date.now() });
     // Handed over once: from then on it is the one doing it that speaks.
     if (record?.state !== "asked" || Date.now() - Date.parse(record.at) > SILENT_MS) return { install: null };
-    await save({ ...record, state: "building", at: now() });
-    return { install: record.version };
+    return { install: (await rows().move({ ...record, state: "building", at: now() })) ? record.version : null };
   }
   const about = version ?? record?.version ?? "";
   // One started in a terminal was asked for by nobody here, and is shown all the same.
   const known: UpdateRecord = record?.version === about ? record : { version: about, state: "asked", making: 0, why: null, at: now() };
-  const { closed_until: _shut, ...open } = known;
+  const open = opened(known);
   switch (step) {
     case "building":
-      if (known.state !== "cancelled") await save({ ...open, state: "building", at: now() });
+      await rows().move({ ...open, state: "building", at: now() });
       return {};
     case "ready": {
-      if (known.state === "cancelled") return { cancelled: true };
-      // Asked first with the door open, so that a busy hour isn't one refusal after another.
-      let count = await making();
-      if (count === 0) {
-        await save({ ...known, state: "waiting", making: 0, closed_until: Date.now() + CLOSED_MS, at: now() });
+      const shutBefore = (known.closed_until ?? 0) > Date.now();
+      const waiting = (count: number, more: Partial<UpdateRecord> = {}) => rows().move({ ...open, state: "waiting", making: count, holding_until: Date.now() + WAITING_MS, at: now(), ...more });
+      // Held before it is counted. What was let in just before is seen by the next count at the latest.
+      if (!shutBefore && !(await waiting(known.making))) return { cancelled: true };
+      let { long, short } = await making();
+      const closed_at = shutBefore ? (known.closed_at ?? Date.now()) : Date.now();
+      const shut = () => ({ closed_at, closed_until: Date.now() + WAITING_MS });
+      if (long === 0 && !shutBefore) {
+        if (!(await waiting(0, shut()))) return { cancelled: true };
         await pause(LAST_IN_MS);
-        count = await making();
+        ({ long, short } = await making());
       }
-      // It may have been called off while that was looked at.
-      if ((await read())?.state === "cancelled") return { cancelled: true };
-      if (count > 0) {
-        await save({ ...open, state: "waiting", making: count, at: now() });
-        return { go: false, making: count };
-      }
-      await save({ ...open, state: "installing", making: 0, closed_until: Date.now() + CLOSED_MS, at: now() });
-      return { go: true, making: 0 };
+      if (long > 0) return (await waiting(long)) ? { go: false, making: long } : { cancelled: true };
+      if (short > 0 && Date.now() - closed_at < ANSWERED_MS) return (await waiting(short, shut())) ? { go: false, making: short } : { cancelled: true };
+      return (await rows().move({ ...open, state: "installing", making: 0, closed_until: Date.now() + INSTALLING_MS, at: now() })) ? { go: true, making: 0 } : { cancelled: true };
     }
     case "installing":
-      await save({ ...known, state: "installing", making: 0, closed_until: Date.now() + CLOSED_MS, at: now() });
+      await save({ ...open, state: "installing", making: 0, closed_until: Date.now() + INSTALLING_MS, at: now() });
       return {};
     case "current":
       if (record) await save({ ...open, state: "cancelled", at: now() });

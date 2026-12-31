@@ -227,10 +227,14 @@ services:
       LPB_BATTERIES_URL: http://clearinghouse:8081
       # As many of the control center's models at once as the app lets one person make (OPEN_GENERATIONS_LIMIT).
       LPB_MAX_SESSIONS_PER_ACTOR: "4"
+      # When it is stopped, how long it finishes the queued jobs it has begun. One can take two minutes, and `stop_grace_period`
+      # below gives it that long. Videos are made in sessions, which it ends at once: an update waits for them (docs/updates.md).
+      LPB_ASYNC_DRAIN_TIMEOUT_S: "150"
       # Whom the helper beside it asks before it shows the engine's log (docs/server-logs.md). No port is published for it.
       HELPER_APP_URL: http://app:3000
     ports: ["127.0.0.1:${ENGINE_PORT:-8090}:8080"]
     volumes: [engine-data:/data]
+    stop_grace_period: 170s
     depends_on: [signer, discovery]
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/livez')"]

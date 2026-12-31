@@ -15,6 +15,7 @@ import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
 import type { Sourced } from "../index";
 import { EngineError } from "../live/engine";
+import { SESSION_FOR_S } from "../generation/session";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
 import type { MarkupRule, Money, PaymentProvider, Workspace } from "../provider/types";
@@ -45,6 +46,7 @@ import {
   mockUpdateBilling,
 } from "./mock";
 import type {
+  UnderWay,
   AccessKey,
   BillingSettings,
   CapabilitySetting,
@@ -152,6 +154,8 @@ export const OPERATOR_DATA_SOURCES = {
 const UNDER_WAY_OF = 500;
 /** Longer than any job that isn't a session takes. */
 const JOB_LASTS_MS = 2 * 3_600_000;
+/** One that holds a session ends with it, and this leaves a minute to copy what it made. */
+export const SESSION_LASTS_MS = (SESSION_FOR_S + 60) * 1000;
 
 export interface ServerTroubles {
   troubles: Trouble[];
@@ -185,13 +189,13 @@ export interface OperatorClient {
    */
   getServerTroubles(programs?: ReadonlyArray<ServerProgram>): Promise<Sourced<ServerTroubles>>;
   /**
-   * How many jobs a restart of the engine would end: those a GPU operator is making now, everyone's. With an engine that
+   * What a restart of the engine would end: what a GPU operator is making now, everyone's. With an engine that
    * doesn't answer, how many the instance itself started and hasn't seen the end of.
    */
-  countUnderWay(): Promise<Sourced<number>>;
+  countUnderWay(): Promise<Sourced<UnderWay>>;
   /** The programs that can be started again from here. */
   listRestartable(): Promise<Sourced<ReadonlyArray<RestartableProgram>>>;
-  /** Starts one again. The engine is refused while `countUnderWay` isn't 0, by whoever asks: this doesn't look. */
+  /** Starts one again. The engine is refused while `countUnderWay` finds anything, by whoever asks: this doesn't look. */
   restartProgram(program: RestartableProgram): Promise<Sourced<RestartOutcome>>;
   /** Whether a newer version of the instance is ready, and where it is started. It starts nothing. */
   getUpdates(): Promise<Sourced<InstanceUpdates>>;
@@ -635,16 +639,20 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     async countUnderWay() {
       if (!live || !engine) {
         await latency(80, 160);
-        return mock(0);
+        return mock({ all: 0, sessions: 0, runs: 0 });
       }
       const recent = Date.now() - JOB_LASTS_MS;
       try {
         const [jobs, sessions] = await Promise.all([read.jobs(engine, UNDER_WAY_OF), read.sessions(engine, UNDER_WAY_OF)]);
         // One the engine lost the end of stays "running" until it is restarted, so an old one that isn't a session doesn't count.
-        const ids = [...jobs.filter(({ state, created_at }) => state === "running" && Date.parse(created_at) > recent), ...sessions.filter(({ state }) => state === "opening" || state === "open")].map(({ id }) => id);
-        return { data: new Set(ids).size, source: "live" };
+        const running = jobs.filter(({ state, created_at }) => state === "running" && Date.parse(created_at) > recent);
+        const held = sessions.filter(({ state }) => state === "opening" || state === "open");
+        const holding = running.filter(({ mode, created_at }) => mode === "session" && Date.parse(created_at) > Date.now() - SESSION_LASTS_MS);
+        const different = (...lists: ReadonlyArray<ReadonlyArray<{ id: string }>>) => new Set(lists.flat().map(({ id }) => id)).size;
+        return { data: { all: different(running, held), sessions: different(holding, held), runs: running.filter(({ mode }) => mode === "immediate").length }, source: "live" };
       } catch {
-        return { data: (await options.generations?.underWay(new Date(recent))) ?? 0, source: "live" };
+        const [all = 0, sessions = 0] = await Promise.all([options.generations?.underWay(new Date(recent)), options.generations?.underWay(new Date(Date.now() - SESSION_LASTS_MS), "sessions")]);
+        return { data: { all, sessions, runs: 0 }, source: "live" };
       }
     },
     async listRestartable() {

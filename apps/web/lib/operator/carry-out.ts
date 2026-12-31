@@ -88,7 +88,7 @@ export async function carryOut(client: OperatorClient, { change, target, amount 
         if (!isRestartable(target)) return { ok: false, error: "That can’t be restarted from here.", gone: true };
         const { said } = SERVER_PROGRAMS[target];
         // Looked at again here, however it was asked for: a video may have been started since.
-        const making = target === "engine" ? (await client.countUnderWay()).data : 0;
+        const making = target === "engine" ? (await client.countUnderWay()).data.all : 0;
         if (making > 0) return { ok: false, error: underWayWords(making) };
         const { data: outcome } = await client.restartProgram(target);
         if (outcome === "too_soon") return { ok: false, error: `I restarted ${said} a moment ago. Give it a few minutes before trying again.` };

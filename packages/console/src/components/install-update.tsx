@@ -29,8 +29,8 @@ export function updateWords({ state, version, making, why }: UpdateProgress): { 
       return { pill: `Getting ${version} ready`, tone: "waiting", says: "Everything keeps working. This takes a few minutes, and you can leave this page." };
     case "waiting":
       return making > 0
-        ? { pill: making === 1 ? "Waiting for 1 job to finish" : `Waiting for ${making} jobs to finish`, tone: "waiting", says: "It installs as soon as nothing is being made, so nobody loses a video." }
-        : { pill: "Checking nothing is being made", tone: "waiting", says: "Nothing new can start until the update is in." };
+        ? { pill: making === 1 ? "Waiting for 1 job to finish" : `Waiting for ${making} jobs to finish`, tone: "waiting", says: "New ones wait in line and start by themselves once it’s in, so nobody loses anything. This can take up to 15 minutes." }
+        : { pill: "Checking nothing is being made", tone: "waiting", says: "New ones wait in line and start by themselves once it’s in." };
     case "installing":
       return { pill: `Installing ${version}`, tone: "waiting", says: "The console and Studio are away for a minute or two. This page comes back by itself." };
     case "done":

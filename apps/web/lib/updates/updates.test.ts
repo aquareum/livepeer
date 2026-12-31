@@ -82,7 +82,7 @@ describe("the Compose bundle", () => {
 
     vi.stubEnv("UPDATES_HELPER", "1");
     vi.stubEnv("UPDATES_TOKEN", "t".repeat(43));
-    await hear({ step: "waiting" }, async () => 0);
+    await hear({ step: "waiting" }, async () => ({ long: 0, short: 0 }));
     expect(await instanceUpdates()).toMatchObject({ by: "helper", next: "0.2.0" });
     await expect(updateDesk(true).install?.("0.1.9")).rejects.toThrow(/newest version/);
     expect(await updateDesk(true).install?.("0.2.0")).toMatchObject({ state: "asked", version: "0.2.0" });

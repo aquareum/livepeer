@@ -55,7 +55,7 @@ import { cancelStoredGeneration, createStoredGeneration, generationOwner, latenc
 import { createLiveGenerations } from "./generation/live";
 import { mustBeSameRequest, referencedId } from "./generation/reference";
 import type { AppProfile } from "./generation/profiles";
-import { GenerationRefused, NO_BUDGET, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT, updatingNow } from "./generation/refusals";
+import { GenerationRefused, NO_BUDGET, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT, updatingNow, type NewWork } from "./generation/refusals";
 import type { ApiKeys } from "./api-keys";
 import type { LimitChange } from "./spending";
 import type { KeptPreferences } from "./preferences";
@@ -190,7 +190,8 @@ export { followAwaited, sendNotices, NOTICE_RETRY_AFTER_MS, type FollowAwaitedOp
 export { memoryCustomerJobs, runCustomerCostRound, settledCost, startedFor, type CustomerCost, type CustomerCosts, type CustomerJob, type CustomerJobStore } from "./customer-jobs";
 export { createKeyNotices, memoryKeyNoticeStore, noticeAddress, type GenerationNotice, type KeyNoticeAddress, type KeyNoticeStore, type KeyNotices, type KeyNoticesState, type NoticeResult, type SendNotice } from "./key-notices";
 export { GIVE_BACKS_A_DAY, feeAmount, runGenerationRound, type GenerationRound, type GenerationRoundOptions } from "./generation/round";
-export { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
+export { startTheLine, type LineOptions } from "./generation/line";
+export { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT, type NewWork } from "./generation/refusals";
 export { TYPICAL_OF, memoryGenerations, middle, type GenerationAccount, type GenerationChange, type GenerationRecord, type GenerationStore } from "./generation/store";
 export { READ_SECONDS, UPLOAD_RULES, UploadRefused, createMediaStore, memoryUploadRecords, type MadeMedia, type MediaAccount, type MediaStore, type StoredMedia, type UploadRecord, type UploadRecords } from "./media";
 
@@ -478,8 +479,8 @@ export interface ApiClientOptions {
   customerJobs?: CustomerJobStore;
   /** How many generations the account may have waiting or being made at once. `OPEN_GENERATIONS_LIMIT` when left out. */
   openLimit?: number;
-  /** Whether an update is about to restart everything, so that nothing new may start. */
-  updating?: (() => Promise<boolean>) | undefined;
+  /** Whether new work may start, waits in line or is refused, while an update goes in. `open` when left out. */
+  newWork?: (() => Promise<NewWork>) | undefined;
   /** Whether the app behind the key wants to be told when a generation ends. */
   noticeWanted?: () => Promise<boolean>;
   /**
@@ -744,7 +745,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           account: mediaAccount ?? { userId: user.id, workspaceId },
           apiKeyId: options.apiKeyId ?? null,
           ...(options.openLimit ? { openLimit: options.openLimit } : {}),
-          updating: options.updating,
+          newWork: options.newWork,
           ...(options.noticeWanted ? { noticeWanted: options.noticeWanted } : {}),
           store: options.generations,
           media,
@@ -820,6 +821,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   /** The model's answer to these messages, asked for with this key. */
   const answerFrom = async (asking: EngineConfig, offerings: Offering[], messages: ChatRequest["messages"], max_tokens: number, ref: string, picked?: string): Promise<{ answer: string; app: string }> => {
     const { app, model } = await languageModel(offerings, picked);
+    if ((await options.newWork?.()) === "closed") throw updatingNow();
     return { app, answer: await chatLive(asking, { app, model, messages, max_tokens, operation_ref: `${ref}-${crypto.randomUUID()}` }) };
   };
   /**
@@ -1131,7 +1133,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return offered(mock(listedOnce(MOCK_OFFERINGS)));
     },
     async runCapability(app, request, customer) {
-      if (await options.updating?.()) throw updatingNow();
+      if ((await options.newWork?.()) === "closed") throw updatingNow();
       mustOffer(app);
       await mustSpend();
       // On the network a run is a real, paid job with the person's own key, and never answered with a sample.
@@ -1181,7 +1183,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       };
       const made = startedHere();
       if (made) return mock(made);
-      if (await options.updating?.()) throw updatingNow();
+      // A real one waits in line instead (`generation/live.ts`).
+      if (!live && (await options.newWork?.()) === "closed") throw updatingNow();
       mustOffer(request.app);
       // Checked against the caller's own library before anything is charged.
       const named = [request.first_frame, request.last_frame, request.source, ...(request.references ?? [])].some(Boolean);

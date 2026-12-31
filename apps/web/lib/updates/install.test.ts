@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { emptyDatabase, useTestDatabase } from "../data/testing";
-import { askForUpdate, callOffUpdate, hear, helperThere, isHelper, lastUpdate, updating } from "./install";
+import { askForUpdate, callOffUpdate, doorNow, hear, helperThere, isHelper, lastUpdate } from "./install";
 
 const TOKEN = "t".repeat(43);
 useTestDatabase();
@@ -15,7 +15,8 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-const none = async () => 0;
+const being = (long: number, short = 0) => async () => ({ long, short });
+const none = being(0);
 const at = async () => (await lastUpdate())?.state;
 const soon = async () => undefined;
 
@@ -31,26 +32,63 @@ describe("an update an owner asked for", () => {
     expect(await askForUpdate("0.3.0")).toMatchObject({ version: "0.2.0", state: "building" });
   });
 
-  it("waits while anything is being made, with the door open", async () => {
+  it("holds new videos in line from the moment it is ready, so those being made run out", async () => {
     await askForUpdate("0.2.0");
-    expect(await hear({ step: "ready", version: "0.2.0" }, async () => 2, soon)).toEqual({ go: false, making: 2 });
+    await hear({ step: "building", version: "0.2.0" }, none);
+    expect(await doorNow()).toBe("open");
+    const doors: string[] = [];
+    const count = async () => (doors.push(await doorNow()), { long: 2, short: 5 });
+    expect(await hear({ step: "ready", version: "0.2.0" }, count, soon)).toEqual({ go: false, making: 2 });
+    // Held before anything was counted, and answers still come.
+    expect(doors).toEqual(["holding"]);
+    expect(await doorNow()).toBe("holding");
     expect(await lastUpdate()).toMatchObject({ state: "waiting", making: 2 });
-    expect(await updating()).toBe(false);
   });
 
   it("shuts the door before it counts for the last time, and opens it for one that slipped in", async () => {
     await askForUpdate("0.2.0");
-    const shut: boolean[] = [];
+    const doors: string[] = [];
     const slippedIn = [0, 1];
-    const count = async () => (shut.push(await updating()), slippedIn.shift() ?? 0);
+    const count = async () => (doors.push(await doorNow()), { long: slippedIn.shift() ?? 0, short: 0 });
     expect(await hear({ step: "ready", version: "0.2.0" }, count, soon)).toEqual({ go: false, making: 1 });
-    expect(shut).toEqual([false, true]);
-    expect(await updating()).toBe(false);
+    expect(doors).toEqual(["holding", "closed"]);
+    expect(await doorNow()).toBe("holding");
     expect(await hear({ step: "ready", version: "0.2.0" }, none, soon)).toEqual({ go: true, making: 0 });
-    expect(await updating()).toBe(true);
+    expect(await doorNow()).toBe("closed");
     await hear({ step: "done", version: "0.2.0" }, none);
-    expect(await updating()).toBe(false);
+    expect(await doorNow()).toBe("open");
     expect(await at()).toBe("done");
+  });
+
+  it("lets answers on their way arrive with the door shut, but not for longer than one can take", async () => {
+    await askForUpdate("0.2.0");
+    expect(await hear({ step: "ready", version: "0.2.0" }, being(0, 3), soon)).toEqual({ go: false, making: 3 });
+    expect(await doorNow()).toBe("closed");
+    const start = Date.now();
+    vi.useFakeTimers({ now: start, toFake: ["Date"] });
+    try {
+      for (let minute = 1; minute <= 5; minute++) {
+        vi.setSystemTime(start + minute * 50_000);
+        expect(await hear({ step: "ready", version: "0.2.0" }, being(0, 1), soon)).toEqual({ go: false, making: 1 });
+      }
+      vi.setSystemTime(start + 300_000);
+      expect((await hear({ step: "ready", version: "0.2.0" }, being(0, 1), soon)).go).toBe(false);
+      vi.setSystemTime(start + 345_000);
+      expect(await hear({ step: "ready", version: "0.2.0" }, being(0, 1), soon)).toEqual({ go: true, making: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets the line go by itself when the helper falls silent", async () => {
+    await askForUpdate("0.2.0");
+    await hear({ step: "ready", version: "0.2.0" }, being(1), soon);
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
+    try {
+      expect(await doorNow()).toBe("open");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("can be called off until it goes in", async () => {
@@ -70,7 +108,20 @@ describe("an update an owner asked for", () => {
     await askForUpdate("0.2.0");
     const calledOff = async () => void (await callOffUpdate());
     expect(await hear({ step: "ready", version: "0.2.0" }, none, calledOff)).toEqual({ cancelled: true });
-    expect(await updating()).toBe(false);
+    expect(await doorNow()).toBe("open");
+  });
+
+  it("is not installed when it is called off in the very last moment", async () => {
+    await askForUpdate("0.2.0");
+    let counted = 0;
+    const calledOffAsItCounts = async () => {
+      if ((counted += 1) === 2) await callOffUpdate();
+      return { long: 0, short: 0 };
+    };
+    expect(await hear({ step: "ready", version: "0.2.0" }, calledOffAsItCounts, soon)).toEqual({ cancelled: true });
+    expect(await doorNow()).toBe("open");
+    // Another version is another update.
+    expect(await hear({ step: "ready", version: "0.3.0" }, none, soon)).toEqual({ go: true, making: 0 });
   });
 
   it("says why it went back, and opens the door", async () => {
@@ -78,7 +129,7 @@ describe("an update an owner asked for", () => {
     await hear({ step: "ready", version: "0.2.0" }, none, soon);
     await hear({ step: "went_back", version: "0.2.0", why: "engine didn't start" }, none);
     expect(await lastUpdate()).toMatchObject({ state: "went_back", why: "engine didn't start" });
-    expect(await updating()).toBe(false);
+    expect(await doorNow()).toBe("open");
   });
 
   it("says so when the helper never starts it", async () => {
