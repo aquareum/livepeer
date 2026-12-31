@@ -16,8 +16,9 @@ const LETTERS: Record<string, readonly string[]> = {
   U: ["# #", "# #", "# #", "# #", "###"],
 };
 const SQUARE = 2;
-const LEFT = 6;
-const TOP = 4;
+/** The plate reaches 2px past the wordmark above and below, so the two read as one line. */
+const LEFT = 5;
+const TOP = 3;
 const HEIGHT = 5 * SQUARE + TOP * 2;
 
 /** A name as the squares it is lit in, from left to right and top to bottom. */
