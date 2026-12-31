@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { label, moment, span } from "../components/format";
 import { Amount, ConsolePage, Done, ModelName } from "../components/parts";
+import { DownloadButton } from "../components/download-button";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 
@@ -38,9 +39,9 @@ export function OwnJobsTable({ jobs }: { jobs: OwnJob[] }) {
   );
 }
 
-export function OwnJobsView({ jobs, sources }: { jobs: OwnJob[]; sources: ReadonlyArray<{ name: string; source: DataSource }> }) {
+export function OwnJobsView({ jobs, download, sources }: { jobs: OwnJob[]; /** Where all of them are as a spreadsheet. */ download: string; sources: ReadonlyArray<{ name: string; source: DataSource }> }) {
   return (
-    <ConsolePage title="Jobs" description="What you've run, newest first, and what each one cost." sources={sources}>
+    <ConsolePage title="Jobs" description="What you've run, newest first, and what each one cost." actions={jobs.length > 0 ? <DownloadButton href={download} what="your jobs" /> : null} sources={sources}>
       <OwnJobsTable jobs={jobs} />
     </ConsolePage>
   );

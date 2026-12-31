@@ -26,8 +26,8 @@ export function ownJob(job: ListedJob, cost: Pick<EngineJobCost, "status" | "fee
 }
 
 /** `GET /v1/jobs` with a person's own builder key, which lists that account's jobs and nobody else's. */
-export async function listOwnJobs(config: EngineConfig, limit: number): Promise<OwnJob[]> {
-  const response = await fetch(new URL(`/v1/jobs?limit=${limit}`, config.url), { headers: { Authorization: `Bearer ${config.token}` }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+export async function listOwnJobs(config: EngineConfig, limit: number, before?: string): Promise<OwnJob[]> {
+  const response = await fetch(new URL(`/v1/jobs?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`, config.url), { headers: { Authorization: `Bearer ${config.token}` }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
   if (!response.ok) throw new Error(`Engine answered ${response.status} for GET /v1/jobs`);
   const jobs = (await response.json()) as ListedJob[];
   const listed: OwnJob[] = [];

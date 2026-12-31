@@ -139,6 +139,8 @@ export { quoteCredits } from "./mock/store";
 export { deleteStoredMedia, listStoredMedia } from "./mock/library";
 export { agentModelsFrom, appModel, hasLanguageModel, runnerModel } from "./runner-model";
 export { EXTRACT_MAX_TOKENS, MEMORY_LIMITS, MemoryLimited, MemoryRefused, extractionMessages, isPrivate, keywordsOf, likeness, memoriesFrom, memoryWindow, packVector, parseDrafts, textsToEmbed, unpackVector } from "./memory";
+export { csvRows, csvStart, type CsvCell, type CsvColumn } from "./csv";
+export { JOBS_PAGE_MAX, jobPages } from "./job-pages";
 export { clockIn, dateIn, hereZone, isTimeZone, lastDays, momentIn, stepsOf } from "./calendar";
 export * from "./operator";
 export { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseFunds, readClearinghouseWallet, readEthPrice, type ArbitrumRpc, type ClearinghouseWallet } from "./operator/clearinghouse";
@@ -367,8 +369,8 @@ export interface ApiClient {
   getPurchase(id: string): Promise<Sourced<CreditPurchase | null>>;
   changePlan(planId: string | null): Promise<Sourced<Plan | null>>;
   getUsage(): Promise<Sourced<Usage>>;
-  /** The person's own jobs, newest first, with what each one cost. */
-  listJobs(limit?: number): Promise<Sourced<OwnJob[]>>;
+  /** The person's own jobs, newest first, with what each one cost. With `before`, those asked for before that moment. */
+  listJobs(limit?: number, before?: string): Promise<Sourced<OwnJob[]>>;
 
   listApiKeys(): Promise<Sourced<ApiKey[]>>;
   /** With no limits given, it may spend as much as its account has. */
@@ -540,7 +542,7 @@ const CARD_PACKS_USD = [10, 25, 50, 100];
 const NO_SALE = "The payment page didn't open, and nothing was charged. Try again.";
 
 /** The most of their own jobs a person is listed at once: each one's cost is a read of its own. */
-const OWN_JOBS_MAX = 100;
+export const OWN_JOBS_MAX = 100;
 /** How many recent jobs come with a person's usage. */
 const USAGE_ENTRIES = 25;
 const DEMO_USER = { id: "usr_demo_adam", name: "Jo Rivera" };
@@ -1463,11 +1465,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const [summary, entries] = await Promise.all([provider.usage.getUsageSummary(filter), provider.usage.listUsage({ ...filter, limit: USAGE_ENTRIES })]);
       return mock({ summary, entries });
     },
-    async listJobs(limit = 50) {
+    async listJobs(limit = 50, before) {
       const most = Math.min(Math.max(1, Math.floor(limit) || 1), OWN_JOBS_MAX);
-      if (resolveSource("listJobs", env) === "live" && !workspaceId && engine && options.builderKey) return { data: await listOwnJobs({ url: engine.url, token: options.builderKey }, most), source: "live" };
+      if (resolveSource("listJobs", env) === "live" && !workspaceId && engine && options.builderKey) return { data: await listOwnJobs({ url: engine.url, token: options.builderKey }, most, before), source: "live" };
       await latency(120, 260);
-      return mock(mockJobs(200).filter((job) => job.actor_id === accountId).slice(0, most).map((job) => ownJob(job, mockJobDetail(job.id).cost)));
+      return mock(mockJobs(200).filter((job) => job.actor_id === accountId && (!before || Date.parse(job.created_at) < Date.parse(before))).slice(0, most).map((job) => ownJob(job, mockJobDetail(job.id).cost)));
     },
 
     async listApiKeys() {
