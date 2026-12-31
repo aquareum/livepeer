@@ -38,7 +38,7 @@ describe("the studio an instance offers", () => {
 
   it("starts from a picture only once there is one, and leaves out what a model doesn't take", () => {
     const session = (app: string): Offering => ({ app, modes: ["persistent"] }) as unknown as Offering;
-    const T2V = "storyboard/fal-grok-imagine-lite-t2v";
+    const T2V = "storyboard/fal-kling-45-t2v";
     const I2V = "storyboard/fal-grok-imagine-lite-i2v";
     const EDIT = "storyboard/fal-kontext-edit";
     const listed = [offering("text-to-video"), ...[I2V, T2V, EDIT].map(session)];
@@ -114,17 +114,22 @@ describe("the studio an instance offers", () => {
     expect(onModel({ ...draft, resolution: null }, "storyboard/fal-kling-45-t2v").resolution).toBeNull();
   });
 
-  it("lists session endpoints first, Luma Ray leading as in chat, then the rest in the network's order", () => {
+  it("lists the best video model first, then the rest in the network's order", () => {
     const session = (app: string): Offering => ({ app, modes: ["persistent"] }) as unknown as Offering;
-    const listed = [offering("text-to-video"), ...["storyboard/fal-grok-imagine-lite-t2v", "storyboard/fal-grok-imagine-video-t2v", "storyboard/fal-ray-32-t2v", "storyboard/fal-wan-22-5b-t2v"].map(session)];
+    const best = ["kling-45", "seedance-26", "pixverse-v7", "minimax-h3", "ray-32", "grok-imagine-video", "veo", "wan-22-5b"].map((name) => `storyboard/fal-${name}-t2v`);
+    const listed = [offering("text-to-video"), ...best.toReversed().map(session)];
     const frames = MEDIUMS.video.modes.find((mode) => mode.value === "frames")!;
-    expect(offeringsFor(frames, listed).map((entry) => entry.app)).toEqual([
-      "storyboard/fal-ray-32-t2v",
-      "storyboard/fal-wan-22-5b-t2v",
-      "storyboard/fal-grok-imagine-video-t2v",
-      "storyboard/fal-grok-imagine-lite-t2v",
-      "text-to-video",
-    ]);
+    expect(offeringsFor(frames, listed).map((entry) => entry.app)).toEqual([...best, "text-to-video"]);
+    expect(describeStudio(listed)[0]?.modes[0]).toMatchObject({ app: "storyboard/fal-kling-45-t2v" });
+  });
+
+  it("leaves an outclassed model out while anything else does its work", () => {
+    const session = (app: string): Offering => ({ app, modes: ["persistent"] }) as unknown as Offering;
+    const [LITE, FROM_PICTURE, KLING] = ["storyboard/fal-grok-imagine-lite-t2v", "storyboard/fal-grok-imagine-lite-i2v", "storyboard/fal-kling-45-t2v"] as const;
+    const frames = MEDIUMS.video.modes.find((mode) => mode.value === "frames")!;
+    const listed = (...apps: string[]) => offeringsFor(frames, apps.map(session)).map(({ app }) => app);
+    expect(listed(LITE, FROM_PICTURE, KLING)).toEqual([KLING, FROM_PICTURE]);
+    expect(listed(LITE, FROM_PICTURE)).toEqual([LITE, FROM_PICTURE]);
   });
 
   it("drops a medium with every mode withdrawn", () => {

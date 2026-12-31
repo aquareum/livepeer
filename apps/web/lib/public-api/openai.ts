@@ -72,13 +72,20 @@ const names = (models: ReadonlyArray<FormatModel>): string => models.map(({ id }
 /** The same model in its other form: one from words and one from a picture are two names on the network. */
 const family = ({ id, name }: FormatModel): string => (isSessionApp(id) ? name : "");
 
-/** The model a request is for. With none named, the first this instance has for the work. */
+/**
+ * What makes a video when a request names no model. The studio starts on the best model, which costs several times as
+ * much and doesn't make every size, so an app that was written without naming one keeps the price and sizes it had.
+ */
+const UNNAMED_VIDEO = "storyboard/fal-grok-imagine-lite-t2v";
+
+/** The model a request is for. With none named, the usual one for the work, or else the first this instance has. */
 export function modelFor(id: unknown, kind: FormatModel["kind"], hasPicture: boolean, models: ReadonlyArray<FormatModel>): FormatModel {
   const able = models.filter((model) => model.kind === kind);
   const fits = able.filter((model) => (model.picture !== null) === hasPicture);
   const made = kind === "video" ? "video" : "pictures";
   if (id === undefined || id === null || id === "") {
-    if (fits[0]) return fits[0];
+    const usual = fits.find((model) => model.id === UNNAMED_VIDEO) ?? fits[0];
+    if (usual) return usual;
     throw new OpenAiRefusal(503, "not_available", `Nothing here makes ${made}${hasPicture ? " from a picture" : ""} right now.`, "model");
   }
   const found = models.find((model) => model.id === id);

@@ -82,6 +82,21 @@ describe("what a session is sent", () => {
     expect(shot("storyboard/fal-pixverse-transition", { duration_seconds: 2 })).toEqual({ model_id: "fal-ai/pixverse/c1/transition", ...words, first_image_url: "https://files.example/a.jpg", end_image_url: "https://files.example/b.jpg", duration: 2, resolution: "540p" });
   });
 
+  it("asks Kling, Muse Video 2 and HappyWan for a shot from words or from a picture, always naming its size", () => {
+    const shot = (app: string, change: Partial<GenerationRequest> = {}) => sessionRequest(app, { ...picture, kind: "video", app, ...change }, [{ role: "first_frame", url: "https://files.example/a.jpg" }]);
+    const { prompt } = picture;
+    expect(shot("storyboard/fal-muse-video-2-t2v", { duration_seconds: 7 })).toEqual({ model_id: "meta/muse-video-2/text-to-video", prompt, aspect_ratio: "16:9", duration: 7, resolution: "720p" });
+    // Seven seconds is the least that is sold, so it is the least that is made.
+    expect(shot("storyboard/fal-muse-video-2-t2v")).toMatchObject({ duration: 7 });
+    expect(sessionSettings("storyboard/fal-muse-video-2-t2v").seconds[0]).toBe(7);
+    expect(shot("storyboard/fal-happywan-t2v", { resolution: "720p" })).toEqual({ model_id: "alibaba/happy-wan/text-to-video", prompt, aspect_ratio: "16:9", duration: 5, resolution: "720p" });
+    // From a picture no shape is sent: the shot has the picture's.
+    expect(shot("storyboard/fal-kling-45-i2v", { resolution: "1080p" })).toEqual({ model_id: "kling/v4.5-preview/image-to-video", prompt, start_image_url: "https://files.example/a.jpg", duration: 5, resolution: "1080p" });
+    expect(shot("storyboard/fal-muse-video-2-i2v", { duration_seconds: 10 })).toEqual({ model_id: "meta/muse-video-2/image-to-video", prompt, image_url: "https://files.example/a.jpg", duration: 10, resolution: "720p" });
+    expect(shot("storyboard/fal-happywan-i2v")).toEqual({ model_id: "alibaba/happy-wan/image-to-video", prompt, start_image_url: "https://files.example/a.jpg", duration: 5, resolution: "480p" });
+    expect(sessionSettings("storyboard/fal-kling-45-i2v")).toMatchObject({ resolutions: ["480p", "1080p"], aspects: [] });
+  });
+
   it("asks Veo for a length it makes, and Seedance for its length in words", () => {
     const shot = (app: string, change: Partial<GenerationRequest> = {}) => sessionRequest(app, { ...picture, kind: "video", app, ...change });
     const VEO = "storyboard/fal-veo-t2v";

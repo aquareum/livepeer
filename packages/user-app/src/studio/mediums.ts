@@ -1,6 +1,6 @@
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium, StudioModeModel, StudioSlot } from "@livepeer/api-client/types";
-import { capabilityOf, clipRulesFor, isSessionApp, lengthsFor, resolutionsFor, shapesFor, studioRank, usualResolution } from "@livepeer/config/session-apps";
+import { capabilityOf, clipRulesFor, isOutclassed, isSessionApp, lengthsFor, resolutionsFor, shapesFor, studioRank, usualResolution } from "@livepeer/config/session-apps";
 import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, type LucideIcon } from "lucide-react";
 
 import { capabilityEntry } from "../lib/capability-menu";
@@ -372,13 +372,16 @@ export function inputsFrom(generation: Generation, slots: ReadonlyArray<SlotSpec
 /**
  * What a mode can run: single requests, and the session endpoints this app knows how to ask, each of which
  * stands in for a capability (`SESSION_APPS`). Session endpoints come first, in Create's order, so a new
- * draft starts on the first of them; the rest keep the network's order.
+ * draft starts on the first of them; the rest keep the network's order. An outclassed model is left out, unless
+ * it is all there is for its work.
  */
 export function offeringsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): Offering[] {
-  return offerings
+  const able = offerings
     .filter((offering) => (offering.modes.includes("single-shot") || isSessionApp(offering.app)) && mode.apps.test(capabilityOf(offering.app)))
     // A model that takes less than its capability doesn't fit a mode built on what it leaves out.
-    .filter((offering) => mode.slots.every((slot) => !slot.required || takes(offering.app, slot.role)))
+    .filter((offering) => mode.slots.every((slot) => !slot.required || takes(offering.app, slot.role)));
+  return able
+    .filter(({ app }) => !isOutclassed(app) || !able.some((other) => !isOutclassed(other.app) && capabilityOf(other.app) === capabilityOf(app)))
     .sort((a, b) => (studioRank(a.app) === studioRank(b.app) ? 0 : studioRank(a.app) < studioRank(b.app) ? -1 : 1));
 }
 

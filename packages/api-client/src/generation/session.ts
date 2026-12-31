@@ -39,6 +39,15 @@ const grokInput = (request: GenerationRequest): Record<string, unknown> => ({ ..
 /** A length in whole seconds, 5 when none is asked for, within what a model makes. */
 const secondsWithin = (request: GenerationRequest, shortest: number): number => Math.min(15, Math.max(shortest, Math.round(request.duration_seconds ?? 5)));
 
+/** What Kling 4.5 takes. It makes 480 or 1080 lines and nothing between. */
+const klingShot = (request: GenerationRequest): Record<string, unknown> => ({ prompt: request.prompt, duration: secondsWithin(request, 3), resolution: request.resolution === null || request.resolution === "480p" ? "480p" : "1080p" });
+
+/** What Muse Video 2 takes. It has one size. Its host makes 4 seconds, but the network sells it from 7, so nothing shorter is paid for and not made. */
+const museShot = (request: GenerationRequest): Record<string, unknown> => ({ prompt: request.prompt, duration: secondsWithin(request, 7), resolution: "720p" });
+
+/** What HappyWan takes. Left to itself it makes 1080 lines, so the size that was paid for is always named. */
+const happyWanShot = (request: GenerationRequest): Record<string, unknown> => ({ prompt: request.prompt, duration: secondsWithin(request, 2), resolution: request.resolution ?? "480p" });
+
 /** Each confirmed inside a paid session, with the input its host publishes for it. */
 export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
   "storyboard/fal-flux-schnell": {
@@ -67,8 +76,7 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
   // Each of these is told its size. With none named, the smallest size was paid for, so that is what is asked for.
   "storyboard/fal-kling-45-t2v": {
     model: "kling/v4.5-preview/text-to-video",
-    // It makes 480 or 1080 lines and nothing between.
-    input: (request) => ({ prompt: request.prompt, aspect_ratio: request.aspect, duration: secondsWithin(request, 3), resolution: request.resolution === null || request.resolution === "480p" ? "480p" : "1080p" }),
+    input: (request) => ({ ...klingShot(request), aspect_ratio: request.aspect }),
   },
   "storyboard/fal-pixverse-v7-t2v": {
     model: "pixverse/v7/text-to-video",
@@ -94,6 +102,12 @@ export const SESSION_MODELS: Readonly<Record<SessionApp, SessionModel>> = {
     // It takes no shape either: the shot has its first frame's.
     input: (request, handed) => ({ ...grokShot(request), image_url: handed("first_frame")[0] }),
   },
+  "storyboard/fal-muse-video-2-t2v": { model: "meta/muse-video-2/text-to-video", input: (request) => ({ ...museShot(request), aspect_ratio: request.aspect }) },
+  "storyboard/fal-happywan-t2v": { model: "alibaba/happy-wan/text-to-video", input: (request) => ({ ...happyWanShot(request), aspect_ratio: request.aspect }) },
+  // Left without a shape, each keeps the picture's.
+  "storyboard/fal-kling-45-i2v": { model: "kling/v4.5-preview/image-to-video", input: (request, handed) => ({ ...klingShot(request), start_image_url: handed("first_frame")[0] }) },
+  "storyboard/fal-muse-video-2-i2v": { model: "meta/muse-video-2/image-to-video", input: (request, handed) => ({ ...museShot(request), image_url: handed("first_frame")[0] }) },
+  "storyboard/fal-happywan-i2v": { model: "alibaba/happy-wan/image-to-video", input: (request, handed) => ({ ...happyWanShot(request), start_image_url: handed("first_frame")[0] }) },
   // No length or shape is asked of these two: what they make has its video's own. Their fields are as the network's
   // catalogue lists them (31 December 2026).
   "storyboard/fal-happywan-edit": {
