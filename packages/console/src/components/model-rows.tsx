@@ -111,12 +111,12 @@ function ModelRow({ entry: { model, items }, open, onToggle, defaultMarkup, netw
               const value = event.target.value ? Math.max(1, Number(event.target.value)) : null;
               if (value !== (markup ?? null)) save(model, { markup: value });
             }}
-            className="ml-auto h-8 w-[60px] rounded-full px-3 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none text-[13px] tabular-nums sm:w-[76px]"
+            className="ml-auto h-8 w-[60px] px-3 text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none text-[13px] tabular-nums sm:w-[76px]"
           />
         </td>
       )}
       <td className="pl-1 pr-4 text-right sm:pl-3">
-        <Switch checked={offered > 0} disabled={!allowed || !maySwitch} onCheckedChange={(enabled) => save(model, { enabled })} aria-label={`Offer ${model}`} />
+        <Switch quiet checked={offered > 0} disabled={!allowed || !maySwitch} onCheckedChange={(enabled) => save(model, { enabled })} aria-label={`Offer ${model}`} />
       </td>
     </tr>
   );

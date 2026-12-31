@@ -7,6 +7,7 @@ import { useState, type ComponentType } from "react";
 
 import { AlertRow, FindingSheet, useAnswer, type ConsoleAlert, type FindingAnswers } from "../components/alert-row";
 import { LinkSwitch } from "../components/link-switch";
+import { Nothing } from "../components/nothing";
 import { ConsolePage } from "../components/parts";
 import type { ConsoleLinkProps } from "../shell/console-shell";
 import { useReloadNotices } from "../shell/notices";
@@ -36,9 +37,9 @@ export function AlertsView({ alerts, showing, answers, Link }: AlertsViewProps) 
       </div>
       {answer.error && !reading ? <p role="alert" className="mb-3 text-[13px] text-destructive">{answer.error}</p> : null}
       {alerts.length === 0 ? (
-        <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
+        <Nothing>
           {showing === "open" ? "No open alerts. Nothing needs fixing." : "Nothing here yet. Alerts are kept for 90 days once they are over."}
-        </div>
+        </Nothing>
       ) : (
         <ul className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-card">
           {alerts.map((alert) => (

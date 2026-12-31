@@ -7,6 +7,7 @@ import { useState, type ComponentType, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { ago, count, day, label, moment, usd } from "../components/format";
+import { Nothing } from "../components/nothing";
 import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
 import { ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
 import { Table } from "../components/table";
@@ -49,12 +50,12 @@ export function WorkspacesView({ workspaces, supported, Link, sources }: Workspa
         />
       ) : (
         // Not a caption under the description: with nothing else on the page it has to read as the page's own empty state.
-        <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
+        <Nothing ahead>
           <p className="font-medium text-foreground">No workspaces</p>
           <p className="mx-auto mt-1 max-w-[52ch]">
             The connected payment provider has no shared accounts, so every budget belongs to one person. Find them on <Link href="/console/customers" className={LINK}>Users</Link>.
           </p>
-        </div>
+        </Nothing>
       )}
     </ConsolePage>
   );

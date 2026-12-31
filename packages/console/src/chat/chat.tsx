@@ -3,7 +3,7 @@
 import type { AgentMessage, ChangeOffer, ConversationSummary, Found, FoundLine, FoundRow, Offer, UpdateOffer } from "@livepeer/api-client/types";
 import { makes } from "@livepeer/api-client/makes";
 import { PROPOSALS } from "@livepeer/api-client/proposals";
-import { Button, EASE_OUT_EXPO, LAYOUT_SPRING, MakesIcon, Popover, PopoverContent, PopoverTrigger, cn, useCopied } from "@livepeer/ui";
+import { BoxCreature, Button, Creature, EASE_OUT_EXPO, LAYOUT_SPRING, MakesIcon, Popover, PopoverContent, PopoverTrigger, cn, useCopied, useHouseBrand } from "@livepeer/ui";
 import { ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpRight, Check, ChevronDown, Clapperboard, Copy, Download, ExternalLink, HeartPulse, History, Maximize2, ReceiptText, SquarePen, Trash2, TriangleAlert, Activity, Wallet, X, type LucideIcon } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -41,13 +41,16 @@ const RISE = { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, tr
 
 /** Nine squares thinking it over. */
 function Thinking({ children }: { children: string }) {
+  const house = useHouseBrand();
   return (
     <p data-thinking className="flex min-h-7 items-center gap-2.5 text-[13px] text-muted-foreground">
-      <span aria-hidden className="grid shrink-0 grid-cols-3 gap-[2px]">
-        {Array.from({ length: 9 }, (_, index) => (
-          <span key={index} className="size-[4px] rounded-[1px] bg-foreground opacity-20 animate-[square-think_1.3s_ease-in-out_infinite]" style={{ animationDelay: `${((index % 3) + Math.floor(index / 3)) * 110}ms` }} />
-        ))}
-      </span>
+      {house ? <Creature mood="read" className="-mt-1.5 text-foreground/70" /> : (
+        <span aria-hidden className="grid shrink-0 grid-cols-3 gap-[2px]">
+          {Array.from({ length: 9 }, (_, index) => (
+            <span key={index} className="size-[4px] rounded-[1px] bg-foreground opacity-20 animate-[square-think_1.3s_ease-in-out_infinite]" style={{ animationDelay: `${((index % 3) + Math.floor(index / 3)) * 110}ms` }} />
+          ))}
+        </span>
+      )}
       <span className="grid">
         <AnimatePresence initial={false}>
           <motion.span key={children} initial={{ opacity: 0, y: 7, filter: "blur(3px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -7, filter: "blur(3px)" }} transition={{ duration: 0.3, ease: EASE_OUT_EXPO }} className="col-start-1 row-start-1">{children}</motion.span>
@@ -272,6 +275,7 @@ function UpdateCard({ update: { title, effect, href, command, version } }: { upd
 }
 
 function Answer({ message, last, chat, onChange }: { message: AgentMessage; last: boolean; chat: ChatState; onChange: () => void }) {
+  const house = useHouseBrand();
   // Only an answer that was waited for comes in with any motion.
   const arriving = useRef(message.state === "working").current;
   const read = message.steps.filter((step) => step.kind === "tool" && step.app === null && step.state === "done");
@@ -287,7 +291,7 @@ function Answer({ message, last, chat, onChange }: { message: AgentMessage; last
       {message.state === "working" ? (
         <Thinking>{running && running.kind === "tool" ? running.title : "Thinking"}</Thinking>
       ) : read.length > 0 ? (
-        <div>{read.map((step) => <Read key={step.id} title={step.title} detail={step.detail} />)}</div>
+        <div className="flex items-start gap-2.5">{last && house ? <Creature mood={arriving ? "ready" : "rest"} className="mt-0.5 text-foreground/70" /> : null}<div>{read.map((step) => <Read key={step.id} title={step.title} detail={step.detail} />)}</div></div>
       ) : null}
       {message.change ? (
         <ChangeCard id={message.id} change={message.change} open={last} chat={chat} />
@@ -322,7 +326,7 @@ function Answer({ message, last, chat, onChange }: { message: AgentMessage; last
 
 function Said({ children }: { children: ReactNode }) {
   return (
-    <motion.p {...RISE} className="ml-auto mt-3 max-w-[82%] whitespace-pre-wrap rounded-[20px] rounded-br-[6px] bg-secondary px-4 py-2.5 text-[15px] leading-[22px] text-secondary-foreground [overflow-wrap:anywhere]">
+    <motion.p {...RISE} className="ml-auto mt-3 max-w-[82%] whitespace-pre-wrap rounded-[16px] rounded-br-[4px] bg-secondary px-4 py-2.5 text-[15px] leading-[22px] text-secondary-foreground [overflow-wrap:anywhere]">
       {children}
     </motion.p>
   );
@@ -404,7 +408,8 @@ function Earlier({ chat }: { chat: ChatState }) {
   );
 }
 
-function Composer({ chat, say, words, setWords, field, hint }: { chat: ChatState; say: (words: string) => void; words: string; setWords: (words: string) => void; field: React.RefObject<HTMLTextAreaElement | null>; hint: string }) {
+function Composer({ waiting, chat, say, words, setWords, field, hint }: { waiting: boolean; chat: ChatState; say: (words: string) => void; words: string; setWords: (words: string) => void; field: React.RefObject<HTMLTextAreaElement | null>; hint: string }) {
+  const house = useHouseBrand();
   const ready = words.trim() !== "" && !chat.busy;
   const [sent, setSent] = useState(0);
   const submit = () => {
@@ -419,8 +424,9 @@ function Composer({ chat, say, words, setWords, field, hint }: { chat: ChatState
         event.preventDefault();
         submit();
       }}
-      className="flex items-end gap-1.5 rounded-[28px] border border-hairline bg-card p-2 shadow-float transition-colors focus-within:border-input"
+      className="relative flex items-end gap-1.5 rounded-card border border-hairline bg-card p-2 shadow-float transition-colors focus-within:border-input"
     >
+      {waiting && house ? <BoxCreature letters={words.length} /> : null}
       <div className="min-w-0 flex-1">
         {/* As tall as what is written in it. A field under 16px would make a phone zoom in. */}
         <textarea
@@ -439,7 +445,7 @@ function Composer({ chat, say, words, setWords, field, hint }: { chat: ChatState
           className="block max-h-[140px] min-h-10 w-full resize-none bg-transparent px-3 py-2 text-[16px] leading-6 text-foreground outline-none [field-sizing:content] placeholder:text-subtle-foreground"
         />
       </div>
-      <button type="submit" aria-label="Send" disabled={!ready} className="relative inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-primary-foreground outline-none transition-[background-color,color,transform] duration-200 enabled:active:scale-[0.92] focus-visible:ring-1 focus-visible:ring-ring disabled:bg-hover disabled:text-subtle-foreground">
+      <button type="submit" aria-label="Send" disabled={!ready} className="relative inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-tool bg-primary text-primary-foreground outline-none transition-[background-color,color,transform] duration-200 enabled:active:scale-[0.92] focus-visible:ring-1 focus-visible:ring-ring disabled:bg-hover disabled:text-subtle-foreground">
         {/* The arrow leaves with what was written, and the next one comes up behind it. */}
         <AnimatePresence initial={false}>
           <motion.span key={sent} initial={{ y: 30 }} animate={{ y: 0 }} exit={{ y: -30 }} transition={{ duration: 0.42, ease: EASE_OUT_EXPO }} className="absolute"><ArrowUp aria-hidden className="size-[18px]" /></motion.span>
@@ -493,8 +499,9 @@ export function Chat({ beside = false }: { beside?: boolean }) {
   };
   const about = (idea: Idea) => ({ onClick: () => start(idea.ask), onPointerEnter: (event: React.PointerEvent) => event.pointerType === "mouse" && setOver(idea), onPointerLeave: () => setOver(null), onFocus: () => setOver(idea), onBlur: () => setOver(null) });
   const pays = <p className="text-[12px] text-subtle-foreground">Answers are paid from Funding.</p>;
+  const house = useHouseBrand();
   const list = (
-    <ul className="mb-3">
+    <ul className={house ? "mb-8" : "mb-3"}>
       {ideas.map((idea) => (
         <li key={idea.ask}>
           <button type="button" {...about(idea)} className={cn("flex min-h-11 w-full items-center gap-3.5 rounded-[14px] px-2 text-left text-muted-foreground outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring", beside ? "text-[14px]" : "text-[15px]")}>
@@ -521,8 +528,8 @@ export function Chat({ beside = false }: { beside?: boolean }) {
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex h-full min-h-0 flex-col">
-        <header className={cn("flex shrink-0 items-center gap-1", beside ? "h-[60px] pl-5 pr-3" : "h-[68px] px-4 md:px-6")}>
-          <Name className={cn("mr-auto min-w-0 truncate font-semibold tracking-[-0.01em]", beside ? "text-[15px] leading-6" : "text-[20px] leading-7")}>{chat.conversation?.title ?? "Chat"}</Name>
+        <header className={cn("flex h-[60px] shrink-0 items-center justify-end gap-1", beside ? "pl-5 pr-3" : "px-4 md:px-6")}>
+          <Name className={cn("mr-auto min-w-0 truncate text-[15px] font-semibold leading-6 tracking-[-0.01em]", empty && !beside && "sr-only")}>{chat.conversation?.title ?? "Chat"}</Name>
           <Earlier chat={chat} />
           {empty ? null : (
             <button type="button" onClick={() => { chat.fresh(); field.current?.focus(); }} aria-label="New chat" title="New chat" className={ROUND}><SquarePen aria-hidden /></button>
@@ -541,7 +548,7 @@ export function Chat({ beside = false }: { beside?: boolean }) {
               <Skyline week={week} lit={lit} className={cn("max-h-[190px] min-h-[72px] flex-1", beside ? "mx-2" : "md:hidden")} />
               <SkylineKey week={week} lit={lit} className={cn("mb-5 mt-3 min-h-9 px-2 [&>div>span:first-child]:w-full", !beside && "md:hidden")} />
               <div className={cn("mx-auto w-full max-w-[720px]", !beside && "md:text-center")}>
-                <motion.p initial={{ opacity: 0, y: 10, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.5, ease: EASE_OUT_EXPO }} className={cn("font-semibold tracking-[-0.022em]", beside ? "px-2 text-[22px] leading-[30px]" : "text-[36px] leading-[44px] max-md:px-2 max-md:text-[28px] max-md:leading-9")}>What do you need?</motion.p>
+                <motion.p initial={{ opacity: 0, y: 10, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.5, ease: EASE_OUT_EXPO }} className={cn(house ? "font-pixel font-medium tracking-[-0.045em]" : "font-semibold tracking-[-0.022em]", beside ? "px-2 text-[26px] leading-[30px]" : "text-[44px] leading-[48px] max-md:px-2 max-md:text-[34px] max-md:leading-9")}>What do you need?</motion.p>
                 <p className={cn("min-h-6 text-muted-foreground transition-opacity duration-500", week ? "opacity-100" : "opacity-0", beside ? "mb-2 px-2 text-[13px] leading-6" : "mt-1 text-[15px] leading-6 max-md:mb-2 max-md:px-2 md:mb-7")}>{week ? todayWords(week) : null}</p>
                 <div className={cn(!beside && "md:hidden")}>{list}</div>
               </div>
@@ -571,7 +578,7 @@ export function Chat({ beside = false }: { beside?: boolean }) {
           <motion.div layout="position" transition={{ layout: LAYOUT_SPRING }} className={cn("relative z-10 shrink-0", beside ? "px-3 pb-3" : "px-4 md:px-6", !beside && (empty ? "pb-0" : "pb-4 md:pb-5"))}>
             <div className="mx-auto w-full max-w-[720px]">
               {chat.error ? <p role="alert" className="mb-2 px-3 text-[13px] text-destructive">{chat.error}</p> : null}
-              <Composer chat={chat} say={say} words={words} setWords={setWords} field={field} hint={empty ? HINT : "Ask a follow-up"} />
+              <Composer waiting={empty} chat={chat} say={say} words={words} setWords={setWords} field={field} hint={empty ? HINT : "Ask a follow-up"} />
               {empty && beside ? <div className="px-3 pt-3">{pays}</div> : null}
             </div>
           </motion.div>

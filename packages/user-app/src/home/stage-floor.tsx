@@ -1,18 +1,8 @@
 "use client";
 
-import { cn } from "@livepeer/ui";
+import { cn, DOT, PITCH, reducedMotion, scatter } from "@livepeer/ui";
 import { useEffect, useRef } from "react";
 
-/** The website's fine dots: squares of 2 pixels, 8 apart. */
-export const DOT = 2;
-export const PITCH = 8;
-
-export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** The same number between 0 and 1 for the same place every time. */
-export function scatter(column: number, row: number): number {
-  const n = Math.sin(column * 12.9898 + row * 78.233) * 43758.5453;
-  return n - Math.floor(n);
-}
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
 /** A dot of the floor where it is on the screen, and how bright. */

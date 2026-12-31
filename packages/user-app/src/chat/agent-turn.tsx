@@ -1,16 +1,14 @@
 "use client";
 
 import type { AgentMessage, AgentStep, AppModel, Generation, VideoMoment } from "@livepeer/api-client/types";
-import { EASE_OUT_EXPO, cn } from "@livepeer/ui";
+import { cn, Creature, EASE_OUT_EXPO, READY_MS, useHouseBrand } from "@livepeer/ui";
 import { Check, ChevronDown, Clapperboard, Eye, Flag, ListTree, NotebookPen, Share, Wrench } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ThinkingOrb } from "thinking-orbs";
 
 import { CopyButton } from "../developers/code-block";
-import { Creature, useHouseBrand } from "../creature/creature";
 import { LONG_SECONDS, doingNow, doneWith } from "../creature/doing";
-import { READY_MS } from "../creature/drawing";
 import { agentOrbState } from "../lib/agent-orb";
 import { workLabel } from "../lib/capability-menu";
 import { REPLY_REPORT_TITLE, ReplyReportSheet, type ReplyToReport, type ResultReporting } from "../reporting/result-report";

@@ -1,7 +1,8 @@
 "use client";
 
 import type { AccountList, ConversationSummary, Generation, InstanceDescription, Me } from "@livepeer/api-client/types";
-import { AppShell, BackdropProvider, HouseBrandProvider, ReadyNotice, ShotsProvider, SignInDoorProvider, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
+import { AppShell, BackdropProvider, ReadyNotice, ShotsProvider, SignInDoorProvider, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
+import { HouseBrandProvider } from "@livepeer/ui";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";

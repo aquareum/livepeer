@@ -2,6 +2,7 @@ import type { Sorting, SortValue } from "@livepeer/ui";
 import type { ReactNode } from "react";
 
 import { SortableTable } from "./sortable-table";
+import { Nothing } from "./nothing";
 
 export interface Column<T> {
   key: string;
@@ -24,6 +25,8 @@ export interface TableProps<T> {
   rowKey: (row: T) => string;
   caption: string;
   empty: ReactNode;
+  /** Nothing is what someone wants to see here. */
+  calm?: boolean;
   /** The order the rows come in, where it is one of the columns'. */
   sorted?: Sorting;
   /** How many of the rows to show, once they are in order. All of them unless said. */
@@ -34,9 +37,9 @@ export interface TableProps<T> {
  * The console's table: dense, hairline-divided, set into a card. Same tokens as the user app. The cells are drawn here, since a
  * page on the server can't hand a function to the browser, and `SortableTable` puts them in order.
  */
-export function Table<T>({ columns, rows, rowKey, caption, empty, sorted, first }: TableProps<T>) {
+export function Table<T>({ columns, rows, rowKey, caption, empty, calm = false, sorted, first }: TableProps<T>) {
   if (rows.length === 0) {
-    return <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">{empty}</div>;
+    return <Nothing ahead={!calm}>{empty}</Nothing>;
   }
   return (
     <SortableTable

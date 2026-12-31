@@ -12,6 +12,7 @@ import { label, span, usd } from "../components/format";
 import { JobOpened, ON_OPEN_ROW, type DetailState } from "../components/job-detail";
 import { ALL_JOBS, JOB_STATUSES, jobsNarrowed, type JobStatusChosen, type JobsFilter } from "../components/jobs";
 import { Filters, ShowMore } from "../components/list-parts";
+import { Nothing } from "../components/nothing";
 import { Amount, ConsolePage, GapNote, JobStatus, ModelName } from "../components/parts";
 import { SearchField } from "../components/search-field";
 import { TimeMenu } from "../components/time-menu";
@@ -193,14 +194,14 @@ export function JobsView({ jobs: listed, filter, onFilter, waiting, people, mode
         </GapNote>
       ) : null}
       {jobs.length === 0 ? (
-        <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
+        <Nothing ahead={!narrowed}>
           {narrowed ? (
             <>
               <p>No jobs match.</p>
               <button type="button" onClick={() => onFilter(ALL_JOBS)} className="mt-2 text-[13px] font-medium text-foreground underline underline-offset-4">Show all jobs</button>
             </>
           ) : "No jobs yet. They appear here as they run."}
-        </div>
+        </Nothing>
       ) : (
         <div aria-busy={waiting} className={cn("space-y-4 text-[13px] leading-[18px] transition-opacity duration-200", waiting && "opacity-60")}>
           {byDay(jobs, (job) => dayOf(job.created_at)).map(([day, those], index) => (

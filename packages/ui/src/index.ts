@@ -42,4 +42,8 @@ export { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark } f
 export { SlackMark, TeamsMark } from "./components/service-marks";
 export { tabIcons, type TabIcons } from "./lib/tab-icon";
 export { SIDEBAR } from "./lib/sidebar";
+export { BoxCreature, Creature, CreatureMark, HouseBrandProvider, useHouseBrand } from "./components/creature";
+export { READY_MS, smooth, type Mood } from "./lib/creature-drawing";
+export { FrameDots } from "./components/frame-dots";
+export { DOT, PITCH, reducedMotion, scatter } from "./lib/dots";
 export { Welcome, type WelcomeProps } from "./components/welcome";

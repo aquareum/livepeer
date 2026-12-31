@@ -7,7 +7,6 @@ export { balanceOf } from "./shell/money";
 export { CreditsProvider, useCredits } from "./shell/credits";
 export { DataSourceBadge, type DataSourceBadgeProps } from "./shell/data-source-badge";
 export { HomeScreen, type HomeScreenProps } from "./home/home-screen";
-export { HouseBrandProvider } from "./creature/creature";
 export { OPENING_LINE } from "./home/home-words";
 export { BackdropProvider, HomeBackdrop } from "./home/home-backdrop";
 export { messageFrom, type ComposerValue } from "./home/composer";
@@ -69,4 +68,3 @@ export { WorkspaceSettings, type WorkspaceSettingsProps } from "./workspace/work
 export { JoinWorkspace, type JoinWorkspaceProps } from "./workspace/join";
 export type { Outcome } from "./workspace/shared";
 export { CharactersLoading, CreateLoading, HomeLoading, LibraryLoading } from "./shell/page-loading";
-export { FrameDots } from "./home/frame-dots";

@@ -37,7 +37,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn("inline-flex items-center gap-0.5 rounded-full bg-muted p-1 studio:bg-transparent studio:p-0", className)}
+      className={cn("inline-flex items-center gap-0.5 rounded-full", className)}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -54,14 +54,14 @@ export function Segmented<T extends string>({
               "relative inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium transition-colors duration-200 [&_svg]:size-4",
               size === "md" ? "h-9 px-3.5 text-body" : "h-7 px-3 text-caption",
               iconOnly && (size === "md" ? "w-10 px-0" : "w-8 px-0"),
-              selected ? "text-primary-foreground studio:text-foreground" : "text-muted-foreground hover:text-foreground",
+              selected ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {selected ? (
               <motion.span
                 layoutId={`${id}-thumb`}
                 transition={LAYOUT_SPRING}
-                className="absolute inset-0 rounded-full bg-primary studio:bg-active"
+                className="absolute inset-0 rounded-full bg-active"
               />
             ) : null}
             <span className="relative z-10 inline-flex items-center gap-1.5">

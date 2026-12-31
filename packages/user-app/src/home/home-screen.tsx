@@ -1,14 +1,13 @@
 "use client";
 
 import type { AgentModel, Character, CharacterCast, MediaItem, Offering, PromptStarter } from "@livepeer/api-client/types";
-import { Chip, cn } from "@livepeer/ui";
+import { BoxCreature, Chip, cn, useHouseBrand } from "@livepeer/ui";
 import { Film, ImagePlay, Radio, ScanSearch, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Composer, type ComposerValue } from "./composer";
 import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "./composer-defaults";
 import { OpeningChat, type OpenedFrom } from "../chat/opening-chat";
-import { BoxCreature, useHouseBrand } from "../creature/creature";
 import { HomeBackdrop } from "./home-backdrop";
 import { HomeWords } from "./home-words";
 import { PickUp } from "./pick-up";

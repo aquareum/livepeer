@@ -1,11 +1,10 @@
 "use client";
 
 import type { Character } from "@livepeer/api-client/types";
-import { Button, EmptyState, Input, Page } from "@livepeer/ui";
+import { Button, EmptyState, FrameDots, Input, Page } from "@livepeer/ui";
 import { Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { FrameDots } from "../home/frame-dots";
 import { useLink } from "../shell/link";
 import { CHARACTERS_HEAD } from "../shell/page-heads";
 import { CharacterCard } from "./character-card";

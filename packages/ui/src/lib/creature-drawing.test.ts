@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PRESSED_MS, READY_MS, boxPose, creaturePath, poseAt, stillPose, type Mood } from "./drawing";
+import { PRESSED_MS, READY_MS, boxPose, creaturePath, poseAt, stillPose, type Mood } from "./creature-drawing";
 
 const MOODS: Mood[] = ["rest", "read", "wait", "make", "long", "check", "ask", "ready", "fail"];
 

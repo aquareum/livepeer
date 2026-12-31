@@ -1,9 +1,9 @@
 "use client";
 
+import { DOT, PITCH, reducedMotion, scatter, smooth } from "@livepeer/ui";
 import { useEffect, useRef } from "react";
 
-import { smooth } from "../creature/drawing";
-import { DOT, PITCH, reducedMotion, scatter, takeFloor, type FloorDot } from "../home/stage-floor";
+import { takeFloor, type FloorDot } from "../home/stage-floor";
 
 /** How long a dot takes from the floor to the frame, and how long a picture takes to come out of them. */
 const FLIGHT_MS = 820;

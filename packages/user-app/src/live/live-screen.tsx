@@ -1,13 +1,12 @@
 "use client";
 
 import type { LiveDestination, LiveDestinationInput, LiveHealth, LiveLook, LiveSession, LiveSessionInput, Offering } from "@livepeer/api-client/types";
-import { Badge, Button, Card, Chip, EASE_OUT_EXPO, Field, Input, Segmented, Sheet, Switch, cn, useTheme } from "@livepeer/ui";
+import { Badge, Button, Card, Chip, cn, EASE_OUT_EXPO, Field, FrameDots, Input, Segmented, Sheet, Switch, useTheme } from "@livepeer/ui";
 import { Camera, CircleDot, Monitor, Plus, Radio, Trash2 } from "lucide-react";
 import { Liveline } from "liveline";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
-import { FrameDots } from "../home/frame-dots";
 import { MockArtwork } from "../media/mock-artwork";
 
 export interface LiveScreenProps {

@@ -65,12 +65,12 @@ export function JoinTeam({ brand, instance, invitation, viewer, current, fresh, 
         </div>
         {!waiting ? (
           <>
-            <h1 className="mt-6 text-title font-semibold tracking-[-0.01em]">{GONE[invitation.state as keyof typeof GONE]}</h1>
+            <h1 className="mt-6 page-title text-balance">{GONE[invitation.state as keyof typeof GONE]}</h1>
             <p className="mt-2 text-body text-muted-foreground">Ask whoever invited you to {instance} for a new link.</p>
           </>
         ) : (
           <>
-            <h1 className="mt-6 text-title font-semibold tracking-[-0.01em]">Join the team at {instance}</h1>
+            <h1 className="mt-6 page-title text-balance">Join the team at {instance}</h1>
             <p className="mt-2 text-body text-muted-foreground">
               {waiting.invitedBy ? `${waiting.invitedBy} invited you` : "You've been invited"} to help run {instance} as {a(waiting.role)}.
             </p>

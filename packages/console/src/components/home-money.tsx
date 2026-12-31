@@ -96,12 +96,12 @@ export function HomeMoney({ first, firstRange, range, onRange, hrefOf, read, sel
     // Pressing the one that is shown reads it again if it couldn't be read, or has grown old.
     if (to === range) void ask(to);
   };
-  const ranges = <RangeSwitch bare value={range} hrefOf={hrefOf} onChoose={choose} waiting={!here} />;
+  const ranges = <RangeSwitch value={range} hrefOf={hrefOf} onChoose={choose} waiting={!here} />;
   const money = here ? held[range] : held[last];
   if (money === undefined) return <MoneyCardLoading name={selling ? "Margin, revenue and network cost" : "Spent"} figures={selling ? 3 : 1} ranges={ranges} />;
   if (money === null) {
     return (
-      <div className="flex min-h-[376px] flex-col items-center justify-center gap-3 rounded-card border border-dashed border-input px-6 text-center text-[13px] text-muted-foreground">
+      <div className="flex min-h-[376px] flex-col items-center justify-center gap-3 rounded-card border border-hairline bg-card px-6 text-center text-[13px] text-muted-foreground">
         These figures couldn’t be read from the engine. Try again in a moment.
         {ranges}
       </div>

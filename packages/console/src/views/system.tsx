@@ -1,6 +1,7 @@
 import type { DataSource, EngineHealth, GenerationTally, InstanceUpdates, OperatorAuditEntry } from "@livepeer/api-client";
 
 import { ago, count, size } from "../components/format";
+import { Nothing } from "../components/nothing";
 import { ConsolePage, Panel, Queue, Status } from "../components/parts";
 import { Table } from "../components/table";
 import { When } from "../components/when";
@@ -93,7 +94,7 @@ export function SystemView({ health, healthError, tally, provider, updates, vers
             ))}
           </dl>
         ) : (
-          <div className="rounded-card border border-dashed border-input px-6 py-8 text-center text-[13px] text-muted-foreground">These counts couldn’t be read from the instance’s database. Reload to try again.</div>
+          <Nothing>These counts couldn’t be read from the instance’s database. Reload to try again.</Nothing>
         )}
       </Panel>
 

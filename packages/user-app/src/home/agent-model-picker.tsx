@@ -1,9 +1,9 @@
 "use client";
 
 import type { AgentModel } from "@livepeer/api-client/types";
+import { CreatureMark, useHouseBrand } from "@livepeer/ui";
 import { useEffect, useMemo } from "react";
 
-import { CreatureMark, useHouseBrand } from "../creature/creature";
 import { agentModelEntries } from "../lib/capability-menu";
 import { MenuPicker } from "./offering-picker";
 

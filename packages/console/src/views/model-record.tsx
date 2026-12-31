@@ -1,6 +1,7 @@
 import type { ModelRecord } from "@livepeer/api-client";
 
 import { count, span } from "../components/format";
+import { Nothing } from "../components/nothing";
 import { OPERATOR, PERFORMANCE } from "../components/operator-columns";
 import { Panel, Stat } from "../components/parts";
 import { Table } from "../components/table";
@@ -11,7 +12,7 @@ export function ModelRecordView({ record }: { record: ModelRecord }) {
   return (
     <Panel title="On this instance" description={through === 0 ? "Fills in once this instance has run some jobs." : `From this instance’s latest ${through === 1 ? "job" : `${count(through)} jobs`}, whichever model they ran.`}>
       {jobs === 0 ? (
-        <div className="rounded-card border border-dashed border-input px-6 py-10 text-center text-[13px] text-muted-foreground">{through === 0 ? "No jobs yet." : "None of them ran this model."}</div>
+        <Nothing ahead>{through === 0 ? "No jobs yet." : "None of them ran this model."}</Nothing>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-3 gap-3">
