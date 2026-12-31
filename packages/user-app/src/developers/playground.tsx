@@ -124,7 +124,7 @@ export function Playground({ models, initial, madeBefore, origin, api, quote, jo
             words={words}
           />
         </Card>
-        <div ref={half} className="relative min-w-0 scroll-my-4">
+        <div ref={half} className="relative min-w-0 scroll-my-4 md:scroll-mt-[calc(var(--page-bar)+16px)]">
           <AnimatePresence>{answer && "generation" in answer ? <Glow key={answer.generation.id} footage={answer.generation} first={answer.first} /> : null}</AnimatePresence>
           <Card className="relative flex h-full flex-col p-3.5 sm:p-[18px]">
             <Stage

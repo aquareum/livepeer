@@ -32,7 +32,7 @@ export function CharactersScreen({ mine, publicCharacters, full }: CharactersScr
         full ? (
           <p className="max-w-[32ch] text-caption text-muted-foreground">You have {full} characters, the most an account can have. Delete one to make another.</p>
         ) : (
-          <Button asChild variant="primary">
+          <Button asChild variant="primary" className="md:h-8 md:px-3 md:text-caption">
             <Link href="/studio/characters/new"><Plus />New character</Link>
           </Button>
         )
@@ -51,7 +51,7 @@ export function CharactersScreen({ mine, publicCharacters, full }: CharactersScr
             </div>
           </div>
         ) : (
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {mine.map((character) => (
               <li key={character.slug}><CharacterCard character={character} /></li>
             ))}
@@ -72,7 +72,7 @@ export function CharactersScreen({ mine, publicCharacters, full }: CharactersScr
         ) : shown.length === 0 ? (
           <EmptyState icon={Search} title="No one by that description" body="Try a role or a subject, like “editor” or “lighting”." />
         ) : (
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {shown.map((character) => (
               <li key={character.slug}><CharacterCard character={character} /></li>
             ))}

@@ -145,7 +145,7 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
           />
         )
       ) : (
-        <ul className={cn("columns-2 gap-3 transition-opacity duration-200 md:columns-3 xl:columns-4 [&>li]:mb-3", loading && "opacity-60")}>
+        <ul className={cn("columns-2 gap-3 transition-opacity duration-200 md:columns-3 xl:columns-4 2xl:columns-5 [&>li]:mb-3", loading && "opacity-60")}>
           {items.map((item) => {
             const Icon = KIND_ICON[item.kind];
             return (

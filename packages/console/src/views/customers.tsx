@@ -171,7 +171,7 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
   return (
     <ConsolePage
       title={nameOf(customer)}
-      description={customer.email ?? customer.external_id}
+      detail={customer.email ?? customer.external_id}
       sources={sources}
       note={NOTE}
       actions={

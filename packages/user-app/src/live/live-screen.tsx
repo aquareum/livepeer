@@ -162,7 +162,7 @@ export function LiveScreen(props: LiveScreenProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {props.header}
-      <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-5 px-4 pb-8 md:px-6">
+      <div className="flex w-full max-w-[1440px] flex-col gap-5 px-4 pb-8 md:px-6">
         <p role="status" className="rounded-field bg-muted px-3.5 py-2.5 text-caption text-muted-foreground">
           Live sessions aren't connected to the network yet. Your camera preview is real; the output, stream health and destinations are simulated so you can try the controls.
         </p>

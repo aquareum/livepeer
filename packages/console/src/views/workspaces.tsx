@@ -119,7 +119,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
   return (
     <ConsolePage
       title={workspace.name}
-      description={`Owned by ${workspace.owner_name} · opened ${day(workspace.created_at)}`}
+      detail={`Owned by ${workspace.owner_name} · opened ${day(workspace.created_at)}`}
       sources={sources}
       actions={
         <>

@@ -42,9 +42,9 @@ export function DownloadButton({ href, what, label }: { href: string; /** What i
     <Popover open={state === "failed"} onOpenChange={(open) => !open && setState("ready")}>
       <Tooltip content={`Download ${what} as a spreadsheet`}>
         <PopoverAnchor asChild>
-          <Button size="sm" aria-disabled={busy} aria-label={`Download ${what} as a spreadsheet`} className={label ? undefined : "max-md:w-8 max-md:px-0"} onClick={() => void save()}>
+          <Button size="sm" aria-disabled={busy} aria-label={`Download ${what} as a spreadsheet`} className={label ? undefined : "max-lg:w-8 max-lg:px-0"} onClick={() => void save()}>
             <Icon aria-hidden className={busy ? "animate-spin motion-reduce:animate-none" : undefined} strokeWidth={1.75} />
-            <span className={label ? undefined : "max-md:hidden"}>{label ?? "Download"}</span>
+            <span className={label ? undefined : "max-lg:hidden"}>{label ?? "Download"}</span>
           </Button>
         </PopoverAnchor>
       </Tooltip>

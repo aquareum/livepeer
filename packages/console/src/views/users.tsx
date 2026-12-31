@@ -160,7 +160,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
   return (
     <ConsolePage
       title={user.name}
-      description={user.email ?? user.id}
+      detail={user.email ?? user.id}
       sources={sources}
       actions={
         <>

@@ -4,7 +4,6 @@ import type { AppModel, CharacterCast, Generation, GenerationRequest, Offering, 
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import { clipRulesFor, usualResolution } from "@livepeer/config/session-apps";
 import { Button, cn } from "@livepeer/ui";
-import { Info } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -21,6 +20,9 @@ import { ShotStage } from "./shot-stage";
 import { ShotStrip } from "./shot-strip";
 import { isOpen, useShots } from "./shots";
 import { StudioHeader, type StudioTab } from "./studio-header";
+
+/** A line under the message box, on its middle like the choices above it. */
+const NOTE = "mt-4 px-1 text-caption text-pretty text-muted-foreground md:text-center";
 
 export interface StudioScreenProps {
   medium: Medium;
@@ -268,28 +270,25 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
         </Button>
       } />
       {guest ? (
-        <p role="status" className="mt-2.5 flex items-start gap-2 px-1 text-caption text-muted-foreground">
-          <Info className="mt-px size-4 shrink-0" aria-hidden />
-          <span>
-            <Link href={signInHref} className="font-medium text-foreground underline underline-offset-2">Sign in or create an account</Link> to generate. Your draft stays here.
-          </span>
+        <p role="status" className={NOTE}>
+          <Link href={signInHref} className="font-medium text-foreground underline underline-offset-2">Sign in or create an account</Link> to generate. Your draft stays here.
         </p>
       ) : null}
       {/* Said beside the price, so it reads as being about the next one and not the one being made. */}
       {short && cost !== null ? (
-        <p id="generate-short" role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">
+        <p id="generate-short" role="status" className={NOTE}>
           {shortfallWords(credits, cost, money)}{" "}
           <Link href="/studio/settings/plan" className="font-medium text-foreground underline underline-offset-2">{money.ownerPays ? "Budget" : "Plan and credits"}</Link>
         </p>
       ) : null}
       {available && !guest && (sending > 0 || missing.length > 0) ? (
-        <p role="status" className="mt-3 px-1 text-caption text-muted-foreground md:text-center">
+        <p role="status" className={NOTE}>
           {sending > 0 ? "Generate turns on when the upload finishes." : `Add ${missing[0]?.add ?? `${/^[aeiou]/i.test(missing[0]?.label ?? "") ? "an" : "a"} ${missing[0]?.label.toLowerCase()}`} to generate.`}
         </p>
       ) : null}
-      {available && unsuitable && missing.length === 0 && sending === 0 ? <p role="alert" className="mt-2.5 px-1 text-caption text-destructive">{unsuitable}</p> : null}
+      {available && unsuitable && missing.length === 0 && sending === 0 ? <p role="alert" className={cn(NOTE, "text-destructive")}>{unsuitable}</p> : null}
       {available ? null : (
-        <p role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">
+        <p role="status" className={NOTE}>
           No compute operator on the network is offering {mode.fallbackApp.replace(/-/g, " ")} right now. You can still write your draft; Generate turns on when one comes online.
         </p>
       )}
@@ -298,22 +297,25 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <StudioHeader column current={medium} onChange={onTabChange} hidden={MEDIUM_ORDER.filter((entry) => studioModes(entry, withdrawn).length === 0)} />
+      <StudioHeader current={medium} onChange={onTabChange} hidden={MEDIUM_ORDER.filter((entry) => studioModes(entry, withdrawn).length === 0)} />
       <div className="mx-auto w-full max-w-[768px] px-4 pb-10 pt-1 md:px-6">
-        <div ref={surface} className="relative isolate scroll-mt-4">
+        <div ref={surface} className="relative isolate scroll-mt-4 md:scroll-mt-[calc(var(--page-bar)+16px)]">
           <MotionConfig reducedMotion="user">
             {stage.length > 0 ? <ShotStage key={step} spec={spec} shots={stage} lit={lit} onCancel={(targets) => void cancel(targets)} onRetry={(shot) => void retry(shot)} onReuse={reuse} onAnother={another} onChoose={(shot) => show([shot.id])} change={change} reporting={reporting} /> : composer}
-            {error ? <p id="generate-error" role="alert" className="mt-2.5 px-1 text-caption text-destructive">{error}</p> : null}
+            {error ? <p id="generate-error" role="alert" className={cn(NOTE, "text-destructive")}>{error}</p> : null}
           </MotionConfig>
         </div>
-        <ShotStrip
-          spec={spec}
-          kind={medium}
-          shots={shots.filter(({ id, request, failure }) => request.kind === medium && !shownAbove.has(id) && failure?.code !== "cancelled")}
-          above={new Set(shots.filter(({ id }) => shownAbove.has(id)).flatMap(({ media_id }) => (media_id ? [media_id] : [])))}
-          onChoose={(shot) => show([shot.id])}
-          loadLibrary={sources?.loadLibrary}
-        />
+        {/* Someone signed out is told once, above, what comes next. */}
+        {guest ? null : (
+          <ShotStrip
+            spec={spec}
+            kind={medium}
+            shots={shots.filter(({ id, request, failure }) => request.kind === medium && !shownAbove.has(id) && failure?.code !== "cancelled")}
+            above={new Set(shots.filter(({ id }) => shownAbove.has(id)).flatMap(({ media_id }) => (media_id ? [media_id] : [])))}
+            onChoose={(shot) => show([shot.id])}
+            loadLibrary={sources?.loadLibrary}
+          />
+        )}
       </div>
     </div>
   );

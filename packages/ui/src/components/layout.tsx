@@ -1,29 +1,79 @@
+import { Info } from "lucide-react";
 import type { ComponentType, CSSProperties, InputHTMLAttributes, ReactNode, Ref, TextareaHTMLAttributes } from "react";
 
 import { cn } from "../lib/cn";
+import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
-/** A page inside the content panel: title, optional description and actions, then content. */
+/**
+ * The top of a page. From a tablet up it is a slim bar across the panel that stays while the page scrolls: the title on
+ * the left, level with the sidebar's logo, and what can be done on the right. On a phone the logo has a row of its own,
+ * so the title is large and scrolls away with the page.
+ */
+export function PageBar({ title, before, beside, actions, className, titleClassName = "max-md:page-title" }: {
+  /** Left out where the page says its own name lower down. */
+  title?: string;
+  /** Ahead of the title, such as the way back. */
+  before?: ReactNode;
+  /** Just after the title, such as a mark that says more. */
+  beside?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+  /** The title's size on a phone. */
+  titleClassName?: string;
+}) {
+  return (
+    <header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 md:sticky md:top-0 md:z-20 md:h-(--page-bar) md:flex-nowrap md:border-b md:border-hairline md:bg-panel", className)}>
+      <div className="flex min-w-0 items-center gap-2">
+        {before}
+        {title ? <h1 className={cn("text-foreground md:bar-title md:truncate", titleClassName)}>{title}</h1> : null}
+        {beside}
+      </div>
+      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+    </header>
+  );
+}
+
+/**
+ * What a page is for, behind a mark beside its title: a sentence under the bar would be cut off from the title it
+ * explains. Pressed, not hovered, so it opens on touch. On a phone the sentence is under the title, and only what the
+ * page adds with `more` is behind the mark.
+ */
+export function AboutPage({ title, description, more }: { title: string; description?: string | undefined; more?: ReactNode }) {
+  if (!description && !more) return null;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" className={cn("group shrink-0 rounded-full p-1 outline-none focus-visible:ring-1 focus-visible:ring-ring", !more && "max-md:hidden")} aria-label={`About ${title}`}>
+          <Info aria-hidden className="size-3.5 text-subtle-foreground transition-colors group-hover:text-foreground group-data-[state=open]:text-foreground" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex max-w-[320px] flex-col gap-2 px-3 py-2 text-[12px] leading-[17px]">
+        {description ? <p className={cn(more && "max-md:hidden")}>{description}</p> : null}
+        {more ? <div>{more}</div> : null}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** A page inside the content panel: its bar, then optional tabs, then content. */
 export function Page({ title, description, actions, tabs, children, width = "default" }: {
   title: string;
   description?: string;
   actions?: ReactNode;
   tabs?: ReactNode;
   children: ReactNode;
-  width?: "default" | "wide" | "narrow";
+  width?: "default" | "wide";
 }) {
-  const max = width === "wide" ? "max-w-[1240px]" : width === "narrow" ? "max-w-[720px]" : "max-w-[1040px]";
+  const max = width === "wide" ? "max-w-[1680px]" : "max-w-[1040px]";
   return (
-    <div className={cn("mx-auto w-full px-4 pb-16 pt-6 md:px-8 md:pt-8", max)}>
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <h1 className="page-title text-foreground">{title}</h1>
-          {description ? <p className="mt-2 max-w-[60ch] text-body text-muted-foreground">{description}</p> : null}
-        </div>
-        {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
-      </header>
-      {tabs ? <div className="mb-6">{tabs}</div> : null}
-      {children}
-    </div>
+    <>
+      <PageBar title={title} beside={<AboutPage title={title} description={description} />} actions={actions} className="max-md:pt-6 md:px-6" />
+      <div className={cn("w-full px-4 pb-16 md:px-6 md:pt-6", description ? "pt-2" : "pt-6", max)}>
+        {description ? <p className="mb-6 max-w-[60ch] text-body text-muted-foreground md:hidden">{description}</p> : null}
+        {tabs ? <div className="mb-6">{tabs}</div> : null}
+        {children}
+      </div>
+    </>
   );
 }
 
