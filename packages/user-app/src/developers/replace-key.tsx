@@ -1,7 +1,7 @@
 "use client";
 
 import type { ApiKey } from "@livepeer/api-client/types";
-import { Button, HandOver, MAKING_TITLE, MakingCard, PillChoice, useShownOnce } from "@livepeer/ui";
+import { answered, Button, HandOver, MAKING_TITLE, MakingCard, PillChoice, useShownOnce } from "@livepeer/ui";
 import { useState } from "react";
 
 import { KeyCutting, useCutting } from "./key-cutting";
@@ -30,7 +30,7 @@ export function ReplaceKey<Replaced>({ of: key, replace, close }: ReplaceKeyProp
   const submit = async () => {
     setBusy(true);
     setError(null);
-    const outcome = await replace(old === "stays").catch(() => ({ refused: "It isn’t known whether the key was replaced. Reload the page to see how it stands." }));
+    const outcome = await answered(replace(old === "stays")).catch(() => ({ refused: "It isn’t known whether the key was replaced. Reload the page to see how it stands." }));
     setBusy(false);
     if ("refused" in outcome) setError(outcome.refused);
     else setMade(outcome);

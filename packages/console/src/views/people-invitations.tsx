@@ -1,7 +1,7 @@
 "use client";
 
 import { MAX_INVITATION_DAYS, MAX_INVITATION_LABEL, MAX_INVITATION_USES, INVITATION_DAYS, type NewPersonInvitation, type PersonInvitation } from "@livepeer/api-client";
-import { Badge, Button, Field, Input, Sheet, useCopied } from "@livepeer/ui";
+import { answered, Badge, Button, Field, Input, Sheet, useCopied } from "@livepeer/ui";
 import { Check, Copy, UserPlus } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
@@ -93,7 +93,7 @@ export function usePeopleInvitations({ invitations: initial, signUp, origin, cre
     setBusy(true);
     setError(null);
     try {
-      const result = await change();
+      const result = await answered(change());
       if (!result.ok) return setError(result.error);
       setInvitations(result.invitations);
       done(result);

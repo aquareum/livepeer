@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, HandOver, Input, MAKING_TITLE, MakingCard, PillChoice, cn, useShownOnce } from "@livepeer/ui";
+import { answered, Button, HandOver, Input, MAKING_TITLE, MakingCard, PillChoice, cn, useShownOnce } from "@livepeer/ui";
 import { useState, type FormEvent } from "react";
 
 import { useMoney } from "../shell/money";
@@ -74,7 +74,7 @@ export function NewKey({ kinds, workspace, make, models, use, close }: NewKeyPro
     if (!ready || busy) return;
     setBusy(true);
     setError(null);
-    const outcome = await make(kind, name.trim(), kind === "shared" ? amount : limit === "none" ? null : limit, terms).catch(() => ({ refused: "The key wasn’t made. Try again." }));
+    const outcome = await answered(make(kind, name.trim(), kind === "shared" ? amount : limit === "none" ? null : limit, terms)).catch(() => ({ refused: "The key wasn’t made. Try again." }));
     setBusy(false);
     if ("refused" in outcome) setError(outcome.refused);
     else setMade(outcome.made);

@@ -1,5 +1,6 @@
 "use client";
 
+import { isLeaving } from "@livepeer/ui";
 import type { Conversation, ConversationSummary, Generation, Message } from "@livepeer/api-client/types";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -142,8 +143,8 @@ export function ChatProvider({ chat, pathname, children }: { chat: ConsoleChatPr
       const turn = shown.current;
       setPressed({ message, answer, error: null });
       void calls.current?.change[answer]({ chat: id, message })
-        .catch(() => ({ ok: false as const, error: "That didn’t go through. Look at the page before trying again." }))
-        // Nothing comes back from one that waits for its person to confirm it is them. It is read again once they have (`PausedChange`).
+        .catch((cause: unknown) => (isLeaving(cause) ? undefined : { ok: false as const, error: "That didn’t go through. Look at the page before trying again." }))
+        // There is no answer to one that waits for its person to confirm it is them. It is read again once they have (`PausedChange`).
         .then((result: { ok: true } | { ok: false; error: string } | undefined) => {
           if (turn !== shown.current) return;
           if (result && !result.ok) setPressed({ message, answer, error: result.error });

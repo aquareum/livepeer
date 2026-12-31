@@ -4,6 +4,7 @@ export { seeUnderway, startUnderway, useUnderway, type Underway } from "./lib/un
 export { lift } from "./lib/lift";
 export { pressed, sortRows, type Sorting, type SortValue } from "./lib/sorting";
 export { useCopied } from "./lib/use-copied";
+export { answered, isLeaving } from "./lib/answered";
 export { createOperationRefs, useOperationRefs, type OperationRefs } from "./lib/operation-ref";
 export { Button, type ButtonProps } from "./components/button";
 export { Chip, type ChipProps } from "./components/chip";

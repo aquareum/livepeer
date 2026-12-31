@@ -1,7 +1,7 @@
 "use client";
 
 import type { ApiKey } from "@livepeer/api-client/types";
-import { Button, cn, Field, Input } from "@livepeer/ui";
+import { answered, Button, cn, Field, Input } from "@livepeer/ui";
 import { ChevronRight } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 
@@ -41,7 +41,7 @@ export function EditKey<Changed extends object>({ of: key, models: options, save
     const typed = limits && (limits.month !== month || limits.day !== day) ? limits : null;
     setBusy(true);
     setError(null);
-    const changed = await save(typed, { ...(expiresAt === key.expires_at ? {} : { expiresAt }), ...(same(models, key.models) ? {} : { models }) }, addUsd).catch(() => ({ refused: "The key wasn’t changed. Try again." }));
+    const changed = await answered(save(typed, { ...(expiresAt === key.expires_at ? {} : { expiresAt }), ...(same(models, key.models) ? {} : { models }) }, addUsd)).catch(() => ({ refused: "The key wasn’t changed. Try again." }));
     setBusy(false);
     if ("refused" in changed) setError(changed.refused as string);
     else onSaved(changed);

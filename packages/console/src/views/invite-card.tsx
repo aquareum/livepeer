@@ -1,7 +1,7 @@
 "use client";
 
 import type { NewOperatorInvitation, OperatorRole, OperatorTeam } from "@livepeer/api-client";
-import { Button, HandOver, MAKING_TITLE, MakingCard, cn, useShownOnce } from "@livepeer/ui";
+import { answered, Button, HandOver, MAKING_TITLE, MakingCard, cn, useShownOnce } from "@livepeer/ui";
 import { useEffect, useState } from "react";
 
 import { InvitationBadge } from "../components/invitation-badge";
@@ -47,7 +47,7 @@ export function InviteCard({ places, people, origin, invite, close }: InviteCard
     setBusy(true);
     setError(null);
     try {
-      const result = await invite(role);
+      const result = await answered(invite(role));
       if (result.ok) setInvitation({ ...result.invitation, team: result.team });
       else setError(result.error);
     } catch (cause) {

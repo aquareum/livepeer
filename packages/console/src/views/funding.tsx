@@ -1,7 +1,7 @@
 "use client";
 
 import { leftInEth, type CreditCover, type DataSource, type Grant, type NewAccounts, type SpendStanding } from "@livepeer/api-client";
-import { Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
+import { answered, Badge, Button, Field, Input, Sheet, useOperationRefs } from "@livepeer/ui";
 import { Plus, Users } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
@@ -111,14 +111,14 @@ export function FundingView({ grants: initial, standing, selling, cover, unavail
     try {
       if (sheet.mode === "start") {
         if (!chosen) return;
-        setStart(await setNewAccounts({ grantId: chosen.id, allowanceUsd: Number(amount) }));
+        setStart(await answered(setNewAccounts({ grantId: chosen.id, allowanceUsd: Number(amount) })));
       } else if (sheet.mode === "create") {
-        const created = await create({ label: label.trim(), amountUsd: Number(amount) });
+        const created = await answered(create({ label: label.trim(), amountUsd: Number(amount) }));
         setGrants((current) => [...current, created]);
       } else {
         const what = `${sheet.grant.id} ${Number(amount)}`;
         // The server didn't answer: the same amount tried again carries the same reference, so it is added once.
-        const result = await fund(sheet.grant.id, Number(amount), refs.of(what)).catch((): AddMoneyResult<Grant> => ({ ok: false, error: UNCONFIRMED_ADDITION }));
+        const result = await answered(fund(sheet.grant.id, Number(amount), refs.of(what))).catch((): AddMoneyResult<Grant> => ({ ok: false, error: UNCONFIRMED_ADDITION }));
         if (!result.ok) {
           setError(result.error);
           return;

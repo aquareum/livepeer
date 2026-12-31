@@ -1,7 +1,7 @@
 "use client";
 
 import type { TrustedApp } from "@livepeer/api-client";
-import { Button, Field, Input, Sheet } from "@livepeer/ui";
+import { answered, Button, Field, Input, Sheet } from "@livepeer/ui";
 import { useState, type FormEvent } from "react";
 
 import { moment } from "../components/format";
@@ -35,7 +35,7 @@ export function TrustedApps({ apps: initial, add, remove }: TrustedAppsProps) {
   const run = async (change: () => Promise<Changed>) => {
     setBusy(true);
     setError(null);
-    const result = await change().catch((): Changed => ({ ok: false, error: "That didn’t go through. Try again." }));
+    const result = await answered(change()).catch((): Changed => ({ ok: false, error: "That didn’t go through. Try again." }));
     setBusy(false);
     if (!result.ok) return setError(result.error);
     setApps(result.apps);

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ClearinghouseTakingBack, PayingWallet } from "@livepeer/api-client";
-import { Button, Sheet } from "@livepeer/ui";
+import { answered, Button, Sheet } from "@livepeer/ui";
 import { ArrowUpFromLine, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -45,7 +45,7 @@ export function ReserveSheet({ wallet, take, open, close }: { wallet: PayingWall
   const go = async () => {
     setBusy(true);
     setError(null);
-    const answer = await take().catch(() => NO_ANSWER);
+    const answer = await answered(take()).catch(() => NO_ANSWER);
     setBusy(false);
     if (answer.ok) shut();
     else setError(answer.error);
@@ -102,7 +102,7 @@ export function StartAgain({ step, back: { start, read } }: { step: Clearinghous
   const go = async () => {
     setBusy(true);
     setError(null);
-    const answer = await start().catch(() => NO_ANSWER);
+    const answer = await answered(start()).catch(() => NO_ANSWER);
     setBusy(false);
     if (!answer.ok) setError(answer.error);
   };

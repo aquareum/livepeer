@@ -1,7 +1,7 @@
 "use client";
 
 import { type EthTopUp, type PayingWallet } from "@livepeer/api-client";
-import { Button, Input, PillChoice, Sheet, StatusPill, useCopied } from "@livepeer/ui";
+import { answered, Button, Input, PillChoice, Sheet, StatusPill, useCopied } from "@livepeer/ui";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -117,7 +117,7 @@ export function AddEth({ wallet: { buying, choose, read }, open, close }: { wall
     const mine = opening.current;
     setBusy(true);
     setError(null);
-    const result = await choose(amount).catch(() => ({ ok: false as const, error: NO_ANSWER }));
+    const result = await answered(choose(amount)).catch(() => ({ ok: false as const, error: NO_ANSWER }));
     if (mine !== opening.current) return;
     setBusy(false);
     if (!result.ok) {

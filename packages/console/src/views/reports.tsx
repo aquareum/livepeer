@@ -1,7 +1,7 @@
 "use client";
 
 import type { CharacterReport, ReportedKind, ReportedResult, ReportReason } from "@livepeer/api-client";
-import { Button, Sheet, VideoPlayer } from "@livepeer/ui";
+import { answered, Button, Sheet, VideoPlayer } from "@livepeer/ui";
 import { useState } from "react";
 
 import { label, moment } from "../components/format";
@@ -63,7 +63,7 @@ export function ReportsView({ reports: initial, resolveCharacter, resolveResult 
     setBusy(id);
     setError(null);
     try {
-      setReports(await act());
+      setReports(await answered(act()));
     } catch {
       setError("That didn't go through. Nothing was changed.");
     }

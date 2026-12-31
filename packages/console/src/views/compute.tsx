@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComputeOperator, DataSource } from "@livepeer/api-client";
-import { Button } from "@livepeer/ui";
+import { answered, Button } from "@livepeer/ui";
 import { useState } from "react";
 
 import { label } from "../components/format";
@@ -24,7 +24,7 @@ export function ComputeView({ operators: initial, setBlocked, sources }: Compute
   const toggle = async (operator: ComputeOperator) => {
     setBusy(operator.orchestrator_url);
     const blocked = operator.status !== "blocked";
-    if (await setBlocked(operator.orchestrator_url, blocked).catch(() => false)) {
+    if (await answered(setBlocked(operator.orchestrator_url, blocked)).catch(() => false)) {
       setOperators((current) => current.map((entry) => (entry.orchestrator_url === operator.orchestrator_url ? { ...entry, status: blocked ? "blocked" : "allowed" } : entry)));
     }
     setBusy(null);
