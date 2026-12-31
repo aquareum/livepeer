@@ -95,6 +95,19 @@ describe("setting up payments", () => {
     expect(await now(null)).toMatchObject({ unpaid: false, taking_back: null });
   });
 
+  it.each([
+    ["the ETH it was paid with", 0.01, 50, "0.0250"],
+    ["no ETH where the engine already had some of the limit", 30, 50, null],
+    ["no ETH where the least deposit is worth more than the limit", 0.01, 1, null],
+  ])("writes down for its statement %s", async (_what, had, limit, paidWith) => {
+    await testDatabase().delete(schema.fundingReadings);
+    budgets.funded = had;
+    await now({});
+    await chooseFirstLimit(limit);
+    expect((await now({ deposit: eth(0.025), reserve: eth(0.05) })).setup?.step).toBe("ready");
+    expect(await testDatabase().select().from(schema.fundingReadings)).toMatchObject([{ grantId: "g", eth: paidWith }]);
+  });
+
   it("isn't done until the engine has taken the limit, and tries again", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await now({});

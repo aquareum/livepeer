@@ -49,8 +49,11 @@ export async function noteFunding(grants: ReadonlyArray<Pick<Grant, "id" | "fund
       .map(({ id, funded }): FundingReading => ({ grant_id: id, seen_at: now.toISOString(), funded_usd: Number(funded.amount), eth }))
       .filter((entry) => !most.has(entry.grant_id) || entry.funded_usd > (most.get(entry.grant_id) ?? 0) || (eth !== null && entry.funded_usd === most.get(entry.grant_id)));
     if (changed.length === 0) return;
-    if (mockOnly()) sample.livepeerSampleReadings = [...known, ...changed.filter((entry) => entry.funded_usd !== most.get(entry.grant_id))];
-    else await store().note(changed);
+    if (mockOnly()) {
+      const rises = changed.filter((entry) => entry.funded_usd !== most.get(entry.grant_id));
+      const paid = (kept: FundingReading) => changed.find((entry) => entry.grant_id === kept.grant_id && entry.funded_usd === kept.funded_usd)?.eth ?? null;
+      sample.livepeerSampleReadings = [...known.map((kept) => ({ ...kept, eth: kept.eth ?? paid(kept) })), ...rises];
+    } else await store().note(changed);
   } catch (error) {
     console.error(`[statements] what was added couldn't be written down, and will be tried again: ${error instanceof Error ? error.message : "unknown"}`);
   }

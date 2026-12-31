@@ -33,6 +33,13 @@ describe("writing down what the funds were given", () => {
     expect((await kept())[1]).toEqual(["g", 75, "0.0125", "2026-11-02"]);
   });
 
+  it("adds the ETH to a total already kept on sample data too", async () => {
+    vi.stubEnv("MOCK_ONLY", "1");
+    await noteFunding([grant(10, "tried")], null, on(1));
+    await noteFunding([grant(10, "tried")], "0.0050", on(2));
+    expect((await kept()).filter(([id]) => id === "tried")).toEqual([["tried", 10, "0.0050", "2026-11-01"]]);
+  });
+
   it("says what came in from what it kept", async () => {
     await noteFunding([grant(0.01)], null, on(1));
     await noteFunding([grant(50.01)], "0.0250", on(2));

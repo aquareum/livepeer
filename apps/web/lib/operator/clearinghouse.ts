@@ -198,6 +198,13 @@ async function progress(record: ClearinghouseRecord, address: string, wallet: Cl
   return { step: "eth", ...at, send_eth: ethOf(short + 10n ** 14n - 1n), send_usd, reserve_usd: usd(reserve), arrived_eth: arrived >= 10n ** 14n ? ethOf(arrived) : null, buy_usd: toBuy(send_usd) };
 }
 
+/**
+ * The ETH a rise of `more` dollars was paid with, for its statement. Null where it wasn't worth about that: the fund already
+ * had some of the limit, or the deposit is the least there can be.
+ */
+const depositFor = ({ limit_usd, deposit_eth }: ClearinghouseRecord, more: number): string | null =>
+  Number(deposit_eth) > LEAST_DEPOSIT_ETH && limit_usd - more <= limit_usd * 0.05 ? deposit_eth : null;
+
 let finishing: Promise<boolean> | null = null;
 
 /**
@@ -213,7 +220,7 @@ function finish(record: ClearinghouseRecord): Promise<boolean> {
       if (!grant) throw new Error("the engine has no grant for this instance yet");
       const more = record.limit_usd - Number(grant.funded.amount);
       if (more > 0 && !features.fund_grants) throw new Error("the payment provider doesn't let this instance raise its grant");
-      if (more > 0) await noteFunding([await budgets.fundGrant(grant.id, { amount: more.toFixed(2), currency: "USD" }, "clearinghouse-setup-limit")], Number(record.deposit_eth) > 0 ? record.deposit_eth : null);
+      if (more > 0) await noteFunding([await budgets.fundGrant(grant.id, { amount: more.toFixed(2), currency: "USD" }, "clearinghouse-setup-limit")], depositFor(record, more));
       await store().save({ ...record, done: true });
       return true;
     } catch (error) {
