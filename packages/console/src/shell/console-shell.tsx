@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandBadge, BrandWordmark, SIDEBAR, cn, seeUnderway, useUnderway, type Brand } from "@livepeer/ui";
+import { BrandProduct, BrandWordmark, SIDEBAR, Sidebar, SidebarHeader, Tooltip, cn, useSidebar, seeUnderway, useUnderway, type Brand } from "@livepeer/ui";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 
@@ -47,6 +47,8 @@ export interface ConsoleShellProps {
   signOutAction: string;
   /** The chat, for someone who runs the instance. */
   chat?: ConsoleChatProps | null;
+  /** Whether the sidebar starts open, read by the host from the SIDEBAR_COOKIE cookie so the first paint is already right. */
+  initialOpen: boolean;
   children: ReactNode;
 }
 
@@ -62,7 +64,8 @@ function Beside({ pathname }: { pathname: string }) {
 }
 
 /** The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer. */
-export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, readBalance, notices, role, account, signOutAction, chat = null, children }: ConsoleShellProps) {
+export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, readBalance, notices, role, account, signOutAction, chat = null, initialOpen, children }: ConsoleShellProps) {
+  const { open, toggle } = useSidebar(initialOpen);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // In a short window the sidebar's list scrolls. It moves only when the open page's entry is out of sight.
@@ -82,13 +85,15 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
 
   const balance = useBalance(pathname, readBalance);
 
+  const { standing } = balance;
+  const low = !standing || standing.funded_usd === 0 || standing.state === "active" ? null : standing.state === "at_risk" ? "caution" : "destructive";
   const menu = { account, role, Link, elsewhere, signOutAction };
   const entry = (item: AdminNavItem) => {
     const { label, icon: Icon } = entryOf(item.page);
     const current = isCurrent(pathname, item);
     return (
+      <Tooltip key={item.href} side="right" content={open ? null : label}>
       <Link
-        key={item.href}
         href={item.href}
         aria-current={current ? "page" : undefined}
         className={cn(
@@ -98,11 +103,18 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
         )}
       >
         <Icon className={SIDEBAR.icon} strokeWidth={1.75} />
-        <span className="flex-1">{label}</span>
-        {item.page === "funding" ? <Balance standing={balance.standing} /> : null}
-        {item.page === "jobs" ? <JobsUnderway /> : null}
-        {marks[item.href] ? <Mark says={marks[item.href] as string} /> : null}
+        <span className={cn("min-w-0 flex-1 overflow-hidden whitespace-nowrap", SIDEBAR.words)}>{label}</span>
+        {item.page === "funding" ? (
+          <>
+            <span className={cn("absolute right-2.5", SIDEBAR.words)}><Balance standing={balance.standing} /></span>
+            {/* The figure has no room beside the icon, but that it is running low still shows. */}
+            {low ? <span className={cn(SIDEBAR.end, "group-data-open/side:hidden")}><Mark says="what is left needs looking at" tone={low} /></span> : null}
+          </>
+        ) : null}
+        {item.page === "jobs" ? <span className={SIDEBAR.end}><JobsUnderway /></span> : null}
+        {marks[item.href] ? <span className={SIDEBAR.end}><Mark says={marks[item.href] as string} /></span> : null}
       </Link>
+      </Tooltip>
     );
   };
   return (
@@ -110,21 +122,29 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
       <NoticesProvider notices={notices}>
       <ChatProvider chat={chat} pathname={pathname}>
         <div className={cn("flex h-dvh overflow-hidden bg-background text-foreground", hasBar && MENU_ROOM)}>
-          <nav aria-label={`${brand.name} Console`} className={cn("hidden w-[240px] shrink-0 flex-col md:flex", SIDEBAR.inset)}>
-            {/* The wordmark and the admin's name, one link home; light passes through the badge while it is hovered or focused. */}
-            <Link href="/console" aria-label={`${brand.name} Console home`} className={cn(SIDEBAR.header, "gap-[7px] self-start rounded-full px-2 outline-none focus-visible:ring-1 focus-visible:ring-ring")}>
-              <BrandWordmark brand={brand} className={SIDEBAR.wordmark} />
-              <BrandBadge label="Console" />
-            </Link>
+          <Sidebar label={`${brand.name} Console`} open={open}>
+            {/* The wordmark and the console's name, one link home. The name turns green while the link is hovered or focused. */}
+            <SidebarHeader brand={brand} open={open} onToggle={toggle}>
+              <Link href="/console" aria-label={`${brand.name} Console home`} className={SIDEBAR.home}>
+                <BrandWordmark brand={brand} className={SIDEBAR.wordmark} />
+                <BrandProduct label="Console" />
+              </Link>
+            </SidebarHeader>
             {/* Said once, where it is always in view: why some controls aren't there. */}
-            {role && ROLE_LINE[role] ? <p className="mb-1 shrink-0 px-2 text-[11px] leading-4 text-subtle-foreground">{ROLE_LINE[role]}</p> : null}
+            {role && ROLE_LINE[role] ? <p className={cn("mb-1 w-[224px] shrink-0 px-2 text-[11px] leading-4 text-subtle-foreground", SIDEBAR.words)}>{ROLE_LINE[role]}</p> : null}
             {/* Only the entries scroll: the name above and the account below stay put. Each end fades, so a cut-off list looks cut off. */}
             <div ref={list} className="scrollbar-none -mx-3 min-h-0 flex-1 scroll-py-4 overflow-y-auto px-3 py-2 [mask-image:linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-20px),transparent)]">
               {/* Someone with no role has too few pages to need headings. */}
               {role ? (
                 grouped(nav).map(({ group, headed, items }) => (
                   <div key={group} role="group" aria-label={group} className="mb-3">
-                    {headed ? <p aria-hidden className={SIDEBAR.heading}>{group}</p> : null}
+                    {headed ? (
+                      <div aria-hidden className="relative">
+                        <p className={cn(SIDEBAR.heading, "whitespace-nowrap", SIDEBAR.words)}>{group}</p>
+                        {/* Closed, a short line stands where the heading was, so the icons keep their places and their groups. */}
+                        <span className="absolute left-2.5 top-2 h-px w-4 bg-hairline transition-opacity duration-200 group-data-open/side:opacity-0" />
+                      </div>
+                    ) : null}
                     <div className="flex flex-col gap-0.5">{items.map(entry)}</div>
                   </div>
                 ))
@@ -132,11 +152,12 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
                 <div className="flex flex-col gap-0.5">{nav.map(entry)}</div>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-1 pt-2">
-              <div className="min-w-0 flex-1"><ConsoleAccountMenu {...menu} expanded /></div>
-              <NoticesBell Link={Link} side="top" align="start" />
+            {/* The bell keeps to the sidebar's edge, and rises above whoever is signed in as the edge reaches them. */}
+            <div className={cn("relative shrink-0 pt-2 transition-[padding] duration-[360ms] ease-drawer", notices && "not-group-data-open/side:pt-12")}>
+              <div className={cn("transition-[padding] duration-[360ms] ease-drawer", notices && "group-data-open/side:pr-10")}><ConsoleAccountMenu {...menu} expanded /></div>
+              <div className="absolute bottom-11 right-0 transition-[bottom] duration-[360ms] ease-drawer group-data-open/side:bottom-0.5"><NoticesBell Link={Link} side="top" align="start" /></div>
             </div>
-          </nav>
+          </Sidebar>
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
             {/* On a phone the pages are in the bar at the bottom, where a thumb is. */}
             <div inert={listed} className="flex h-12 shrink-0 items-center gap-1 pl-4 pr-2 md:hidden">

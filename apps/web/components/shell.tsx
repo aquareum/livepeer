@@ -76,7 +76,7 @@ export function Shell({
   return (
     <AppShell
       brand={brand}
-      badge={studioBadge ? "Studio" : null}
+      product={studioBadge ? "Studio" : null}
       pathname={pathname}
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}

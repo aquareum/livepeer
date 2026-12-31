@@ -102,7 +102,7 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
     <ShotsProvider read={readGeneration}>
     <AppShell
       brand={room ? STUDIO_BRAND : { name, symbol: logo.symbol ?? undefined, wordmark: logo.wordmark ?? undefined, tint: logo.tint }}
-      badge={own_brand && !room ? null : "Studio"}
+      product={own_brand && !room ? null : "Studio"}
       pathname={pathname}
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}

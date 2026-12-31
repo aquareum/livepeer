@@ -164,12 +164,12 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
           aria-label={gateway ? `Account: ${name}, on ${gateway.name}${gateway.offline ? ", which is offline" : ""}` : `Account: ${name}`}
           className={cn(
             "flex items-center gap-2.5 rounded-full text-left transition-[background-color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.98] data-[state=open]:bg-hover",
-            expanded && !(door && !account) ? "w-full p-1.5 pr-3" : "p-1",
+            expanded && !(door && !account) ? "w-full py-1.5 pl-1 pr-3" : "p-1",
           )}
         >
           <Avatar account={account} className={cn(expanded && SIDEBAR.mark, gateway?.arrived && "animate-settle")} />
           {expanded && !(door && !account) ? (
-            <span className="min-w-0 flex-1">
+            <span className={cn("min-w-0 flex-1 overflow-hidden", SIDEBAR.words)}>
               <span className={SIDEBAR.name}>{name}</span>
               <span className={cn("flex items-center gap-1 font-mono", SIDEBAR.under)}>
                 {account ? (
