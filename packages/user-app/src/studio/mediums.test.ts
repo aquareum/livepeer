@@ -116,7 +116,7 @@ describe("the studio an instance offers", () => {
 
   it("lists the best video model first, then the rest in the network's order", () => {
     const session = (app: string): Offering => ({ app, modes: ["persistent"] }) as unknown as Offering;
-    const best = ["kling-45", "seedance-26", "pixverse-v7", "minimax-h3", "ray-32", "grok-imagine-video", "veo", "wan-22-5b"].map((name) => `storyboard/fal-${name}-t2v`);
+    const best = ["kling-45", "muse-video-2", "seedance-26", "pixverse-v7", "happywan", "minimax-h3", "ray-32", "grok-imagine-video", "veo", "wan-22-5b"].map((name) => `storyboard/fal-${name}-t2v`);
     const listed = [offering("text-to-video"), ...best.toReversed().map(session)];
     const frames = MEDIUMS.video.modes.find((mode) => mode.value === "frames")!;
     expect(offeringsFor(frames, listed).map((entry) => entry.app)).toEqual([...best, "text-to-video"]);

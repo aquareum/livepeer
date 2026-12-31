@@ -47,14 +47,13 @@ interface Listed {
  */
 export const SESSION_APPS = {
   "storyboard/fal-flux-schnell": { serves: "text-to-image", name: "FLUX schnell" },
-  // Video from words, best first (docs/generation.md, section 17, "Best first"). Muse Video 2, and HappyWan from
-  // words, are kept out of Create until a paid run of each has made its video.
+  // Video from words, best first (docs/generation.md, section 17, "Best first").
   "storyboard/fal-kling-45-t2v": { serves: "text-to-video", name: "Kling 4.5", resolutions: ["480p", "1080p"] },
-  "storyboard/fal-muse-video-2-t2v": { serves: "text-to-video", name: "Muse Video 2", resolutions: ["720p"], lengths: [7, 10, 15], outclassed: true },
+  "storyboard/fal-muse-video-2-t2v": { serves: "text-to-video", name: "Muse Video 2", resolutions: ["720p"], lengths: [7, 10, 15] },
   // Sold for 4, 7, 9, 12 seconds and up, so a length between two is charged as the longer.
   "storyboard/fal-seedance-26-t2v": { serves: "text-to-video", name: "Seedance 2.6", resolutions: ["720p"], lengths: [4, 7, 12] },
   "storyboard/fal-pixverse-v7-t2v": { serves: "text-to-video", name: "Pixverse 7", resolutions: ["480p", "720p", "1080p"] },
-  "storyboard/fal-happywan-t2v": { serves: "text-to-video", name: "HappyWan", resolutions: ["480p", "720p", "1080p"], outclassed: true },
+  "storyboard/fal-happywan-t2v": { serves: "text-to-video", name: "HappyWan", resolutions: ["480p", "720p", "1080p"] },
   "storyboard/fal-minimax-h3-t2v": { serves: "text-to-video", name: "MiniMax H3", resolutions: ["720p"], lengths: [5, 10] },
   "storyboard/fal-ray-32-t2v": { serves: "text-to-video", name: "Luma Ray 3.2", lengths: [5] },
   "storyboard/fal-grok-imagine-video-t2v": { serves: "text-to-video", name: "Grok Imagine" },
@@ -64,7 +63,7 @@ export const SESSION_APPS = {
   "storyboard/fal-kontext-edit": { serves: "image-edit", name: "FLUX Kontext", takes: ["source"] },
   // Video from a picture, best first.
   "storyboard/fal-kling-45-i2v": { serves: "image-to-video", name: "Kling 4.5", takes: ["first_frame"], resolutions: ["480p", "1080p"] },
-  "storyboard/fal-muse-video-2-i2v": { serves: "image-to-video", name: "Muse Video 2", takes: ["first_frame"], resolutions: ["720p"], lengths: [7, 10, 15], outclassed: true },
+  "storyboard/fal-muse-video-2-i2v": { serves: "image-to-video", name: "Muse Video 2", takes: ["first_frame"], resolutions: ["720p"], lengths: [7, 10, 15] },
   "storyboard/fal-happywan-i2v": { serves: "image-to-video", name: "HappyWan", takes: ["first_frame"], resolutions: ["480p", "720p", "1080p"] },
   "storyboard/fal-grok-imagine-lite-i2v": { serves: "image-to-video", name: "Grok Imagine Lite", takes: ["first_frame"], outclassed: true },
   // Both keep the length, movement and sound of the video they are given (docs/generation.md, section 18).

@@ -807,8 +807,11 @@ What a generation that failed is called is not known, so any other state is read
 - **Kling 4.5 and HappyWan from a picture shown (31 December 2026).** One paid run of each through the live API, from the same
   picture: Kling, 4 seconds at 1080p, $0.79, under two minutes and a half; HappyWan, 5 seconds at 480p, $0.25, under two minutes. Both
   kept to the picture and have sound. Create and chat now start a video from a picture on Kling, and Grok Imagine Lite is
-  `outclassed` there too. In OpenAI's format an unnamed model from a picture is still Lite. Muse Video 2, and HappyWan from
-  words, can be asked for by name and are kept out of Create until a paid run of each has made its video.
+  `outclassed` there too. In OpenAI's format an unnamed model from a picture is still Lite.
+- **Muse Video 2, and HappyWan from words, shown (31 December 2026).** One paid run of each through the live API, all at
+  720p: Muse from words and from a picture, 7 seconds, $0.56 each, both under a minute and a half; HappyWan from words, 5 seconds,
+  $0.50, about four minutes. All three followed what was asked and have sound. Every video model connected is now in
+  Create except Grok Imagine Lite.
 - **Not built.** A shot from a character's portrait in chat: a character is cast in words. Create has it. The mock
   agent does not ask before a video, since it spends nothing.
 
