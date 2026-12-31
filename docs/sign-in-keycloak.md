@@ -203,6 +203,8 @@ K8 left Keycloak's own pages in place "at first". They are now ours.
   from the identity service's environment (`IDENTITY_SYMBOL_URL`, `IDENTITY_SYMBOL_TINT`,
   `IDENTITY_THEME`), which `./livepeer setup` fills from the config. The app serves its marks with a
   header that lets a page on another address draw them.
+- On an instance that still goes by Livepeer's name and mark, the title is in Livepeer's pixel letters and there are
+  dots along the bottom, as on the app's own sign-in page (`house.ts`, decision 416).
 
 Checked on a real Keycloak 26.8.2 built from the image, with the app's dev server. A sign-in arrived in
 the light theme with the email filled in. A wrong password showed our sentence under the fields. A new
