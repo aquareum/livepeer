@@ -1,3 +1,4 @@
+import { secondsCharged } from "@livepeer/config/session-apps";
 import { resolveInputs, stillFrom } from "../generation-inputs";
 import type { Generation, GenerationFailure, GenerationFilter, GenerationInput, GenerationRequest, MockArtwork } from "../types";
 import { creditsFor, USUAL_PRICING, type MarkupRule } from "../provider/types";
@@ -30,6 +31,8 @@ interface StoredGeneration {
   startedAt: number;
   /** Whose it is in a personal account. Null in a workspace, where `owner` says. */
   personal: string | null;
+  /** How long the video it changes is, which is what it costs by. */
+  seconds?: number | undefined;
   /** When its owner cancelled it, while it was still waiting. */
   cancelledAt: number | null;
   /** The workspace it was made in and by whom; null in a personal account. */
@@ -65,7 +68,7 @@ export const quoteCredits = (request: GenerationRequest, pricing: MarkupRule = U
  * are the request's inputs as the caller's library describes them; without them, a request's inputs are read
  * as addresses, which is how the agent names a portrait. `id` is given for one started under a caller's own reference.
  */
-export function createStoredGeneration(request: GenerationRequest, startDelayMs = 0, owner: Owner | null = null, inputs: GenerationInput[] = resolveInputs(request, []), userId: string | null = null, id?: string): Generation {
+export function createStoredGeneration(request: GenerationRequest, startDelayMs = 0, owner: Owner | null = null, inputs: GenerationInput[] = resolveInputs(request, []), userId: string | null = null, id?: string, seconds?: number): Generation {
   sequence += 1;
   const generation: Generation = {
     id: id ?? `gen_${Date.now().toString(36)}${sequence.toString(36)}`,
@@ -83,7 +86,7 @@ export function createStoredGeneration(request: GenerationRequest, startDelayMs 
     created_at: new Date().toISOString(),
     artwork: artworkFor(request.prompt, sequence),
   };
-  generations.set(generation.id, { generation, startedAt: Date.now() + startDelayMs, cancelledAt: null, owner, personal: owner ? null : userId });
+  generations.set(generation.id, { generation, startedAt: Date.now() + startDelayMs, cancelledAt: null, seconds, owner, personal: owner ? null : userId });
   return generation;
 }
 
@@ -117,6 +120,12 @@ export function restoreStoredGeneration(id: string, request: GenerationRequest, 
 export function generationOwner(id: string): Owner | null | undefined {
   return generations.get(id)?.owner;
 }
+
+/** How long the video a generation changes is. Undefined for any other. */
+export const generationSeconds = (id: string): number | undefined => generations.get(id)?.seconds;
+
+/** A request as it is priced: at the length of the video it changes, when it changes one. */
+export const sizedAs = (request: GenerationRequest, seconds: number | undefined): GenerationRequest => (seconds === undefined ? request : { ...request, duration_seconds: secondsCharged(request.app, seconds) });
 
 /** Forgets every generation, so one test's work in flight doesn't count against the next. */
 export function forgetStoredGenerations(): void {

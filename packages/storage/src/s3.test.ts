@@ -33,6 +33,17 @@ describe("the S3 driver", () => {
     expect(new URL(await hosted.signGet("uploads/a", { expiresInSeconds: 60 })).host).toBe("media.s3.example.net");
   });
 
+  it("reads part of a file, and never takes the whole of one for a part", async () => {
+    const answers = [new Response(new Uint8Array([2, 3]), { status: 206 }), new Response(null, { status: 404 }), new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 })];
+    const ask = vi.fn(async () => answers.shift() as Response);
+    const storage = s3Storage({ ...key, endpoint: "http://storage:9000", fetch: ask as unknown as typeof fetch });
+    expect([...((await storage.read("uploads/upl_1", 1, 2)) ?? [])]).toEqual([2, 3]);
+    const [, how] = ask.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new Headers(how.headers).get("range")).toBe("bytes=1-2");
+    expect(await storage.read("uploads/upl_missing", 0, 1)).toBeNull();
+    await expect(storage.read("uploads/upl_1", 1, 2)).rejects.toMatchObject({ name: "StorageUnavailable" });
+  });
+
   it("tells nothing there from storage being wrong", async () => {
     const answers = [404, 500, 204, 404, 403];
     const storage = s3Storage({ ...key, endpoint: "http://storage:9000", fetch: (async () => new Response(null, { status: answers.shift() ?? 200 })) as typeof fetch });

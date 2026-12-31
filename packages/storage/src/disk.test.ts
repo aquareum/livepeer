@@ -40,6 +40,14 @@ describe("storage on the instance's own disk", () => {
     expect(await read(file!.body)).toEqual([1, 2, 3, 4]);
   });
 
+  it("reads part of a file for the server itself, and nothing of one that isn't there", async () => {
+    await send("uploads/upl_part", [1, 2, 3, 4]);
+    expect([...((await storage.read("uploads/upl_part", 1, 2)) ?? [])]).toEqual([2, 3]);
+    expect([...((await storage.read("uploads/upl_part", 2, 9)) ?? [])]).toEqual([3, 4]);
+    expect(await storage.read("uploads/upl_missing", 0, 1)).toBeNull();
+    await storage.remove("uploads/upl_part");
+  });
+
   it("gives back the part of a file that was asked for, as a video player reads one", async () => {
     await send("uploads/upl_parts", [1, 2, 3, 4]);
     const open = async (range: string | null) => storage.open(...(Object.values(parts(await storage.signGet("uploads/upl_parts", { expiresInSeconds: 300 }))) as [string, URLSearchParams]), range);

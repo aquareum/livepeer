@@ -194,8 +194,8 @@ export const createGeneration = (request: GenerationRequest): Promise<Generation
 export const generation = (id: string): Promise<Generation | null> => maybe(read<Generation>(`/generations/${at(id)}`));
 export const openGenerations = (): Promise<Generation[]> => read("/generations?open=true");
 export const cancelGeneration = (id: string): Promise<Generation | null> => maybe(call<Generation>("POST", `/generations/${at(id)}/cancel`));
-export const quote = ({ kind, app, duration_seconds, resolution }: GenerationRequest): Promise<Quote> =>
-  look(`/generations/quote?${new URLSearchParams({ kind, app, ...(duration_seconds === null ? {} : { duration_seconds: String(duration_seconds) }), ...(resolution === null ? {} : { resolution }) })}`);
+export const quote = ({ kind, app, duration_seconds, resolution, source }: GenerationRequest): Promise<Quote> =>
+  look(`/generations/quote?${new URLSearchParams({ kind, app, ...(duration_seconds === null ? {} : { duration_seconds: String(duration_seconds) }), ...(resolution === null ? {} : { resolution }), ...(source ? { source } : {}) })}`);
 
 // Chat.
 const message = ({ app, ...input }: SendMessageInput) => ({ ...input, ...(app === null ? {} : { app }) });

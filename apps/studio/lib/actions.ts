@@ -71,9 +71,12 @@ export async function createGenerationAction(request: GenerationRequest): Promis
   return orRefusal(api.createGeneration(request).then((generation) => ({ generation })));
 }
 
-/** What a draft costs, for a guest too. Null when nobody is saying. */
-export async function quoteGenerationAction(request: GenerationRequest): Promise<Quote | null> {
-  return api.quote(request).catch(() => null);
+/** What a draft costs, for a guest too, or why it can't be made as it is. Null when nobody is saying. */
+export async function quoteGenerationAction(request: GenerationRequest): Promise<Quote | Refusal | null> {
+  return api.quote(request).catch((cause: unknown) => {
+    const refused = api.wordsFor(cause);
+    return refused === null ? null : { refused };
+  });
 }
 
 export async function getGenerationAction(id: string): Promise<Generation | null> {

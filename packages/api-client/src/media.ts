@@ -1,5 +1,6 @@
 import type { ObjectStorage } from "@livepeer/storage/types";
 
+import { measureClip, shapeOf, type Clip } from "./clip";
 import type { UploadRequest, UploadTicket } from "./types";
 
 /** Why a file was turned away, in words for the person who chose it. */
@@ -57,6 +58,8 @@ export interface UploadRecord {
   /** What a made file was asked for with. Null for an upload. */
   app: string | null;
   prompt: string | null;
+  /** A video's length, size and frame rate, read from the file. Null for a picture, and for one not read or that doesn't say. */
+  clip: Clip | null;
   created_at: string;
   /** Until when a pending upload can be completed. */
   expires_at: string;
@@ -71,6 +74,8 @@ export interface UploadRecords {
   findStoredMedia(mediaId: string): Promise<UploadRecord | null>;
   /** Marks a pending upload stored. Answers with the record as it now is, or null when there is none. */
   markStored(id: string): Promise<UploadRecord | null>;
+  /** Keeps what was read of a video. */
+  setClip(id: string, clip: Clip): Promise<void>;
   /** An account's stored files, newest first: a workspace's, or with none the person's own. Characters' pictures included. */
   listStored(account: MediaAccount): Promise<UploadRecord[]>;
   /** Pending uploads that could no longer be completed at `now`, oldest first. */
@@ -91,6 +96,8 @@ export interface StoredMedia {
   source: UploadRecord["source"];
   app: string | null;
   prompt: string | null;
+  /** A video's length, size and frame rate, when they are known. */
+  clip: Clip | null;
   created_at: string;
   /** The user who sent it, or made it, by the provider's id. */
   added_by: string;
@@ -125,6 +132,8 @@ export interface MediaStore {
   list(account: MediaAccount): Promise<StoredMedia[]>;
   /** One stored file, whoever asks. Null when there is none. For the instance's own rules, never for showing. */
   find(mediaId: string): Promise<StoredMedia | null>;
+  /** A video's length, size and frame rate, read from the file when they aren't known yet. Null when it doesn't say, or there is no such file. */
+  clipOf(mediaId: string): Promise<Clip | null>;
   /** Keeps what a job made and puts it in the account's library. Keeping the same generation again answers with the same file. */
   keepMade(account: MediaAccount, made: MadeMedia): Promise<StoredMedia>;
   /** An address the file can be read from for a few minutes, or for as long as is asked. Null when there is no such file. */
@@ -154,7 +163,7 @@ function titleFrom(prompt: string, kind: UploadRequest["kind"]): string {
   return whole.length < prompt.trim().length ? `${whole}…` : whole;
 }
 
-const stored = (record: UploadRecord): StoredMedia => ({ id: record.media_id, kind: record.kind, title: record.title, aspect: record.aspect, content_type: record.content_type, size_bytes: record.size_bytes, source: record.source, app: record.app, prompt: record.prompt, created_at: record.created_at, added_by: record.user_id });
+const stored = (record: UploadRecord): StoredMedia => ({ id: record.media_id, kind: record.kind, title: record.title, aspect: record.aspect, content_type: record.content_type, size_bytes: record.size_bytes, source: record.source, app: record.app, prompt: record.prompt, clip: record.clip, created_at: record.created_at, added_by: record.user_id });
 const owns = (account: MediaAccount, record: UploadRecord): boolean => (account.workspaceId ? record.workspace_id === account.workspaceId : record.workspace_id === null && record.user_id === account.userId);
 /** Told by name: the storage package is not loaded here, so this file stays safe to bundle for a browser. */
 const unavailable = (cause: unknown): boolean => cause instanceof Error && cause.name === "StorageUnavailable";
@@ -162,6 +171,14 @@ const unavailable = (cause: unknown): boolean => cause instanceof Error && cause
 export function createMediaStore(options: { records: UploadRecords; storage: ObjectStorage; now?: () => number }): MediaStore {
   const { records, storage } = options;
   const now = options.now ?? Date.now;
+
+  /** Reads what a video is and keeps it with its record. One sent before this was read is read the first time it is asked about. */
+  const measured = async (record: UploadRecord): Promise<Clip | null> => {
+    if (record.kind !== "video" || record.clip) return record.clip;
+    const clip = await measureClip(async (start, end) => (await storage.read(record.object_key, start, end)) ?? new Uint8Array(), record.size_bytes);
+    if (clip) await records.setClip(record.id, clip);
+    return clip;
+  };
 
   const discard = async (record: UploadRecord): Promise<void> => {
     await storage.remove(record.object_key);
@@ -204,7 +221,7 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
         if (unavailable(cause)) throw new UploadRefused("uploads_unavailable", "This service can't take files yet. Its operator needs to set up storage.");
         throw cause;
       }
-      await records.insert({ id, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: request.kind, content_type: type, size_bytes: request.size_bytes, title: titleFor(request.name, request.kind), aspect: request.aspect ?? "16:9", object_key: key, state: "pending", source: forCharacter ? "character" : "upload", app: null, prompt: null, created_at: new Date(at).toISOString(), expires_at: new Date(at + COMPLETE_MS).toISOString() });
+      await records.insert({ id, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: request.kind, content_type: type, size_bytes: request.size_bytes, title: titleFor(request.name, request.kind), aspect: request.aspect ?? "16:9", object_key: key, state: "pending", source: forCharacter ? "character" : "upload", app: null, prompt: null, clip: null, created_at: new Date(at).toISOString(), expires_at: new Date(at + COMPLETE_MS).toISOString() });
       return { id, url: leave.url, method: leave.method, headers: leave.headers, max_bytes: rules.maxBytes, expires_at: new Date(at + SEND_SECONDS * 1000).toISOString() };
     },
 
@@ -226,7 +243,8 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
         throw new UploadRefused("not_received", "That isn't the file that was asked about. Choose it again.");
       }
       const marked = await records.markStored(uploadId);
-      return marked ? stored(marked) : null;
+      // It is in the library either way: what it is gets asked again when something needs to know.
+      return marked ? stored({ ...marked, clip: await measured(marked).catch(() => null) }) : null;
     },
 
     async keepMade(account, made) {
@@ -235,7 +253,8 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
       // a second try after a half-finished one replaces the same file and finds the same record.
       await storage.write(key, made.bytes, made.contentType);
       const at = new Date(now()).toISOString();
-      return stored(await records.insertOnce({ id: made.generationId, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: made.kind, content_type: made.contentType, size_bytes: made.bytes.byteLength, title: titleFrom(made.prompt, made.kind), aspect: made.aspect, object_key: key, state: "stored", source: "generation", app: made.app, prompt: made.prompt, created_at: at, expires_at: at }));
+      const clip = made.kind === "video" ? await measureClip(async (start, end) => made.bytes.subarray(start, end + 1), made.bytes.byteLength) : null;
+      return stored(await records.insertOnce({ id: made.generationId, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: made.kind, content_type: made.contentType, size_bytes: made.bytes.byteLength, title: titleFrom(made.prompt, made.kind), aspect: clip ? shapeOf(clip) : made.aspect, object_key: key, state: "stored", source: "generation", app: made.app, prompt: made.prompt, clip, created_at: at, expires_at: at }));
     },
 
     async list(account) {
@@ -245,6 +264,11 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
     async find(mediaId) {
       const record = await records.findStoredMedia(mediaId);
       return record ? stored(record) : null;
+    },
+
+    async clipOf(mediaId) {
+      const record = await records.findStoredMedia(mediaId);
+      return record ? measured(record) : null;
     },
 
     async urlFor(mediaId, forSeconds = READ_SECONDS) {
@@ -296,6 +320,10 @@ export function memoryUploadRecords(): UploadRecords {
       if (!row) return null;
       row.state = "stored";
       return { ...row };
+    },
+    async setClip(id, clip) {
+      const row = rows.get(id);
+      if (row) row.clip = clip;
     },
     async listStored(account) {
       return [...rows.values()]

@@ -20,11 +20,12 @@ const record = (row: typeof files.$inferSelect): UploadRecord => ({
   source: row.source,
   app: row.app,
   prompt: row.prompt,
+  clip: row.clip as UploadRecord["clip"],
   created_at: row.createdAt.toISOString(),
   expires_at: row.expiresAt.toISOString(),
 });
 
-const values = (entry: UploadRecord): typeof files.$inferInsert => ({ id: entry.id, mediaId: entry.media_id, userId: entry.user_id, workspaceId: entry.workspace_id, kind: entry.kind, contentType: entry.content_type, sizeBytes: entry.size_bytes, title: entry.title, aspect: entry.aspect, objectKey: entry.object_key, state: entry.state, source: entry.source, app: entry.app, prompt: entry.prompt, createdAt: new Date(entry.created_at), expiresAt: new Date(entry.expires_at) });
+const values = (entry: UploadRecord): typeof files.$inferInsert => ({ id: entry.id, mediaId: entry.media_id, userId: entry.user_id, workspaceId: entry.workspace_id, kind: entry.kind, contentType: entry.content_type, sizeBytes: entry.size_bytes, title: entry.title, aspect: entry.aspect, objectKey: entry.object_key, state: entry.state, source: entry.source, app: entry.app, prompt: entry.prompt, clip: entry.clip, createdAt: new Date(entry.created_at), expiresAt: new Date(entry.expires_at) });
 
 /** Upload tickets and the files they became, in Postgres: a ticket asked of one server is good on the next. */
 export function postgresUploadRecords(db: Database): UploadRecords {
@@ -47,6 +48,9 @@ export function postgresUploadRecords(db: Database): UploadRecords {
     async markStored(id) {
       await db.update(files).set({ state: "stored" }).where(eq(files.id, id));
       return this.find(id);
+    },
+    async setClip(id, clip) {
+      await db.update(files).set({ clip }).where(eq(files.id, id));
     },
     async listStored(account) {
       const whose = account.workspaceId ? eq(files.workspaceId, account.workspaceId) : and(isNull(files.workspaceId), eq(files.userId, account.userId));

@@ -1,7 +1,7 @@
 import type { Statement, StatementMonth, KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, HeldSignInMethods, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
-import { VIDEO_RESOLUTIONS } from "@livepeer/config/session-apps";
+import { VIDEO_RESOLUTIONS, takenBy } from "@livepeer/config/session-apps";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
 import { CUSTOMER_ID, isSharedAccount } from "@livepeer/api-client/shared-account";
 import { MAX_SPENDING_LIMIT } from "@livepeer/api-client/spending";
@@ -940,12 +940,12 @@ export const OPERATIONS: Operation[] = [
   { name: "list_studio_mediums", description: "List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions.", method: "GET", path: "/studio", output: ["StudioMedium"], public: true, input: object({}), run: async ({ studioMediums }) => studioMediums() },
   {
     name: "quote_generation",
-    description: "What one result of a generation would cost, before starting it, and whether the balance covers it. `approximate` marks a price that depends on how long the job takes.",
+    description: "What one result of a generation would cost, before starting it, and whether the balance covers it. To change a video, send its library id as source: the price depends on how long it is, and one the model can't take is refused here with why. `approximate` marks a price that depends on how long the job takes.",
     method: "GET",
     path: "/generations/quote",
     output: "Quote",
     public: true,
-    input: object({ kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use"), duration_seconds: { type: ["number", "null"] }, resolution: { enum: [...VIDEO_RESOLUTIONS, null] } }, ["kind", "app"]),
+    input: object({ kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use"), duration_seconds: { type: ["number", "null"] }, resolution: { enum: [...VIDEO_RESOLUTIONS, null] }, source: text("Library id of the video to change, for a capability that changes one") }, ["kind", "app"]),
     run: async ({ client }, input) =>
       (
         await client.quoteGeneration({
@@ -955,20 +955,24 @@ export const OPERATIONS: Operation[] = [
           aspect: "16:9",
           duration_seconds: input.duration_seconds === undefined || input.duration_seconds === null || input.duration_seconds === "" ? null : Number(input.duration_seconds),
           resolution: VIDEO_RESOLUTIONS.find((resolution) => resolution === input.resolution) ?? null,
+          ...(typeof input.source === "string" && input.source ? { source: input.source } : {}),
+        }).catch((cause: unknown) => {
+          throw generationError(cause);
         })
       ).data,
   },
   {
     name: "create_generation",
-    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when as many as the account may have are already in flight (four for a person, more for a shared key); nothing is charged for a refusal. Send your own operation_ref to make a retry safe: the same one starts, and charges for, one generation. A capability that works from an input takes it as a library item id (from search_library, or a finished generation's media_id): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference.",
+    description: "Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when as many as the account may have are already in flight (four for a person, more for a shared key); nothing is charged for a refusal. Send your own operation_ref to make a retry safe: the same one starts, and charges for, one generation. A capability that works from an input takes it as a library item id (from search_library, or a finished generation's media_id): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference, or on a model that swaps people a photo of each new person, up to four, from left to right. A model that changes a video keeps its length, and list_studio_mediums says how long it may be and whether a reference is needed. A video it can't take is refused with input_unsuitable before anything is charged.",
     method: "POST",
     path: "/generations",
     output: "Generation",
     input: object(
-      { kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use, e.g. text-to-video"), prompt: text("What to make"), aspect, duration_seconds: { type: ["number", "null"] }, resolution: { enum: [...VIDEO_RESOLUTIONS, null] }, negative_prompt: text("What to leave out"), first_frame: text("Library id of the image a video starts from"), last_frame: text("Library id of the image a video ends on"), references: { type: "array", items: { type: "string" }, description: "Library ids of images to follow" }, source: text("Library id of the video or picture to change"), operation_ref: { ...text("Your reference for this one generation, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference and the same input, and you get the generation it started. A different request under it is refused with operation_ref_conflict. To make something again, use a new one"), pattern: OPERATION_REF }, customer: CUSTOMER },
+      { kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use, e.g. text-to-video"), prompt: { ...text("What to make. May be empty on a model that swaps people, which works from the photos"), minLength: 0 }, aspect, duration_seconds: { type: ["number", "null"] }, resolution: { enum: [...VIDEO_RESOLUTIONS, null] }, negative_prompt: text("What to leave out"), first_frame: text("Library id of the image a video starts from"), last_frame: text("Library id of the image a video ends on"), references: { type: "array", items: { type: "string" }, description: "Library ids of images to follow" }, source: text("Library id of the video or picture to change"), operation_ref: { ...text("Your reference for this one generation, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference and the same input, and you get the generation it started. A different request under it is refused with operation_ref_conflict. To make something again, use a new one"), pattern: OPERATION_REF }, customer: CUSTOMER },
       ["kind", "app", "prompt"],
     ),
     run: async (context, input) => {
+      if (!str(input, "prompt").trim() && !takenBy(str(input, "app"))?.includes("reference")) throw new ApiError(400, "Missing: prompt", "missing_input");
       const operationRef = operationRefIn(input);
       const customer = customerIn(context, input);
       try {

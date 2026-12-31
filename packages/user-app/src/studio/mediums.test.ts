@@ -1,7 +1,7 @@
 import type { GenerationRequest, Offering } from "@livepeer/api-client/types";
 import { describe, expect, it } from "vitest";
 
-import { MEDIUMS, choicesFor, describeStudio, inputAppFor, offeringsFor, onModel, shortfallWords, slotsFor, startingFrame, studioModes, withdrawnModes, type ModeSpec } from "./mediums";
+import { MEDIUMS, choicesFor, describeStudio, inputAppFor, inputsOn, offeringsFor, onModel, shortfallWords, slotsFor, startingFrame, studioModes, withdrawnModes, type ModeSpec, type SlotInput } from "./mediums";
 
 const offering = (app: string): Offering => ({ app, modes: ["single-shot"] }) as unknown as Offering;
 const network = ["text-to-video", "image-to-video", "text-to-image", "image-edit", "music"].map(offering);
@@ -56,6 +56,33 @@ describe("the studio an instance offers", () => {
       ["video-to-video", null, ["source", "reference"]],
       [EDIT, null, ["source"]],
     ]);
+  });
+
+  it("changes a video on the model that fits: anything by words, a person by a photo", () => {
+    const session = (app: string): Offering => ({ app, modes: ["persistent"] }) as unknown as Offering;
+    const [HAPPYWAN, RECAST] = ["storyboard/fal-happywan-edit", "storyboard/fal-h3-max-recast"] as const;
+    const listed = [session(RECAST), session(HAPPYWAN)];
+    const edit = MEDIUMS.video.modes.find(({ value }) => value === "edit") as ModeSpec;
+    expect(slotsFor(edit, listed, HAPPYWAN).map(({ label, required }) => [label, required ?? false])).toEqual([["Video", true], ["Guide image", false]]);
+    expect(slotsFor(edit, listed, RECAST).map(({ label, required }) => [label, required ?? false])).toEqual([["Video", true], ["New person", true], ["Second person", false]]);
+    // One person has no place for a second photo, and two need both.
+    expect(slotsFor(edit, listed, RECAST, 1).map(({ label }) => label)).toEqual(["Video", "New person"]);
+    expect(slotsFor(edit, listed, RECAST, 2).map(({ label, required }) => [label, required])).toEqual([["Video", true], ["1st person", true], ["2nd person", true]]);
+    expect(slotsFor(edit, listed, HAPPYWAN, 2).map(({ label }) => label)).toEqual(["Video", "Guide image"]);
+    // Each prompt to try is told from the others by its words.
+    const words = (edit.starters ?? []).map((starter) => starter.words);
+    expect(new Set(words).size).toBe(words.length);
+    expect(edit.starters?.map(({ people }) => people)).toEqual([1, 2, 1, undefined, undefined]);
+    // A new person's photo isn't a guide to restyle by.
+    const [clip, face] = ["clip", "face"].map((id) => ({ id, title: id, image: null })) as [SlotInput, SlotInput];
+    const slots = slotsFor(edit, listed, RECAST, 1);
+    expect(inputsOn([clip, face], slots, RECAST, HAPPYWAN)).toEqual([clip, null]);
+    expect(inputsOn([clip, face], slots, RECAST, RECAST)).toEqual([clip, face]);
+    const described = describeStudio(listed).flatMap(({ modes }) => modes).find(({ value }) => value === "edit");
+    expect(described).toMatchObject({ app: HAPPYWAN, durations: null });
+    expect(described?.models.map(({ app, clip_seconds }) => [app, clip_seconds])).toEqual([[HAPPYWAN, { min: 2, max: 15 }], [RECAST, { min: 5, max: 15 }]]);
+    // What it makes is as long as the video, so a length carried over from another model goes.
+    expect(onModel({ kind: "video", app: "text-to-video", prompt: "", aspect: "16:9", duration_seconds: 10, resolution: "720p" }, HAPPYWAN)).toMatchObject({ app: HAPPYWAN, duration_seconds: null, resolution: "720p" });
   });
 
   it("asks for both frames on a model that joins two pictures", () => {

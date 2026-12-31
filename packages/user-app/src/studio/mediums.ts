@@ -1,8 +1,9 @@
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
-import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium } from "@livepeer/api-client/types";
-import { capabilityOf, isSessionApp, lengthsFor, resolutionsFor, shapesFor, studioRank, usualResolution } from "@livepeer/config/session-apps";
+import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium, StudioModeModel, StudioSlot } from "@livepeer/api-client/types";
+import { capabilityOf, clipRulesFor, isSessionApp, lengthsFor, resolutionsFor, shapesFor, studioRank, usualResolution } from "@livepeer/config/session-apps";
 import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, type LucideIcon } from "lucide-react";
 
+import { capabilityEntry } from "../lib/capability-menu";
 import { amountOf, figureOf, type MoneyShown } from "../shell/money";
 
 export type Medium = MediaKind;
@@ -17,6 +18,12 @@ export interface SlotSpec {
   icon: LucideIcon;
   accepts: Array<"image" | "video">;
   compact?: boolean;
+  /** What it is called, and what to add, on a model that can't run without it. */
+  whenNeeded?: { label: string; add: string };
+  /** What to add, where its label doesn't say it. */
+  add?: string;
+  /** What it is called, and what to add, when two people are swapped. A slot with only this is shown for the second. */
+  whenTwo?: { label: string; add: string };
   /** Generate stays off until this one is filled. */
   required?: boolean;
 }
@@ -35,8 +42,18 @@ export interface ModeSpec {
   /** The capability a draft runs once it has an input, where the mode also works from words alone. */
   inputApp?: string;
   durations?: number[];
+  /** Prompts to try, one press each. One that swaps people also moves the draft to a model that does. */
+  starters?: ReadonlyArray<Starter>;
   /** The mode only makes sense with an input: a source to edit, or references to follow. */
   needsInput?: boolean;
+}
+
+export interface Starter {
+  label: string;
+  /** Words put in the prompt, whole or to go on from. */
+  words: string;
+  /** How many people it swaps, each with a photo of their own. Without it, it runs on a model that swaps nobody. */
+  people?: 1 | 2;
 }
 
 export interface MediumSpec {
@@ -116,10 +133,18 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
       {
         value: "edit",
         label: "Edit",
-        placeholder: "Describe how the source video should change…",
+        placeholder: "Describe what should change. The rest stays as it is…",
         slots: [
-          { role: "source", label: "Source video", icon: Film, accepts: ["video"], required: true },
-          { role: "reference", label: "Guide image", icon: ImagePlus, accepts: ["image"] },
+          { role: "source", label: "Video", icon: Film, accepts: ["video"], required: true },
+          { role: "reference", label: "Guide image", icon: ImagePlus, accepts: ["image"], whenNeeded: { label: "New person", add: "a photo of the new person" }, whenTwo: { label: "1st person", add: "a photo for the person on the left" } },
+          { role: "reference", label: "Second person", icon: ImagePlus, accepts: ["image"], whenTwo: { label: "2nd person", add: "a photo for the person on the right" } },
+        ],
+        starters: [
+          { label: "Replace the main person", people: 1, words: "Replace the main person with the person in the photo. Keep everything else the same." },
+          { label: "Replace two people", people: 2, words: "Replace the person on the left with the first photo, and the person on the right with the second." },
+          { label: "Change only the face", people: 1, words: "Change only the main person’s face to the one in the photo. Keep their hair, body and clothes as they are." },
+          { label: "Restyle it", words: "Restyle it as " },
+          { label: "Change one thing", words: "Keep everything the same, but " },
         ],
         apps: /^video-to-video$/,
         fallbackApp: "video-to-video",
@@ -239,7 +264,7 @@ export function onModel(request: GenerationRequest, app: string): GenerationRequ
     app,
     aspect: shapesFor(app, [aspect])[0] ?? "16:9",
     resolution: kept ? resolution : usualResolution(app),
-    duration_seconds: seconds === null ? null : lengthOn(app, seconds),
+    duration_seconds: seconds === null || clipRulesFor(app) ? null : lengthOn(app, seconds),
   };
 }
 
@@ -264,14 +289,23 @@ export function choicesFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, f
 
 /**
  * The slots a mode shows: those that what the draft runs on takes, or would once it has an input. None when its
- * inputs need a capability nobody offers.
+ * inputs need a capability nobody offers. `people` is how many are being swapped: a second one's photo is needed
+ * for two, not shown for one, and optional where nobody has said.
  */
-export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, app?: string): SlotSpec[] {
+export function slotsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>, app?: string, people?: 1 | 2): SlotSpec[] {
   const first = choicesFor(mode, offerings, false)[0]?.app ?? mode.fallbackApp;
   const chosen = app ?? first;
   const taker = mode.inputApp && capabilityOf(chosen) !== mode.inputApp ? inputAppFor(mode, offerings) : chosen;
   if (!taker || (mode.inputApp && !inputAppFor(mode, offerings))) return [];
-  return mode.slots.filter((slot) => takes(taker, slot.role)).map((slot) => ((slot.role === "first_frame" || slot.role === "last_frame") && inputsOf(chosen)[slot.role] === "needed" ? { ...slot, required: true } : slot));
+  const { referenceNeeded: swaps, ...frames } = inputsOf(chosen);
+  return mode.slots.flatMap((slot) => {
+    if (!takes(taker, slot.role)) return [];
+    if (slot.role === "first_frame" || slot.role === "last_frame") return [frames[slot.role] === "needed" ? { ...slot, required: true } : slot];
+    const second = slot.whenTwo !== undefined && slot.whenNeeded === undefined;
+    if (second && (!swaps || people === 1)) return [];
+    if (swaps && people === 2 && slot.whenTwo) return [{ ...slot, ...slot.whenTwo, required: true }];
+    return [swaps && slot.whenNeeded ? { ...slot, ...slot.whenNeeded, required: true } : slot];
+  });
 }
 
 /** What fills a slot: something in the library, as much of it as the slot shows and the request names. */
@@ -279,6 +313,12 @@ export interface SlotInput {
   id: string;
   title: string;
   image: string | null;
+  /** The video itself, when it is one this instance can play: its opening frame is shown. */
+  video?: string | null;
+  /** How long a video is. */
+  seconds?: number | null;
+  /** The shape a changed video keeps. */
+  aspect?: Shape;
   /** Whose portrait it is, when it is a character's. */
   who?: string;
 }
@@ -290,7 +330,13 @@ export function castInput({ name, image }: { name: string; image: string }): Slo
 
 /** A library item as a slot's input, or null when the slot can't take that kind of thing. */
 export function fillSlot(slot: SlotSpec, item: MediaItem): SlotInput | null {
-  return item.kind !== "audio" && slot.accepts.includes(item.kind) ? { id: item.id, title: item.title, image: item.image } : null;
+  return item.kind !== "audio" && slot.accepts.includes(item.kind) ? { id: item.id, title: item.title, image: item.image, ...(item.kind === "video" ? { video: item.video, seconds: item.duration_seconds, aspect: item.aspect } : {}) } : null;
+}
+
+/** A draft's inputs once it runs on another model. A guide picture isn't a person to swap in, or the other way round, so it goes. */
+export function inputsOn(inputs: ReadonlyArray<SlotInput | null>, slots: ReadonlyArray<SlotSpec>, from: string, to: string): Array<SlotInput | null> {
+  const same = (inputsOf(from).referenceNeeded === true) === (inputsOf(to).referenceNeeded === true);
+  return inputs.map((input, index) => (same || slots[index]?.role !== "reference" ? input : null));
 }
 
 /** The slots still empty that Generate waits for. */
@@ -355,6 +401,15 @@ export function studioModes(medium: Medium, withdrawn: ReadonlyArray<string>): M
   return MEDIUMS[medium].modes.filter((mode) => !withdrawn.includes(modeKey(medium, mode)));
 }
 
+/** One model a mode can run, for a client or an agent choosing between them. */
+function describeModel(mode: ModeSpec, offered: ReadonlyArray<Offering>, offering: Offering): StudioModeModel {
+  const { app, name, description } = capabilityEntry(offering);
+  const seconds = clipRulesFor(app)?.seconds;
+  return { app, name, description, inputs: slotsFor(mode, offered, app).map(slotWords), clip_seconds: seconds ? { min: seconds[0], max: seconds[1] } : null };
+}
+
+const slotWords = (slot: SlotSpec): StudioSlot => ({ role: slot.role, label: slot.label, accepts: slot.accepts, required: slot.required ?? false });
+
 /**
  * The studio as clients that can't run this file read it (the native apps): every medium and mode the instance
  * offers, with each mode's capability resolved against what the network offers now. `offered` is what the
@@ -385,8 +440,9 @@ export function describeStudio(network: ReadonlyArray<Offering>, offered: Readon
           words_placeholder: mode.wordsPlaceholder ?? mode.placeholder,
           app,
           available: resolved.length > 0,
-          durations: mode.durations ?? null,
-          inputs: slotsFor(mode, offered).map((slot) => ({ role: slot.role, label: slot.label, accepts: slot.accepts, required: slot.required ?? false })),
+          durations: clipRulesFor(app) ? null : (mode.durations ?? null),
+          models: resolved.map((offering) => describeModel(mode, offered, offering)),
+          inputs: slotsFor(mode, offered).map(slotWords),
           input_app: inputApp && inputApp !== app ? inputApp : null,
           needs_input: mode.needsInput ?? false,
         };

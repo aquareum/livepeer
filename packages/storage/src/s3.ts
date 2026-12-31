@@ -51,9 +51,9 @@ export function s3Storage(config: S3Config): ObjectStorage {
   };
   const sign = (method: "GET" | "PUT" | "HEAD" | "DELETE", url: URL, expiresInSeconds: number, headers?: Record<string, string>): string =>
     presign({ method, url, region, accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey, expiresInSeconds, now: now(), ...(headers ? { headers } : {}) });
-  const own = async (method: "HEAD" | "DELETE", key: string): Promise<Response> => {
+  const own = async (method: "HEAD" | "DELETE" | "GET", key: string, headers?: Record<string, string>): Promise<Response> => {
     try {
-      return await ask(sign(method, address(inside, key), OWN_SECONDS), { method, signal: AbortSignal.timeout(ANSWER_MS), cache: "no-store" });
+      return await ask(sign(method, address(inside, key), OWN_SECONDS), { method, ...(headers ? { headers } : {}), signal: AbortSignal.timeout(ANSWER_MS), cache: "no-store" });
     } catch (cause) {
       throw new StorageUnavailable("Object storage can't be reached.", { cause });
     }
@@ -83,6 +83,16 @@ export function s3Storage(config: S3Config): ObjectStorage {
       if (response.status === 404) return null;
       if (!response.ok) throw new StorageUnavailable(`Object storage answered ${response.status} when asked about a file.`);
       return { size: Number(response.headers.get("content-length") ?? 0), contentType: (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "" };
+    },
+    async read(key, start, end) {
+      const response = await own("GET", key, { range: `bytes=${start}-${end}` });
+      if (response.status === 404) return null;
+      // Anything but the part that was asked for could be the whole file.
+      if (response.status !== 206) {
+        await response.body?.cancel();
+        throw new StorageUnavailable(`Object storage answered ${response.status} when asked for part of a file.`);
+      }
+      return new Uint8Array(await response.arrayBuffer());
     },
     async remove(key) {
       const response = await own("DELETE", key);

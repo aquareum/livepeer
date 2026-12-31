@@ -70,6 +70,9 @@ export const MOCK_OFFERINGS: Offering[] = [
   ...sizes("storyboard/fal-veo-t2v", { "720p4s": 0.6, "4k4s": 1.4, "4k6s": 2.1, "4k8s": 2.8 }),
   ...sizes("storyboard/fal-seedance-26-t2v", { "720p4s": 1.964946, "720p7s": 3.438655, "720p9s": 4.421128, "720p12s": 5.894838 }),
   ...sizes("storyboard/fal-pixverse-transition", { "2s": 0.1, "3s": 0.15, "540p2s": 0.08, "540p9s": 0.36, "1080p3s": 0.285, "1080p5s": 0.475, "720p12s": 0.6, "1080p11s": 1.045, "1080p15s": 1.425 }),
+  // The two that change a video, at the sizes and prices the network listed on 31 December 2026.
+  ...sizes("storyboard/fal-happywan-edit", { "480p3s": 0.15, "480p11s": 0.55, "480p15s": 0.75, "720p1s": 0.1, "720p3s": 0.3, "720p13s": 1.3, "720p21s": 2.1, "720p27s": 2.7, "1080p2s": 0.4, "1080p5s": 1, "1080p8s": 1.6, "1080p17s": 3.4, "1080p22s": 4.4, "1080p28s": 5.6, "1080p30s": 6 }),
+  ...sizes("storyboard/fal-h3-max-recast", { "768p1s": 0.3, "768p2s": 0.6, "768p5s": 1.5, "1080p1s": 0.45, "1080p2s": 0.9, "1080p5s": 2.25, "1080p6s": 2.7, "1080p8s": 3.6, "1080p12s": 5.4, "1080p15s": 6.75 }),
   ...sizes("storyboard/fal-flux-dev", { "1mp": 0.01, "4mp": 0.03, "8mp": 0.05 }),
   ...sizes("storyboard/fal-kontext-edit", { "1mp": 0.04, "4mp": 0.08 }),
 ];
