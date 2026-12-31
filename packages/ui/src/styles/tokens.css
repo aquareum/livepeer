@@ -390,7 +390,7 @@ textarea {
 .brand-badge {
   --badge: #0abd7d;
   --badge-lit: #22d694;
-  --badge-glow: 0.3;
+  --badge-glow: 0.18;
   --badge-shine: #a5f2d2;
   display: block;
   flex: none;
@@ -413,7 +413,7 @@ textarea {
 .brand-badge-edge {
   fill: none;
   stroke: var(--badge-lit);
-  opacity: 0.7;
+  opacity: 0.5;
   transition: opacity 300ms ease-out;
 }
 
