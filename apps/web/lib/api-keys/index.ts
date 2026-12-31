@@ -10,8 +10,10 @@ import { storeOver } from "../data/database";
 import { env } from "../env";
 import { instance } from "../instance";
 import { postgresApiKeyStore } from "./postgres";
+import { postgresKeyRulesStore } from "./rules";
 
 const store = storeOver(postgresApiKeyStore);
+const rules = storeOver(postgresKeyRulesStore);
 
 /** How many requests one key of a person, or one agent, may make in a minute. A shared key has its own limit (`sharedKeyLimits`). */
 export const API_KEY_REQUESTS_PER_MINUTE = 120;
@@ -26,7 +28,7 @@ export const API_KEY_REQUESTS_PER_MINUTE = 120;
 export function apiKeys(): ApiKeys | null {
   if (mockMode()) return null;
   const secret = sessionSecret();
-  return createApiKeys({ store: store(), hash: (token) => createHmac("sha256", secret).update(token).digest("base64url") });
+  return createApiKeys({ store: store(), rules: rules(), hash: (token) => createHmac("sha256", secret).update(token).digest("base64url") });
 }
 
 /** What people's keys make, counted against their limits. */

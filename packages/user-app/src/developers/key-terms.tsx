@@ -28,15 +28,19 @@ export const NO_TERMS: KeyTerms = { expiresAt: null, models: null };
 const LASTS = [{ days: 7, label: "In 7 days" }, { days: 30, label: "In 30 days" }, { days: 90, label: "In 90 days" }, { days: 365, label: "In a year" }];
 const row = "flex min-h-10 w-full items-center gap-2.5 rounded-field px-2.5 py-1.5 text-left text-body outline-none hover:bg-hover focus-visible:bg-hover";
 
-/** When a key stops by itself: never, after one of a few spans, or on a day, which the same surface grows to ask for. */
-export function EndsMenu({ value, onChange }: { value: string | null; onChange: (ends: string | null) => void }) {
+/**
+ * When a key stops by itself: never, after one of a few spans, or on a day, which the same surface grows to ask for. With
+ * `latest`, the last moment the instance lets it work, never is that instead, and nothing after it is offered.
+ */
+export function EndsMenu({ value, latest = null, onChange }: { value: string | null; latest?: string | null; onChange: (ends: string | null) => void }) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(0);
   const [asking, setAsking] = useState(false);
   const [day, setDay] = useState("");
   const still = useReducedMotion();
   const form = useId();
-  const choices = LASTS.map(({ days, label }) => ({ label, at: endOfDay(now + days * DAY_MS) }));
+  const choices = LASTS.map(({ days, label }) => ({ label, at: endOfDay(now + days * DAY_MS) })).filter(({ at }) => latest === null || Date.parse(at) < Date.parse(latest));
+  const shown = value ?? latest;
   const show = (next: boolean) => {
     // Each time it opens it is as the key is, and not as it was left.
     if (next) {
@@ -56,10 +60,14 @@ export function EndsMenu({ value, onChange }: { value: string | null; onChange: 
   return (
     <Popover open={open} onOpenChange={show}>
       <PopoverTrigger asChild>
-        <FilterButton name="No end date" chosen={value && `Ends ${shortDay(value)}`} aria-label={`When it ends: ${value ? shortDay(value) : "no end date"}`} />
+        <FilterButton name="No end date" chosen={shown && `Ends ${shortDay(shown)}`} aria-label={`When it ends: ${shown ? shortDay(shown) : "no end date"}`} />
       </PopoverTrigger>
       <PopoverContent sideOffset={6} aria-label="When it ends" className="w-64">
-        <button type="button" aria-pressed={!asking && value === null} className={row} onClick={() => pick(null)}><span className="flex-1">No end date</span>{mark(!asking && value === null)}</button>
+        <button type="button" aria-pressed={!asking && value === null} className={row} onClick={() => pick(null)}>
+          <span className="flex-1">{latest ? "As long as allowed" : "No end date"}</span>
+          {latest ? <span className="text-caption tabular-nums text-subtle-foreground">{shortDay(latest)}</span> : null}
+          {mark(!asking && value === null)}
+        </button>
         {choices.map(({ label, at }) => (
           <button key={label} type="button" aria-pressed={!asking && value === at} className={row} onClick={() => pick(at)}>
             <span className="flex-1">{label}</span>
@@ -72,8 +80,8 @@ export function EndsMenu({ value, onChange }: { value: string | null; onChange: 
           <motion.div id={form} initial={{ opacity: 0, height: still ? "auto" : 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: still ? 0.12 : DURATION.morph, ease: EASE_OUT_EXPO }} className="overflow-hidden">
             {/* No form of its own: it opens from inside one. 16px on a phone, since iOS zooms the page into anything smaller. */}
             <div className="flex items-center gap-2 px-2.5 pb-2 pt-2">
-              <Input type="date" aria-label="The last day it works" value={day} min={dayValue(now)} onChange={(event) => setDay(event.target.value)} className="h-9 min-w-0 text-[16px] md:text-[13px]" />
-              <Button size="sm" variant="primary" disabled={!chosen || Date.parse(chosen) <= now} onClick={() => pick(chosen)}>Set</Button>
+              <Input type="date" aria-label="The last day it works" value={day} min={dayValue(now)} max={latest ? dayValue(Date.parse(latest)) : undefined} onChange={(event) => setDay(event.target.value)} className="h-9 min-w-0 text-[16px] md:text-[13px]" />
+              <Button size="sm" variant="primary" disabled={!chosen || Date.parse(chosen) <= now || (latest !== null && day > dayValue(Date.parse(latest)))} onClick={() => pick(chosen)}>Set</Button>
             </div>
           </motion.div>
         ) : null}
@@ -82,17 +90,17 @@ export function EndsMenu({ value, onChange }: { value: string | null; onChange: 
   );
 }
 
-/** Which models a key may use. None chosen is every one. One it has that isn't offered now is still on the list, so that it can be taken off. */
-export function ModelsMenu({ options, value, onChange }: { options: ReadonlyArray<KeyModel>; value: string[] | null; onChange: (models: string[] | null) => void }) {
+/** Which models a key may use. None chosen is every one there is to choose, which `every` says. One it has that isn't offered now is still on the list, so that it can be taken off. */
+export function ModelsMenu({ options, every = "Every model", value, onChange }: { options: ReadonlyArray<KeyModel>; every?: string; value: string[] | null; onChange: (models: string[] | null) => void }) {
   const id = useId();
   const groups = [...new Set(options.map(({ group }) => group))].map((group) => ({ label: group, options: options.filter((option) => option.group === group).map(({ model, name, makes }) => ({ value: model, label: name, keywords: model, icon: <MakesIcon makes={makes} /> })) }));
   const gone = (value ?? []).filter((model) => !options.some((option) => option.model === model));
   return (
     <MultiSelect
       id={id}
-      name="Every model"
+      name={every}
       many="models"
-      all="Every model"
+      all={every}
       searchLabel="Find a model"
       values={value ?? []}
       onValuesChange={(models) => onChange(models.length > 0 ? models : null)}
@@ -115,7 +123,7 @@ export function KeyAccess({ of: key, models: options, className }: { of: Pick<Ap
   const here = useSyncExternalStore(never, () => true, () => false);
   const [only, ...more] = key.models ?? [];
   const ends = key.expires_at && endsWords(key.expires_at, here ? Date.now() : null);
-  const what = only ? (more.length > 0 ? `${more.length + 1} models` : nameOf(only, options)) : "Every model";
+  const what = only ? (more.length > 0 ? `${more.length + 1} models` : nameOf(only, options)) : key.models ? "No models" : "Every model";
   return (
     <span className={cn("flex min-w-0 gap-[0.3em]", className)}>
       <span className="truncate">{what}{ends && !ends.words.startsWith("until") ? "," : ""}</span>

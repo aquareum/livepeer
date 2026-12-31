@@ -1,8 +1,9 @@
 "use client";
 
+import type { KeyRules } from "@livepeer/api-client";
 import type { ApiKey, CreatedApiKey } from "@livepeer/api-client/types";
 import { answered, Badge, Button, Card, EmptyState, MakesRoom, RollingNumber, Sheet, SortHeading, cn, lift, pressed, sortRows, type Sorting, type SortValue } from "@livepeer/ui";
-import { Ban, KeyRound, Pencil, Plus, RefreshCw } from "lucide-react";
+import { Ban, KeyRound, Pencil, Plus, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { spentLines, type TypedLimits } from "../connect/limit-fields";
@@ -18,6 +19,7 @@ import { KeyCell } from "./key-cell";
 import { lastUsedWords } from "./key-ends";
 import { KeyMenu } from "./key-menu";
 import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, type KeyModel, type KeyTerms } from "./key-terms";
+import { KeyRulesForm, hasPassed, hasRules, rulesWords, type KeyRulesSheetProps } from "./key-rules";
 import { NewKey, type NewKeyProps } from "./new-key";
 import { ReplaceKey, type ReplaceKeyProps } from "./replace-key";
 import { SharedKeys, type SharedKeyRow, type SharedKeysProps } from "./shared-keys";
@@ -64,6 +66,10 @@ export interface KeyList {
   replace: (id: string, keepOld: boolean) => Promise<{ key: CreatedApiKey } | { refused: string }>;
   /** The models on offer, for holding a key to some of them. */
   models: KeyModel[];
+  /** What everyone's own keys are held to. */
+  rules: KeyRules;
+  /** Changes that. Null for a reader who may not. */
+  setRules: KeyRulesSheetProps["save"] | null;
   /** Someone else's. Null for a reader who may not. */
   revokeOthers: ((id: string) => Promise<ApiKey | null>) | null;
   /** The instance's own keys, for those who run it. Null for anyone else, and where the instance can't have any. */
@@ -139,8 +145,17 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const app = useAppAvailable();
   const money = useMoney();
   const { ownerPays, creditsPerUsd } = money;
-  const { everyone, account, keptBy, create, revoke, edit, replace, models, revokeOthers, shared } = list;
+  const { everyone, account, keptBy, create, revoke, edit, replace, models, revokeOthers, shared, setRules } = list;
+  const { rules } = list;
   const [keys, setKeys] = useState(list.keys);
+  const [ruling, setRuling] = useState(false);
+  // Every key is read again as new rules leave it.
+  const held = JSON.stringify(rules);
+  const [heldTo, setHeldTo] = useState(held);
+  if (heldTo !== held) {
+    setHeldTo(held);
+    setKeys(list.keys);
+  }
   const [sharedKeys, setSharedKeys] = useState(shared?.keys ?? []);
   const mayShare = shared?.change ?? null;
   const [creating, setCreating] = useState(false);
@@ -229,7 +244,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const newKey = keptBy === null || mayShare ? <Button variant="primary" size="sm" ref={opener} disabled={making} onClick={() => setCreating(true)}><Plus />New key</Button> : null;
   return (
     <section ref={section}>
-      <MakesRoom surface={creating ? <NewKey kinds={[...(mayShare ? ["shared" as const] : []), ...(keptBy === null ? ["own" as const] : [])]} workspace={account?.name ?? null} make={make} models={models} use={use} close={putAway} /> : replacing ? <ReplaceKey key={replacing.row.id} of={replacing.row} replace={cut} close={putBack} /> : null}>
+      <MakesRoom surface={creating ? <NewKey kinds={[...(mayShare ? ["shared" as const] : []), ...(keptBy === null ? ["own" as const] : [])]} workspace={account?.name ?? null} make={make} models={models} rules={rules} use={use} close={putAway} /> : replacing ? <ReplaceKey key={replacing.row.id} of={replacing.row} replace={cut} close={putBack} /> : null}>
         {keys.some((key) => key.own && key.status === "suspended") ? (
           <p role="status" className="mb-4 rounded-md border border-hairline px-4 py-3 text-caption text-subtle-foreground">
             Your account is suspended, so your keys don’t work for now. They work again when it is resumed.
@@ -245,8 +260,10 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
             <h2 className="text-body font-semibold">{shared ? "Personal keys" : "Keys"}</h2>
             <p className="mt-0.5 text-caption text-muted-foreground">
               {everyone ? `Each spends its owner’s ${ownerPays ? "budget" : "credits"}.` : `A key acts as you: it spends your ${ownerPays ? "budget" : "credits"}${app ? " and sees your library" : ""}.`}
+              {hasRules(rules) ? ` ${rulesWords(rules, models, money)}` : null}
             </p>
           </div>
+          {setRules ? <Button size="sm" className="shrink-0" onClick={() => setRuling(true)}><SlidersHorizontal />Rules</Button> : null}
           {shared ? null : newKey}
         </div>
         {keptBy !== null && !everyone ? (
@@ -301,7 +318,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                             name={key.label}
                             actions={[
                               ...(key.own ? [{ label: "Edit", icon: Pencil, run: () => setEditing(key) }] : []),
-                              ...(key.own && key.status !== "expired" ? [{ label: "Replace", icon: RefreshCw, run: () => setReplacing({ kind: "own", row: key }) }] : []),
+                              ...(key.own && (key.status !== "expired" || hasPassed(key.ends_by)) ? [{ label: "Replace", icon: RefreshCw, run: () => setReplacing({ kind: "own", row: key }) }] : []),
                               ...(key.own || revokeOthers ? [{ label: "Revoke", icon: Ban, run: () => setRevoking(key), ends: true as const }] : []),
                             ]}
                           />
@@ -323,6 +340,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
             key={editing.id}
             of={editing}
             models={models}
+            rules={rules}
             save={async (typed, terms) => (typed || Object.keys(terms).length > 0 ? edit(editing.id, typed, terms) : { key: editing })}
             onSaved={({ key: changed }) => {
               setKeys((current) => current.map((key) => (key.id === changed.id ? { ...key, ...changed } : key)));
@@ -330,6 +348,9 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
             }}
           />
         ) : null}
+      </Sheet>
+      <Sheet open={ruling} onOpenChange={setRuling} title="Rules for personal keys" description="These apply to every personal key, including the ones people already have. People can make their own keys stricter, not looser.">
+        {ruling && setRules ? <KeyRulesForm rules={rules} models={models} save={setRules} onSaved={() => setRuling(false)} /> : null}
       </Sheet>
       <Sheet
         open={revoking !== null}

@@ -1,5 +1,6 @@
 "use client";
 
+import type { KeyRules } from "@livepeer/api-client";
 import { answered, Button, HandOver, Input, MAKING_TITLE, MakingCard, PillChoice, cn, useShownOnce } from "@livepeer/ui";
 import { useState, type FormEvent } from "react";
 
@@ -9,6 +10,8 @@ import { KeyMark } from "./key-mark";
 import { BLANK, CUT_MS } from "./key-shape";
 import { EndsMenu, ModelsMenu, NO_TERMS, type KeyModel, type KeyTerms } from "./key-terms";
 import { dollarsOf } from "./dollars";
+import { typedOf } from "../connect/limit-fields";
+import { allowedOf, everyModel, latestFrom } from "./key-rules";
 import { UseAKey, type UseAKeyProps } from "./use-a-key";
 
 /** Who a new key belongs to: the instance, for an app with a budget of its own, or the person or workspace making it. */
@@ -29,6 +32,8 @@ export interface NewKeyProps {
   make: (kind: NewKeyKind, name: string, amountUsd: number | null, terms: KeyTerms) => Promise<{ made: MadeKey } | { refused: string }>;
   /** What it can be held to. */
   models: ReadonlyArray<KeyModel>;
+  /** What everyone's own keys are held to. */
+  rules: KeyRules;
   /** A call that is ready to run. Null where the instance has no API. */
   use: Omit<UseAKeyProps, "secret" | "onCopied"> | null;
   /** `key` is the picture of the key, where it is on the screen. */
@@ -45,12 +50,15 @@ type Limit = (typeof LIMITS)[number] | "none";
  * Makes a key, where the list of them is. One half shows it, a blank until it is made and then cut. The other names it,
  * and then hands it over. After that it is on the list.
  */
-export function NewKey({ kinds, workspace, make, models, use, close }: NewKeyProps) {
+export function NewKey({ kinds, workspace, make, models, rules, use, close }: NewKeyProps) {
   const { ownerPays, creditsPerUsd, figure } = useMoney();
+  const most = rules.limitCredits;
+  const limits = LIMITS.filter((usd) => most === null || usd * creditsPerUsd < most);
   const [kind, setKind] = useState<NewKeyKind>(kinds[0] ?? "own");
   const [name, setName] = useState("");
   const [budget, setBudget] = useState<Budget>(50);
-  const [limit, setLimit] = useState<Limit>(5);
+  const [limit, setLimit] = useState<Limit>(limits[0] ?? "none");
+  const [opened] = useState(() => Date.now());
   const [other, setOther] = useState("");
   const [terms, setTerms] = useState(NO_TERMS);
   const [busy, setBusy] = useState(false);
@@ -65,8 +73,10 @@ export function NewKey({ kinds, workspace, make, models, use, close }: NewKeyPro
   const spends = ownerPays ? "budget" : "credits";
   const worth = (usd: number) => usd * creditsPerUsd;
   const upTo = (usd: number) => (ownerPays ? `$${usd}` : figure(worth(usd)));
+  const open = limit === "none" && most === null;
+  const upToAll = limit === "none" ? (ownerPays ? `$${typedOf(most, { ownerPays, creditsPerUsd })}` : figure(most ?? 0)) : upTo(limit);
   const whose = workspace ? `${workspace}’s` : "your";
-  const note = kind === "own" ? (limit === "none" ? `It can spend all of ${whose} ${spends}.` : `It spends ${whose} ${spends}, up to ${upTo(limit)} a month. With a limit, it can only make things that have a price before they start.`)
+  const note = kind === "own" ? (open ? `It can spend all of ${whose} ${spends}.` : `It spends ${whose} ${spends}, up to ${upToAll} a month. With a limit, it can only make things that have a price before they start.`)
     : amount === null ? "It stops once it has spent its budget. You can add more later." : `It stops once it has spent $${Number.isInteger(amount) ? amount : amount.toFixed(2)}. You can add more later.`;
 
   const submit = async (event: FormEvent) => {
@@ -84,7 +94,8 @@ export function NewKey({ kinds, workspace, make, models, use, close }: NewKeyPro
   };
 
   // A call that has no price first is refused from a key with a limit, and one to a model it may not use from any, so neither is what someone copies with it.
-  const refused = use?.call && ((kind === "own" && limit !== "none" && !use.call.follow) || (terms.models && !terms.models.includes(use.model ?? "")));
+  const held = terms.models ?? (kind === "own" ? rules.models : null);
+  const refused = use?.call && ((kind === "own" && !open && !use.call.follow) || (held && !held.includes(use.model ?? "")));
   const example = use && refused ? { ...use, call: null } : use;
 
   return (
@@ -125,13 +136,13 @@ export function NewKey({ kinds, workspace, make, models, use, close }: NewKeyPro
             data-first
             className={cn(MAKING_TITLE, "block w-full bg-transparent placeholder:text-subtle-foreground/75 md:pr-10")}
           />
-          {kinds.length > 1 ? <PillChoice legend="What is it for?" options={[{ value: "shared", label: "An app" }, { value: "own", label: workspace ?? "Just me" }]} value={kind} onValueChange={setKind} className="mt-4" /> : null}
+          {kinds.length > 1 ? <PillChoice legend="What is it for?" options={[{ value: "shared", label: "An app" }, { value: "own", label: workspace ?? "Just me" }]} value={kind} onValueChange={(next) => { setKind(next); setTerms(NO_TERMS); }} className="mt-4" /> : null}
           {kind === "shared" ? <PillChoice<Budget> legend="Budget" options={[...BUDGETS.map((value) => ({ value, label: `$${value}` })), { value: "other", label: "Other" }]} value={budget} onValueChange={setBudget} className="mt-2.5" /> : null}
           {kind === "shared" && budget === "other" ? <Input aria-label="Budget in dollars" value={other} onChange={(event) => setOther(event.target.value)} inputMode="decimal" placeholder="Budget in dollars" autoFocus className="mt-2.5" /> : null}
-          {kind === "own" ? <PillChoice<Limit> legend="Most it can spend a month" options={[...LIMITS.map((value) => ({ value, label: ownerPays ? `$${value}` : figure(worth(value)) })), { value: "none", label: "No limit" }]} value={limit} onValueChange={setLimit} className={kinds.length > 1 ? "mt-2.5" : "mt-4"} /> : null}
+          {kind === "own" ? <PillChoice<Limit> legend="Most it can spend a month" options={[...limits.map((value) => ({ value, label: upTo(value) })), { value: "none", label: most === null ? "No limit" : ownerPays ? `$${Number(typedOf(most, { ownerPays, creditsPerUsd }))}` : figure(most) }]} value={limit} onValueChange={setLimit} className={kinds.length > 1 ? "mt-2.5" : "mt-4"} /> : null}
           <div className="mt-2.5 flex flex-wrap gap-2">
-            <EndsMenu value={terms.expiresAt} onChange={(expiresAt) => setTerms({ ...terms, expiresAt })} />
-            <ModelsMenu options={models} value={terms.models} onChange={(chosen) => setTerms({ ...terms, models: chosen })} />
+            <EndsMenu value={terms.expiresAt} latest={kind === "own" ? latestFrom(opened, rules) : null} onChange={(expiresAt) => setTerms({ ...terms, expiresAt })} />
+            <ModelsMenu options={kind === "own" ? allowedOf(models, rules) : models} every={everyModel(kind === "own" ? rules : null)} value={terms.models} onChange={(chosen) => setTerms({ ...terms, models: chosen })} />
           </div>
           <p className="mt-3 text-[13px] text-muted-foreground">{note}</p>
           {error ? <p role="alert" className="mt-2 text-[13px] text-destructive">{error}</p> : null}

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SpendingStore } from "@livepeer/api-client";
+import { least, type SpendingStore } from "@livepeer/api-client";
 import { and, eq, gte, inArray, isNotNull, isNull, ne, schema, sql, type Database } from "@livepeer/db";
 
 /** The two tables differ only in their names and in what `holderId` refers to. */
@@ -15,14 +15,14 @@ export function postgresSpending(db: Database, of: keyof typeof TABLES): Spendin
   const { holders, spending } = TABLES[of];
   const total = sql<number>`coalesce(sum(${spending.credits}), 0)`.mapWith(Number);
   return {
-    async reserve({ id, ref, credits, month, day, at }) {
+    async reserve({ id, ref, credits, month, day, at, most = null }) {
       return db.transaction(async (tx) => {
         // Holding the row of what spends makes its other requests wait, so what is added up here is still so when it is written.
         const [limits] = await tx.select({ month: holders.limitCredits, day: holders.dailyLimitCredits }).from(holders).where(eq(holders.id, id)).for("update");
         if (!limits) return { room: false, period: "month", limit: 0, left: 0 };
         const [already] = await tx.select({ generationId: spending.generationId }).from(spending).where(and(eq(spending.holderId, id), eq(spending.ref, ref)));
         if (already?.generationId) return { room: true, added: false };
-        for (const [period, limit, since] of [["month", limits.month, month], ["day", limits.day, day]] as const) {
+        for (const [period, limit, since] of [["month", least(limits.month, most), month], ["day", limits.day, day]] as const) {
           if (limit === null) continue;
           const [others] = await tx.select({ credits: total }).from(spending).where(and(eq(spending.holderId, id), ne(spending.ref, ref), gte(spending.createdAt, new Date(since))));
           const spent = others?.credits ?? 0;

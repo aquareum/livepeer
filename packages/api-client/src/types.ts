@@ -623,6 +623,8 @@ export interface ApiKey {
   models: string[] | null;
   /** It was replaced, and the key before it still works until then. Null once that has stopped. */
   replaced_until: string | null;
+  /** The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes. */
+  ends_by: string | null;
 }
 
 /** The most a key may spend in a calendar month and in a day (UTC), and what it has. A limit that is null isn't there. */

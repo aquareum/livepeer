@@ -576,6 +576,29 @@ const FLOWS = [
     },
   },
   {
+    name: "rules for everyone's keys hold a key that is there, and are taken away again",
+    role: "operator",
+    async run(page) {
+      await page.goto(`${base}/console/api`);
+      const row = page.locator("tr").filter({ hasText: "Edit suite" });
+      const sheet = page.getByRole("dialog", { name: "Rules for personal keys" });
+      const set = async (month, days) => {
+        await page.getByRole("button", { name: "Rules", exact: true }).click();
+        await sheet.getByRole("spinbutton").fill(month);
+        await sheet.getByRole("button", { name: /^Longest a key can last/ }).click();
+        await page.getByRole("button", { name: days, exact: true }).click();
+        await sheet.getByRole("button", { name: "Save" }).click();
+        await sheet.waitFor({ state: "detached" });
+      };
+      await set("2000", "90 days");
+      await page.getByText("It can spend up to 2,000 credits a month and last 90 days.").waitFor();
+      await row.getByText(/ of 2,000 this month/).first().waitFor({ state: "attached" });
+      await row.getByText(/^until /).first().waitFor({ state: "attached" });
+      await set("", "Any length");
+      await row.getByText(/ of 2,000 this month/).first().waitFor({ state: "detached" });
+    },
+  },
+  {
     name: "the record of changes is narrowed by its menus, and the address keeps it",
     role: "operator",
     async run(page) {
