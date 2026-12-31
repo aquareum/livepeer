@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Day, EASE_OUT_EXPO, Line, LineList, Sheet } from "@livepeer/ui";
+import { answered, Button, Day, EASE_OUT_EXPO, Line, LineList, Sheet } from "@livepeer/ui";
 import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthentication, type AuthenticationResponseJSON, type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
@@ -103,7 +103,7 @@ export function ConfirmingChanges({ passkeys: initial, setUp, attempt, remove, s
     setBusy(true);
     setError(null);
     try {
-      setRows(await remove(removing.id));
+      setRows(await answered(remove(removing.id)));
     } catch {
       setError("That didn’t go through. Nothing was removed.");
     }

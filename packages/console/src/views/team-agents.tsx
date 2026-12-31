@@ -2,7 +2,7 @@
 
 import type { AgentPermission, TeamAgent, TeamAgentKeyDays } from "@livepeer/api-client";
 import { PERMISSIONS, permissionWords } from "@livepeer/api-client/proposals";
-import { Button, Field, Input, Segmented, Select, Sheet } from "@livepeer/ui";
+import { answered, Button, Field, Input, Segmented, Select, Sheet } from "@livepeer/ui";
 import { Bot, Plus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
@@ -117,7 +117,7 @@ export function TeamAgents({ agents: initial, origin, mcp, api, add, setPaused, 
   const run = async (change: () => Promise<Changed | Keyed>) => {
     setBusy(true);
     setError(null);
-    const result = await change().catch((): Changed => ({ ok: false, error: "That didn’t go through. Look at the list before trying again." }));
+    const result = await answered(change()).catch((): Changed => ({ ok: false, error: "That didn’t go through. Look at the list before trying again." }));
     setBusy(false);
     if (!result.ok) return setError(result.error);
     setAgents(result.agents);

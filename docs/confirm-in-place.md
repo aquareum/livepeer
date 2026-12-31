@@ -31,4 +31,7 @@ moves to its own domain asks its operators to set them up again, and sends them 
 3. The browser answers the challenge. `confirmChangeAction` checks it, notes `confirmed_at` and marks the change confirmed.
 4. The change is carried out by the same `finishPausedChange` a return from the sign-in page uses.
 
+Next.js tells the button that was pressed that its action was thrown out. That isn't a failure, so nothing is said of it:
+whatever waits on a change waits with `answered` (`packages/ui`), and what outlives the page, as the bell and the chat do, asks `isLeaving`.
+
 `lib/passkeys/` holds the rules. The checking itself is `@simplewebauthn/server` (MIT).

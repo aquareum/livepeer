@@ -167,7 +167,7 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
     if (!key) return null;
     if (key.status === "suspended") throw new ApiError(403, "This account is suspended, so its API keys don't work for now. They work again when it is resumed.", "account_suspended");
-    if (key.status === "expired") throw new ApiError(401, `This key stopped working on ${new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(new Date(key.expires_at ?? Date.now()))}. Whoever manages it can give it a later end date on the API page.`, "key_expired");
+    if (key.status === "expired") throw new ApiError(401, `This key stopped working on ${new Intl.DateTimeFormat("en", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" }).format(new Date(key.expires_at ?? Date.now()))} UTC. Whoever manages it can give it a later end date on the API page.`, "key_expired");
     if (key.user_id) {
       if (!allowApiKey(key.id, isSharedAccount(key.user_id) ? sharedKeyLimits(await instance()).requestsPerMinute : undefined)) throw new ApiError(429, "Too many requests with this key. Wait a minute.", "rate_limited");
       // The key acts as the person who made it, in their own account, and what it runs is paid for with the

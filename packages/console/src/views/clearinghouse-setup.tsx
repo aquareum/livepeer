@@ -1,7 +1,7 @@
 "use client";
 
 import type { ClearinghouseSetup } from "@livepeer/api-client";
-import { Button, cn, GrowingSurface, PillChoice, RollingNumber, StatusPill, SurfacePart, Travels, useCopied, type StatusPillProps } from "@livepeer/ui";
+import { answered, Button, cn, GrowingSurface, PillChoice, RollingNumber, StatusPill, SurfacePart, Travels, useCopied, type StatusPillProps } from "@livepeer/ui";
 import { ArrowLeft, Check, Copy } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -232,7 +232,7 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, buying, f
     setSaving(true);
     setError(null);
     choice.current += 1;
-    const result = await choose(chosen).catch(() => ({ ok: false as const, error: "Your instance didn\u2019t answer. Try again." }));
+    const result = await answered(choose(chosen)).catch(() => ({ ok: false as const, error: "Your instance didn\u2019t answer. Try again." }));
     choice.current += 1;
     setSaving(false);
     if (!result.ok) {

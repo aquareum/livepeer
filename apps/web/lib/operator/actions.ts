@@ -442,7 +442,7 @@ export const revokeSharedApiKeyAction = change("revokeSharedApiKey", { doing: "R
 
 export const addToSharedApiKeyAction = change("addToSharedApiKey", { doing: (_id, amountUsd) => `Adding ${dollars(amountUsd)} of budget`, done: (_id, amountUsd) => `${dollars(amountUsd)} of budget added.` }, async (id: string, amountUsd: number, operationRef: string): Promise<{ row: SharedKeyRow } | { refused: string }> => {
   const client = await operatorApi("manage_keys");
-  const key = (await client.listSharedApiKeys()).data?.find((entry) => entry.id === id && entry.status === "active");
+  const key = (await client.listSharedApiKeys()).data?.find((entry) => entry.id === id && entry.status !== "revoked");
   if (!key) return { refused: "That key isn't here any more." };
   const result = await addMoney(amountUsd, operationRef, (amount) => client.provider.budgets.topUpAllocation(key.account_id, amount, operationRef));
   revalidatePath("/console", "layout");

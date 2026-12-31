@@ -1,7 +1,7 @@
 "use client";
 
 import type { AccessKey, IssuableKeyKind } from "@livepeer/api-client";
-import { Button, Chip, Field, Input, Sheet } from "@livepeer/ui";
+import { answered, Button, Chip, Field, Input, Sheet } from "@livepeer/ui";
 import { Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
@@ -48,7 +48,7 @@ export function EngineKeysPanel({ keys: initial, issue, revoke }: EngineKeysProp
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const result = await issue({ actor_id: actor.trim(), label: label.trim(), kind }).catch(() => ({ error: "The key wasn't issued." }));
+    const result = await answered(issue({ actor_id: actor.trim(), label: label.trim(), kind })).catch(() => ({ error: "The key wasn't issued." }));
     if ("error" in result) setError(result.error);
     else {
       setKeys((current) => [result.key, ...current]);
@@ -121,7 +121,7 @@ export function EngineKeysPanel({ keys: initial, issue, revoke }: EngineKeysProp
           <Button
             variant="destructive" className="flex-1"
             onClick={async () => {
-              const result = revoking ? await revoke(revoking.key_id).catch(() => null) : null;
+              const result = revoking ? await answered(revoke(revoking.key_id)).catch(() => null) : null;
               if (result) setKeys((current) => current.map((key) => (key.key_id === result.key_id ? result : key)));
               setRevoking(null);
             }}

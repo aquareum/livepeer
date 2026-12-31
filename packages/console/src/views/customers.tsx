@@ -1,7 +1,7 @@
 "use client";
 
 import type { Customer, CustomerKey, DataSource, UsageEntry } from "@livepeer/api-client";
-import { Badge, Button, Field, Input, Sheet } from "@livepeer/ui";
+import { answered, Badge, Button, Field, Input, Sheet } from "@livepeer/ui";
 import { ArrowLeft, Plus } from "lucide-react";
 import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 
@@ -43,7 +43,7 @@ export function CustomersView({ customers: initial, supported, create, Link, sou
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const result = await create({ external_id: draft.external_id, name: draft.name.trim() || null, email: draft.email.trim() || null }).catch((): CustomerChanged => ({ ok: false, error: "The customer wasn't made. Try again." }));
+    const result = await answered(create({ external_id: draft.external_id, name: draft.name.trim() || null, email: draft.email.trim() || null })).catch((): CustomerChanged => ({ ok: false, error: "The customer wasn't made. Try again." }));
     setBusy(false);
     if (!result.ok) return setError(result.error);
     setCustomers((current) => [result.customer, ...current.filter((entry) => entry.id !== result.customer.id)]);
@@ -159,7 +159,7 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
   const run = async <T extends { ok: true }>(change: () => Promise<T | { ok: false; error: string }>, done: (result: T) => void, stay = false) => {
     setBusy(true);
     setError(null);
-    const result = await change().catch(() => ({ ok: false as const, error: "That change didn't apply. Try again." }));
+    const result = await answered(change()).catch(() => ({ ok: false as const, error: "That change didn't apply. Try again." }));
     setBusy(false);
     if (!result.ok) return setError(result.error);
     done(result);

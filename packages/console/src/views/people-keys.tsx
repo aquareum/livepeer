@@ -1,7 +1,7 @@
 "use client";
 
 import type { PersonApiKey } from "@livepeer/api-client";
-import { Button, Sheet } from "@livepeer/ui";
+import { answered, Button, Sheet } from "@livepeer/ui";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { moment } from "../components/format";
@@ -82,7 +82,7 @@ export function PeopleKeys({ keys: initial, revoke, title, description, empty, L
             onClick={async () => {
               if (!revoking) return;
               setBusy(true);
-              const result = await revoke(revoking.id).catch(() => null);
+              const result = await answered(revoke(revoking.id)).catch(() => null);
               setBusy(false);
               if (!result) return setError("The key wasn't revoked. Try again.");
               setKeys((current) => current.map((key) => (key.id === result.id ? { ...key, ...result } : key)));

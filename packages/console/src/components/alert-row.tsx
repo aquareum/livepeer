@@ -2,7 +2,7 @@
 
 import { PROPOSALS } from "@livepeer/api-client/proposals";
 import type { AgentFinding, AgentProposalChange, ServiceAlert } from "@livepeer/api-client";
-import { Button, Sheet, cn } from "@livepeer/ui";
+import { isLeaving, Button, Sheet, cn } from "@livepeer/ui";
 import { Ban, Bot, Check, Clock, Flag, KeyRound, Percent, Power, PowerOff, RotateCw, ServerCrash, TriangleAlert, UserCheck, UserRound, UserX, WalletMinimal, type LucideIcon } from "lucide-react";
 import { useState, type ComponentType } from "react";
 
@@ -48,7 +48,11 @@ export function useAnswer(answers: FindingAnswers, after?: () => Promise<void>) 
   const answer = async (how: keyof FindingAnswers, id: string): Promise<boolean> => {
     setBusy(how);
     setError(null);
-    const result = await answers[how](id).catch(() => ({ ok: false as const, error: "That didn’t go through. Try again." }));
+    const result = await answers[how](id).catch((cause: unknown) => (isLeaving(cause) ? null : { ok: false as const, error: "That didn’t go through. Try again." }));
+    if (!result) {
+      setBusy(null);
+      return false;
+    }
     if (result.ok) await after?.();
     else setError(result.error);
     setBusy(null);
