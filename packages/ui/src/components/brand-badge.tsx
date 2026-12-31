@@ -42,14 +42,13 @@ function squaresOf(name: string): boolean[][] {
 
 /**
  * The light on the plate's edge: stretches of one path round it, laid over each other so it is brightest in its middle
- * and thins out both ways. `at` is where that middle rests, in hundredths of the way round from the top left corner.
+ * and thins out both ways. The last is its reflection, across from it. `at` is where that middle rests, in hundredths of the way round from the top left corner.
  */
 const SHINE = [
-  { at: 9, length: 34, strength: 0.3 },
-  { at: 9, length: 20, strength: 0.35 },
-  { at: 9, length: 9, strength: 0.6 },
-  { at: 59, length: 26, strength: 0.25 },
-  { at: 59, length: 12, strength: 0.25 },
+  { at: 5, length: 34, strength: 0.3 },
+  { at: 5, length: 20, strength: 0.35 },
+  { at: 5, length: 9, strength: 0.6 },
+  { at: 55, length: 22, strength: 0.3 },
 ];
 
 const box = (x: number, y: number, width: number, height: number) => `M${x} ${y}h${width}v${height}h-${width}z`;
