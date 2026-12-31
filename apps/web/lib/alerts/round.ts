@@ -11,6 +11,7 @@ import { reportDesk } from "../moderation";
 import { waitingReports } from "../moderation/filing";
 import { buildReaderClient } from "../operator/client";
 import { countArrival } from "../operator/clearinghouse";
+import { noteFunding } from "../operator/funding-readings";
 import { readStanding } from "../operator/funding";
 import { mobileConsoleEnabled, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
@@ -87,8 +88,12 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
   // An engine that didn't answer says nothing of its queue, so nothing is concluded from that.
   if (health) await tell({ type: "queue", oldest: health.oldest_queued_s ?? null });
 
-  // ETH that came with nobody looking. Before the funds are read, and tried again the next time.
-  if (jobsDue) await countArrival();
+  if (jobsDue) {
+    // Money that came in, dated for the month's statement. Before any ETH is counted, so that the record begins with what every fund had.
+    await answered(client.provider.budgets.listGrants()).then((grants) => noteFunding(grants), () => undefined);
+    // ETH that came with nobody looking. Before the funds are read, and tried again the next time.
+    await countArrival();
+  }
   const [jobs, funds] = jobsDue
     ? await Promise.all([
         answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null),

@@ -228,6 +228,7 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 | `instance_settings` | One row: `settings` jsonb, `version` int, `updated_at` | PK a constant |
 | `capability_settings` | `app`, `enabled`, `markup` null, `surfaces` text[] null (unused since 15 December 2026, to be dropped in the release after), `updated_at` | PK `app` |
 | `preferences` | `user_id`, `settings` (jsonb, only what the person changed, never a name or an address), `updated_at` | PK `user_id`. A person's preferences (`docs/preferences.md`, migration `0018_preferences`). Read whole, written by merging (`settings || excluded.settings`), never searched by field. Deleted with the account |
+| `funding_readings` | `grant_id`, `funded_usd` (what it had been given in all), `seen_at`, `eth` null (how much ETH the rise was) | PK (`grant_id`, `funded_usd`). When money was added, for monthly statements (`docs/monthly-statements.md`, migration `0051_funding_readings`). A note of the provider's totals, never a balance |
 
 `instance_settings.settings` and `push_outbox.payload` are the two JSON columns, and both are deliberate.
 Settings is a document validated whole against the config's JSON Schema, read whole and written whole, never
