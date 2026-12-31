@@ -77,7 +77,7 @@ export function CharactersLoading() {
         {[2, 6].map((cards) => (
           <section key={cards} className="mb-10">
             <Place className="mb-3 h-5 w-28 rounded-[4px]" />
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
               {Array.from({ length: cards }, (_, at) => (
                 <li key={at} className="flex gap-3.5 rounded-card border border-hairline bg-card p-2">
                   <Place className="size-[72px] shrink-0 rounded-tool" />
@@ -100,7 +100,7 @@ export function LibraryLoading() {
           <div className="min-w-[240px] flex-1 sm:max-w-[420px]"><Place className="h-10 rounded-field" /></div>
           <Place className="h-8 w-[232px] rounded-full" />
         </div>
-        <ul className="columns-2 gap-3 md:columns-3 xl:columns-4 [&>li]:mb-3">
+        <ul className="columns-2 gap-3 md:columns-3 xl:columns-4 2xl:columns-5 [&>li]:mb-3">
           {["aspect-video", "aspect-[9/16]", "aspect-square", "aspect-video", "aspect-video", "aspect-square", "aspect-[9/16]", "aspect-video"].map((shape, at) => (
             <li key={at} className="break-inside-avoid"><Place className={cn("w-full rounded-media", shape)} /></li>
           ))}

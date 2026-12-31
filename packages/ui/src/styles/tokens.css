@@ -148,6 +148,8 @@
 /* ── The web's corners ─────────────────────────────────────────────────── */
 /* The message box's: 16 outside and 8 inside. What holds something is squared; a button, or a place to go, is round. */
 :root {
+  /* The bar across the top of a page, with its line. The logo beside it is on its middle. */
+  --page-bar: 53px;
   --shape-field: 8px;
   --shape-card: 16px;
   --shape-sheet: 20px;

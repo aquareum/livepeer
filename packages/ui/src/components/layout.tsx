@@ -22,7 +22,7 @@ export function PageBar({ title, before, beside, actions, className, titleClassN
   titleClassName?: string;
 }) {
   return (
-    <header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 md:sticky md:top-0 md:z-20 md:h-[45px] md:flex-nowrap md:border-b md:border-hairline md:bg-panel", className)}>
+    <header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 md:sticky md:top-0 md:z-20 md:h-(--page-bar) md:flex-nowrap md:border-b md:border-hairline md:bg-panel", className)}>
       <div className="flex min-w-0 items-center gap-2">
         {before}
         {title ? <h1 className={cn("text-foreground md:bar-title md:truncate", titleClassName)}>{title}</h1> : null}
@@ -64,11 +64,11 @@ export function Page({ title, description, actions, tabs, children, width = "def
   children: ReactNode;
   width?: "default" | "wide" | "narrow";
 }) {
-  const max = width === "wide" ? "max-w-[1240px]" : width === "narrow" ? "max-w-[720px]" : "max-w-[1040px]";
+  const max = width === "wide" ? "max-w-[1680px]" : width === "narrow" ? "max-w-[720px]" : "max-w-[1040px]";
   return (
     <>
       <PageBar title={title} beside={<AboutPage title={title} description={description} />} actions={actions} className="max-md:pt-6 md:px-8" />
-      <div className={cn("mx-auto w-full px-4 pb-16 md:px-8 md:pt-6", description ? "pt-2" : "pt-6", max)}>
+      <div className={cn("w-full px-4 pb-16 md:px-8 md:pt-6", description ? "pt-2" : "pt-6", max)}>
         {description ? <p className="mb-6 max-w-[60ch] text-body text-muted-foreground md:hidden">{description}</p> : null}
         {tabs ? <div className="mb-6">{tabs}</div> : null}
         {children}

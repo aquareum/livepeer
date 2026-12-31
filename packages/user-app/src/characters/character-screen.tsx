@@ -49,7 +49,7 @@ export function CharacterScreen({ character, onStartChat, callHref, castHref, vi
           <ArrowLeft className="size-4" />Characters
         </Link>
       } />
-      <div className="mx-auto w-full max-w-[880px] px-4 pb-16 pt-5 md:px-8 md:pt-6">
+      <div className="w-full max-w-[880px] px-4 pb-16 pt-5 md:px-8 md:pt-6">
         <div className="flex flex-col gap-6 md:flex-row">
           <div ref={portrait} data-portrait className="relative aspect-[4/5] w-full shrink-0 overflow-hidden rounded-card ring-1 ring-hairline md:w-[280px] md:self-start">
             <CharacterPortrait character={character} eager initialClassName="text-[96px]" />

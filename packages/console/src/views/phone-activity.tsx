@@ -51,7 +51,7 @@ export function NewPhoneNotice({ phones, dismiss, Link }: { phones: OperatorPhon
   const [latest] = phones;
   if (!latest) return null;
   return (
-    <div className="mx-auto w-full max-w-[1280px] px-4 pt-4 md:px-6">
+    <div className="w-full max-w-[1680px] px-4 pt-4 md:px-6">
       <div role="status" className="flex items-start gap-2 rounded-card border border-hairline bg-card py-1.5 pl-4 pr-1.5 text-[13px]">
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1">
           <p>

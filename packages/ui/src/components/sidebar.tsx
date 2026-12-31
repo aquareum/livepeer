@@ -43,7 +43,7 @@ export function SidebarHeader({ brand, open, onToggle, children }: { brand?: Bra
   const says = open ? "Close sidebar" : "Open sidebar";
   return (
     // The logo's middle is on one line with the middle of the page's bar.
-    <div className="relative -mt-0.5 mb-3 h-8 shrink-0">
+    <div className="relative mb-3 mt-0.5 h-8 shrink-0">
       {/* Closed, Livepeer's logo is cut after its creature, which is its first part. Another brand's gives way to its symbol. */}
       <div className="transition-opacity duration-150 not-group-data-open/side:delay-75 group-has-[[data-sidebar-toggle]:hover]/side:not-group-data-open/side:opacity-0 group-has-[[data-sidebar-toggle]:focus-visible]/side:not-group-data-open/side:opacity-0">
         <div inert={!open} className={cn("absolute inset-y-0 left-0 right-9 min-w-7 overflow-hidden", !house && SIDEBAR.words)}>{children}</div>

@@ -67,7 +67,7 @@ export function EngineKeysPanel({ keys: initial, issue, revoke }: EngineKeysProp
   const sorted = [...keys].sort((a, b) => Number(a.kind === "actor") - Number(b.kind === "actor"));
 
   return (
-    <div id="engine-keys" className="scroll-mt-6 md:scroll-mt-[69px]">
+    <div id="engine-keys" className="scroll-mt-6 md:scroll-mt-[calc(var(--page-bar)+24px)]">
       <Panel
         title="Engine keys"
         description="Made and used by the instance itself: one for each account, and its own. Nothing needs doing here unless one has leaked."

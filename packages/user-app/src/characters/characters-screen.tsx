@@ -51,7 +51,7 @@ export function CharactersScreen({ mine, publicCharacters, full }: CharactersScr
             </div>
           </div>
         ) : (
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {mine.map((character) => (
               <li key={character.slug}><CharacterCard character={character} /></li>
             ))}
@@ -72,7 +72,7 @@ export function CharactersScreen({ mine, publicCharacters, full }: CharactersScr
         ) : shown.length === 0 ? (
           <EmptyState icon={Search} title="No one by that description" body="Try a role or a subject, like “editor” or “lighting”." />
         ) : (
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
             {shown.map((character) => (
               <li key={character.slug}><CharacterCard character={character} /></li>
             ))}

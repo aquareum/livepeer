@@ -5,7 +5,7 @@ export function ConsoleLoading({ title, rows = 10 }: { title: string; rows?: num
   return (
     <div role="status" aria-label={`${title} is loading`}>
       <PageBar title={title} titleClassName="max-md:console-title" className="max-md:pt-5 md:px-6" />
-      <div className="mx-auto w-full max-w-[1280px] px-4 pb-12 pt-1.5 md:px-6 md:pt-5">
+      <div className="w-full max-w-[1680px] px-4 pb-12 pt-1.5 md:px-6 md:pt-5">
         <div aria-hidden className="mb-5 h-5 w-[min(420px,70%)] animate-pulse rounded-[4px] bg-foreground/[0.06] md:hidden" />
         <div aria-hidden className="divide-y divide-hairline rounded-card border border-hairline bg-card">
           {Array.from({ length: rows }, (_, index) => (
