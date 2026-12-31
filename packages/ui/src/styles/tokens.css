@@ -389,8 +389,8 @@ textarea {
 /* ── Brand badge (the product's name beside the wordmark) ─────────────────── */
 .brand-badge {
   --badge: #0abd7d;
-  --badge-lit: #3df0ab;
-  --badge-glow: 0.6;
+  --badge-lit: #22d694;
+  --badge-glow: 0.3;
   display: block;
   flex: none;
   overflow: visible;
@@ -400,7 +400,7 @@ textarea {
 /* A lit sign: letters brighter than the green they give off, light that is tight round them and thins out into the dark,
    and a plate behind them that only catches it. */
 .brand-badge-plate {
-  opacity: 0.16;
+  opacity: 0.14;
 }
 
 .brand-badge-name {
@@ -416,13 +416,13 @@ html[data-theme="light"] .brand-badge {
 }
 
 html:not([data-theme="light"]) :where(a, button):is(:hover, :focus-visible) .brand-badge {
-  --badge-glow: 0.95;
+  --badge-glow: 0.6;
 }
 
-/* In the dark it is switched on once, as the page opens: two tries, as neon takes, and then it stays lit. While its
+/* In the dark it is switched on once a visit, as the first page opens: two tries, as neon takes, and then it stays lit. While its
    link is pointed at, light passes through the letters, a column at a time. */
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-theme="light"]) .brand-badge {
+  html:not([data-theme="light"], [data-sign-lit]) .brand-badge {
     animation: brand-badge-on 900ms linear 350ms both;
   }
 
