@@ -1,5 +1,4 @@
 export { AppShell, type AppShellProps } from "./shell/app-shell";
-export { SIDEBAR_COOKIE, sidebarOpenFrom } from "./shell/sidebar";
 export { SignInDoorProvider, useSignInDoor, type SignInReason } from "./shell/sign-in-door";
 export type { AccountGateway } from "./shell/account-menu";
 export { LinkProvider, useLink, type LinkProps } from "./shell/link";

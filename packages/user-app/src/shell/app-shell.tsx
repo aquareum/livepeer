@@ -1,16 +1,14 @@
 "use client";
 
-import { type Brand, BrandProduct, BrandSymbol, BrandWordmark, cn, SIDEBAR, useHouseBrand, useUnderway } from "@livepeer/ui";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { type Brand, BrandProduct, BrandWordmark, cn, SIDEBAR, Sidebar, SidebarHeader, Tooltip, useHouseBrand, useSidebar, useUnderway } from "@livepeer/ui";
 import { motion } from "motion/react";
-import { useCallback, useState, type ComponentType, type ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 import { AccountMenu, type Account, type AccountGateway, type AccountSwitching } from "./account-menu";
 import type { LinkProps } from "./link";
 import type { MoneyShown } from "./money";
 import { isActive, navItems } from "./nav";
 import { AppProviders } from "./providers";
-import { SIDEBAR_COOKIE } from "./sidebar";
 
 export interface AppShellProps {
   /** The instance's name and marks, from its config. */
@@ -42,40 +40,8 @@ export interface AppShellProps {
   children: ReactNode;
 }
 
-
-/** Collapsed, the mark is the toggle: it turns into the open icon on hover or focus. */
-function SidebarToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-label={open ? "Close sidebar" : "Open sidebar"}
-      aria-expanded={open}
-      className={cn(
-        "group relative inline-flex shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.92]",
-        open ? "size-8 text-muted-foreground hover:text-foreground" : "mx-auto size-10 text-foreground",
-      )}
-    >
-      {open ? (
-        <PanelLeftClose className="size-4" strokeWidth={1.75} />
-      ) : (
-        <>
-          {/* The fade sits on a wrapper: a tinted mark puts its class on an invisible sizing image. */}
-          <span className="inline-flex transition-[opacity,transform] duration-200 ease-out-expo group-hover:scale-75 group-hover:opacity-0 group-focus-visible:scale-75 group-focus-visible:opacity-0">
-            <BrandSymbol className="h-6 w-auto" />
-          </span>
-          <PanelLeftOpen
-            className="absolute size-[18px] scale-75 opacity-0 transition-[opacity,transform] duration-200 ease-out-expo group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100"
-            strokeWidth={1.75}
-          />
-        </>
-      )}
-    </button>
-  );
-}
-
 /** Beside Create while something is being made there, and a green dot once it has finished, until Create is opened. */
-function CreateUnderway({ className }: { className: string }) {
+function CreateUnderway({ className }: { className?: string }) {
   const { going, finished } = useUnderway();
   if (going === 0 && !finished) return null;
   return (
@@ -96,16 +62,7 @@ export function AppShell({ brand, product, pathname, Link, availableRoutes, feat
   // The phone's tab bar holds the first few; with no app the rest are reached from the account menu.
   const tabs = items.filter((item) => item.primary);
   const overflow = items.filter((item) => !item.primary);
-  const [open, setOpen] = useState(initialOpen);
-
-  const toggle = useCallback(() => {
-    setOpen((current) => {
-      const next = !current;
-      document.cookie = `${SIDEBAR_COOKIE}=${next ? "open" : "closed"}; path=/; max-age=31536000; samesite=lax`;
-      return next;
-    });
-  }, []);
-
+  const { open, toggle } = useSidebar(initialOpen);
   const house = useHouseBrand();
   const reachable = (href: string) => !features.app || availableRoutes.includes(href);
 
@@ -113,25 +70,15 @@ export function AppShell({ brand, product, pathname, Link, availableRoutes, feat
     <AppProviders brand={brand} Link={Link} account={current} app={features.app} phones={features.phones} money={money}>
     {/* Fades in once when the page loads; the layout persists across navigation, so it doesn't repeat. */}
     <div data-house={house || undefined} className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
-      {/* Sidebar (tablet and up): a rail of icons, or open with the wordmark and labels */}
-      <nav
-        aria-label="Primary"
-        data-open={open || undefined}
-        className={cn("sticky top-0 hidden h-dvh w-[76px] shrink-0 flex-col overflow-hidden transition-[width] duration-300 ease-out-expo data-[open]:w-[240px] md:flex", "gap-1", SIDEBAR.inset)}
-      >
-        <div className={open ? cn(SIDEBAR.header, "justify-between") : "mb-3 flex h-10 items-center"}>
-          {open ? (
-            <>
-              <Link href={home} aria-label={homeLabel} className="inline-flex h-8 items-center gap-[7px] rounded-full px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                <BrandWordmark className={SIDEBAR.wordmark} />
-                {product ? <BrandProduct label={product} /> : null}
-              </Link>
-              <SidebarToggle open onToggle={toggle} />
-            </>
-          ) : (
-            <SidebarToggle open={false} onToggle={toggle} />
-          )}
-        </div>
+      {/* Sidebar (tablet and up): open, or down to its icons */}
+      <Sidebar label="Primary" open={open}>
+        <SidebarHeader open={open} onToggle={toggle}>
+          <Link href={home} aria-label={homeLabel} className={SIDEBAR.home}>
+            <BrandWordmark className={SIDEBAR.wordmark} />
+            {product ? <BrandProduct label={product} /> : null}
+          </Link>
+        </SidebarHeader>
+        <div className="flex shrink-0 flex-col gap-1">
         {items.map((item) => {
           const active = isActive(pathname, item.href);
           const content = (
@@ -143,32 +90,33 @@ export function AppShell({ brand, product, pathname, Link, availableRoutes, feat
                   className={cn("absolute inset-0 rounded-full", SIDEBAR.selected)}
                 />
               ) : null}
-              <item.icon className={cn("relative", open ? SIDEBAR.icon : "size-[18px] shrink-0")} strokeWidth={1.75} />
-              <span
-                className={cn("relative whitespace-nowrap font-medium", open ? "" : "text-[10.5px] leading-3")}
-              >
-                {item.label}
-              </span>
-              {item.href === "/studio/create" ? <CreateUnderway className={open ? "relative ml-auto" : "absolute right-2.5 top-1.5"} /> : null}
+              <item.icon className={cn("relative", SIDEBAR.icon)} strokeWidth={1.75} />
+              <span className={cn("relative min-w-0 flex-1 overflow-hidden whitespace-nowrap", SIDEBAR.words)}>{item.label}</span>
+              {item.href === "/studio/create" ? <span className={SIDEBAR.end}><CreateUnderway /></span> : null}
             </>
           );
           const className = cn(
-            "relative transition-colors duration-200",
-            open ? SIDEBAR.entry.app : "flex h-[52px] shrink-0 flex-col items-center justify-center gap-1 rounded-field",
+            SIDEBAR.entry.app,
+            "transition-colors duration-200",
             active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           );
-          return reachable(item.href) ? (
-            <Link key={item.href} href={item.href} data-nav={item.href} className={className} aria-current={active ? "page" : undefined}>
-              {content}
-            </Link>
-          ) : (
-            <span key={item.href} className={cn(className, "cursor-default opacity-45 hover:text-muted-foreground")} title="Built in a later slice">
-              {content}
-            </span>
+          return (
+            <Tooltip key={item.href} side="right" content={open ? null : item.label}>
+              {reachable(item.href) ? (
+                <Link href={item.href} data-nav={item.href} className={className} aria-current={active ? "page" : undefined}>
+                  {content}
+                </Link>
+              ) : (
+                <span className={cn(className, "cursor-default opacity-45 hover:text-muted-foreground")} title="Built in a later slice">
+                  {content}
+                </span>
+              )}
+            </Tooltip>
           );
         })}
-        {open && recents.length > 0 ? (
-          <div className="mt-4 flex min-h-0 flex-1 flex-col">
+        </div>
+        {recents.length > 0 ? (
+          <div inert={!open} className={cn("mt-4 flex min-h-0 flex-1 flex-col", SIDEBAR.words)}>
             <p className={SIDEBAR.heading}>Recent</p>
             <ul className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
               {recents.map((recent) => (
@@ -188,10 +136,11 @@ export function AppShell({ brand, product, pathname, Link, availableRoutes, feat
             </ul>
           </div>
         ) : null}
-        <div className={cn("mt-auto flex shrink-0 pt-2", open ? "" : "justify-center")}>
-          <AccountMenu {...menu} expanded={open} />
+        <div className="mt-auto flex shrink-0 pt-2">
+          {/* A guest's corner is a way in, which there is no room for beside the icons. */}
+          <AccountMenu {...menu} expanded={open || account !== null} />
         </div>
-      </nav>
+      </Sidebar>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         {/* Top bar (phone) */}

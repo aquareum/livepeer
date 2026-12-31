@@ -6,7 +6,7 @@ Status: **built** = exists today, otherwise the slice that builds it.
 
 ## Studio, the user app
 
-The app is called Studio and is under `/studio`. Its name beside the logo shows until the instance has a name or
+The app is called Studio and is under `/studio`. Its badge beside the logo shows until the instance has a name or
 logo of its own (`hasOwnBrand`). Until 18 December 2026 its pages were at the top, and `/studio` was the section for
 making things by hand, which is now Create. Old addresses are sent to the same pages (`movedTo`, design decisions
 262 and 264). `/` is the front door and holds no page: it sends whoever comes to `/studio`.

@@ -41,7 +41,8 @@ export { ClaudeCodeMark, ClaudeMark, CodexMark, GrokMark, OpenAiMark, VsCodeMark
 export { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark } from "./components/provider-marks";
 export { SlackMark, TeamsMark } from "./components/service-marks";
 export { tabIcons, type TabIcons } from "./lib/tab-icon";
-export { SIDEBAR } from "./lib/sidebar";
+export { SIDEBAR, SIDEBAR_COOKIE, sidebarOpenFrom } from "./lib/sidebar";
+export { Sidebar, SidebarHeader, useSidebar } from "./components/sidebar";
 export { BoxCreature, Creature, CreatureMark, HouseBrandProvider, useHouseBrand } from "./components/creature";
 export { READY_MS, smooth, type Mood } from "./lib/creature-drawing";
 export { FrameDots } from "./components/frame-dots";

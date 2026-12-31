@@ -1,4 +1,5 @@
-import { CreditsProvider, DataSourceBadge, SIDEBAR_COOKIE, sidebarOpenFrom } from "@livepeer/user-app";
+import { SIDEBAR_COOKIE, sidebarOpenFrom } from "@livepeer/ui";
+import { CreditsProvider, DataSourceBadge } from "@livepeer/user-app";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 

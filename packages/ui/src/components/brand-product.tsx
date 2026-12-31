@@ -1,70 +1,74 @@
-import type { CSSProperties } from "react";
+"use client";
+
+import { useId, type CSSProperties } from "react";
 
 import { cn } from "../lib/cn";
 
-type Box = readonly [x: number, y: number, width: number, height: number];
-
-/** The wordmark's own hand: capitals 12px tall, every stroke 2px, on whole pixels so they are sharp on every screen. */
-const LETTERS: Record<string, readonly Box[]> = {
-  C: [[0, 0, 8, 2], [0, 2, 2, 8], [0, 10, 8, 2]],
-  D: [[0, 0, 7, 2], [0, 2, 2, 8], [6, 1, 2, 10], [0, 10, 7, 2]],
-  E: [[0, 0, 9, 2], [0, 2, 2, 8], [2, 5, 6, 2], [0, 10, 9, 2]],
-  I: [[0, 0, 2, 12]],
-  L: [[0, 0, 2, 10], [0, 10, 8, 2]],
-  N: [[0, 0, 2, 12], [2, 2, 2, 2], [3, 4, 2, 2], [4, 6, 2, 2], [5, 8, 2, 2], [7, 0, 2, 12]],
-  O: [[0, 0, 8, 2], [0, 2, 2, 8], [6, 2, 2, 8], [0, 10, 8, 2]],
-  S: [[0, 0, 8, 2], [0, 2, 2, 3], [0, 5, 8, 2], [6, 7, 2, 3], [0, 10, 8, 2]],
-  T: [[0, 0, 8, 2], [3, 2, 2, 10]],
-  U: [[0, 0, 2, 12], [6, 0, 2, 12], [2, 10, 4, 2]],
+/** Letters five squares tall. The square is the wordmark's own, so both are one kind of type and sharp on every screen. */
+const LETTERS: Record<string, readonly string[]> = {
+  C: ["###", "#", "#", "#", "###"],
+  D: ["##", "# #", "# #", "# #", "##"],
+  E: ["###", "#", "##", "#", "###"],
+  I: ["#", "#", "#", "#", "#"],
+  L: ["#", "#", "#", "#", "###"],
+  N: ["#  #", "## #", "# ##", "#  #", "#  #"],
+  O: ["###", "# #", "# #", "# #", "###"],
+  S: ["###", "#", "###", "  #", "###"],
+  T: ["###", " #", " #", " #", " #"],
+  U: ["# #", "# #", "# #", "# #", "###"],
 };
-const HEIGHT = 12;
-/** One square: the space between letters, and the width of each step the light takes. */
 const SQUARE = 2;
+const HEIGHT = 18;
+/** From the edge to the letters, at the sides and above and below. */
+const SIDE = 6;
+const TOP = (HEIGHT - 5 * SQUARE) / 2;
 
-function wordOf(name: string): { boxes: Box[]; width: number } {
-  const boxes: Box[] = [];
-  let width = 0;
+/** The light that goes round the edge, in lengths laid over one another from the same end, so that it fades behind. In hundredths of the way round. */
+const TAIL = [26, 21, 16, 11, 6, 3];
+
+/** The name as one path of squares, and where it ends. */
+function lettersOf(name: string): { d: string; end: number } {
+  let d = "";
+  let x = SIDE;
   for (const letter of name.toUpperCase()) {
-    const start = width === 0 ? 0 : width + SQUARE;
-    for (const [x, y, w, h] of LETTERS[letter] ?? []) {
-      boxes.push([start + x, y, w, h]);
-      width = Math.max(width, start + x + w);
-    }
+    const rows = LETTERS[letter] ?? [];
+    rows.forEach((row, y) => {
+      for (const [column, mark] of [...row].entries()) if (mark === "#") d += `M${x + column * SQUARE} ${TOP + y * SQUARE}h${SQUARE}v${SQUARE}h-${SQUARE}z`;
+    });
+    x += (Math.max(...rows.map((row) => row.length)) + 1) * SQUARE;
   }
-  return { boxes, width };
+  return { d, end: x - SQUARE };
 }
 
-/** What the word fills between `left` and one square to its right. */
-function columnAt(boxes: Box[], left: number): string {
-  return boxes
-    .map(([x, y, w, h]) => {
-      const from = Math.max(x, left);
-      const to = Math.min(x + w, left + SQUARE);
-      return to > from ? `M${from} ${y}h${to - from}v${h}h${from - to}z` : "";
-    })
-    .join("");
-}
+/** A line one pixel wide, its corners stepped as the creature's head is. */
+const edgeOf = (w: number, h: number) =>
+  `M2 0H${w - 2}V1H2zM2 ${h - 1}H${w - 2}V${h}H2zM0 2H1V${h - 2}H0zM${w - 1} 2H${w}V${h - 2}H${w - 1}z` +
+  [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2]].map(([x, y]) => `M${x} ${y}h1v1h-1z`).join("");
 
 /**
- * The product's name after the Livepeer wordmark, as the second half of one line of type: the same letters at the same
- * size, in grey, so Livepeer is read first. Brand expression, not a control: it lives inside the wordmark's link. Its
- * colours, and the light that runs through it while that link is pointed at, are in tokens.css under `.brand-product`.
+ * The product's name beside the Livepeer wordmark: light letters inside a thin green edge that glows a little. The
+ * letters are a step smaller than the wordmark's, so Livepeer is read first. Brand expression, not a control: it lives
+ * inside the wordmark's link. Its colours, and the light that goes round the edge while that link is pointed at, are in
+ * tokens.css under `.brand-product`.
  */
 export function BrandProduct({ label, className }: { label: "Studio" | "Console"; className?: string }) {
-  const { boxes, width } = wordOf(label);
+  const edge = useId();
+  const { d, end } = lettersOf(label);
+  const width = end + SIDE;
   return (
-    <svg
-      role="img"
-      aria-label={label}
-      width={width}
-      height={HEIGHT}
-      viewBox={`0 0 ${width} ${HEIGHT}`}
-      shapeRendering="crispEdges"
-      className={cn("brand-product", className)}
-    >
-      {Array.from({ length: Math.ceil(width / SQUARE) }, (_, column) => (
-        <path key={column} d={columnAt(boxes, column * SQUARE)} style={{ "--d": `${column * 20}ms` } as CSSProperties} />
-      ))}
+    <svg role="img" aria-label={label} width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} className={cn("brand-product", className)}>
+      <linearGradient id={edge} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="var(--edge-from)" />
+        <stop offset="0.5" stopColor="var(--edge)" />
+        <stop offset="1" stopColor="var(--edge-to)" />
+      </linearGradient>
+      <path d={edgeOf(width, HEIGHT)} fill={`url(#${edge})`} shapeRendering="crispEdges" />
+      <g className="brand-product-light">
+        {TAIL.map((length) => (
+          <path key={length} pathLength={100} d={`M2 .5H${width - 2}L${width - 0.5} 2V${HEIGHT - 2}L${width - 2} ${HEIGHT - 0.5}H2L.5 ${HEIGHT - 2}V2z`} style={{ "--length": length } as CSSProperties} />
+        ))}
+      </g>
+      <path d={d} fill="var(--letters)" shapeRendering="crispEdges" />
     </svg>
   );
 }

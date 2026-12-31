@@ -82,12 +82,12 @@ export function ConsoleAccountMenu({ account, role, Link, elsewhere, signOutActi
           aria-label={`Account: ${account.name}, ${roleName}`}
           className={cn(
             "flex shrink-0 items-center gap-2.5 rounded-full text-left transition-[background-color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.98] data-[state=open]:bg-hover",
-            expanded ? "w-full p-1.5 pr-3" : "p-1",
+            expanded ? "w-full py-1.5 pl-1 pr-3" : "p-1",
           )}
         >
           <Mark name={account.name} />
           {expanded ? (
-            <span className="min-w-0 flex-1">
+            <span className={cn("min-w-0 flex-1 overflow-hidden", SIDEBAR.words)}>
               <span className={SIDEBAR.name}>{account.name}</span>
               <span className={cn("block truncate", SIDEBAR.under)}>{roleName}</span>
             </span>
