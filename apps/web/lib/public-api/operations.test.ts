@@ -24,7 +24,7 @@ import { jobClaims } from "../team-agents/claims";
 import { agentFindings } from "../team-agents/findings";
 import { TEAM_AGENT_POSTS } from "../team-agents/reads";
 import { runOperation } from "./dispatch";
-import { failureOf } from "./failure";
+import { failureOf, missingFrom } from "./failure";
 import { ApiError, OPERATIONS, describeNewAccounts, matchOperation, type Account, type AlertsAccess, type Context, type DeviceAccess } from "./operations";
 import { listStatements, readStatement } from "../operator/statements";
 
@@ -165,6 +165,19 @@ describe("public API operations", () => {
     await expect(run("create_generation", { ...shot, first_frame: "med_nothing" })).rejects.toMatchObject({ status: 404, code: "input_not_found" });
     await expect(run("create_generation", { ...shot, app: "text-to-video", first_frame: still.id })).rejects.toMatchObject({ status: 400, code: "input_not_allowed" });
     await expect(run("create_generation", { ...shot, references: [still.id, still.id, still.id, still.id] })).rejects.toMatchObject({ status: 400, code: "input_not_allowed" });
+  });
+
+  it("swaps up to four people from their photos, with no words needed", async () => {
+    const create = OPERATIONS.find((operation) => operation.name === "create_generation")!;
+    const library = (await OPERATIONS.find((operation) => operation.name === "search_library")!.run(base, {})) as Array<{ id: string; kind: string; duration_seconds: number | null }>;
+    const photo = library.find((item) => item.kind === "image")!.id;
+    const swap = { kind: "video", app: "storyboard/fal-h3-max-recast", prompt: "", resolution: "720p", source: library.find((item) => item.kind === "video" && item.duration_seconds === 10)!.id };
+    expect(missingFrom(create.input, swap)).toBeNull();
+    expect(await create.run(base, { ...swap, references: [photo, photo] })).toMatchObject({ request: { prompt: "", references: [photo, photo] }, inputs: [{ role: "source" }, { role: "reference" }, { role: "reference" }] });
+    await expect(create.run(base, { ...swap, references: Array(5).fill(photo) })).rejects.toMatchObject({ status: 400, code: "input_not_allowed" });
+    // Every other model still needs them.
+    for (const app of ["text-to-video", "storyboard/fal-happywan-edit"]) await expect(create.run(base, { ...swap, app })).rejects.toMatchObject({ status: 400, code: "missing_input" });
+    expect(missingFrom(create.input, { kind: "video", app: "text-to-video" })).toMatchObject({ code: "missing_input" });
   });
 
   it("refuses operator operations without the operator role", async () => {
@@ -706,7 +719,7 @@ describe("public API operations", () => {
       needs_input: true,
       available: false,
       input_app: null,
-      inputs: [{ role: "source", label: "Source video", accepts: ["video"], required: true }, { role: "reference", label: "Guide image", accepts: ["image"], required: false }],
+      inputs: [{ role: "source", label: "Video", accepts: ["video"], required: true }, { role: "reference", label: "Guide image", accepts: ["image"], required: false }],
     });
     expect(await run("quote_generation", { kind: "video", app: "text-to-video", duration_seconds: "10", resolution: "1080p" })).toEqual({ credits: 167, approximate: false, affordable: true });
     expect(await run("quote_generation", { kind: "image", app: "text-to-image" })).toEqual({ credits: 2, approximate: false, affordable: true });

@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { createWriteStream, openAsBlob } from "node:fs";
-import { access, constants, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { access, constants, mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 
@@ -124,6 +124,16 @@ export function diskStorage(config: DiskConfig): DiskStorage {
         return { size: held.size, contentType };
       } catch {
         return null;
+      }
+    },
+    async read(key, start, end) {
+      const file = await open(fileOf(key)).catch(() => null);
+      if (!file) return null;
+      try {
+        const { buffer, bytesRead } = await file.read(Buffer.alloc(end - start + 1), 0, end - start + 1, start);
+        return new Uint8Array(buffer.subarray(0, bytesRead));
+      } finally {
+        await file.close();
       }
     },
     async remove(key) {

@@ -284,3 +284,26 @@ describe("what a session's model keeps to", () => {
     expect(sessionSettings("storyboard/fal-grok-imagine-lite-i2v").aspects).toEqual([]);
   });
 });
+
+describe("changing a video", () => {
+  const video = "https://files.example/clip.mp4?signed=1";
+  const [ada, sam] = ["https://files.example/ada.jpg", "https://files.example/sam.jpg"];
+  const change = (app: string, more: Partial<GenerationRequest> = {}) => ({ ...picture, kind: "video" as const, app, prompt: "Make it winter", source: "med_1", resolution: "480p" as const, ...more });
+
+  it("hands HappyWan the video, and a picture only when there is one", () => {
+    const EDIT = "storyboard/fal-happywan-edit";
+    const asked = { model_id: "alibaba/happy-wan/edit-video", prompt: "Make it winter", video_url: video, resolution: "480p" };
+    expect(sessionRequest(EDIT, change(EDIT), [{ role: "source", url: video }])).toEqual(asked);
+    expect(sessionRequest(EDIT, change(EDIT, { resolution: "1080p" }), [{ role: "source", url: video }, { role: "reference", url: ada as string }])).toEqual({ ...asked, resolution: "1080p", reference_image_urls: [ada] });
+    // Its length is the video's, so there is none to choose.
+    expect(sessionSettings(EDIT)).toEqual({ seconds: [], resolutions: ["480p", "720p", "1080p"], aspects: [] });
+  });
+
+  it("hands Recast its people in order, under its own names for sizes, with words only when there are some", () => {
+    const RECAST = "storyboard/fal-h3-max-recast";
+    const handed = [{ role: "source" as const, url: video }, { role: "reference" as const, url: ada as string }, { role: "reference" as const, url: sam as string }];
+    const asked = { model_id: "minimax/h3-max/recast", video_url: video, reference_image_urls: [ada, sam], resolution: "768P" };
+    expect(sessionRequest(RECAST, change(RECAST, { prompt: " ", resolution: "720p" }), handed)).toEqual(asked);
+    expect(sessionRequest(RECAST, change(RECAST, { prompt: "Ada on the left", resolution: "1080p" }), handed)).toEqual({ ...asked, prompt: "Ada on the left", resolution: "1080P" });
+  });
+});

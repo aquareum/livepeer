@@ -1,5 +1,5 @@
 {
-  "id": "f89dfbda-e9b0-4a46-b06d-0de9f5f07ddc",
+  "id": "5c4baece-91cf-4b1a-8308-921b8f7508a3",
   "prevId": "eaba49e9-c198-4721-92d0-2683e5f976c1",
   "version": "7",
   "dialect": "postgresql",
@@ -2127,36 +2127,9 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "held_at": {
-          "name": "held_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
-        "generations_held": {
-          "name": "generations_held",
-          "columns": [
-            {
-              "expression": "held_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "generations_owner_created": {
           "name": "generations_owner_created",
           "columns": [
@@ -2450,6 +2423,12 @@
         "prompt": {
           "name": "prompt",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "clip": {
+          "name": "clip",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

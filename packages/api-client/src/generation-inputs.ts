@@ -1,10 +1,10 @@
-import { capabilityOf, takenBy } from "@livepeer/config/session-apps";
+import { capabilityOf, referencesTo, takenBy } from "@livepeer/config/session-apps";
 
 import type { GenerationInput, GenerationInputRole, GenerationRequest, MediaItem } from "./types";
 
 /** Why a generation's input was refused. `code` is stable; the message is for the person. */
 export class InputRefused extends Error {
-  readonly code: "input_not_found" | "input_wrong_kind" | "input_not_allowed" | "input_required";
+  readonly code: "input_not_found" | "input_wrong_kind" | "input_not_allowed" | "input_required" | "input_unsuitable";
 
   constructor(code: InputRefused["code"], message: string) {
     super(message);
@@ -21,6 +21,8 @@ interface AppInputs {
   last_frame?: true | "needed";
   /** How many reference images the capability takes. */
   references?: number;
+  /** Set when it can't run without at least one of them. */
+  referenceNeeded?: true;
   /** What the capability changes. It can't run without one. */
   source?: InputKind;
 }
@@ -41,7 +43,7 @@ export function inputsOf(app: string): AppInputs {
   const usual = APP_INPUTS[capabilityOf(app)] ?? {};
   const own = takenBy(app);
   if (!own) return usual;
-  return { ...(own.includes("source") && usual.source ? { source: usual.source } : {}), ...(own.includes("first_frame") ? { first_frame: "needed" } : {}), ...(own.includes("last_frame") ? { last_frame: "needed" } : {}) };
+  return { ...(own.includes("source") && usual.source ? { source: usual.source } : {}), ...(own.includes("first_frame") ? { first_frame: "needed" } : {}), ...(own.includes("last_frame") ? { last_frame: "needed" } : {}), ...(referencesTo(app) > 0 ? { references: referencesTo(app) } : {}), ...(own.includes("reference") ? { referenceNeeded: true } : {}) };
 }
 
 const SAY: Record<GenerationInputRole, string> = { first_frame: "first frame", last_frame: "last frame", reference: "reference", source: "source" };
@@ -76,6 +78,7 @@ export function resolveInputs(request: GenerationRequest, library: ReadonlyArray
     throw new InputRefused("input_not_allowed", takes.references === 1 ? `${request.app} takes one reference. Remove the others.` : `${request.app} takes up to ${takes.references} references. Remove the others.`);
   }
   if (takes.source && !request.source) throw new InputRefused("input_required", `Add the ${takes.source === "video" ? "video" : "picture"} to change. ${request.app} can't run without one.`);
+  if (takes.referenceNeeded && references === 0) throw new InputRefused("input_required", "Add a photo of who should be in the video. This model can't run without one.");
   if (takes.first_frame === "needed" && !request.first_frame) throw new InputRefused("input_required", "Add the picture the shot starts from. This model can't run without one.");
   if (takes.last_frame === "needed" && !request.last_frame) throw new InputRefused("input_required", "Add the picture the shot ends on. This model can't run without one.");
 

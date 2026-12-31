@@ -1,6 +1,6 @@
 import { SESSION_MODELS, type Generation, type GenerationRequest } from "@livepeer/api-client";
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
-import { capabilityOf, takenBy, type SessionApp } from "@livepeer/config/session-apps";
+import { capabilityOf, clipRulesFor, takenBy, type SessionApp } from "@livepeer/config/session-apps";
 
 /**
  * fal's queue format, put into this instance's own operations and back (`docs/switching-from-fal.md`). Only the
@@ -53,7 +53,8 @@ export function falCall(method: string, path: string[]): FalCall | null {
   return null;
 }
 
-const MODELS = Object.entries(SESSION_MODELS) as Array<[SessionApp, (typeof SESSION_MODELS)[SessionApp]]>;
+/** One that changes a video isn't here: fal's format names the video by a link, and only one in the library can be measured before it is paid for. */
+const MODELS = (Object.entries(SESSION_MODELS) as Array<[SessionApp, (typeof SESSION_MODELS)[SessionApp]]>).filter(([app]) => !clipRulesFor(app));
 
 /** The app behind a fal model's name, among those this instance offers. */
 export function appForModel(model: string, offered: ReadonlySet<string>): SessionApp {
@@ -100,7 +101,7 @@ export function generationInput(app: SessionApp, input: Fields): Fields {
     ...pictures,
   };
   const request = generationRequestFrom(kind, app, asked);
-  const sent = SESSION_MODELS[app].input(request, () => undefined);
+  const sent = SESSION_MODELS[app].input(request, () => []);
   for (const field of SHAPING) {
     if (!given(input[field]) || (field in sent && plain(sent[field]) === plain(input[field]))) continue;
     throw new FalRefusal(422, `This model can't be asked for ${field} ${plain(input[field])} here. ${field in sent ? `The nearest is ${plain(sent[field])}.` : "Leave it out."} Nothing was started.`, field);

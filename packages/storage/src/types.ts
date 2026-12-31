@@ -29,6 +29,8 @@ export interface ObjectStorage {
   write(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   /** What is held under a key, or null when nothing is. */
   head(key: string): Promise<StoredObject | null>;
+  /** Part of what is held under a key, first and last byte. Null when nothing is. */
+  read(key: string, start: number, end: number): Promise<Uint8Array | null>;
   /** Removes what is held under a key. Removing nothing is not an error. */
   remove(key: string): Promise<void>;
   /** Whether storage can be used, or why not, in words for an operator. */
