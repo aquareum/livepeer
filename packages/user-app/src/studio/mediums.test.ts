@@ -130,6 +130,9 @@ describe("the studio an instance offers", () => {
     const listed = (...apps: string[]) => offeringsFor(frames, apps.map(session)).map(({ app }) => app);
     expect(listed(LITE, FROM_PICTURE, KLING)).toEqual([KLING, FROM_PICTURE]);
     expect(listed(LITE, FROM_PICTURE)).toEqual([LITE, FROM_PICTURE]);
+    // Another that starts from one picture takes its place. One that needs the last frame too doesn't.
+    expect(listed(FROM_PICTURE, "storyboard/fal-kling-45-i2v")).toEqual(["storyboard/fal-kling-45-i2v"]);
+    expect(listed(FROM_PICTURE, "storyboard/fal-pixverse-transition")).toEqual([FROM_PICTURE, "storyboard/fal-pixverse-transition"]);
   });
 
   it("drops a medium with every mode withdrawn", () => {

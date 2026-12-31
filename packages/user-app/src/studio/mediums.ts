@@ -373,7 +373,7 @@ export function inputsFrom(generation: Generation, slots: ReadonlyArray<SlotSpec
  * What a mode can run: single requests, and the session endpoints this app knows how to ask, each of which
  * stands in for a capability (`SESSION_APPS`). Session endpoints come first, in Create's order, so a new
  * draft starts on the first of them; the rest keep the network's order. An outclassed model is left out, unless
- * it is all there is for its work.
+ * it is all there is for its work, or the others need a last frame too.
  */
 export function offeringsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>): Offering[] {
   const able = offerings
@@ -381,7 +381,7 @@ export function offeringsFor(mode: ModeSpec, offerings: ReadonlyArray<Offering>)
     // A model that takes less than its capability doesn't fit a mode built on what it leaves out.
     .filter((offering) => mode.slots.every((slot) => !slot.required || takes(offering.app, slot.role)));
   return able
-    .filter(({ app }) => !isOutclassed(app) || !able.some((other) => !isOutclassed(other.app) && capabilityOf(other.app) === capabilityOf(app)))
+    .filter(({ app }) => !isOutclassed(app) || !able.some((other) => !isOutclassed(other.app) && capabilityOf(other.app) === capabilityOf(app) && inputsOf(other.app).last_frame !== "needed"))
     .sort((a, b) => (studioRank(a.app) === studioRank(b.app) ? 0 : studioRank(a.app) < studioRank(b.app) ? -1 : 1));
 }
 
