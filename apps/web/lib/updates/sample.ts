@@ -11,7 +11,9 @@ const STEPS: ReadonlyArray<{ until: number; state: UpdateProgress["state"] }> = 
   { until: 9, state: "waiting" },
   { until: 18, state: "installing" },
 ];
-const NEXT = "0.2.0";
+const [major, minor] = release.version.split(".").map(Number);
+/** The version after this one, so a release never offers itself on sample data. */
+const NEXT = `${major}.${minor! + 1}.0`;
 /** Seconds after which it can be tried again. */
 const FORGOTTEN = 60;
 

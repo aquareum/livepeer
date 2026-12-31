@@ -220,7 +220,7 @@ const FLOWS = [
       await page.getByRole("button", { name: "Update", exact: true }).click({ timeout: 20_000 });
       await page.getByRole("dialog", { name: "2 videos and pictures are being made" }).getByRole("button", { name: "Update and keep them" }).click({ timeout: 10_000 });
       await page.getByText("Videos being made carry on").first().waitFor({ timeout: 15_000 });
-      await page.getByText("Updated to 0.2.0").waitFor({ timeout: 20_000 });
+      await page.getByText(/^Updated to \d+\.\d+\.\d+/).waitFor({ timeout: 20_000 });
       await page.goto(`${base}/console/system`);
       await page.getByText("This is the newest version.").waitFor({ timeout: 10_000 });
     },
