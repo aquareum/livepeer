@@ -1,30 +1,35 @@
 import type { ApiKey, CapabilityRun, CreatedApiKey, VerifiedApiKey } from "../types";
-import { API_KEY_PREFIX, type PersonApiKey } from "../api-keys";
+import { API_KEY_PREFIX, KEY_OVERLAP_MS, checkedBounds, type KeyChange, type PersonApiKey } from "../api-keys";
 import { createPreferences, memoryPreferenceStore } from "../preferences";
-import { memorySpendingStore, spendingOver, type LimitChange, type Spending, type SpendingLimits } from "../spending";
+import { memorySpendingStore, spendingOver, type Spending, type SpendingLimits } from "../spending";
 import { shared, type Owner } from "./shared";
 
 /** A key, whose it is, and the workspace whose credit it spends; null is the personal account. */
-interface StoredKey extends Omit<ApiKey, "spending">, SpendingLimits {
+interface StoredKey extends Omit<ApiKey, "spending" | "status">, SpendingLimits {
   person: string;
   scope: string | null;
+  status: "active" | "revoked";
 }
 
 /** One list for the process, so a key made on a page is one the API takes. */
 const keys = shared("account.keys", (): StoredKey[] => [
-  { id: "key_studio_cli", label: "Studio CLI", prefix: "lpi_7Qm2", created_at: "2026-10-02T09:12:00Z", last_used_at: "2026-11-17T18:41:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_adam", limitCredits: null, dailyLimitCredits: null },
-  { id: "key_edit_suite", label: "Edit suite", prefix: "lpi_Wd3k", created_at: "2026-11-30T08:20:00Z", last_used_at: "2026-12-14T16:22:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_sam", limitCredits: null, dailyLimitCredits: null },
-  { id: "key_newsroom", label: "Newsroom captions", prefix: "lpi_hT9b", created_at: "2026-11-12T11:45:00Z", last_used_at: "2026-12-15T06:10:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_priya", limitCredits: null, dailyLimitCredits: null },
-  { id: "key_render_agent", label: "Render agent", prefix: "lpi_c81F", created_at: "2026-10-20T14:30:00Z", last_used_at: "2026-11-16T07:05:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_adam", limitCredits: 2500, dailyLimitCredits: 500 },
-  { id: "key_northlight_render", label: "Render queue", prefix: "lpi_Nq4x", created_at: "2026-10-21T10:05:00Z", last_used_at: "2026-11-22T12:54:00Z", status: "active", revoked_by: null, created_by: "Inés Castellanos", scope: "wsp_northlight", person: "usr_demo_ines", limitCredits: null, dailyLimitCredits: null },
+  { id: "key_studio_cli", label: "Studio CLI", prefix: "lpi_7Qm2", created_at: "2026-10-02T09:12:00Z", last_used_at: "2026-11-17T18:41:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_adam", limitCredits: null, dailyLimitCredits: null, expires_at: null, models: null, replaced_until: null },
+  { id: "key_edit_suite", label: "Edit suite", prefix: "lpi_Wd3k", created_at: "2026-11-30T08:20:00Z", last_used_at: "2026-12-14T16:22:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_sam", limitCredits: null, dailyLimitCredits: null, expires_at: null, models: null, replaced_until: null },
+  { id: "key_newsroom", label: "Newsroom captions", prefix: "lpi_hT9b", created_at: "2026-11-12T11:45:00Z", last_used_at: "2026-12-15T06:10:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_priya", limitCredits: null, dailyLimitCredits: null, expires_at: null, models: null, replaced_until: null },
+  { id: "key_render_agent", label: "Render agent", prefix: "lpi_c81F", created_at: "2026-10-20T14:30:00Z", last_used_at: "2026-11-16T07:05:00Z", status: "active", revoked_by: null, created_by: null, scope: null, person: "usr_demo_adam", limitCredits: 2500, dailyLimitCredits: 500, expires_at: null, models: null, replaced_until: null },
+  { id: "key_northlight_render", label: "Render queue", prefix: "lpi_Nq4x", created_at: "2026-10-21T10:05:00Z", last_used_at: "2026-11-22T12:54:00Z", status: "active", revoked_by: null, created_by: "Inés Castellanos", scope: "wsp_northlight", person: "usr_demo_ines", limitCredits: null, dailyLimitCredits: null, expires_at: null, models: null, replaced_until: null },
 ]);
 /** Full keys issued in this process, so the instance API can accept them. A real store keeps only a hash. */
 const secrets = shared("account.key-secrets", () => new Map<string, string>());
 
+/** Until when one that was replaced still works. */
+const endings = shared("account.key-endings", () => new Map<string, string>());
+
 /** What each has spent, counted as an instance counts it. */
 export const storedKeySpending = (): Spending => spendingOver(shared("account.key-spending", () => memorySpendingStore((id) => keys.find((key) => key.id === id) ?? null)));
 
-const listed = async ({ scope: _scope, person: _person, limitCredits, dailyLimitCredits, ...key }: StoredKey): Promise<ApiKey> => ({ ...key, spending: { limit_credits: limitCredits, daily_limit_credits: dailyLimitCredits, ...(await storedKeySpending().of([key.id]))(key.id) } });
+const passed = (at: string | null): boolean => at !== null && Date.parse(at) <= Date.now();
+const listed = async ({ scope: _scope, person: _person, limitCredits, dailyLimitCredits, ...key }: StoredKey): Promise<ApiKey> => ({ ...key, status: key.status === "active" && passed(key.expires_at) ? "expired" : key.status, replaced_until: passed(key.replaced_until) ? null : key.replaced_until, spending: { limit_credits: limitCredits, daily_limit_credits: dailyLimitCredits, ...(await storedKeySpending().of([key.id]))(key.id) } });
 
 const newest = (some: StoredKey[]): StoredKey[] => [...some].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
@@ -33,26 +38,46 @@ export function listStoredKeys(scope: string | null, person: string): Promise<Ap
   return Promise.all(newest(keys.filter((key) => key.scope === scope && (scope !== null || key.person === person))).map(listed));
 }
 
-export async function createStoredKey(label: string, owner: Owner | null, person: string, limits: LimitChange = {}): Promise<CreatedApiKey> {
+export async function createStoredKey(label: string, owner: Owner | null, person: string, { expiresAt, models, ...limits }: KeyChange = {}): Promise<CreatedApiKey> {
+  const bounds = checkedBounds({ expiresAt, models });
   const sequence = secrets.size + 1;
   const body = crypto.randomUUID().replaceAll("-", "");
-  const key: StoredKey = { id: `key_${Date.now().toString(36)}${sequence}`, label, prefix: `${API_KEY_PREFIX}${body.slice(0, 4)}`, created_at: new Date().toISOString(), last_used_at: null, status: "active", revoked_by: null, created_by: owner?.by ?? null, scope: owner?.scope ?? null, person, limitCredits: null, dailyLimitCredits: null, ...limits };
+  const key: StoredKey = { id: `key_${Date.now().toString(36)}${sequence}`, label, prefix: `${API_KEY_PREFIX}${body.slice(0, 4)}`, created_at: new Date().toISOString(), last_used_at: null, status: "active", revoked_by: null, created_by: owner?.by ?? null, scope: owner?.scope ?? null, person, limitCredits: null, dailyLimitCredits: null, expires_at: bounds.expiresAt ?? null, models: bounds.models ?? null, replaced_until: null, ...limits };
   keys.unshift(key);
   secrets.set(`${API_KEY_PREFIX}${body}`, key.id);
   return { ...(await listed(key)), secret: `${API_KEY_PREFIX}${body}` };
 }
 
-/** The active key a bearer token belongs to and the workspace it spends from, or null. */
+/** Puts a new key in the place of one, which works for another day with `keepOld` and otherwise stops now. */
+export async function replaceStoredKey(id: string, scope: string | null, person: string, keepOld: boolean): Promise<CreatedApiKey | null> {
+  const key = ownKey(id, scope, person);
+  if (!key || key.status === "revoked") return null;
+  const until = keepOld ? new Date(Date.now() + KEY_OVERLAP_MS).toISOString() : null;
+  for (const [secret, held] of secrets) {
+    if (held !== id) continue;
+    // Only the last one is given the time: one replaced before that is gone.
+    if (until && secret.startsWith(key.prefix)) endings.set(secret, until);
+    else secrets.delete(secret);
+  }
+  const body = crypto.randomUUID().replaceAll("-", "");
+  Object.assign(key, { prefix: `${API_KEY_PREFIX}${body.slice(0, 4)}`, replaced_until: until });
+  secrets.set(`${API_KEY_PREFIX}${body}`, id);
+  return { ...(await listed(key)), secret: `${API_KEY_PREFIX}${body}` };
+}
+
+/** The key a bearer token belongs to and the workspace it spends from, or null. One past its end date says so. */
 export async function verifyStoredKey(secret: string): Promise<VerifiedApiKey | null> {
-  const key = keys.find((entry) => entry.id === secrets.get(secret));
+  const key = passed(endings.get(secret) ?? null) ? undefined : keys.find((entry) => entry.id === secrets.get(secret));
   return key && key.status === "active" ? { ...(await listed(key)), workspace_id: key.scope, user_id: null } : null;
 }
 
 const ownKey = (id: string, scope: string | null, person: string) => keys.find((entry) => entry.id === id && entry.scope === scope && (scope !== null || entry.person === person));
 
-export async function limitStoredKey(id: string, scope: string | null, person: string, change: LimitChange): Promise<ApiKey | null> {
+export async function changeStoredKey(id: string, scope: string | null, person: string, { expiresAt, models, ...limits }: KeyChange): Promise<ApiKey | null> {
+  const bounds = checkedBounds({ expiresAt, models });
   const key = ownKey(id, scope, person);
-  return key && key.status !== "revoked" ? listed(Object.assign(key, change)) : null;
+  if (!key || key.status === "revoked") return null;
+  return listed(Object.assign(key, limits, bounds.expiresAt === undefined ? {} : { expires_at: bounds.expiresAt }, bounds.models === undefined ? {} : { models: bounds.models }));
 }
 
 export async function revokeStoredKey(id: string, scope: string | null, person: string): Promise<ApiKey | null> {

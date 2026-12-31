@@ -1,4 +1,4 @@
-import { ApiKeyRefused, MAX_API_KEY_LABEL, sharedAccountId, type ApiKeys, type SharedApiKey } from "./api-keys";
+import { ApiKeyRefused, MAX_API_KEY_LABEL, checkedBounds, sharedAccountId, type ApiKeys, type BoundsChange, type SharedApiKey } from "./api-keys";
 import type { BuilderAccessProblem, BuilderAccessResult } from "./builder-access";
 import { EngineError } from "./live/engine";
 import type { Money, PaymentProvider } from "./provider/types";
@@ -14,13 +14,17 @@ export interface SharedKeys {
   /** Newest first, the revoked ones with them. */
   list(): Promise<SharedApiKey[]>;
   /** Opens the account with its budget, out of the instance's funding, and makes the key. Refuses with `ApiKeyRefused`, having changed nothing. */
-  create(input: { label: string; budget: Money; madeBy: string }): Promise<SharedApiKey & { secret: string }>;
+  create(input: { label: string; budget: Money; madeBy: string } & BoundsChange): Promise<SharedApiKey & { secret: string }>;
+  /** Changes when a key ends and what it may run. Its account and budget are untouched. Null when there is no such key at work. */
+  change(id: string, change: BoundsChange): Promise<SharedApiKey | null>;
+  /** Replaces a key with a new one on the same account and budget. With `keepOld` the old one works for another day. */
+  replace(id: string, keepOld: boolean): Promise<(SharedApiKey & { secret: string }) | null>;
   /** Revokes a key for good and gives what is left of its budget back to the funding. Null when there is no such key. */
   revoke(id: string): Promise<SharedApiKey | null>;
 }
 
 export interface SharedKeysOptions {
-  keys: Pick<ApiKeys, "createShared" | "listShared" | "revokeShared">;
+  keys: Pick<ApiKeys, "createShared" | "listShared" | "revokeShared" | "changeShared" | "replaceShared">;
   budgets: Pick<PaymentProvider["budgets"], "closeAllocation">;
   access: {
     /** Opens an account with this budget and gives it an engine key, as signing in does for a person. */
@@ -52,10 +56,11 @@ export function createSharedKeys({ keys, budgets, access }: SharedKeysOptions): 
   return {
     list: () => keys.listShared(),
 
-    async create({ label, budget, madeBy }) {
+    async create({ label, budget, madeBy, ...asked }) {
       // Checked before any money moves.
       if (label.trim() === "" || label.trim().length > MAX_API_KEY_LABEL) throw new ApiKeyRefused("label", `Give the key a name of up to ${MAX_API_KEY_LABEL} characters.`);
       if (!(Number(budget.amount) > 0)) throw new ApiKeyRefused("budget", "The budget has to be more than nothing.");
+      const bounds = checkedBounds(asked);
       const accountId = sharedAccountId();
       const opened = await access.open(accountId, budget);
       if (!opened.ok) {
@@ -64,12 +69,15 @@ export function createSharedKeys({ keys, budgets, access }: SharedKeysOptions): 
         throw new ApiKeyRefused("account", REFUSED[opened.problem]);
       }
       try {
-        return await keys.createShared({ accountId, label, madeBy });
+        return await keys.createShared({ accountId, label, madeBy, ...bounds });
       } catch (error) {
         await close(accountId);
         throw error;
       }
     },
+
+    change: (id, change) => keys.changeShared(id, change),
+    replace: (id, keepOld) => keys.replaceShared(id, keepOld),
 
     async revoke(id) {
       const { key, now } = await keys.revokeShared(id);

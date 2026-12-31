@@ -7,6 +7,7 @@ import { useMoney } from "../shell/money";
 import { KeyCutting, useCutting } from "./key-cutting";
 import { KeyMark } from "./key-mark";
 import { BLANK, CUT_MS } from "./key-shape";
+import { EndsMenu, ModelsMenu, NO_TERMS, type KeyModel, type KeyTerms } from "./key-terms";
 import { dollarsOf } from "./shared-keys";
 import { UseAKey, type UseAKeyProps } from "./use-a-key";
 
@@ -25,7 +26,9 @@ export interface NewKeyProps {
   /** The workspace a key of one's own would belong to. Null for the person themself. */
   workspace: string | null;
   /** `amountUsd` is a shared key's budget, or the most one's own may spend in a month: null for no limit. */
-  make: (kind: NewKeyKind, name: string, amountUsd: number | null) => Promise<{ made: MadeKey } | { refused: string }>;
+  make: (kind: NewKeyKind, name: string, amountUsd: number | null, terms: KeyTerms) => Promise<{ made: MadeKey } | { refused: string }>;
+  /** What it can be held to. */
+  models: ReadonlyArray<KeyModel>;
   /** A call that is ready to run. Null where the instance has no API. */
   use: Omit<UseAKeyProps, "secret" | "onCopied"> | null;
   /** `key` is the picture of the key, where it is on the screen. */
@@ -42,13 +45,14 @@ type Limit = (typeof LIMITS)[number] | "none";
  * Makes a key, where the list of them is. One half shows it, a blank until it is made and then cut. The other names it,
  * and then hands it over. After that it is on the list.
  */
-export function NewKey({ kinds, workspace, make, use, close }: NewKeyProps) {
+export function NewKey({ kinds, workspace, make, models, use, close }: NewKeyProps) {
   const { ownerPays, creditsPerUsd, figure } = useMoney();
   const [kind, setKind] = useState<NewKeyKind>(kinds[0] ?? "own");
   const [name, setName] = useState("");
   const [budget, setBudget] = useState<Budget>(50);
   const [limit, setLimit] = useState<Limit>(5);
   const [other, setOther] = useState("");
+  const [terms, setTerms] = useState(NO_TERMS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [made, setMade] = useState<MadeKey | null>(null);
@@ -70,7 +74,7 @@ export function NewKey({ kinds, workspace, make, use, close }: NewKeyProps) {
     if (!ready || busy) return;
     setBusy(true);
     setError(null);
-    const outcome = await make(kind, name.trim(), kind === "shared" ? amount : limit === "none" ? null : limit).catch(() => ({ refused: "The key wasn’t made. Try again." }));
+    const outcome = await make(kind, name.trim(), kind === "shared" ? amount : limit === "none" ? null : limit, terms).catch(() => ({ refused: "The key wasn’t made. Try again." }));
     setBusy(false);
     if ("refused" in outcome) setError(outcome.refused);
     else setMade(outcome.made);
@@ -79,8 +83,9 @@ export function NewKey({ kinds, workspace, make, use, close }: NewKeyProps) {
     if (once.mayClose()) close(made, key);
   };
 
-  // A call that has no price first is refused from a key with a limit, so that one isn't what someone copies with it.
-  const example = use && kind === "own" && limit !== "none" && !use.call?.follow ? { ...use, call: null } : use;
+  // A call that has no price first is refused from a key with a limit, and one to a model it may not use from any, so neither is what someone copies with it.
+  const refused = use?.call && ((kind === "own" && limit !== "none" && !use.call.follow) || (terms.models && !terms.models.includes(use.model ?? "")));
+  const example = use && refused ? { ...use, call: null } : use;
 
   return (
     <MakingCard
@@ -124,6 +129,10 @@ export function NewKey({ kinds, workspace, make, use, close }: NewKeyProps) {
           {kind === "shared" ? <PillChoice<Budget> legend="Budget" options={[...BUDGETS.map((value) => ({ value, label: `$${value}` })), { value: "other", label: "Other" }]} value={budget} onValueChange={setBudget} className="mt-2.5" /> : null}
           {kind === "shared" && budget === "other" ? <Input aria-label="Budget in dollars" value={other} onChange={(event) => setOther(event.target.value)} inputMode="decimal" placeholder="Budget in dollars" autoFocus className="mt-2.5" /> : null}
           {kind === "own" ? <PillChoice<Limit> legend="Most it can spend a month" options={[...LIMITS.map((value) => ({ value, label: ownerPays ? `$${value}` : figure(worth(value)) })), { value: "none", label: "No limit" }]} value={limit} onValueChange={setLimit} className={kinds.length > 1 ? "mt-2.5" : "mt-4"} /> : null}
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <EndsMenu value={terms.expiresAt} onChange={(expiresAt) => setTerms({ ...terms, expiresAt })} />
+            <ModelsMenu options={models} value={terms.models} onChange={(chosen) => setTerms({ ...terms, models: chosen })} />
+          </div>
           <p className="mt-3 text-[13px] text-muted-foreground">{note}</p>
           {error ? <p role="alert" className="mt-2 text-[13px] text-destructive">{error}</p> : null}
           <Button type="submit" size="lg" variant="primary" className="mt-5 w-full" disabled={!ready || busy}>{busy ? "Making…" : "Make key"}</Button>
@@ -134,7 +143,7 @@ export function NewKey({ kinds, workspace, make, use, close }: NewKeyProps) {
 }
 
 /** The key in words, which appear as it is cut. Its first letters are known, and the rest follow. */
-function Written({ secret, from, share }: { secret: string; from: number; share: number }) {
+export function Written({ secret, from, share }: { secret: string; from: number; share: number }) {
   if (share >= 1) return <span className="select-all">{secret}</span>;
   const to = from + Math.floor((secret.length - from) * share);
   return <span aria-hidden>{secret.slice(0, to)}<span className="opacity-15">{"•".repeat(secret.length - to)}</span></span>;

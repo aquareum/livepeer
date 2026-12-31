@@ -1,7 +1,7 @@
 import "server-only";
 
 import { SHARED_ACCOUNT_PREFIX, type ApiKeyRecord, type ApiKeyStore } from "@livepeer/api-client";
-import { and, count, desc, eq, isNull, like, lte, notLike, or, schema, type Database } from "@livepeer/db";
+import { and, count, desc, eq, isNull, like, lte, notLike, or, schema, sql, type Database } from "@livepeer/db";
 
 import { postgresSpending } from "../data/spending";
 
@@ -22,6 +22,10 @@ const record = (row: typeof apiKeys.$inferSelect): ApiKeyRecord => ({
   madeBy: row.madeBy,
   limitCredits: row.limitCredits,
   dailyLimitCredits: row.dailyLimitCredits,
+  expiresAt: row.expiresAt?.toISOString() ?? null,
+  models: row.models,
+  previousHash: row.previousHash,
+  previousUntil: row.previousUntil?.toISOString() ?? null,
 });
 
 /** The account of a shared key. The prefix holds no character that LIKE reads as anything but itself. */
@@ -34,8 +38,15 @@ const SHARED = `${SHARED_ACCOUNT_PREFIX}%`;
 export function postgresApiKeyStore(db: Database): ApiKeyStore {
   return {
     ...postgresSpending(db, "keys"),
-    async setLimit({ id, userId, change }) {
-      const [row] = await db.update(apiKeys).set(change).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt))).returning();
+    async change({ id, userId, change: { expiresAt, ...change } }) {
+      const set = { ...change, ...(expiresAt === undefined ? {} : { expiresAt: expiresAt === null ? null : new Date(expiresAt) }) };
+      const mine = and(eq(apiKeys.id, id), eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt));
+      const [row] = Object.values(set).some((value) => value !== undefined) ? await db.update(apiKeys).set(set).where(mine).returning() : await db.select().from(apiKeys).where(mine);
+      return row ? record(row) : null;
+    },
+    async replace({ id, userId, prefix, tokenHash, until }) {
+      // One statement, which reads the hash it puts aside, so two at once leave only the last of them and the one before it.
+      const [row] = await db.update(apiKeys).set({ prefix, tokenHash, previousHash: until ? sql`${apiKeys.tokenHash}` : null, previousUntil: until ? new Date(until) : null }).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt))).returning();
       return row ? record(row) : null;
     },
     async insert(key) {
@@ -54,10 +65,14 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
         madeBy: key.madeBy,
         limitCredits: key.limitCredits,
         dailyLimitCredits: key.dailyLimitCredits,
+        expiresAt: key.expiresAt ? new Date(key.expiresAt) : null,
+        models: key.models,
+        previousHash: key.previousHash,
+        previousUntil: key.previousUntil ? new Date(key.previousUntil) : null,
       });
     },
     async findByHash(tokenHash) {
-      const [row] = await db.select().from(apiKeys).where(eq(apiKeys.tokenHash, tokenHash));
+      const [row] = await db.select().from(apiKeys).where(or(eq(apiKeys.tokenHash, tokenHash), eq(apiKeys.previousHash, tokenHash)));
       return row ? record(row) : null;
     },
     async listForUser(userId) {

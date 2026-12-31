@@ -11,7 +11,7 @@ const T0 = Date.parse("2026-12-04T09:00:00Z");
 const at = (ms: number) => new Date(T0 + ms).toISOString();
 const HOUR = 60 * 60 * 1000;
 
-const key = (extra: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({ id: "key_1", userId: "usr_adam", workspaceId: null, label: "CLI", prefix: "lpi_AbCd", tokenHash: "hash-1", createdAt: at(0), lastUsedAt: null, revokedAt: null, revokedBy: null, heldAt: null, madeBy: null, limitCredits: null, dailyLimitCredits: null, ...extra });
+const key = (extra: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({ id: "key_1", userId: "usr_adam", workspaceId: null, label: "CLI", prefix: "lpi_AbCd", tokenHash: "hash-1", createdAt: at(0), lastUsedAt: null, revokedAt: null, revokedBy: null, heldAt: null, madeBy: null, limitCredits: null, dailyLimitCredits: null, expiresAt: null, models: null, previousHash: null, previousUntil: null, ...extra });
 
 /** Both implementations, opened the same way, so one set of tests holds them to one contract. */
 interface Opened {
@@ -74,10 +74,33 @@ describe.each(implementations)("the API key store over %s", (_name, open) => {
   it("changes the limits of a person's own key, and of no revoked one", async () => {
     const { store } = opened;
     await store.insert(key({ limitCredits: 100 }));
-    expect(await store.setLimit({ id: "key_1", userId: "usr_sam", change: { limitCredits: null } })).toBeNull();
-    expect(await store.setLimit({ id: "key_1", userId: "usr_adam", change: { dailyLimitCredits: 20 } })).toMatchObject({ limitCredits: 100, dailyLimitCredits: 20 });
+    expect(await store.change({ id: "key_1", userId: "usr_sam", change: { limitCredits: null } })).toBeNull();
+    expect(await store.change({ id: "key_1", userId: "usr_adam", change: { dailyLimitCredits: 20 } })).toMatchObject({ limitCredits: 100, dailyLimitCredits: 20 });
     await store.revoke("key_1", { at: at(0), by: "owner" });
-    expect(await store.setLimit({ id: "key_1", userId: "usr_adam", change: { limitCredits: null } })).toBeNull();
+    expect(await store.change({ id: "key_1", userId: "usr_adam", change: { limitCredits: null } })).toBeNull();
+  });
+
+  it("keeps when a key ends and what it may run, and changes only what it is given", async () => {
+    const { store } = opened;
+    await store.insert(key({ limitCredits: 100, expiresAt: at(HOUR), models: ["flux", "veo-3"] }));
+    expect(await store.findByHash("hash-1")).toMatchObject({ expiresAt: at(HOUR), models: ["flux", "veo-3"] });
+    expect(await store.change({ id: "key_1", userId: "usr_adam", change: { models: null } })).toMatchObject({ limitCredits: 100, expiresAt: at(HOUR), models: null });
+    expect(await store.change({ id: "key_1", userId: "usr_adam", change: { expiresAt: null } })).toMatchObject({ expiresAt: null, models: null });
+    expect(await store.change({ id: "key_1", userId: "usr_adam", change: {} })).toMatchObject({ limitCredits: 100 });
+  });
+
+  it("puts a new hash in a key's place, and finds it by the old one only while that is kept", async () => {
+    const { store } = opened;
+    await store.insert(key());
+    const replace = (tokenHash: string, until: string | null, userId = "usr_adam") => store.replace({ id: "key_1", userId, prefix: "lpi_New1", tokenHash, until });
+    expect(await replace("hash-2", null, "usr_sam")).toBeNull();
+    expect(await replace("hash-2", at(HOUR))).toMatchObject({ prefix: "lpi_New1", tokenHash: "hash-2", previousHash: "hash-1", previousUntil: at(HOUR) });
+    expect((await store.findByHash("hash-1"))?.id).toBe("key_1");
+    expect((await store.findByHash("hash-2"))?.id).toBe("key_1");
+    expect(await replace("hash-3", null)).toMatchObject({ previousHash: null, previousUntil: null });
+    expect([await store.findByHash("hash-1"), await store.findByHash("hash-2")]).toEqual([null, null]);
+    await store.revoke("key_1", { at: at(0), by: "owner" });
+    expect(await replace("hash-4", null)).toBeNull();
   });
 
   it("never keeps two keys under one hash", async () => {

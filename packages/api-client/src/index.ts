@@ -12,7 +12,7 @@ import { mockCustomerJobs, mockSharedKeys } from "./mock/shared-keys";
 import { sampleCost } from "./mock/offerings";
 import { isSharedAccount } from "./shared-account";
 import { startedFor, type CustomerCosts, type CustomerJobStore } from "./customer-jobs";
-import { createStoredKey, limitStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
+import { changeStoredKey, createStoredKey, listStoredKeys, replaceStoredKey, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -56,8 +56,7 @@ import { createLiveGenerations } from "./generation/live";
 import { mustBeSameRequest, referencedId } from "./generation/reference";
 import type { AppProfile } from "./generation/profiles";
 import { GenerationRefused, NO_BUDGET, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
-import type { ApiKeys } from "./api-keys";
-import type { LimitChange } from "./spending";
+import { keyMayRun, type ApiKeys, type KeyChange } from "./api-keys";
 import type { KeptPreferences } from "./preferences";
 import type { GenerationStore } from "./generation/store";
 import { createMockProvider } from "./provider/mock";
@@ -175,7 +174,7 @@ export {
 } from "./person-invitations";
 export * from "./spending";
 export { storedKeySpending } from "./mock/account";
-export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, CONSOLE_CHAT_ACCOUNT, type SharedApiKey } from "./api-keys";
+export { API_KEY_PREFIX, ApiKeyRefused, KEY_OVERLAP_MS, keyMayRun, type BoundsChange, type KeyBounds, type KeyChange, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, CONSOLE_CHAT_ACCOUNT, type SharedApiKey } from "./api-keys";
 export { CUSTOMER_ID, SHARED_ACCOUNT_PREFIX, isSharedAccount } from "./shared-account";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
@@ -384,9 +383,11 @@ export interface ApiClient {
 
   listApiKeys(): Promise<Sourced<ApiKey[]>>;
   /** With no limits given, it may spend as much as its account has. */
-  createApiKey(label: string, limits?: LimitChange): Promise<Sourced<CreatedApiKey>>;
+  createApiKey(label: string, limits?: KeyChange): Promise<Sourced<CreatedApiKey>>;
   /** The most one of the account's own keys may spend in a month and in a day. */
-  setApiKeyLimit(id: string, change: LimitChange): Promise<Sourced<ApiKey | null>>;
+  changeApiKey(id: string, change: KeyChange): Promise<Sourced<ApiKey | null>>;
+  /** A new key in the place of one, with its name, limits and history. With `keepOld` the old one works for another day. Null when it isn't theirs. */
+  replaceApiKey(id: string, keepOld: boolean): Promise<Sourced<CreatedApiKey | null>>;
   revokeApiKey(id: string): Promise<Sourced<ApiKey | null>>;
   /** Checks a bearer token presented to the instance API. */
   verifyApiKey(secret: string): Promise<Sourced<VerifiedApiKey | null>>;
@@ -476,6 +477,8 @@ export interface ApiClientOptions {
   apiKeyId?: string | null;
   /** Where the instance keeps who a shared key's jobs were for (`docs/customer-costs.md`). The mock's in mock-only mode. */
   customerJobs?: CustomerJobStore;
+  /** The only models the caller's key may run. Null, or left out: every model on offer. */
+  keyModels?: ReadonlyArray<string> | null;
   /** How many generations the account may have waiting or being made at once. `OPEN_GENERATIONS_LIMIT` when left out. */
   openLimit?: number;
   /** Whether the app behind the key wants to be told when a generation ends. */
@@ -528,6 +531,15 @@ export class NotOffered extends Error {
   }
 }
 
+/** The instance offers it, and the key that asked isn't allowed it. */
+export class NotForThisKey extends NotOffered {
+  constructor(app: string | null) {
+    super(app ?? "This");
+    this.message = `${app ? `This key can’t use ${app}` : "This key works with certain models only, and this doesn’t say which it would use"}, so nothing was started. Whoever manages the key can change that on the API page.`;
+    this.name = "NotForThisKey";
+  }
+}
+
 /** Something that turns texts into vectors, one a text, each `dimensions` long. Not scaled or packed: the API client does both. */
 export interface Embedder {
   /** The name a device keeps beside each vector it is given. */
@@ -574,10 +586,18 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const pricing = options.pricing ?? USUAL_PRICING;
   const provider = options.provider ?? mockProvider();
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
-  const offers = options.offers ?? (() => true);
+  const here = options.offers ?? (() => true);
+  const keyModels = options.keyModels ?? null;
+  // A key with a list of its own narrows what the instance offers, and never widens it.
+  const offers = (app: string): boolean => here(app) && keyMayRun(keyModels, app);
   const offered = <T extends { app: string }>(list: Sourced<T[]>): Sourced<T[]> => ({ ...list, data: list.data.filter((entry) => offers(entry.app)) });
   const mustOffer = (app: string | null | undefined): void => {
-    if (app && !offers(app)) throw new NotOffered(app);
+    if (app && !here(app)) throw new NotOffered(app);
+    if (app && !offers(app)) throw new NotForThisKey(app);
+  };
+  /** For work that names no model, so a key held to some can't be shown to be keeping to them. */
+  const mayRunAny = (): void => {
+    if (keyModels) throw new NotForThisKey(null);
   };
 
   const workspaceId = options.workspaceId ?? null;
@@ -929,7 +949,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       can: before,
       ...(chosen ? { apps: chosen } : {}),
       ...(options.background ? { background: options.background } : {}),
-      ...(live ? { make: (request: GenerationRequest) => live.create(request, []), quote: (request: GenerationRequest) => live.quote(request), confirm: await asksBeforeSpending() } : {}),
+      ...(live ? { make: async (request: GenerationRequest) => {
+        // What was planned in a conversation may have been planned by someone who could use more than this key.
+        mustOffer(request.app);
+        return live.create(request, []);
+      }, quote: async (request: GenerationRequest) => {
+        mustOffer(request.app);
+        return live.quote(request);
+      }, confirm: await asksBeforeSpending() } : {}),
       think: async (history) => {
         const apps = chosen ?? (await appsOnOffer());
         const can = canMake(apps);
@@ -1525,11 +1552,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await latency(250, 450);
       return mock(await createStoredKey(label, owner, user.id, limits));
     },
-    async setApiKeyLimit(id, change) {
+    async changeApiKey(id, change) {
       await allow("manage_keys");
-      if (keys) return { data: workspaceId ? null : await keys.setLimit(keyOwner(), id, change), source: "live" };
+      if (keys) return { data: workspaceId ? null : await keys.change(keyOwner(), id, change), source: "live" };
       await latency(150, 300);
-      return mock(await limitStoredKey(id, workspaceId, user.id, change));
+      return mock(await changeStoredKey(id, workspaceId, user.id, change));
+    },
+    async replaceApiKey(id, keepOld) {
+      await allow("manage_keys");
+      if (keys) return { data: workspaceId ? null : await keys.replace(keyOwner(), id, keepOld), source: "live" };
+      await latency(250, 450);
+      return mock(await replaceStoredKey(id, workspaceId, user.id, keepOld));
     },
     async revokeApiKey(id) {
       await allow("manage_keys");
@@ -1542,7 +1575,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // Mock-only instances accept one documented key, so tests, CI and development builds of the native
       // apps can call the API without a sign-in. It is refused whenever the instance isn't mock-only.
       if (isMockOnly(env) && secret === MOCK_ONLY_DEMO_KEY) {
-        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null, user_id: null, spending: null });
+        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null, user_id: null, spending: null, expires_at: null, models: null, replaced_until: null });
       }
       if (keys) {
         const key = await keys.verify(secret);
@@ -1576,6 +1609,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     async analyseVideo({ source, question }) {
+      mayRunAny();
       if (onTheNetwork) throw new NotAvailable("video-understanding", "Nothing on the network can watch a video yet.");
       await latency(900, 1600);
       return mock(analyseStoredVideo(source, question));
@@ -1602,6 +1636,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return mock(removeStoredDestination(id));
     },
     async startLiveSession(input) {
+      mustOffer(input.app);
       await mustSpend();
       await latency(700, 1200);
       return mock(startStoredSession(input));
@@ -1622,6 +1657,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     async startCall(characterSlug, mode) {
+      mayRunAny();
       await mustSpend();
       await latency(900, 1500);
       return mock(startStoredCall(characterSlug, mode));

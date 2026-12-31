@@ -23,7 +23,7 @@ import { modeOf } from "@livepeer/config";
 import { ApiKeyRefused, GenerationRefused, InputRefused, NotAllowed, NotAvailable, isOperationRef } from "@livepeer/api-client";
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { MemoryLimited, MemoryRefused, textsToEmbed } from "@livepeer/api-client/memory";
-import type { Outcome, TypedLimits } from "@livepeer/user-app";
+import type { KeyTerms, Outcome, TypedLimits } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -149,21 +149,39 @@ export async function revokeOtherBrowsersAction(): Promise<boolean> {
 type ApiKeyOutcome = { key: CreatedApiKey } | { refused: string };
 
 /** `typed` is the most it may spend, as typed: empty for no limit (`createApiKey`). */
-export async function createApiKeyAction(label: string, typed: TypedLimits): Promise<ApiKeyOutcome> {
+export async function createApiKeyAction(label: string, typed: TypedLimits, terms: KeyTerms): Promise<ApiKeyOutcome> {
   try {
     const limits = await limitsFrom(typed);
     if (!limits) return { refused: "That spending limit isn’t an amount." };
-    return { key: (await (await client()).createApiKey(label, limits)).data };
+    return { key: (await (await client()).createApiKey(label, { ...limits, expiresAt: terms.expiresAt, models: terms.models })).data };
   } catch (cause) {
     if (cause instanceof ApiKeyRefused || cause instanceof NotAllowed) return { refused: cause.message };
     throw cause;
   }
 }
 
-/** Sets the most one of the person's keys may spend in a month and in a day (`setApiKeyLimit`), as typed. Null when it couldn't be. */
-export async function setApiKeyLimitAction(id: string, typed: TypedLimits): Promise<ApiKey | null> {
-  const limits = await limitsFrom(typed);
-  return limits && (await (await client()).setApiKeyLimit(id, limits)).data;
+/** Changes what one of the person's keys is held to (`changeApiKey`): what it may spend, as typed, when it ends and what it may run. */
+export async function changeApiKeyAction(id: string, typed: TypedLimits, terms: Partial<KeyTerms>): Promise<{ key: ApiKey } | { refused: string }> {
+  try {
+    const limits = await limitsFrom(typed);
+    if (!limits) return { refused: "That spending limit isn’t an amount." };
+    const key = (await (await client()).changeApiKey(id, { ...limits, expiresAt: terms.expiresAt, models: terms.models })).data;
+    return key ? { key } : { refused: "That key isn’t here any more." };
+  } catch (cause) {
+    if (cause instanceof ApiKeyRefused || cause instanceof NotAllowed) return { refused: cause.message };
+    throw cause;
+  }
+}
+
+/** Puts a new key in the place of one of the person's (`replaceApiKey`). With `keepOld` the old one works for another day. */
+export async function replaceApiKeyAction(id: string, keepOld: boolean): Promise<ApiKeyOutcome> {
+  try {
+    const key = (await (await client()).replaceApiKey(id, keepOld === true)).data;
+    return key ? { key } : { refused: "That key isn’t here any more." };
+  } catch (cause) {
+    if (cause instanceof NotAllowed) return { refused: cause.message };
+    throw cause;
+  }
 }
 
 export async function revokeApiKeyAction(id: string): Promise<ApiKey | null> {

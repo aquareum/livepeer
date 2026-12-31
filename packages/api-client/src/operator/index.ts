@@ -3,7 +3,7 @@ import { listedApp, modelOf } from "@livepeer/config/session-apps";
 import { dateIn, hereZone, lastDays, rangeBefore, stepsOf } from "../calendar";
 import { isMockOnly } from "../data-sources";
 import { listOfferingsLive } from "../live/engine";
-import { ApiKeyRefused, CONSOLE_CHAT_ACCOUNT, type ApiKeys, type PersonApiKey, type SharedApiKey } from "../api-keys";
+import { ApiKeyRefused, CONSOLE_CHAT_ACCOUNT, type ApiKeys, type BoundsChange, type PersonApiKey, type SharedApiKey } from "../api-keys";
 import { createBuilderAccess, type BuilderKeyStore } from "../builder-access";
 import { createSharedKeys, type SharedKeys } from "../shared-keys";
 import type { CustomerCosts, CustomerJobStore } from "../customer-jobs";
@@ -116,6 +116,8 @@ export const OPERATOR_DATA_SOURCES = {
   revokePersonApiKey: "live",
   listSharedApiKeys: "live",
   createSharedApiKey: "live",
+  changeSharedApiKey: "live",
+  replaceSharedApiKey: "live",
   revokeSharedApiKey: "live",
   listKeyNotices: "live",
   setKeyNotices: "live",
@@ -209,7 +211,11 @@ export interface OperatorClient {
    */
   listSharedApiKeys(): Promise<Sourced<SharedApiKey[] | null>>;
   /** Makes one, with a budget out of the funding. `madeBy` is who is making it. The full key is in the answer and nowhere else afterwards. Refuses with `ApiKeyRefused`. */
-  createSharedApiKey(input: { label: string; budget: Money; madeBy: string }): Promise<Sourced<SharedApiKey & { secret: string }>>;
+  createSharedApiKey(input: { label: string; budget: Money; madeBy: string } & BoundsChange): Promise<Sourced<SharedApiKey & { secret: string }>>;
+  /** Changes when one ends and what it may run. Null when there is no such key at work. Refuses with `ApiKeyRefused`. */
+  changeSharedApiKey(id: string, change: BoundsChange): Promise<Sourced<SharedApiKey | null>>;
+  /** Puts a new key in the place of one, on the same account and budget. With `keepOld` the old one works for another day. */
+  replaceSharedApiKey(id: string, keepOld: boolean): Promise<Sourced<(SharedApiKey & { secret: string }) | null>>;
   /** Revokes one and gives what is left of its budget back to the funding. Null when there is no such key. */
   revokeSharedApiKey(id: string): Promise<Sourced<SharedApiKey | null>>;
   /** Where each shared key's app is told that a generation has ended, by the key's id. Only the address's host is ever shown. */
@@ -323,7 +329,7 @@ export interface OperatorClientOptions {
   /** Compares what the instance runs with what is newest. Left out, it doesn't know. */
   updates?: (() => Promise<InstanceUpdates>) | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
-  apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared"> | undefined;
+  apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared" | "changeShared" | "replaceShared"> | undefined;
   /** Where the instance keeps who shared keys' jobs were for. */
   customerJobs?: Pick<CustomerJobStore, "costs" | "customersOf"> | undefined;
   /** Where the instance keeps the addresses shared keys' apps are told at. */
@@ -688,6 +694,12 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     async createSharedApiKey(input) {
       if (!sharedKeys) throw new ApiKeyRefused("account", "This instance can't give a key a budget of its own.");
       return { data: await sharedKeys.create(input), source: sharedKeysFrom };
+    },
+    async changeSharedApiKey(id, change) {
+      return { data: (await sharedKeys?.change(id, change)) ?? null, source: sharedKeysFrom };
+    },
+    async replaceSharedApiKey(id, keepOld) {
+      return { data: (await sharedKeys?.replace(id, keepOld)) ?? null, source: sharedKeysFrom };
     },
     async revokeSharedApiKey(id) {
       const revoked = (await sharedKeys?.revoke(id)) ?? null;

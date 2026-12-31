@@ -490,6 +490,51 @@ const FLOWS = [
     },
   },
   {
+    name: "a key is held to a date and a model, edited, and replaced in its place",
+    role: "operator",
+    async run(page) {
+      const name = `Bounds ${Date.now()}`;
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+      await page.goto(`${base}/console/api`);
+      await page.getByRole("button", { name: "New key" }).click();
+      const surface = page.getByRole("group", { name: "New key" });
+      await surface.getByRole("textbox", { name: "Name" }).fill(name);
+      await surface.getByRole("button", { name: /^When it ends/ }).click();
+      await page.getByRole("button", { name: /^In 7 days/ }).click();
+      await surface.getByRole("combobox", { name: /^Find a model/ }).click();
+      // The first is every model.
+      await page.getByRole("option").nth(1).click();
+      await page.keyboard.press("Escape");
+      await surface.getByRole("button", { name: "Make key" }).click();
+      await surface.getByRole("button", { name: "Copy key" }).click();
+      const first = await page.evaluate(() => navigator.clipboard.readText());
+      await surface.getByRole("button", { name: "Done" }).click();
+      const row = page.getByRole("row").filter({ hasText: name });
+      await row.getByText(/^Ends /).waitFor();
+      await row.getByText(/ only$/).waitFor();
+
+      await row.getByRole("button", { name: `More for ${name}` }).click();
+      await page.getByRole("button", { name: "Edit", exact: true }).click();
+      const sheet = page.getByRole("dialog", { name: `Edit “${name}”` });
+      await sheet.getByRole("button", { name: /^When it ends/ }).click();
+      await page.getByRole("button", { name: "No end date" }).last().click();
+      await sheet.getByRole("button", { name: "Save" }).click();
+      await sheet.waitFor({ state: "detached" });
+      await row.getByText(/^Ends /).waitFor({ state: "detached" });
+
+      await row.getByRole("button", { name: `More for ${name}` }).click();
+      await page.getByRole("button", { name: "Replace", exact: true }).click();
+      const again = page.getByRole("group", { name: "Replace key" });
+      await again.locator("label").filter({ hasText: "In 24 hours" }).click();
+      await again.getByRole("button", { name: "Replace key" }).click();
+      await again.getByRole("button", { name: "Copy key" }).click();
+      const second = await page.evaluate(() => navigator.clipboard.readText());
+      if (!second.startsWith("lpi_") || second === first) throw new Error("the key has no new secret");
+      await again.getByRole("button", { name: "Done" }).click();
+      await row.getByText(/^Old key works until/).waitFor();
+    },
+  },
+  {
     name: "the record of changes is narrowed by its menus, and the address keeps it",
     role: "operator",
     async run(page) {

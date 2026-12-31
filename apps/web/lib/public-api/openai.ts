@@ -82,7 +82,7 @@ export function modelFor(id: unknown, kind: FormatModel["kind"], hasPicture: boo
     throw new OpenAiRefusal(503, "not_available", `Nothing here makes ${made}${hasPicture ? " from a picture" : ""} right now.`, "model");
   }
   const found = models.find((model) => model.id === id);
-  if (!found) throw new OpenAiRefusal(404, "model_not_found", `This instance has no model called ${String(id)}. ${fits.length > 0 ? `For ${made}${hasPicture ? " from a picture" : ""} it has: ${names(fits)}.` : `It has none for this right now.`} GET /models lists them all.`, "model");
+  if (!found) throw new OpenAiRefusal(404, "model_not_found", `This instance has no model called ${String(id)}, or this key may not use it. ${fits.length > 0 ? `For ${made}${hasPicture ? " from a picture" : ""} there is: ${names(fits)}.` : `There is none for this right now.`} GET /models lists them all.`, "model");
   if (found.kind !== kind) throw invalid("model", `${found.id} ${found.kind === "video" ? "makes video" : "makes pictures"}. Send it to /${endpointOf(found)}.`);
   if (fits.includes(found)) return found;
   const other = fits.find((model) => family(model) === family(found));
