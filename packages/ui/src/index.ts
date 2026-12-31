@@ -35,7 +35,7 @@ export { Tooltip, type TooltipProps } from "./components/tooltip";
 export { VideoPlayer, type VideoPlayerProps } from "./components/video-player";
 export { MakesIcon } from "./components/makes-icon";
 export { BrandProduct } from "./components/brand-product";
-export { Badge, Card, EmptyState, Field, Input, Page, Row, Section, Textarea } from "./components/layout";
+export { AboutPage, Badge, Card, EmptyState, Field, Input, Page, PageBar, Row, Section, Textarea } from "./components/layout";
 export { TabNav, type TabLink } from "./components/tab-nav";
 export { ClaudeCodeMark, ClaudeMark, CodexMark, GrokMark, OpenAiMark, VsCodeMark } from "./components/agent-marks";
 export { AppleMark, CoinbaseMark, DiscordMark, GoogleMark, WalletConnectMark } from "./components/provider-marks";

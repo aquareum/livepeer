@@ -10,7 +10,7 @@ export function byDay<T>(items: ReadonlyArray<T>, dayOf: (item: T) => string): A
 /** The day above its card. It stays at the top while its day is read, so it covers the lines that pass under it. */
 export function DayHeading({ day, children }: { day: string; children?: ReactNode }) {
   return (
-    <div className="sticky top-0 z-10 flex items-baseline border-x border-transparent bg-panel py-2 pl-4">
+    <div className="sticky top-0 z-10 md:top-[45px] flex items-baseline border-x border-transparent bg-panel py-2 pl-4">
       <h2 className="min-w-0 flex-1 font-medium text-foreground">{day}</h2>
       {children}
     </div>

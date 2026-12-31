@@ -54,7 +54,7 @@ export function HomeLoading() {
 export function CreateLoading() {
   return (
     <Outline of="Create">
-      <StudioHeader column current="video" onChange={nothing} />
+      <StudioHeader current="video" onChange={nothing} />
       <div className="mx-auto w-full max-w-[768px] px-4 pb-10 pt-1 md:px-6">
         <div className={SET}><Frame className={FRAME["16:9"]}><FrameDots /></Frame></div>
         <div className={cn(BOX, "mt-3")}>
@@ -73,7 +73,7 @@ export function CreateLoading() {
 export function CharactersLoading() {
   return (
     <Outline of={CHARACTERS_HEAD.title}>
-      <Page {...CHARACTERS_HEAD} actions={<Place className="h-10 w-[148px] rounded-control" />}>
+      <Page {...CHARACTERS_HEAD} actions={<Place className="h-10 w-[148px] rounded-control md:h-8 md:w-[126px]" />}>
         {[2, 6].map((cards) => (
           <section key={cards} className="mb-10">
             <Place className="mb-3 h-5 w-28 rounded-[4px]" />

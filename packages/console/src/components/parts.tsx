@@ -1,6 +1,6 @@
 import { LONG_WAIT_S, wasCancelled, type DataSource, type EngineHealth, type EngineJob } from "@livepeer/api-client";
 import { makes } from "@livepeer/api-client/makes";
-import { Badge, cn, MakesIcon, Popover, PopoverContent, PopoverTrigger, Tooltip } from "@livepeer/ui";
+import { AboutPage, Badge, cn, MakesIcon, PageBar, Tooltip } from "@livepeer/ui";
 import { Info } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
@@ -8,10 +8,13 @@ import { AskButton } from "../chat/ask-button";
 import { count, label, usd, wait } from "./format";
 import { Waited } from "./when";
 
-/** A console page: dense header, optional actions, content. */
-export function ConsolePage({ title, description, actions, ask, sources, note, narrow = false, children }: {
+/** A console page: its bar, then its content. */
+export function ConsolePage({ title, description, detail, actions, ask, sources, note, narrow = false, children }: {
   title: string;
+  /** What the page is for. Behind a mark beside the title, or under it on a phone. */
   description?: string;
+  /** Which one this is, on the page of one thing: an email address, or who owns it. Always in view. */
+  detail?: string | undefined;
   actions?: ReactNode;
   /** What someone could ask the chat about this page. With any, it can be opened beside it. */
   ask?: ReadonlyArray<string>;
@@ -26,55 +29,50 @@ export function ConsolePage({ title, description, actions, ask, sources, note, n
   const tagged = process.env.NODE_ENV === "development" && sources && sources.length > 0 ? sources : null;
   const live = tagged?.filter((entry) => entry.source === "live").length ?? 0;
   return (
-    <div className="@container/page mx-auto w-full max-w-[1280px] px-4 pb-12 pt-5 md:px-6">
-      <div className={cn(narrow && "max-w-[720px]")}>
-        <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="console-title">{title}</h1>
-              {tagged ? (
-                <Tooltip
-                  side="bottom"
-                  className="max-w-[320px]"
-                  content={
-                    <div className="flex flex-col gap-2 py-0.5">
-                      {note ? <p>{note}</p> : null}
-                      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 font-mono text-[11px]">
-                        {tagged.map((entry) => (
-                          <Fragment key={entry.name}>
-                            <dt className="text-muted-foreground">{entry.name}</dt>
-                            <dd className={entry.source === "live" ? "text-brand" : "text-subtle-foreground"}>{entry.source}</dd>
-                          </Fragment>
-                        ))}
-                      </dl>
-                    </div>
-                  }
-                >
-                  <button type="button" className="group cursor-help rounded-full outline-none focus-visible:ring-1 focus-visible:ring-ring" aria-label={`Data sources${note ? " and what is simulated" : ""}`}>
-                    <Badge tone={live > 0 ? "live" : "neutral"} className="gap-1 font-mono">
-                      {live === tagged.length ? "live" : live === 0 ? "mock" : "live + mock"}
-                      {/* Says there is more to read; brightens when it's about to open. */}
-                      <Info aria-hidden className="size-3 opacity-50 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
-                    </Badge>
-                  </button>
-                </Tooltip>
-              ) : note ? (
-                // Pressed, not hovered: it can be a warning, and a tooltip never opens on touch.
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button type="button" className="group rounded-full p-1 outline-none focus-visible:ring-1 focus-visible:ring-ring" aria-label={`About ${title}`}>
-                      <Info aria-hidden className="size-3.5 text-subtle-foreground transition-colors group-hover:text-foreground group-data-[state=open]:text-foreground" />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent className="max-w-[320px] px-3 py-2 text-[12px] leading-[17px]">{note}</PopoverContent>
-                </Popover>
-              ) : null}
-            </div>
-          </div>
-          {actions || ask ? <div className="flex shrink-0 items-center gap-2 md:-my-1">{actions}{ask ? <AskButton ideas={ask} /> : null}</div> : null}
-          {description ? <div className="basis-full"><p className="max-w-[96ch] text-pretty text-[13px] text-muted-foreground">{description}</p></div> : null}
-        </header>
-        {children}
+    <div className="@container/page">
+      <PageBar
+        title={title}
+        titleClassName="max-md:console-title"
+        className="max-md:pt-5 md:px-6"
+        actions={actions || ask ? <>{actions}{ask ? <AskButton ideas={ask} /> : null}</> : null}
+        beside={
+          <>
+            {detail ? <span className="truncate text-[13px] text-muted-foreground max-md:hidden">{detail}</span> : null}
+            <AboutPage title={title} description={description} more={note} />
+            {tagged ? (
+              <Tooltip
+                side="bottom"
+                className="max-w-[320px]"
+                content={
+                  <div className="py-0.5">
+                    <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 font-mono text-[11px]">
+                      {tagged.map((entry) => (
+                        <Fragment key={entry.name}>
+                          <dt className="text-muted-foreground">{entry.name}</dt>
+                          <dd className={entry.source === "live" ? "text-brand" : "text-subtle-foreground"}>{entry.source}</dd>
+                        </Fragment>
+                      ))}
+                    </dl>
+                  </div>
+                }
+              >
+                <button type="button" className="group cursor-help rounded-full outline-none focus-visible:ring-1 focus-visible:ring-ring" aria-label="Data sources">
+                  <Badge tone={live > 0 ? "live" : "neutral"} className="gap-1 font-mono md:max-lg:hidden">
+                    {live === tagged.length ? "live" : live === 0 ? "mock" : "live + mock"}
+                    {/* Says there is more to read; brightens when it's about to open. */}
+                    <Info aria-hidden className="size-3 opacity-50 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                  </Badge>
+                </button>
+              </Tooltip>
+            ) : null}
+          </>
+        }
+      />
+      <div className={cn("mx-auto w-full max-w-[1280px] px-4 pb-12 md:px-6 md:pt-5", description || detail ? "pt-1.5" : "pt-5")}>
+        <div className={cn(narrow && "max-w-[720px]")}>
+          {description || detail ? <p className="mb-5 text-pretty text-[13px] text-muted-foreground md:hidden">{detail ?? description}</p> : null}
+          {children}
+        </div>
       </div>
     </div>
   );

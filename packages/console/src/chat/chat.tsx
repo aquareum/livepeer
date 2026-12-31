@@ -528,7 +528,7 @@ export function Chat({ beside = false }: { beside?: boolean }) {
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex h-full min-h-0 flex-col">
-        <header className={cn("flex h-[60px] shrink-0 items-center justify-end gap-1", beside ? "pl-5 pr-3" : "px-4 md:px-6")}>
+        <header className={cn("flex h-[60px] shrink-0 items-center justify-end gap-1 md:h-[45px]", beside ? "pl-5 pr-3 md:border-b md:border-hairline" : "px-4 md:px-6")}>
           <Name className={cn("mr-auto min-w-0 truncate text-[15px] font-semibold leading-6 tracking-[-0.01em]", empty && !beside && "sr-only")}>{chat.conversation?.title ?? "Chat"}</Name>
           <Earlier chat={chat} />
           {empty ? null : (

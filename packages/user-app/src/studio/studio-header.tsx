@@ -17,23 +17,15 @@ const TABS = [
 ];
 
 /**
- * Create's title and its media tabs. Video leads; Live is the last tab. A medium the instance doesn't offer is
+ * Create's bar: its title, and the media tabs over the middle of the page. Video leads; Live is the last tab. A medium the instance doesn't offer is
  * hidden. A character is made elsewhere, so there is a way there for someone who looks for it here.
  */
-export function StudioHeader({ current, onChange, hidden = [], characters = false, column = false }: { current: StudioTab; onChange: (tab: StudioTab) => void; hidden?: ReadonlyArray<StudioTab>; characters?: boolean; /** Set over one column, flush with both its edges, where the page is one. */ column?: boolean }) {
+export function StudioHeader({ current, onChange, hidden = [], characters = false }: { current: StudioTab; onChange: (tab: StudioTab) => void; hidden?: ReadonlyArray<StudioTab>; characters?: boolean }) {
   const Link = useLink();
   const tabs = <Segmented label="Media type" options={TABS.filter((tab) => !hidden.includes(tab.value))} value={current} onValueChange={onChange} className="max-sm:[&>button]:px-3 sm:-mr-1.5" />;
-  if (column) {
-    return (
-      <header className="mx-auto flex h-14 w-full max-w-[768px] shrink-0 items-center justify-center px-4 sm:justify-between md:mb-3 md:mt-1 md:h-16 md:px-6">
-        <h1 className="page-title text-foreground max-sm:sr-only">Create</h1>
-        {tabs}
-      </header>
-    );
-  }
   return (
-    <header className="grid h-16 shrink-0 md:mt-1 grid-cols-[1fr_auto_1fr] items-center px-4 sm:gap-3 md:px-6">
-      <h1 className="page-title hidden text-foreground sm:block">Create</h1>
+    <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 sm:gap-3 md:sticky md:top-0 md:z-20 md:mb-5 md:h-[45px] md:border-b md:border-hairline md:bg-panel md:px-8">
+      <h1 className="text-foreground max-md:page-title max-sm:sr-only md:bar-title">Create</h1>
       <span className="sm:hidden" />
       {tabs}
       {characters ? (

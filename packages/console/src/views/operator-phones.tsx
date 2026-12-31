@@ -84,7 +84,7 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
       description="Phones that can open this console in the app, behind a face or fingerprint. Revoke one when a phone is lost. Removing someone from the team ends their phones too. A revoked phone is sent no more alerts."
       actions={phones.length > 1 && anyones ? <Button size="sm" variant="ghost" onClick={() => setAsking("all")}>Revoke all</Button> : null}
     >
-      <div id="operator-phones" className="scroll-mt-6">
+      <div id="operator-phones" className="scroll-mt-6 md:scroll-mt-[69px]">
         {error ? <p role="alert" className="mb-2 text-caption text-destructive">{error}</p> : null}
         <Table
           caption="Console phones"

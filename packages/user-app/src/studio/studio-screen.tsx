@@ -298,9 +298,9 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <StudioHeader column current={medium} onChange={onTabChange} hidden={MEDIUM_ORDER.filter((entry) => studioModes(entry, withdrawn).length === 0)} />
+      <StudioHeader current={medium} onChange={onTabChange} hidden={MEDIUM_ORDER.filter((entry) => studioModes(entry, withdrawn).length === 0)} />
       <div className="mx-auto w-full max-w-[768px] px-4 pb-10 pt-1 md:px-6">
-        <div ref={surface} className="relative isolate scroll-mt-4">
+        <div ref={surface} className="relative isolate scroll-mt-4 md:scroll-mt-[61px]">
           <MotionConfig reducedMotion="user">
             {stage.length > 0 ? <ShotStage key={step} spec={spec} shots={stage} lit={lit} onCancel={(targets) => void cancel(targets)} onRetry={(shot) => void retry(shot)} onReuse={reuse} onAnother={another} onChoose={(shot) => show([shot.id])} change={change} reporting={reporting} /> : composer}
             {error ? <p id="generate-error" role="alert" className="mt-2.5 px-1 text-caption text-destructive">{error}</p> : null}
