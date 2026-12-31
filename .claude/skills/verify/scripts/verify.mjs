@@ -18,7 +18,7 @@ const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
   "/developers", "/developers/models", "/developers/models/text-to-video",
-  "/console", "/console/chat", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/models", "/console/models/text-to-video", "/console/compute",
+  "/console", "/console/chat", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/statements", "/console/statements/2026-11", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/account/security", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
 ];
 const THEMES = ["dark", "light"];

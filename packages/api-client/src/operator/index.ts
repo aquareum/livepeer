@@ -6,10 +6,11 @@ import { listOfferingsLive } from "../live/engine";
 import { ApiKeyRefused, CONSOLE_CHAT_ACCOUNT, type ApiKeys, type PersonApiKey, type SharedApiKey } from "../api-keys";
 import { createBuilderAccess, type BuilderKeyStore } from "../builder-access";
 import { createSharedKeys, type SharedKeys } from "../shared-keys";
+import type { CustomerCosts, CustomerJobStore } from "../customer-jobs";
 import type { NewPersonInvitationInput, PersonInvitations } from "../person-invitations";
 import { listPeopleStoredKeys, revokePersonStoredKey } from "../mock/account";
 import type { KeyNotices, KeyNoticesState, NoticeResult } from "../key-notices";
-import { mockKeyNotices, mockSharedKeys } from "../mock/shared-keys";
+import { mockCustomerJobs, mockKeyNotices, mockSharedKeys } from "../mock/shared-keys";
 import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
 import type { Sourced } from "../index";
@@ -30,7 +31,7 @@ import {
   mockTally,
   setMockActorStatus,
   mockBilling,
-  mockCostSummary,
+  mockCostSummary, mockCostsSince,
   mockHealth,
   mockIsBlocked,
   mockIssueKey,
@@ -81,6 +82,7 @@ export * from "./server-logs";
 export * from "./types";
 export * from "./spend";
 export * from "./costs";
+export * from "./statements";
 export type { OperatorEngine } from "./live";
 
 /**
@@ -106,6 +108,8 @@ export const OPERATOR_DATA_SOURCES = {
   getCostSummary: "live",
   getSales: "live",
   getAccountCosts: "live",
+  getCustomerCosts: "live",
+  listJobCustomers: "live",
   listRunners: "live",
   issueAccessKey: "live",
   revokeAccessKey: "live",
@@ -222,7 +226,8 @@ export interface OperatorClient {
   createPersonInvitation(input: NewPersonInvitationInput): Promise<Sourced<NewPersonInvitation>>;
   /** Withdraws a link. False when there is no such link, or it was withdrawn before. */
   revokePersonInvitation(id: string): Promise<Sourced<boolean>>;
-  getCostSummary(days: number): Promise<Sourced<CostSummary>>;
+  /** What everything run cost, over the last so many days or between two moments. */
+  getCostSummary(over: number | CostWindow): Promise<Sourced<CostSummary>>;
   /**
    * The same costs (`all`) told apart: `sold` is what customers ran, and `own` what the instance ran for itself, its team
    * and its shared keys, which earns nothing. All of it is `sold` on an instance that says nothing of who its
@@ -233,7 +238,11 @@ export interface OperatorClient {
    * The same for each of these accounts, by id, up to `ACCOUNT_COSTS_MAX` of them. The engine doesn't group costs
    * by account, so each is a read of its own (R4). Null for one that couldn't be read.
    */
-  getAccountCosts(ids: ReadonlyArray<string>, days: number): Promise<Sourced<Record<string, CostSummary | null>>>;
+  getAccountCosts(ids: ReadonlyArray<string>, over: number | CostWindow): Promise<Sourced<Record<string, CostSummary | null>>>;
+  /** What each customer cost that an app named over a shared key, across every key. Kept by the instance, since the engine can't say (R10). */
+  getCustomerCosts(between: { from: Date; until: Date }): Promise<Sourced<CustomerCosts>>;
+  /** The app's own id for who each of these jobs was for, by job. One that named nobody is left out. */
+  listJobCustomers(jobIds: ReadonlyArray<string>): Promise<Sourced<Record<string, string>>>;
   listRunners(app: string): Promise<Sourced<Runner[]>>;
   /** Today, and a series of that many days ending today, where whoever is asking is. Each day is one read of the engine's costs. */
   getOverview(days?: number): Promise<Sourced<OverviewStats>>;
@@ -317,6 +326,8 @@ export interface OperatorClientOptions {
   updates?: (() => Promise<InstanceUpdates>) | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared"> | undefined;
+  /** Where the instance keeps who shared keys' jobs were for. */
+  customerJobs?: Pick<CustomerJobStore, "costs" | "customersOf"> | undefined;
   /** Where the instance keeps the addresses shared keys' apps are told at. */
   keyNotices?: KeyNotices | undefined;
   /** Where the instance keeps the engine keys it gives out. A shared key has one, as a person does. */
@@ -338,6 +349,18 @@ const COSTS_AT_ONCE = 8;
 export const JOB_COSTS_MAX = 100;
 /** The most accounts whose costs are read in one go. */
 export const ACCOUNT_COSTS_MAX = 100;
+
+/** The jobs made from `start`, up to `end` and not at it, which is how the engine takes a window. */
+export interface CostWindow {
+  start: Date;
+  end: Date;
+}
+
+function windowOf(over: number | CostWindow): CostWindow {
+  if (typeof over !== "number") return over;
+  const end = new Date();
+  return { start: new Date(end.getTime() - over * 24 * 3600_000), end };
+}
 /** How long a lost generation is remembered: the instance forgets failures after this. */
 const LOST_FOR_MS = 30 * 24 * 3600_000;
 
@@ -392,6 +415,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
   /** The instance's own keys. Null in mock-only mode, whatever it was given. */
   const peopleKeys = isMockOnly(options.env ?? process.env) ? null : (options.apiKeys ?? null);
+  const customerJobs = isMockOnly(options.env ?? process.env) ? mockCustomerJobs() : options.customerJobs;
   const { budgets } = provider;
   /** The grant a budget can come out of: the first with room for it. */
   const grantWith = async (amount: Money): Promise<string | null> => (await budgets.listGrants()).find((grant) => Number(grant.funded.amount) - Number(grant.allocated.amount) >= Number(amount.amount))?.id ?? null;
@@ -708,21 +732,28 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     async revokePersonInvitation(id) {
       return { data: (await options.invitations?.revoke(id)) ?? false, source: "live" };
     },
-    getCostSummary(days) {
-      const end = new Date();
-      return costsBetween(new Date(end.getTime() - days * 24 * 3600_000), end);
+    getCostSummary(over) {
+      const { start, end } = windowOf(over);
+      if (typeof over === "number") return costsBetween(start, end);
+      return fromEngine((e) => read.costs(e, start.toISOString(), end.toISOString()), () => mockCostsSince(start.toISOString(), end.toISOString()));
     },
-    getAccountCosts(ids, days) {
+    getAccountCosts(ids, over) {
       const asked = ids.slice(0, ACCOUNT_COSTS_MAX);
-      const end = new Date();
-      const window = [new Date(end.getTime() - days * 24 * 3600_000).toISOString(), end.toISOString()] as const;
+      const { start, end } = windowOf(over);
+      const window = [start.toISOString(), end.toISOString()] as const;
       return fromEngine(
         async (e) => {
           const found = await eachOf(asked, (id) => read.costs(e, ...window, id).catch(() => null));
           return Object.fromEntries(asked.map((id, index) => [id, found[index] ?? null]));
         },
-        () => Object.fromEntries(asked.map((id) => [id, mockCostSummary(...window, id)])),
+        () => Object.fromEntries(asked.map((id) => [id, (typeof over === "number" ? mockCostSummary : mockCostsSince)(...window, id)])),
       );
+    },
+    async getCustomerCosts(between) {
+      return { data: (await customerJobs?.costs(between)) ?? { customers: [], since: null }, source: sharedKeysFrom };
+    },
+    async listJobCustomers(jobIds) {
+      return { data: (await customerJobs?.customersOf(jobIds)) ?? {}, source: sharedKeysFrom };
     },
     listRunners: (app) => fromEngine((e) => read.runners(e, app), () => mockRunners(app)),
 

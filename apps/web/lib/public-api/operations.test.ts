@@ -1,4 +1,4 @@
-import { balanceInCredits, MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, createApiClient, createMockProvider, createOperatorClient, createPersonInvitations, memoryPersonInvitationStore, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
+import { type CustomerCosts, balanceInCredits, MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, createApiClient, createMockProvider, createOperatorClient, createPersonInvitations, memoryPersonInvitationStore, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
 import { describe, expect, it, vi } from "vitest";
@@ -26,6 +26,7 @@ import { TEAM_AGENT_POSTS } from "../team-agents/reads";
 import { runOperation } from "./dispatch";
 import { failureOf } from "./failure";
 import { ApiError, OPERATIONS, describeNewAccounts, matchOperation, type Account, type AlertsAccess, type Context, type DeviceAccess } from "./operations";
+import { listStatements, readStatement } from "../operator/statements";
 
 const provider = createMockProvider();
 const client = createApiClient({ env: { MOCK_ONLY: "1" }, provider });
@@ -71,7 +72,7 @@ const agents = { list: vi.fn(async () => []), revoke: vi.fn(async () => false), 
 const trustedApps = { list: vi.fn(async () => []), add: vi.fn(), remove: vi.fn(async () => false) };
 const passkeys = { list: vi.fn(async () => []), remove: vi.fn(async (_userId: string, id: string) => id === "cred_mine"), forget: vi.fn(async () => undefined) };
 const signInMethods = { of: vi.fn(async (userId: string) => ({ readable: true, methods: [{ kind: "passkey" as const, id: `cred_${userId}`, name: "iPhone", provider: null, added_at: null }] })) };
-const base: Context = { via: "api_key", agent: null, trustedApps, passkeys, signInMethods, teamAgents: teamAgents(), jobClaims: jobClaims(), jobCancels: jobCancels(), findings: agentFindings(), serviceAlerts: serviceAlerts(), client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, offeredIn: async () => [], models: async () => [], adultShown: async () => false, owners: async () => [{ name: "Sam Whitfield", email: "sam@example.test" }], agentModelMenu, chatAvailability, studioMediums };
+const base: Context = { via: "api_key", agent: null, trustedApps, passkeys, signInMethods, teamAgents: teamAgents(), jobClaims: jobClaims(), jobCancels: jobCancels(), findings: agentFindings(), serviceAlerts: serviceAlerts(), client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), statements: { list: listStatements, read: readStatement }, forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, offeredIn: async () => [], models: async () => [], adultShown: async () => false, owners: async () => [{ name: "Sam Whitfield", email: "sam@example.test" }], agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -798,6 +799,17 @@ describe("public API operations", () => {
     expect(await run("get_result_report", { id: report.id })).toMatchObject({ state: "dismissed" });
   });
 
+  it("gives an operator each month's statement, and says when there is none", async () => {
+    const run = (name: string, input: Record<string, unknown>, as: Partial<Context> = owner) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, ...as }, input);
+    vi.stubEnv("MOCK_ONLY", "1");
+    const { months, earlier } = (await run("operator_list_statements", { months: 2 })) as { months: Array<{ month: string; spent_cents: number }>; earlier: boolean };
+    expect([months.length, earlier]).toEqual([2, true]);
+    expect(await run("operator_get_statement", { month: months[1]!.month })).toMatchObject({ open: false, spent_cents: months[1]!.spent_cents });
+    await expect(run("operator_get_statement", { month: "soon" })).rejects.toMatchObject({ status: 404 });
+    for (const name of ["operator_list_statements", "operator_get_statement"]) await expect(run(name, { month: "2026-11" }, {})).rejects.toMatchObject({ status: 403 });
+    vi.unstubAllEnvs();
+  });
+
   it("tells a person who has too many reports open, in words an app can show", async () => {
     const sender = { id: "usr_flood", workspaceId: null, key: null };
     const send = (index: number) => OPERATIONS.find((operation) => operation.name === "report_reply")!.run({ ...base, account: adam, sender }, { id: "conv_gone", message_id: `msg_${index}`, reason: "spam", text: "Words" });
@@ -918,5 +930,37 @@ describe("public API operations", () => {
     expect(forgetInvitation).toHaveBeenCalledWith(adam.user.id);
     expect((await desk.visible(adam.user.id))({ slug: "juno-live", author: "relay-club", mine: false } as never)).toBe(true);
     expect(await provider.identity.getUser(adam.user.id)).toBeNull();
+  });
+});
+
+describe("an app's own customers", () => {
+  const account = "shared-key-studio";
+  const shared = { ...base, sender: { id: account, workspaceId: null, key: "Website" }, client: createApiClient({ env: { MOCK_ONLY: "1" }, user: { id: account, name: "Website" }, provider: createMockProvider() }) };
+  const run = (name: string, input: Record<string, unknown> = {}, context: Context = shared) => runOperation(OPERATIONS.find((operation) => operation.name === name)!, context, input, null);
+
+  it("are named on a job, costed apart, and forgotten", async () => {
+    await run("run_capability", { app: "text-to-image", request: { prompt: "A lighthouse" }, customer: "team-1" });
+    await run("run_capability", { app: "text-to-image", request: { prompt: "A lighthouse" } });
+    const costs = async () => ((await run("get_customer_costs")) as CustomerCosts).customers;
+    expect(await costs()).toEqual(expect.arrayContaining([expect.objectContaining({ account_id: account, customer: "team-1", jobs: 1 }), expect.objectContaining({ account_id: account, customer: null, jobs: 1 })]));
+    expect(await costs()).toHaveLength(2);
+    expect(((await run("operator_customer_costs", {}, { ...base, ...owner })) as CustomerCosts).customers).toEqual(expect.arrayContaining([expect.objectContaining({ account_id: account, customer: "team-1" })]));
+    expect(await run("forget_customer", { customer: "team-1" })).toEqual({ deleted: true });
+    expect(await costs()).toEqual([expect.objectContaining({ customer: null, jobs: 2 })]);
+  });
+
+  it("are a shared key's alone, and an id", async () => {
+    const job = { app: "text-to-image", request: { prompt: "A lighthouse" } };
+    await expect(run("run_capability", { ...job, customer: "team-1" }, base)).rejects.toMatchObject({ status: 400, code: "shared_key_required" });
+    await expect(run("create_generation", { kind: "image", app: "text-to-image", prompt: "x", customer: "team-1" }, base)).rejects.toMatchObject({ status: 400, code: "shared_key_required" });
+    await expect(run("run_capability", { ...job, customer: "Ada Lovelace" })).rejects.toMatchObject({ status: 400, code: "invalid_customer" });
+    for (const [name, input] of [["get_customer_costs", {}], ["forget_customer", { customer: "team-1" }]] as const) await expect(run(name, input, base)).rejects.toMatchObject({ status: 403, code: "shared_key_required" });
+  });
+
+  it("can't be changed on a request that is sent again", async () => {
+    const asked = { kind: "image", app: "text-to-image", prompt: "A pier", customer: "team-1", operation_ref: "order-1" };
+    const { id } = (await run("create_generation", asked)) as { id: string };
+    expect(await run("create_generation", asked)).toMatchObject({ id });
+    await expect(run("create_generation", { ...asked, customer: "team-2" })).rejects.toMatchObject({ code: "operation_ref_conflict" });
   });
 });

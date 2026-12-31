@@ -20,6 +20,7 @@ const engine = (jobs: EngineJob[], costs: Record<string, EngineJobCost | null> =
     asked,
     client: {
       listJobs: async (limit = 50, before?: string) => ({ source: "live" as const, data: jobs.filter((one) => !before || Date.parse(one.created_at) < Date.parse(before)).slice(0, limit) }),
+      listJobCustomers: async (ids: ReadonlyArray<string>) => ({ source: "live" as const, data: Object.fromEntries(ids.map((id) => [id, `team-${id}`])) }),
       listJobCosts: async (ids: ReadonlyArray<string>) => {
         asked.push([...ids]);
         return { source: "live" as const, data: Object.fromEntries(ids.map((id) => [id, id in costs ? (costs[id] ?? null) : observed])) };
@@ -38,7 +39,7 @@ const how = { zone, selling: false, names: { ada: "Ada" } };
 describe("jobs as a spreadsheet", () => {
   it("has a job's facts, by the clock where the reader is", async () => {
     expect(await read(jobSheet(engine([job("j1")]).client, ALL, {}, how))).toEqual([
-      { "Asked for (America/New_York)": "2026-12-30 07:00", "Ended (America/New_York)": "2026-12-30 07:02", Model: "Text to video", Who: "Ada", Status: "Succeeded", "Ran (seconds)": "60", "Cost (USD)": "0.36", "Cost (ETH)": "0.000100000", "Cost is": "Final", "Model ID": "livepeer/text-to-video", "Account ID": "ada", "Job ID": "j1" },
+      { "Asked for (America/New_York)": "2026-12-30 07:00", "Ended (America/New_York)": "2026-12-30 07:02", Model: "Text to video", Who: "Ada", Customer: "", Status: "Succeeded", "Ran (seconds)": "60", "Cost (USD)": "0.36", "Cost (ETH)": "0.000100000", "Cost is": "Final", "Model ID": "livepeer/text-to-video", "Account ID": "ada", "Job ID": "j1" },
     ]);
   });
 
@@ -48,6 +49,12 @@ describe("jobs as a spreadsheet", () => {
     const rows = await read(jobSheet(client, ALL, {}, how));
     expect(rows.map((row) => row["Job ID"])).toEqual(jobs.map(({ id }) => id));
     expect(Math.max(...asked.map((ids) => ids.length))).toBe(100);
+  });
+
+  it("says which of an app's customers a shared key's job was for, and is narrowed by it", async () => {
+    const jobs = [job("own"), job("1", { actor_id: "shared-key-site" }), job("2", { actor_id: "shared-key-site" })];
+    expect((await read(jobSheet(engine(jobs).client, ALL, {}, how))).map((row) => row.Customer)).toEqual(["", "team-1", "team-2"]);
+    expect((await read(jobSheet(engine(jobs).client, { ...ALL, search: "team-2" }, {}, how))).map((row) => row["Job ID"])).toEqual(["2"]);
   });
 
   it("has only what the page is narrowed to", async () => {
@@ -91,6 +98,13 @@ describe("costs as a spreadsheet", () => {
   it("says nothing of revenue where nothing is sold", async () => {
     const [line] = await read(costSheet({ rows: [row], unread: [], by: "team", selling: false, ...days }));
     expect(Object.keys(line ?? {})).toEqual(["Person or shared key", "Jobs", "Spent (USD)", "On failed jobs (USD)", "From", "To", "Account ID"]);
+  });
+
+  it("says which app a customer came through, and gives no account of its own", async () => {
+    const theirs = { ...row, id: "x", name: "team-1", through: { customer: "team-1", app: "Website", account: "key_1" }, revenue: null, margin: null };
+    const rows = await read(costSheet({ rows: [theirs, row], unread: [], by: "customer", selling: true, ...days }));
+    expect(rows[0]).toMatchObject({ Customer: "team-1", "Shared key": "Website", "Estimated revenue (USD)": "", "Account ID": "" });
+    expect(rows[1]).toMatchObject({ "Shared key": "", "Account ID": "cus_1" });
   });
 });
 

@@ -2,6 +2,7 @@ import "server-only";
 
 import { devices } from "../devices";
 import { env } from "../env";
+import { customerCostRound } from "../customer-jobs";
 import { generationRound } from "../generations/round";
 import { instance } from "../instance";
 import { keyNoticeRound } from "../key-notices/round";
@@ -10,6 +11,7 @@ import { reportDesk } from "../moderation";
 import { waitingReports } from "../moderation/filing";
 import { buildReaderClient } from "../operator/client";
 import { countArrival } from "../operator/clearinghouse";
+import { noteFunding } from "../operator/funding-readings";
 import { readStanding } from "../operator/funding";
 import { mobileConsoleEnabled, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
@@ -50,6 +52,9 @@ export async function runAlertRound(): Promise<boolean> {
   // What people asked for, followed and collected with nobody watching. Beside the checks, so neither holds up the other.
   const generations = generationRound().catch((cause: unknown) => console.error(`[generations] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
+  // What the jobs shared keys ran have cost, for their apps' customers.
+  const costed = customerCostRound().catch((cause: unknown) => console.error(`[customer-costs] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
+
   // Calls a destination didn't take before. Beside the checks as well: a receiver may be slow to answer.
   const retried = alertWebhooks().retry().catch((cause: unknown) => console.error(`[alerts] trying a destination again failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
@@ -59,7 +64,7 @@ export async function runAlertRound(): Promise<boolean> {
   try {
     await check(service, round, now);
   } finally {
-    await Promise.all([generations, retried, told]);
+    await Promise.all([generations, costed, retried, told]);
   }
   return true;
 }
@@ -83,8 +88,12 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
   // An engine that didn't answer says nothing of its queue, so nothing is concluded from that.
   if (health) await tell({ type: "queue", oldest: health.oldest_queued_s ?? null });
 
-  // ETH that came with nobody looking. Before the funds are read, and tried again the next time.
-  if (jobsDue) await countArrival();
+  if (jobsDue) {
+    // Money that came in, dated for the month's statement. Before any ETH is counted, so that the record begins with what every fund had.
+    await answered(client.provider.budgets.listGrants()).then((grants) => noteFunding(grants), () => undefined);
+    // ETH that came with nobody looking. Before the funds are read, and tried again the next time.
+    await countArrival();
+  }
   const [jobs, funds] = jobsDue
     ? await Promise.all([
         answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null),

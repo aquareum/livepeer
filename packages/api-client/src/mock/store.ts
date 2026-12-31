@@ -1,3 +1,4 @@
+import { secondsCharged } from "@livepeer/config/session-apps";
 import { resolveInputs, stillFrom } from "../generation-inputs";
 import type { Generation, GenerationFailure, GenerationFilter, GenerationInput, GenerationRequest, MockArtwork } from "../types";
 import { creditsFor, USUAL_PRICING, type MarkupRule } from "../provider/types";
@@ -124,7 +125,7 @@ export function generationOwner(id: string): Owner | null | undefined {
 export const generationSeconds = (id: string): number | undefined => generations.get(id)?.seconds;
 
 /** A request as it is priced: at the length of the video it changes, when it changes one. */
-export const sizedAs = (request: GenerationRequest, seconds: number | undefined): GenerationRequest => (seconds === undefined ? request : { ...request, duration_seconds: seconds });
+export const sizedAs = (request: GenerationRequest, seconds: number | undefined): GenerationRequest => (seconds === undefined ? request : { ...request, duration_seconds: secondsCharged(request.app, seconds) });
 
 /** Forgets every generation, so one test's work in flight doesn't count against the next. */
 export function forgetStoredGenerations(): void {

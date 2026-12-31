@@ -796,6 +796,27 @@ data class Money(
     @SerialName("currency") val currency: String,
 )
 
+@Serializable
+data class CustomerCosts(
+    /** Most spent first. */
+    @SerialName("customers") val customers: List<CustomerCost>,
+    /** The first job there is a record of. Null with none. Anything run before it was never counted. */
+    @SerialName("since") val since: String? = null,
+)
+
+/** What one customer of one shared key cost over a time. */
+@Serializable
+data class CustomerCost(
+    @SerialName("account_id") val accountId: String,
+    @SerialName("customer") val customer: String? = null,
+    /** Jobs that were paid for. */
+    @SerialName("jobs") val jobs: Double,
+    @SerialName("cost_usd") val costUsd: Double,
+    @SerialName("failed_usd") val failedUsd: Double,
+    /** Jobs whose cost isn't final, which are in none of the others. */
+    @SerialName("pending") val pending: Double,
+)
+
 /** The answer to a delete. */
 @Serializable
 data class Deleted(
@@ -1115,6 +1136,8 @@ data class GenerationRequest(
     @SerialName("references") val references: List<String>? = null,
     /** The video or picture to change. Video-to-video and image-edit can't run without one. */
     @SerialName("source") val source: String? = null,
+    /** From a shared key only: the app's own id for whichever of its customers this is for. */
+    @SerialName("customer") val customer: String? = null,
 )
 
 @Serializable(with = MediaKind.Serializer::class)

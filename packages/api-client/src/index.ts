@@ -8,7 +8,10 @@ import { embedStoredTexts, extractStoredMemories } from "./mock/memory";
 import { listOwnJobs, ownJob, readOwnUsage } from "./live/own-jobs";
 import { readRunCostById, runCapabilityLive } from "./live/run-capability";
 import { mockJobDetail, mockJobs } from "./operator/mock";
-import { mockSharedKeys } from "./mock/shared-keys";
+import { mockCustomerJobs, mockSharedKeys } from "./mock/shared-keys";
+import { sampleCost } from "./mock/offerings";
+import { isSharedAccount } from "./shared-account";
+import { startedFor, type CustomerCosts, type CustomerJobStore } from "./customer-jobs";
 import { createStoredKey, limitStoredKey, listStoredKeys, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
@@ -173,7 +176,8 @@ export {
 } from "./person-invitations";
 export * from "./spending";
 export { storedKeySpending } from "./mock/account";
-export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, CONSOLE_CHAT_ACCOUNT, SHARED_ACCOUNT_PREFIX, isSharedAccount, type SharedApiKey } from "./api-keys";
+export { API_KEY_PREFIX, ApiKeyRefused, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, CONSOLE_CHAT_ACCOUNT, type SharedApiKey } from "./api-keys";
+export { CUSTOMER_ID, SHARED_ACCOUNT_PREFIX, isSharedAccount } from "./shared-account";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";
@@ -185,6 +189,7 @@ export { createLiveGenerations, type LiveGenerations } from "./generation/live";
 export { appProfile, runnerProfile, type AppProfile } from "./generation/profiles";
 export { SESSION_MODELS, knownProfile, sessionAppProfile, sessionSettings, type ModelSettings } from "./generation/session";
 export { followAwaited, sendNotices, NOTICE_RETRY_AFTER_MS, type FollowAwaitedOptions, type SendNoticesOptions } from "./generation/notices";
+export { memoryCustomerJobs, runCustomerCostRound, settledCost, startedFor, type CustomerCost, type CustomerCosts, type CustomerJob, type CustomerJobStore } from "./customer-jobs";
 export { createKeyNotices, memoryKeyNoticeStore, noticeAddress, type GenerationNotice, type KeyNoticeAddress, type KeyNoticeStore, type KeyNotices, type KeyNoticesState, type NoticeResult, type SendNotice } from "./key-notices";
 export { GIVE_BACKS_A_DAY, feeAmount, runGenerationRound, type GenerationRound, type GenerationRoundOptions } from "./generation/round";
 export { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT } from "./generation/refusals";
@@ -294,7 +299,8 @@ export interface ApiClient {
   listOfferings(): Promise<Sourced<Offering[]>>;
   /** The language models the agent can run on, for the model menu on Home and in chat. */
   listAgentModels(): Promise<Sourced<AgentModel[]>>;
-  runCapability(app: string, request: unknown): Promise<Sourced<CapabilityRun>>;
+  /** `customer` is who it is for, from a shared key: the app's own id for them. */
+  runCapability(app: string, request: unknown, customer?: string): Promise<Sourced<CapabilityRun>>;
   /** What a run cost, asked again until it is final. Null when the person has no such job. */
   getRunCost(jobId: string): Promise<Sourced<RunCost | null>>;
   listShowcase(): Promise<Sourced<ShowcaseItem[]>>;
@@ -371,6 +377,10 @@ export interface ApiClient {
   getPurchase(id: string): Promise<Sourced<CreditPurchase | null>>;
   changePlan(planId: string | null): Promise<Sourced<Plan | null>>;
   getUsage(): Promise<Sourced<Usage>>;
+  /** What each customer of the shared key's app cost, of jobs made from one moment and before another. */
+  getCustomerCosts(between: { from: Date; until: Date }): Promise<Sourced<CustomerCosts>>;
+  /** Takes a customer's id off everything kept for the shared key. What it cost stays, under no customer. Answers with how many jobs. */
+  forgetCustomer(customer: string): Promise<Sourced<number>>;
   /** The person's own jobs, newest first, with what each one cost. With `before`, those asked for before that moment. */
   listJobs(limit?: number, before?: string): Promise<Sourced<OwnJob[]>>;
 
@@ -466,6 +476,8 @@ export interface ApiClientOptions {
   apiKeysHeld?: () => Promise<boolean>;
   /** The API key the caller is, when it is one. Kept on each generation it starts. */
   apiKeyId?: string | null;
+  /** Where the instance keeps who a shared key's jobs were for (`docs/customer-costs.md`). The mock's in mock-only mode. */
+  customerJobs?: CustomerJobStore;
   /** How many generations the account may have waiting or being made at once. `OPEN_GENERATIONS_LIMIT` when left out. */
   openLimit?: number;
   /** Whether the app behind the key wants to be told when a generation ends. */
@@ -609,6 +621,15 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   };
   /** The instance's own keys. Null in mock-only mode, where keys are the mock's and nothing is kept. */
   const keys = isMockOnly(env) ? null : (options.apiKeys ?? null);
+  const customerJobs = isMockOnly(env) ? mockCustomerJobs() : (options.customerJobs ?? null);
+  const customersFrom = isMockOnly(env) ? "mock" : "live";
+  /** Keeps who a shared key's job is for. What was started and paid for is answered with whether or not that can be kept. */
+  const keepCustomer = async (id: string, jobId: string | null, app: string, customer: string | undefined): Promise<void> => {
+    const job = startedFor({ id, job_id: jobId, account_id: user.id, customer: customer ?? null, app });
+    if (!job || !customerJobs) return;
+    // A sample job has its cost from the start.
+    await customerJobs.add(isMockOnly(env) ? { ...job, job_id: id, cost_usd: sampleCost(app), check_at: null } : job).catch((cause: unknown) => console.error(`[customer-costs] who ${id} was for wasn't kept: ${cause instanceof Error ? cause.message : "unknown error"}`));
+  };
   /** The instance's own characters. Null in mock-only mode, where they are the mock's and nothing is kept. */
   const kept = isMockOnly(env) ? null : (options.characters ?? null);
   /** The instance's own record of people's preferences. Null in mock-only mode, where they are the mock's and nothing is kept. */
@@ -1128,7 +1149,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await latency();
       return offered(mock(listedOnce(MOCK_OFFERINGS)));
     },
-    async runCapability(app, request) {
+    async runCapability(app, request, customer) {
       mustOffer(app);
       await mustSpend();
       // On the network a run is a real, paid job with the person's own key, and never answered with a sample.
@@ -1138,7 +1159,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         if (typeof request !== "object" || request === null || Array.isArray(request)) throw new NotAvailable(app, "The request body has to be a JSON object, so nothing was sent or charged.");
         const body = request as Record<string, unknown>;
         if (isSessionApp(app)) throw new NotAvailable(app, "This model takes more than one request, so it can’t be run directly: make a picture or a video with it instead. Nothing was sent or charged.");
-        const run = await runCapabilityLive({ url: engine.url, token: options.builderKey }, app, body, pricing);
+        const run = await runCapabilityLive({ url: engine.url, token: options.builderKey }, app, body, pricing, (jobId) => keepCustomer(jobId, jobId, app, customer));
         return { data: run, source: "live" };
       }
       await latency(500, 900);
@@ -1146,6 +1167,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const cost = (seconds: number) => Number(rate?.price_usd ?? 0) * (rate?.unit === "seconds" ? seconds : 1);
       const run = runStoredCapability(app, request, (seconds) => creditsFor(cost(seconds), app, pricing));
       const job_id = noteCapabilityRun({ account: accountId, app, cost: cost(run.elapsed_ms / 1000), elapsedMs: run.elapsed_ms });
+      await keepCustomer(job_id, job_id, app, customer);
       return mock({ ...run, job_id });
     },
     async getRunCost(jobId) {
@@ -1183,7 +1205,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const inputs = resolveInputs(request, named ? [...(await uploads()), ...(onTheNetwork ? [] : listStoredMedia({}, workspaceId))] : []);
       const seconds = await lengthOfSource(request);
       await mustSpend();
-      if (live) return { data: await live.create(request, inputs, operationRef, seconds), source: "live" };
+      if (live) {
+        const started = await live.create(request, inputs, operationRef, seconds);
+        // Read back now: a result deleted before its cost is asked for would take the job's id with it.
+        if (isSharedAccount(user.id)) await keepCustomer(started.id, (await options.generations?.get(started.id).catch(() => null))?.job_id ?? null, request.app, request.customer);
+        return { data: started, source: "live" };
+      }
       if (onTheNetwork) mustBeAble(request.app);
       const openLimit = options.openLimit ?? OPEN_GENERATIONS_LIMIT;
       if (generationsHere({ open: true }).length >= openLimit) {
@@ -1197,7 +1224,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
       await latency(240, 480);
       // Looked for again: the same reference may have arrived twice at once.
-      return mock(startedHere() ?? priced(createStoredGeneration(request, 0, owner, inputs, user.id, mockId, seconds)));
+      const started = startedHere() ?? priced(createStoredGeneration(request, 0, owner, inputs, user.id, mockId, seconds));
+      await keepCustomer(started.id, started.id, request.app, request.customer);
+      return mock(started);
     },
     async getGeneration(id) {
       const real = live ? await live.get(id) : null;
@@ -1479,6 +1508,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await allow("manage_billing");
       await latency(400, 700);
       return mock(await provider.plans.assignPlan(accountId, planId));
+    },
+    async getCustomerCosts(between) {
+      return { data: (await customerJobs?.costs({ ...between, accountId: user.id })) ?? { customers: [], since: null }, source: customersFrom };
+    },
+    async forgetCustomer(customer) {
+      return { data: (await customerJobs?.forget(user.id, customer)) ?? 0, source: customersFrom };
     },
     async getUsage() {
       const spender = workspaceId ? null : engineFor("getUsage");

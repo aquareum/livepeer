@@ -67,7 +67,7 @@ describe("the studio an instance offers", () => {
     expect(slotsFor(edit, listed, RECAST).map(({ label, required }) => [label, required ?? false])).toEqual([["Video", true], ["New person", true]]);
     const described = describeStudio(listed).flatMap(({ modes }) => modes).find(({ value }) => value === "edit");
     expect(described).toMatchObject({ app: HAPPYWAN, durations: null });
-    expect(described?.models.map(({ app, clip_seconds }) => [app, clip_seconds])).toEqual([[HAPPYWAN, { min: 2, max: 30 }], [RECAST, { min: 5, max: 15 }]]);
+    expect(described?.models.map(({ app, clip_seconds }) => [app, clip_seconds])).toEqual([[HAPPYWAN, { min: 2, max: 15 }], [RECAST, { min: 5, max: 15 }]]);
     // What it makes is as long as the video, so a length carried over from another model goes.
     expect(onModel({ kind: "video", app: "text-to-video", prompt: "", aspect: "16:9", duration_seconds: 10, resolution: "720p" }, HAPPYWAN)).toMatchObject({ app: HAPPYWAN, duration_seconds: null, resolution: "720p" });
   });

@@ -14,10 +14,10 @@ const groups = (preview: PreviewCase) => Object.fromEntries(grouped(adminNav(as(
 describe("the admin's pages", () => {
   it("lists every page under the same groups on every instance, and leaves out selling where nothing is sold", () => {
     const same = { Network: ["models", "compute"], Instance: ["settings", "team", "activity", "alerts", "system"], Build: ["connect", "api", "playground"] };
-    expect(groups("owner")).toEqual({ ...same, Main: ["home", "chat", "jobs", "reports"], Money: ["costs", "funding"] });
-    expect(groups("owner-app")).toEqual({ ...same, Main: ["home", "chat", "jobs", "reports"], Money: ["costs", "funding"] });
-    expect(groups("merchant")).toEqual({ ...same, Main: ["home", "chat", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
-    expect(groups("merchant-app")).toEqual({ ...same, Main: ["home", "chat", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding"] });
+    expect(groups("owner")).toEqual({ ...same, Main: ["home", "chat", "jobs", "reports"], Money: ["costs", "funding", "statements"] });
+    expect(groups("owner-app")).toEqual({ ...same, Main: ["home", "chat", "jobs", "reports"], Money: ["costs", "funding", "statements"] });
+    expect(groups("merchant")).toEqual({ ...same, Main: ["home", "chat", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding", "statements"] });
+    expect(groups("merchant-app")).toEqual({ ...same, Main: ["home", "chat", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding", "statements"] });
   });
 
   it("writes a heading above every group but the first", () => {
@@ -26,7 +26,7 @@ describe("the admin's pages", () => {
 
   it("gives the first and last groups the width of a phone's list, and pairs those between", () => {
     const rows = (preview: PreviewCase, runs: boolean) => rowsOf(grouped(adminNav(as(preview), runs))).map(({ group: { group }, wide }) => (wide ? group.toUpperCase() : group));
-    for (const preview of ["owner", "merchant-app"] as const) expect(rows(preview, true)).toEqual(["MAIN", "Build", "Network", "MONEY", "INSTANCE"]);
+    for (const preview of ["owner", "merchant-app"] as const) expect(rows(preview, true)).toEqual(["MAIN", "Build", "Money", "NETWORK", "INSTANCE"]);
     expect(rows("owner", false)).toEqual(["MAIN", "Build", "Money", "NETWORK"]);
     expect(rowsOf([])).toEqual([]);
   });

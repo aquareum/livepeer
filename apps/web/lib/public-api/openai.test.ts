@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { EngineError, GenerationRefused, MOCK_ONLY_DEMO_KEY, type ApiClient, type Generation, type GenerationRequest } from "@livepeer/api-client";
+import { EngineError, GenerationRefused, MOCK_ONLY_DEMO_KEY, createMockProvider, createOperatorClient, type ApiClient, type Generation, type GenerationRequest } from "@livepeer/api-client";
 import { NextRequest } from "next/server";
 import OpenAI, { toFile } from "openai";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -274,5 +274,18 @@ describe("requests put into this instance's words", () => {
     form.append("image[]", "b");
     form.append("input_reference[image_url]", "https://pictures.example/a.jpg");
     expect(fieldsOfForm(form)).toEqual({ prompt: "x", image: ["a", "b"], input_reference: { image_url: "https://pictures.example/a.jpg" } });
+  });
+});
+
+describe("who a request is for", () => {
+  it("is `user`, with a shared key", async () => {
+    const asked = making();
+    const { data: key } = await createOperatorClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), pricing: { creditsPerUsd: 100, default: 1 } }).createSharedApiKey({ label: "Website", budget: { amount: "5", currency: "USD" }, madeBy: "usr_sam" });
+    const make = (user: unknown, secret: string = key.secret) => post("videos", { model: LITE, prompt: "A harbour at dawn", user }, { authorization: `Bearer ${secret}` });
+    expect((await make("team-1")).status).toBe(200);
+    // Apps written for OpenAI may send anything in it, so what can't be an id stops nothing.
+    expect((await make("Ada Lovelace")).status).toBe(200);
+    expect((await make("team-1", MOCK_ONLY_DEMO_KEY)).status).toBe(200);
+    expect(asked.map(({ request }) => request.customer)).toEqual(["team-1", undefined, undefined]);
   });
 });

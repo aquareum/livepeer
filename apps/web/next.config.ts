@@ -10,6 +10,8 @@ const config: NextConfig = {
   transpilePackages: ["@livepeer/api-client", "@livepeer/config", "@livepeer/db", "@livepeer/console", "@livepeer/storage", "@livepeer/ui", "@livepeer/user-app"],
   // The instance's secrets live in one root .env for the app and the Compose bundle alike.
   output: "standalone",
+  // It reads its own files from where it is installed.
+  serverExternalPackages: ["pdfkit"],
   // The embedding model runs in a thread started from a file by its path (lib/embeddings), which the standalone
   // output can't see, so that file and the runtime it imports are named here.
   outputFileTracingIncludes: {
@@ -19,6 +21,8 @@ const config: NextConfig = {
       "./node_modules/onnxruntime-web/dist/ort.node.min.mjs",
       "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm}",
       "../../node_modules/.pnpm/onnxruntime-web@*/node_modules/onnxruntime-common/**",
+      // The lettering of a statement's PDF (lib/operator/statement-pdf.ts), which is read from its files.
+      "./node_modules/@fontsource/inter/files/inter-{latin,latin-ext,cyrillic,greek,vietnamese}-{400,600}-normal.woff",
     ],
   },
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),

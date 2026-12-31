@@ -148,8 +148,8 @@ struct API: Sendable {
     }
 
     /// Run any discovered capability with a request body of your own.
-    func runCapability(app: String, request: JSONValue? = nil) async throws -> CapabilityRun {
-        try await transport.send("POST", "/run", query: [:], body: ["app": .string(app), "request": request.map { $0 }])
+    func runCapability(app: String, request: JSONValue? = nil, customer: String? = nil) async throws -> CapabilityRun {
+        try await transport.send("POST", "/run", query: [:], body: ["app": .string(app), "request": request.map { $0 }, "customer": customer.map { .string($0) }])
     }
 
     /// What a run made with run_capability cost, by its job_id. `credits_final` is false until it has settled, which can take a minute: ask again.
@@ -170,8 +170,8 @@ struct API: Sendable {
     }
 
     /// Generate a video, image or audio clip. Returns a job to poll with get_generation. Refused when the balance doesn't cover it, and with too_many_in_progress when as many as the account may have are already in flight (four for a person, more for a shared key); nothing is charged for a refusal. Send your own operation_ref to make a retry safe: the same one starts, and charges for, one generation. A capability that works from an input takes it as a library item id (from search_library, or a finished generation's media_id): image-to-video takes first_frame, last_frame and up to three references; video-to-video and image-edit need a source and take one reference. A model that changes a video keeps its length, and list_studio_mediums says how long it may be and whether a reference is needed. A video it can't take is refused with input_unsuitable before anything is charged.
-    func createGeneration(kind: String, app: String, prompt: String, aspect: String? = nil, durationSeconds: Double? = nil, resolution: String? = nil, negativePrompt: String? = nil, firstFrame: String? = nil, lastFrame: String? = nil, references: [String]? = nil, source: String? = nil, operationRef: String? = nil) async throws -> Generation {
-        try await transport.send("POST", "/generations", query: [:], body: ["kind": .string(kind), "app": .string(app), "prompt": .string(prompt), "aspect": aspect.map { .string($0) }, "duration_seconds": durationSeconds.map { .number($0) }, "resolution": resolution.map { .string($0) }, "negative_prompt": negativePrompt.map { .string($0) }, "first_frame": firstFrame.map { .string($0) }, "last_frame": lastFrame.map { .string($0) }, "references": references.map { .array($0.map { .string($0) }) }, "source": source.map { .string($0) }, "operation_ref": operationRef.map { .string($0) }])
+    func createGeneration(kind: String, app: String, prompt: String, aspect: String? = nil, durationSeconds: Double? = nil, resolution: String? = nil, negativePrompt: String? = nil, firstFrame: String? = nil, lastFrame: String? = nil, references: [String]? = nil, source: String? = nil, operationRef: String? = nil, customer: String? = nil) async throws -> Generation {
+        try await transport.send("POST", "/generations", query: [:], body: ["kind": .string(kind), "app": .string(app), "prompt": .string(prompt), "aspect": aspect.map { .string($0) }, "duration_seconds": durationSeconds.map { .number($0) }, "resolution": resolution.map { .string($0) }, "negative_prompt": negativePrompt.map { .string($0) }, "first_frame": firstFrame.map { .string($0) }, "last_frame": lastFrame.map { .string($0) }, "references": references.map { .array($0.map { .string($0) }) }, "source": source.map { .string($0) }, "operation_ref": operationRef.map { .string($0) }, "customer": customer.map { .string($0) }])
     }
 
     /// List the account's generations, newest first. Pass open to list only those still waiting or being made, which is how a client finds work it started before it was closed.
@@ -425,6 +425,16 @@ struct API: Sendable {
     /// What the user has spent, by capability, and recent jobs.
     func getUsage() async throws -> Usage {
         try await transport.send("GET", "/usage", query: [:], body: nil)
+    }
+
+    /// With a shared key: what each of your customers cost, for the ones you named with `customer`, most first. `customer` is null for what you ran without naming one. `cost_usd` is what the network was paid; `pending` counts jobs whose cost isn't final and so isn't in it. Without from, the 30 days before until. Jobs from before `since` were never counted.
+    func getCustomerCosts(from: String? = nil, until: String? = nil) async throws -> CustomerCosts {
+        try await transport.send("GET", "/usage/customers", query: ["from": from.map { .string($0) }, "until": until.map { .string($0) }], body: nil)
+    }
+
+    /// With a shared key: take one of your customers' ids off everything kept here for this key. What they cost stays, under no customer. `deleted` is false when nothing had it.
+    func forgetCustomer(customer: String) async throws -> Deleted {
+        try await transport.send("DELETE", "/usage/customers/\(APITransport.escape(customer))", query: [:], body: nil)
     }
 
     /// Open a real-time session, such as a live restyle of a camera. It stays open and is billed by the second until closed.

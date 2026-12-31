@@ -50,6 +50,7 @@ beforeEach(async () => {
   budgets.listGrants.mockReset().mockImplementation(async () => [{ id: "g", funded: { amount: String(budgets.funded), currency: "USD" }, spent: { amount: String(budgets.spent), currency: "USD" } }]);
   budgets.fundGrant.mockReset().mockImplementation(async (_id: string, { amount }: { amount: string }) => {
     budgets.funded += Number(amount);
+    return { id: "g", funded: { amount: String(budgets.funded), currency: "USD" } };
   });
   await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up", "eth_top_up_sample", "eth_back", "eth_back_sample", "wallet_program"]));
 });
@@ -92,6 +93,19 @@ describe("setting up payments", () => {
     // It stays set up as the money is spent, and when Arbitrum One doesn't answer.
     expect((await now({ deposit: 1n, reserve: eth(0.05) })).unpaid).toBe(false);
     expect(await now(null)).toMatchObject({ unpaid: false, taking_back: null });
+  });
+
+  it.each([
+    ["the ETH it was paid with", 0.01, 50, "0.0250"],
+    ["no ETH where the engine already had some of the limit", 30, 50, null],
+    ["no ETH where the least deposit is worth more than the limit", 0.01, 1, null],
+  ])("writes down for its statement %s", async (_what, had, limit, paidWith) => {
+    await testDatabase().delete(schema.fundingReadings);
+    budgets.funded = had;
+    await now({});
+    await chooseFirstLimit(limit);
+    expect((await now({ deposit: eth(0.025), reserve: eth(0.05) })).setup?.step).toBe("ready");
+    expect(await testDatabase().select().from(schema.fundingReadings)).toMatchObject([{ grantId: "g", eth: paidWith }]);
   });
 
   it("isn't done until the engine has taken the limit, and tries again", async () => {
@@ -368,6 +382,13 @@ describe("ETH that comes with nobody adding it here", () => {
     expect(await readTopUp()).toBeNull();
   });
 
+  it("is written down with the day and how much ETH it was, except what was there already", async () => {
+    await testDatabase().delete(schema.fundingReadings);
+    await look(paid);
+    await look({ ...paid, deposit: eth(0.0155) });
+    expect((await testDatabase().select().from(schema.fundingReadings)).map(({ fundedUsd, eth: sent }) => [Number(fundedUsd), sent]).sort()).toEqual([[36, null], [41, "0.0025"]]);
+  });
+
   it("isn't mistaken for the price of ETH going up, or for jobs costing the wallet less than they were counted at", async () => {
     await look(paid);
     chain.price = 3000;
@@ -492,9 +513,12 @@ describe("adding ETH", () => {
 
   it("never lets jobs spend more than the wallet has", async () => {
     budgets.funded = 40;
+    await testDatabase().delete(schema.fundingReadings);
     await look(before);
     await chooseTopUp(25);
     await look({ ...before, deposit: eth(0.0225) });
+    // A statement doesn't say that $5 was paid with all the ETH that came.
+    expect((await testDatabase().select().from(schema.fundingReadings)).map(({ fundedUsd, eth: sent }) => [Number(fundedUsd), sent])).toEqual([[45, null]]);
     expect(budgets.fundGrant.mock.calls[0]?.[1]).toEqual({ amount: "5.00", currency: "USD" });
   });
 

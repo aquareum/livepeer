@@ -1,4 +1,4 @@
-import { Activity, Bell, Blocks, Building2, CirclePlay, Cpu, CreditCard, Flag, History, House, MessageCircle, Plug, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Blocks, Building2, CirclePlay, Cpu, CreditCard, FileText, Flag, History, House, MessageCircle, Plug, ReceiptText, ServerCog, Settings2, Tags, Terminal, Users, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 
 /** The group everyone starts from. It comes first and has no heading on screen, only a name for a screen reader. */
 const MAIN = "Main";
@@ -21,6 +21,7 @@ const ENTRIES = {
   billing: { label: "Billing", icon: CreditCard, group: "Money" },
   costs: { label: "Costs", icon: ReceiptText, group: "Money" },
   funding: { label: "Funding", icon: Wallet, group: "Money" },
+  statements: { label: "Statements", icon: FileText, group: "Money" },
   models: { label: "Models", icon: Blocks, group: "Network" },
   compute: { label: "Compute", icon: Cpu, group: "Network" },
   settings: { label: "Settings", icon: Settings2, group: "Instance" },

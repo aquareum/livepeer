@@ -1,3 +1,4 @@
+import type { CustomerCost } from "../customer-jobs";
 import { markupFor, type MarkupRule } from "../provider/types";
 import type { CostClass, CostSummary, Fees } from "./types";
 
@@ -18,10 +19,12 @@ export interface CostFigures {
   margin: number | null;
 }
 
-/** One line of Costs: a model, or an account. */
+/** One line of Costs: a model, an account, or a customer an app named over a shared key. */
 export interface CostRow extends CostFigures {
   id: string;
   name: string;
+  /** Set for an app's customer: the app's own id for it, or null for what it named nobody for, and the shared key's name and account. */
+  through?: { customer: string | null; app: string; account: string };
 }
 
 type Apps = CostSummary["by_app"];
@@ -88,6 +91,28 @@ const bySpend = (a: CostRow, b: CostRow) => b.spent - a.spent || b.jobs - a.jobs
 /** Costs by model, most spent first. Named by the app, which the page puts into words. */
 export const costsByApp = (summary: CostSummary, markup: CostsMarkup | null, sold: CostSummary = summary): CostRow[] =>
   Object.entries(summary.by_app).map(([app, classes]) => ({ id: app, name: app, ...costFigures({ [app]: classes }, markup, sold.by_app) })).sort(bySpend);
+
+/**
+ * Costs by an app's own customers (`docs/customer-costs.md`), most spent first. They are the app's to charge, so there is
+ * no revenue. What a key ran for nobody in particular is a line only where it named others, so that they add up.
+ */
+export function costsByCustomer(customers: ReadonlyArray<CustomerCost>, apps: Readonly<Record<string, string>>): CostRow[] {
+  const naming = new Set(customers.flatMap(({ account_id, customer }) => (customer === null ? [] : [account_id])));
+  return customers
+    .filter((row) => naming.has(row.account_id) && (row.jobs > 0 || row.cost_usd > 0))
+    .map((row) => ({
+      id: JSON.stringify([row.account_id, row.customer]),
+      name: row.customer ?? "No customer named",
+      through: { customer: row.customer, app: apps[row.account_id] ?? "Shared key", account: row.account_id },
+      jobs: row.jobs,
+      spent: row.cost_usd,
+      failed: row.failed_usd,
+      pending: 0,
+      revenue: null,
+      margin: null,
+    }))
+    .sort(bySpend);
+}
 
 /** Costs by account, most spent first. An account that ran nothing in the period is left out. */
 export const costsByAccount = (accounts: ReadonlyArray<{ id: string; name: string }>, summaries: Readonly<Record<string, CostSummary | null>>, markup: CostsMarkup | null): CostRow[] =>

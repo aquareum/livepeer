@@ -87,9 +87,9 @@ describe("changing one, on sample data", () => {
 
 describe("changing one, on the network", () => {
   afterEach(() => vi.unstubAllGlobals());
-  const SIZES: Record<string, string> = { "720p3s": "0.30", "720p13s": "1.30", "480p3s": "0.15", "480p11s": "0.55" };
+  const SIZES: Record<string, string> = { "720p3s": "0.30", "720p13s": "1.30", "480p3s": "0.15", "480p6s": "0.30", "480p11s": "0.55" };
 
-  it("is priced by the video's own length, and opens the size that covers it", async () => {
+  it("is priced for the video given and the one made, and opens the size that covers both", async () => {
     const bodies: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: URL | string, init?: RequestInit) => {
       const at = new URL(String(url)).pathname;
@@ -105,6 +105,7 @@ describe("changing one, on the network", () => {
     const api = createApiClient({ env: {}, engine: { url: "https://engine.example" }, builderKey: "lpk_adam", user, workspaceId: null, generations: memoryGenerations(), media: { ...media, urlFor: async (id) => `https://files.example/${id}` }, origin: async () => "https://studio.example", describeProfile: async (app) => knownProfile(app, []), pricing: { creditsPerUsd: 100, default: 1 } });
     const clip = await add(api, storage, "fox.mp4", "video/mp4", fox);
     const quotes = await Promise.all((["480p", "720p"] as const).map(async (resolution) => (await api.quoteGeneration(change(EDIT, { source: clip, resolution }))).data.credits));
+    // 5.04 seconds in and 5.04 out: a size of 6 seconds would be refused once it was paid for.
     expect(quotes).toEqual([55, 130]);
     await api.createGeneration(change(EDIT, { source: clip, resolution: "480p" }));
     expect(bodies).toHaveLength(1);

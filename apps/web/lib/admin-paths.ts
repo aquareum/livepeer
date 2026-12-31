@@ -13,6 +13,7 @@ export const ADMIN_PATHS: Record<AdminPage, string> = {
   billing: "/console/billing",
   costs: "/console/costs",
   funding: "/console/funding",
+  statements: "/console/statements",
   models: "/console/models",
   compute: "/console/compute",
   settings: "/console/settings",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createMockProvider, createOperatorClient } from "../index";
-import { costFigures, costsByAccount, costsByApp } from "./costs";
+import { costFigures, costsByAccount, costsByApp, costsByCustomer } from "./costs";
 
 const fees = (usd: string, rows = 1) => ({ fee_eth: "0", fee_usd: usd, row_count: rows });
 /** Each sum in the sample data is rounded to a millionth of a dollar, so the parts of a total can be a few of those out. */
@@ -77,5 +77,20 @@ describe("what Costs adds up", () => {
     const summary = (usd: string, jobs: number) => ({ start: "", end: "", by_class: {} as never, jobs_with_cost: jobs, jobs_pending: 0, by_app: jobs ? { "livepeer/chat": { delivered: fees(usd, jobs) } } : {} });
     const rows = costsByAccount([{ id: "a", name: "A" }, { id: "b", name: "B" }, { id: "c", name: "C" }, { id: "d", name: "D" }], { a: summary("1", 1), b: summary("0", 0), c: summary("2", 1), d: null }, null);
     expect(rows.map(({ id }) => id)).toEqual(["c", "a"]);
+  });
+});
+
+describe("an app's own customers", () => {
+  const cost = (account_id: string, customer: string | null, cost_usd: number, jobs = 1) => ({ account_id, customer, jobs, cost_usd, failed_usd: 0, pending: 0 });
+
+  it("are each a line, with the key they came through and no revenue", () => {
+    const rows = costsByCustomer([cost("shared-key-site", "team-1", 1), cost("shared-key-app", "team-1", 3), cost("shared-key-gone", "team-9", 2)], { "shared-key-site": "Website", "shared-key-app": "Postcard" });
+    expect(rows.map(({ name, through, spent, revenue }) => [name, through?.app, spent, revenue])).toEqual([["team-1", "Postcard", 3, null], ["team-9", "Shared key", 2, null], ["team-1", "Website", 1, null]]);
+    expect(new Set(rows.map(({ id }) => id)).size).toBe(3);
+  });
+
+  it("leave a line for what named nobody only where the key named others, and none for what cost nothing", () => {
+    const rows = costsByCustomer([cost("shared-key-site", "team-1", 1), cost("shared-key-site", null, 2), cost("shared-key-nightly", null, 9), cost("shared-key-site", "team-2", 0, 0)], {});
+    expect(rows.map(({ name, through }) => [name, through?.customer])).toEqual([["No customer named", null], ["team-1", "team-1"]]);
   });
 });

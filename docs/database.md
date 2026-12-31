@@ -228,6 +228,7 @@ made structural. The unique `push_hash` is the rule "a push token belongs to one
 | `instance_settings` | One row: `settings` jsonb, `version` int, `updated_at` | PK a constant |
 | `capability_settings` | `app`, `enabled`, `markup` null, `surfaces` text[] null (unused since 15 December 2026, to be dropped in the release after), `updated_at` | PK `app` |
 | `preferences` | `user_id`, `settings` (jsonb, only what the person changed, never a name or an address), `updated_at` | PK `user_id`. A person's preferences (`docs/preferences.md`, migration `0018_preferences`). Read whole, written by merging (`settings || excluded.settings`), never searched by field. Deleted with the account |
+| `funding_readings` | `grant_id`, `funded_usd` (what it had been given in all), `seen_at`, `eth` null (how much ETH the rise was) | PK (`grant_id`, `funded_usd`). When money was added, for monthly statements (`docs/monthly-statements.md`, migration `0051_funding_readings`). A note of the provider's totals, never a balance |
 
 `instance_settings.settings` and `push_outbox.payload` are the two JSON columns, and both are deliberate.
 Settings is a document validated whole against the config's JSON Schema, read whole and written whole, never
@@ -499,6 +500,8 @@ warm instances, so it will often appear to work, which is worse than failing.
 **Changed on 5 December 2026.** Preferences are the instance's too, in `preferences` (`docs/preferences.md`, migration `0018_preferences`).
 
 **Changed on 4 December 2026.** API keys are the instance's too, in `api_keys`, and `verifyApiKey` checks them there (`docs/api-keys.md`). `generations` gained `api_key_id` (migration `0015_generation_api_key`), the key that started one, null for a signed-in person.
+
+**Changed on 31 December 2026.** `customer_jobs` (migration `0050_customer_jobs`) keeps who each job of a shared key was for, by the app's own id, beside a copy of its final cost (`docs/customer-costs.md`). It is for adding up, not a ledger.
 
 **Changed on 25 December 2026.** `generations` gained `notice_at` and `notice_failures` (migration `0032_key_notices`): when to next tell the app behind a shared key that it has ended, and how often that has failed (`docs/api-keys.md`, section 13).
 

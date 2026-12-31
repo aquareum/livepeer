@@ -1,3 +1,4 @@
+import { secondsCharged } from "@livepeer/config/session-apps";
 import { EngineError, cancelJob, openSession, readAllowance, readJob, readJobCost, submitJob, type EngineConfig, type SessionBody } from "../live/engine";
 import type { MediaStore } from "../media";
 import { amountWords, balanceInCredits, debitedCredits, settledCredits, type MarkupRule } from "../provider/types";
@@ -96,7 +97,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   /** The network's offering a request goes to, which for a model sold by size is the cheapest that covers it. */
   const offering = async ({ app, resolution, duration_seconds: seconds }: Pick<GenerationRequest, "app" | "resolution" | "duration_seconds">): Promise<Offering | undefined> => offeringFor(app, { resolution, seconds }, await (read ??= options.offerings()));
 
-  const sized = (request: GenerationRequest, seconds?: number): GenerationRequest => (seconds === undefined ? request : { ...request, duration_seconds: seconds });
+  const sized = (request: GenerationRequest, seconds?: number): GenerationRequest => (seconds === undefined ? request : { ...request, duration_seconds: secondsCharged(request.app, seconds) });
 
   /** What leaves the balance: the engine debits the wholesale price, so that is what is quoted (G5). */
   const credits = (usd: number): number => debitedCredits(usd, pricing);

@@ -12,6 +12,8 @@ export interface ClipRules {
   /** The shortest and the longest a side may be, in pixels. */
   side?: readonly [number, number];
   maxBytes?: number;
+  /** How many seconds are charged for each second of the video, where that isn't one: some hosts charge for the video given as well as the one made. */
+  charged?: number;
 }
 
 interface Listed {
@@ -55,7 +57,7 @@ export const SESSION_APPS = {
   "storyboard/fal-kontext-edit": { serves: "image-edit", name: "FLUX Kontext", takes: ["source"] },
   "storyboard/fal-grok-imagine-lite-i2v": { serves: "image-to-video", name: "Grok Imagine Lite", takes: ["first_frame"] },
   // Both keep the length, movement and sound of the video they are given (docs/generation.md, section 18).
-  "storyboard/fal-happywan-edit": { serves: "video-to-video", name: "HappyWan Edit", does: "Restyles your video, or changes one thing in it", takes: ["source"], references: 1, resolutions: ["480p", "720p", "1080p"], clip: { seconds: [2, 30], fps: [24, 60], side: [240, 4096], maxBytes: 100 * 1024 * 1024 } },
+  "storyboard/fal-happywan-edit": { serves: "video-to-video", name: "HappyWan Edit", does: "Restyles your video, or changes one thing in it", takes: ["source"], references: 1, resolutions: ["480p", "720p", "1080p"], clip: { seconds: [2, 15], charged: 2, fps: [24, 60], side: [240, 4096], maxBytes: 100 * 1024 * 1024 } },
   "storyboard/fal-h3-max-recast": { serves: "video-to-video", name: "MiniMax H3 Recast", does: "Puts someone else in your video, from a photo", takes: ["source", "reference"], references: 4, clip: { seconds: [5, 15] } },
   "storyboard/fal-pixverse-transition": { serves: "image-to-video", name: "Pixverse Transition", takes: ["first_frame", "last_frame"], resolutions: ["540p", "720p", "1080p"] },
 } as const satisfies Record<string, Listed>;
@@ -79,6 +81,9 @@ export function clipRulesFor(app: string): ClipRules | null {
   const listed: Listed | undefined = isSessionApp(app) ? SESSION_APPS[app] : undefined;
   return listed?.clip ?? null;
 }
+
+/** The seconds an app has to be paid for to change a video of this length. */
+export const secondsCharged = (app: string, seconds: number): number => seconds * (clipRulesFor(app)?.charged ?? 1);
 
 /** What a session app does, where that is narrower than the capability it serves. */
 export function doesOf(app: string): string | null {

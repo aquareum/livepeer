@@ -376,7 +376,7 @@ host is shown. So an app on the instance's own private network can't be told, an
 **Why the address is on the key and not in each request.** A key that leaks could then point the instance at any
 address, and the owner would never see where notices go.
 
-**Not in this.** Usage for each of the app's users, making shared keys without an Owner, and notices for personal keys.
+**Not in this.** Usage for each of the app's customers (since built: `docs/customer-costs.md`), making shared keys without an Owner, and notices for personal keys.
 
 **Checked.** Tests of the limits, of sending, trying again and giving up, of the address rules against a real local
 server, of who is given back how much, and of the stores over Postgres and memory. The page by hand on sample data.
