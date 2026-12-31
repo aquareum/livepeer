@@ -123,7 +123,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
         <div className={open ? cn(SIDEBAR.header, "justify-between") : "mb-3 flex h-10 items-center"}>
           {open ? (
             <>
-              <Link href={home} aria-label={homeLabel} className="inline-flex h-8 items-center gap-2.5 rounded-full px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
+              <Link href={home} aria-label={homeLabel} className="inline-flex h-8 items-center gap-2 rounded-full px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
                 <BrandWordmark className={SIDEBAR.wordmark} />
                 {badge ? <BrandBadge label={badge} /> : null}
               </Link>
@@ -197,7 +197,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:py-2 md:pr-2">
         {/* Top bar (phone) */}
         <header className="flex h-14 items-center justify-between px-4 md:hidden">
-          <Link href={home} aria-label={homeLabel} className="inline-flex h-10 items-center gap-2.5 rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
+          <Link href={home} aria-label={homeLabel} className="inline-flex h-10 items-center gap-2 rounded-full text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring">
             <BrandWordmark className={SIDEBAR.wordmark} />
             {badge ? <BrandBadge label={badge} /> : null}
           </Link>
