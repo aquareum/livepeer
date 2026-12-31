@@ -1,6 +1,9 @@
+"use client";
+
 import type { CSSProperties } from "react";
 
 import { cn } from "../lib/cn";
+import { keepSignLit } from "../lib/sign-lit";
 
 /** Letters five squares tall. The square is the wordmark's own, so both are one kind of type and sharp on every screen; one row fewer lets the wordmark lead. */
 const LETTERS: Record<string, readonly string[]> = {
@@ -45,7 +48,7 @@ export function BrandBadge({ label, className }: { label: "Studio" | "Console"; 
   const columns = squaresOf(label);
   const width = LEFT * 2 + columns.length * SQUARE;
   return (
-    <svg role="img" aria-label={label} width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} fill="currentColor" shapeRendering="crispEdges" className={cn("brand-badge", className)}>
+    <svg role="img" aria-label={label} width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} fill="currentColor" shapeRendering="crispEdges" className={cn("brand-badge", className)} onAnimationEnd={(event) => event.target === event.currentTarget && keepSignLit()}>
       <path className="brand-badge-plate" d={box(SQUARE, 0, width - SQUARE * 2, HEIGHT) + box(0, SQUARE, SQUARE, HEIGHT - SQUARE * 2) + box(width - SQUARE, SQUARE, SQUARE, HEIGHT - SQUARE * 2)} />
       <g className="brand-badge-name">
         {columns.map((rows, column) => (

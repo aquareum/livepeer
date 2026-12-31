@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
+import { SIGN_LIT } from "../lib/sign-lit";
 import { THEME_COOKIE } from "../lib/theme-cookie";
 
 export type ThemePreference = "system" | "light" | "dark";
@@ -11,8 +12,11 @@ const STORAGE_KEY = "theme";
 const COOKIE = `${THEME_COOKIE}=`;
 const COOKIE_REST = ";path=/;max-age=31536000;samesite=lax";
 
-/** Inlined first in <body>, so the stored preference resolves before anything is painted. Dark is the default. */
-export const THEME_INIT_SCRIPT = `(function(){var t='dark';try{var s=localStorage.getItem('${STORAGE_KEY}');if(s==='light'||s==='dark')t=s;else if(s==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}catch(e){}document.documentElement.dataset.theme=t;try{document.cookie='${COOKIE}'+t+'${COOKIE_REST}';}catch(e){}})();`;
+/**
+ * Inlined first in <body>, so the stored preference resolves before anything is painted. Dark is the default. It also
+ * says whether the badge has already been switched on in this visit, so that it only flickers the first time.
+ */
+export const THEME_INIT_SCRIPT = `(function(){var t='dark';try{var s=localStorage.getItem('${STORAGE_KEY}');if(s==='light'||s==='dark')t=s;else if(s==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}catch(e){}document.documentElement.dataset.theme=t;try{document.cookie='${COOKIE}'+t+'${COOKIE_REST}';if(sessionStorage.getItem('${SIGN_LIT}'))document.documentElement.dataset.signLit='';}catch(e){}})();`;
 
 interface ThemeContextValue {
   preference: ThemePreference;

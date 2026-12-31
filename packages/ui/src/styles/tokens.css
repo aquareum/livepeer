@@ -419,10 +419,10 @@ html:not([data-theme="light"]) :where(a, button):is(:hover, :focus-visible) .bra
   --badge-glow: 0.6;
 }
 
-/* In the dark it is switched on once, as the page opens: two tries, as neon takes, and then it stays lit. While its
+/* In the dark it is switched on once a visit, as the first page opens: two tries, as neon takes, and then it stays lit. While its
    link is pointed at, light passes through the letters, a column at a time. */
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-theme="light"]) .brand-badge {
+  html:not([data-theme="light"], [data-sign-lit]) .brand-badge {
     animation: brand-badge-on 900ms linear 350ms both;
   }
 
