@@ -1,7 +1,7 @@
 "use client";
 
 import type { UpdateProgress } from "@livepeer/api-client";
-import { Button, Sheet, StatusPill } from "@livepeer/ui";
+import { Button, Sheet, StatusPill, isLeaving } from "@livepeer/ui";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useOperatorCan } from "../shell/role";
@@ -99,8 +99,8 @@ export function useUpdating(initial: UpdateProgress | null): Updating {
     setError(null);
     try {
       await doing();
-    } catch {
-      setError("That didn’t go through. Try again.");
+    } catch (cause) {
+      if (!isLeaving(cause)) setError("That didn’t go through. Try again.");
     }
     setBusy(false);
   };
