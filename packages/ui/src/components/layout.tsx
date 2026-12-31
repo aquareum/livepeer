@@ -2,7 +2,7 @@ import type { ComponentType, CSSProperties, InputHTMLAttributes, ReactNode, Ref,
 
 import { cn } from "../lib/cn";
 
-/** A page inside the content panel: title, optional description and actions, then content. */
+/** A page inside the content panel: title, on one line with the sidebar's logo, optional description and actions, then content. */
 export function Page({ title, description, actions, tabs, children, width = "default" }: {
   title: string;
   description?: string;
@@ -13,13 +13,14 @@ export function Page({ title, description, actions, tabs, children, width = "def
 }) {
   const max = width === "wide" ? "max-w-[1240px]" : width === "narrow" ? "max-w-[720px]" : "max-w-[1040px]";
   return (
-    <div className={cn("mx-auto w-full px-4 pb-16 pt-6 md:px-8 md:pt-8", max)}>
+    <div className={cn("mx-auto w-full px-4 pb-16 pt-6 md:px-8 md:pt-[18px]", max)}>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 className="page-title text-foreground">{title}</h1>
           {description ? <p className="mt-2 max-w-[60ch] text-body text-muted-foreground">{description}</p> : null}
         </div>
-        {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+        {/* A button is taller than the title, and doesn't push it down. */}
+        {actions ? <div className="flex shrink-0 items-center gap-2 md:-my-1">{actions}</div> : null}
       </header>
       {tabs ? <div className="mb-6">{tabs}</div> : null}
       {children}

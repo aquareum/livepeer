@@ -71,7 +71,7 @@ export function ConsolePage({ title, description, actions, ask, sources, note, n
               ) : null}
             </div>
           </div>
-          {actions || ask ? <div className="flex shrink-0 items-center gap-2">{actions}{ask ? <AskButton ideas={ask} /> : null}</div> : null}
+          {actions || ask ? <div className="flex shrink-0 items-center gap-2 md:-my-1">{actions}{ask ? <AskButton ideas={ask} /> : null}</div> : null}
           {description ? <div className="basis-full"><p className="max-w-[96ch] text-pretty text-[13px] text-muted-foreground">{description}</p></div> : null}
         </header>
         {children}

@@ -25,14 +25,14 @@ export function StudioHeader({ current, onChange, hidden = [], characters = fals
   const tabs = <Segmented label="Media type" options={TABS.filter((tab) => !hidden.includes(tab.value))} value={current} onValueChange={onChange} className="max-sm:[&>button]:px-3 sm:-mr-1.5" />;
   if (column) {
     return (
-      <header className="mx-auto flex h-14 w-full max-w-[768px] shrink-0 items-center justify-center px-4 sm:justify-between md:my-2 md:h-16 md:px-6">
+      <header className="mx-auto flex h-14 w-full max-w-[768px] shrink-0 items-center justify-center px-4 sm:justify-between md:mb-3 md:mt-1 md:h-16 md:px-6">
         <h1 className="page-title text-foreground max-sm:sr-only">Create</h1>
         {tabs}
       </header>
     );
   }
   return (
-    <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 sm:gap-3 md:px-6">
+    <header className="grid h-16 shrink-0 md:mt-1 grid-cols-[1fr_auto_1fr] items-center px-4 sm:gap-3 md:px-6">
       <h1 className="page-title hidden text-foreground sm:block">Create</h1>
       <span className="sm:hidden" />
       {tabs}
