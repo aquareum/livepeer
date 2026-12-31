@@ -45,6 +45,8 @@ LOGO_GAP = 7  # between the creature and the L
 
 LOGO = [creature + "." * LOGO_GAP + letters for creature, letters in zip(CREATURE, WORDMARK)]
 COLORS = {"white": "#fff", "black": "#000"}
+# The token only: two shades of one green.
+TOKEN = {"creature": "#D6FBEA", "circle": "#0B6B4A"}
 
 # Browsers draw a tab's icon 16 pixels wide, so there it is 16 cells: one less between the eyes.
 TAB = [row[:8] + row[9:] for row in CREATURE]
@@ -87,8 +89,8 @@ def svg(grid, color):
 
 
 def token(color, background):
-    """The creature centred on a circle, for the token. It fills 17 of the circle's 27 squares."""
-    size = 27
+    """The creature centred on a circle, for the token. It fills 17 of the circle's 30 squares."""
+    size = 30
     left, top = (size - len(CREATURE[0])) / 2, (size - len(CREATURE)) / 2
     path = "".join(f"M{x + left:g} {y + top:g}h{w}v{h}h-{w}z" for x, y, w, h in rectangles(CREATURE))
     return (
@@ -137,5 +139,4 @@ if __name__ == "__main__":
 
     folder = folder.parent / "token"
     folder.mkdir(exist_ok=True)
-    (folder / "livepeer-token-black.svg").write_text(token(COLORS["white"], COLORS["black"]))
-    (folder / "livepeer-token-white.svg").write_text(token(COLORS["black"], COLORS["white"]))
+    (folder / "livepeer-token.svg").write_text(token(TOKEN["creature"], TOKEN["circle"]))
