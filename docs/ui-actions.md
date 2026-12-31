@@ -122,7 +122,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Settings | Read who can see a job | `get_privacy` (`describePrivacy`); the web page draws it as a table from `privacyAccount`, in the same file | Built (slice 6) |
 | Settings | Delete the account | `deleteAccount` (`delete_account`: also signs out every device and forgets the person's blocks); on the web `deleteAccountAction` | Built (slice 6) |
 | Settings | Sign out | `POST /auth/sign-out`; on phones `end_device_session` from the account tray | Built (slice 1) |
-| Chat, Home | Attach a video from the library | `listMedia`, then `createConversation` / `sendMessage` with `attachment_ids` | Built (slice 2) |
+| Chat, Home | Attach a picture or a video from the library | `listMedia`, then `createConversation` / `sendMessage` with `attachment_ids` | Built (slice 2). The sent message shows it on the web; the phones don't show it yet |
 | Chat, Home | Know before sending that chat has nobody to answer | `listAgentModels`, `listOfferings` | iOS and Android (4 December): `get_chat_availability`, the web's own rule (`chatUnavailable`), asked when the composer loads and when the app comes back to the front |
 | Home | Pick up where you left off: open the last conversation that made something, from its picture under the starting points | None of its own: read from the conversations this device keeps (`lastMade` in `packages/user-app/src/chat/device-chats.ts`). Opening it is `getConversation` | Not on mobile |
 | Chat, Home | Pick the model that runs the agent | `listAgentModels`, then `createConversation` / `sendMessage` with `agent_model` | Built (slice 2): `list_agent_model_menu`, the same rows as the web |

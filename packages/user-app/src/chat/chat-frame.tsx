@@ -1,5 +1,9 @@
-import type { UserMessage } from "@livepeer/api-client/types";
+import type { AttachedMedia, UserMessage } from "@livepeer/api-client/types";
 import type { ReactNode } from "react";
+
+import { cn } from "@livepeer/ui";
+
+import { MediaStill } from "../media/media-still";
 
 /** What a conversation's composer asks for. */
 export const NEXT_MESSAGE = "Ask for a change, or the next shot…";
@@ -17,8 +21,11 @@ export function ChatFrame({ behind, children, foot }: { /** What is still on the
   );
 }
 
-/** What the person sent, and who it put on screen. */
-export function SentMessage({ message: { text, cast } }: { message: Pick<UserMessage, "text" | "cast"> }) {
+/** How large what was attached is shown, by its shape. */
+const ATTACHED: Record<AttachedMedia["aspect"], string> = { "16:9": "aspect-video w-48", "9:16": "aspect-[9/16] w-24", "1:1": "aspect-square w-32" };
+
+/** What the person sent, what they attached to it, and who it put on screen. */
+export function SentMessage({ message: { text, cast, attachments = [] } }: { message: Pick<UserMessage, "text" | "cast" | "attachments"> }) {
   return (
     <div className="ml-auto flex max-w-[80%] flex-col items-end gap-1.5">
       {cast ? (
@@ -29,6 +36,23 @@ export function SentMessage({ message: { text, cast } }: { message: Pick<UserMes
           ) : null}
           With {cast.name}
         </span>
+      ) : null}
+      {attachments.length > 0 ? (
+        <ul className="flex flex-wrap justify-end gap-1.5">
+          {attachments.map((item) => (
+            <li key={item.id} title={item.title} className={cn("relative max-w-full overflow-hidden rounded-[14px] bg-secondary", ATTACHED[item.aspect])}>
+              {item.image ? (
+                // eslint-disable-next-line @next/next/no-img-element -- the person's own file, shown as it is, with nothing shading it
+                <img src={item.image} alt={item.title} className="absolute inset-0 size-full object-cover" />
+              ) : (
+                <>
+                  <MediaStill image={null} video={item.video} artwork={item.artwork} still eager />
+                  <span className="sr-only">{item.title}</span>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
       ) : null}
       <p className="whitespace-pre-wrap rounded-[14px] bg-secondary px-4 py-2.5 text-lead text-secondary-foreground">{text}</p>
     </div>

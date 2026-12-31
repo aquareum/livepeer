@@ -473,6 +473,8 @@ struct UserMessage: Codable, Sendable, Hashable {
     var id: String
     var role: String
     var text: String
+    /// What was attached. Absent when nothing was, and in messages kept before it was.
+    var attachments: [AttachedMedia]?
     /// The character the message asked to put on screen, if any.
     var cast: CharacterCast?
     /// The language model the user picked to run the agent; `null` was Auto.
@@ -483,9 +485,46 @@ struct UserMessage: Codable, Sendable, Hashable {
         case id
         case role
         case text
+        case attachments
         case cast
         case agentModel = "agent_model"
         case createdAt = "created_at"
+    }
+}
+
+enum AttachedMediaAspect: String, Codable, Sendable, Hashable, CaseIterable {
+    case v16x9 = "16:9"
+    case v9x16 = "9:16"
+    case v1x1 = "1:1"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// A picture or a video that went with a message, as the conversation shows it.
+struct AttachedMedia: Codable, Sendable, Hashable {
+    /// Its library id.
+    var id: String
+    var kind: MediaKind
+    var title: String
+    var aspect: AttachedMediaAspect
+    var image: String?
+    var video: String?
+    var artwork: MockArtwork
+}
+
+enum MediaKind: String, Codable, Sendable, Hashable, CaseIterable {
+    case video = "video"
+    case image = "image"
+    case audio = "audio"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
     }
 }
 
@@ -1256,18 +1295,6 @@ struct GenerationRequest: Codable, Sendable, Hashable {
         case references
         case source
         case customer
-    }
-}
-
-enum MediaKind: String, Codable, Sendable, Hashable, CaseIterable {
-    case video = "video"
-    case image = "image"
-    case audio = "audio"
-    /// A value this build doesn't know, from a newer instance.
-    case unknown = "\u{0}unknown"
-
-    init(from decoder: Decoder) throws {
-        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
     }
 }
 
