@@ -210,8 +210,8 @@ export function updater({ root, dir, git, docker, compose, livepeer, readEnv, re
     if (up.length > 0) await must("the running version couldn't be stopped", compose(["stop", ...up]));
   };
 
-  /** Everything as it was before the update, with nothing left of it. */
-  async function goBack(state) {
+  /** Everything as it was before the update, with nothing left of it. The app is told as soon as it answers, so that it can go on with its videos. */
+  async function goBack(state, why) {
     say(`Going back to ${state.from.version}`);
     await putFilesBack(state);
     await stop((service) => !state.kept.includes(service));
@@ -220,6 +220,7 @@ export function updater({ root, dir, git, docker, compose, livepeer, readEnv, re
     if (state.copied) await putDataBack(state);
     await must("the old version couldn't be started", compose(["up", "-d", "--no-build", ...state.services]));
     if (!(await healthy(180))) throw new Error("the old version didn't answer");
+    await report("went_back", { version: state.to.version, why });
     const down = await settled(state.services);
     if (down) throw new Error(`${down} didn't start`);
     // The helper too, where there is one. This runs beside it, not in it.
@@ -252,9 +253,8 @@ export function updater({ root, dir, git, docker, compose, livepeer, readEnv, re
     if (!state) return null;
     say(`An update to ${state.to.version} was cut off`);
     if (state.phase === "installing") {
-      await goBack(state);
+      await goBack(state, "The server restarted in the middle of it");
       forget();
-      await report("went_back", { version: state.to.version, why: "The server restarted in the middle of it" });
       return "went_back";
     }
     await putFilesBack(state);
@@ -356,6 +356,8 @@ export function updater({ root, dir, git, docker, compose, livepeer, readEnv, re
       }
       await must(`${state.to.version} didn't start`, livepeer(["upgrade", "--built", ...network]));
     } catch (error) {
+      // What to run about it was advice for the version that is gone.
+      const why = error.message.replace(/\. Run: .*$/s, "");
       if (state.phase === "copying") {
         await putFilesBack(state);
         await must("the old version couldn't be started", compose(["up", "-d", "--no-build", ...state.services]));
@@ -363,16 +365,16 @@ export function updater({ root, dir, git, docker, compose, livepeer, readEnv, re
         return await end("failed", error.message);
       }
       try {
-        await goBack(state);
+        await goBack(state, why);
       } catch (worse) {
         // Kept, so that running it again tries again.
         keep({ ...state, stuck: true });
-        const why = `${error.message}. Going back didn't work either: ${worse.message}. A copy of everything from before is in ${state.copy}`;
-        await report("failed", { version: state.to.version, why });
-        return { outcome: "stuck", version: state.to.version, why };
+        const both = `${error.message}. Going back didn't work either: ${worse.message}. A copy of everything from before is in ${state.copy}`;
+        await report("failed", { version: state.to.version, why: both });
+        return { outcome: "stuck", version: state.to.version, why: both };
       }
-      // What to run about it was advice for the version that is gone.
-      return await end("went_back", error.message.replace(/\. Run: .*$/s, ""));
+      forget();
+      return { outcome: "went_back", version: state.to.version, why };
     }
     clearOldCopies();
     return await end("done");

@@ -240,7 +240,13 @@ function needDocker(json) {
   if (problem) fail(EXIT.docker, problem, json);
 }
 
-async function waitForHealth(url, seconds) {
+/** Whether the app has fallen over so often since it was started that it won't come up. */
+function appKeepsFalling(dir, services) {
+  const id = compose(dir, ["ps", "--all", "--quiet", "app"], { ...services, capture: true }).stdout?.trim();
+  return Boolean(id) && Number(spawnSync("docker", ["inspect", "--format", "{{.RestartCount}}", id], { encoding: "utf8" }).stdout) >= 3;
+}
+
+async function waitForHealth(url, seconds, hopeless = () => false) {
   const deadline = Date.now() + seconds * 1000;
   let last = "no response";
   while (Date.now() < deadline) {
@@ -251,6 +257,7 @@ async function waitForHealth(url, seconds) {
     } catch (error) {
       last = error.cause?.code ?? error.message;
     }
+    if (hopeless()) return { ok: false, detail: "it stopped each time it was started" };
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }
   return { ok: false, detail: last };
@@ -1236,7 +1243,8 @@ async function upgrade(options) {
   if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
   const migrated = migrations(dir);
   const url = `http://localhost:${parseEnv(merged.text).APP_PORT || 3000}`;
-  const health = await waitForHealth(`${appHere(parseEnv(merged.text))}/api/health`, 120);
+  // Videos may be going on without it, so an update finds out as soon as it can.
+  const health = await waitForHealth(`${appHere(parseEnv(merged.text))}/api/health`, 120, () => options.built && appKeepsFalling(dir, services));
   if (!health.ok) fail(EXIT.health, `the app did not become healthy (${health.detail}). Run: livepeer doctor`, json);
   // A realm is made once, so one from an earlier release is given what this one's console needs of it.
   const after = parseEnv(merged.text);
