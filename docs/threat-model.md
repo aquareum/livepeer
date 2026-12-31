@@ -60,6 +60,10 @@ extra defence.
   that sets its ETH aside (`wallet` in `deploy/compose.yaml`). Whoever gets into the server can take all of it, reserve
   included, which the terminal and the page both say. On Railway the wallet is in the variables of `paid`, and `wallet` reads
   them by reference when an instance turns it on (`docs/railway.md`, section 3). Whoever gets into the Railway project can take it.
+- `./livepeer backup` and `./livepeer move` put the wallet and every secret of the instance in one file, locked with a password its
+  owner chooses (`packages/cli/lib/locked-file.mjs`). The password is asked for in the terminal or read from stdin, never taken as an
+  argument, and is kept nowhere. Whoever has the file can guess at it for as long as they like, so it has 12 characters at least.
+  After a move the old copy refuses to start, since two would pay from one wallet.
 - The one that sets ETH aside has no port, no other secret, no volume and no say over Docker, and listens on nothing.
   It asks the app for one of three words, at `/api/wallet`, and moves ETH only between the wallet and that wallet's own deposit
   and reserve. So whoever takes over the console or the app can stop this instance's jobs and have its ETH come back to its own

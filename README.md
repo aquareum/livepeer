@@ -94,6 +94,7 @@ Any other OpenID Connect provider works too. Both are in [deploy/README.md](depl
 ./livepeer doctor      # checks config, keys, engine and provider, and says what to fix
 ./livepeer upgrade     # moves the app and its pinned engine to this checkout's release
 ./livepeer clearinghouse     # says what the wallet that pays for jobs has; with `withdraw`, takes unspent ETH back
+./livepeer backup            # everything in one locked file; `move` makes the same and turns this copy off, `restore` opens it elsewhere
 ./livepeer invite-operator   # prints a link that makes whoever opens it an owner of the instance
 ```
 
