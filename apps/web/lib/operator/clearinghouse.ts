@@ -8,6 +8,7 @@ import { env } from "../env";
 import { paysByCard } from "./cards";
 import { paymentProvider } from "./client";
 import { ethSeller, toBuy } from "./eth-seller";
+import { noteFunding } from "./funding-readings";
 
 /** What an owner chose when they set up payments, and whether that is done. The rest is read from the wallet each time. */
 interface ClearinghouseRecord {
@@ -39,6 +40,8 @@ interface TopUpRecord {
   ref: string;
   /** What it is being raised by, kept before the engine is asked so that every try asks for the same. Null when nothing is. */
   raise_usd: string | null;
+  /** How much ETH that is, where all of it is what arrived. */
+  raise_eth?: string | null;
   /** Whether that is for ETH that arrived, and not only for some that was there already. */
   arrival?: boolean;
   /** Missing from a record kept before ETH that nobody chose was counted, so all that is there is counted first. */
@@ -210,7 +213,7 @@ function finish(record: ClearinghouseRecord): Promise<boolean> {
       if (!grant) throw new Error("the engine has no grant for this instance yet");
       const more = record.limit_usd - Number(grant.funded.amount);
       if (more > 0 && !features.fund_grants) throw new Error("the payment provider doesn't let this instance raise its grant");
-      if (more > 0) await budgets.fundGrant(grant.id, { amount: more.toFixed(2), currency: "USD" }, "clearinghouse-setup-limit");
+      if (more > 0) await noteFunding([await budgets.fundGrant(grant.id, { amount: more.toFixed(2), currency: "USD" }, "clearinghouse-setup-limit")], Number(record.deposit_eth) > 0 ? record.deposit_eth : null);
       await store().save({ ...record, done: true });
       return true;
     } catch (error) {
@@ -403,10 +406,10 @@ const has = ({ balance, deposit, reserve }: ClearinghouseWallet) => ({ balance_w
 
 /** Asks the engine for a raise that was kept, then goes back to looking out for ETH. */
 async function raise(record: TopUpRecord, budgets: PaymentProvider["budgets"], grantId: string): Promise<void> {
-  if (Number(record.raise_usd) > 0) await budgets.fundGrant(grantId, { amount: record.raise_usd!, currency: "USD" }, record.ref);
+  if (Number(record.raise_usd) > 0) await noteFunding([await budgets.fundGrant(grantId, { amount: record.raise_usd!, currency: "USD" }, record.ref)], record.raise_eth);
   // What was there already isn't what someone waiting has sent.
   const waits = record.done_at === null && record.arrival === false;
-  await store().replaceTopUp(record, { ...record, ref: newRef(), raise_usd: null, follows: true, done_at: waits ? null : Date.now() });
+  await store().replaceTopUp(record, { ...record, ref: newRef(), raise_usd: null, raise_eth: null, follows: true, done_at: waits ? null : Date.now() });
 }
 
 async function count(now: number): Promise<void> {
@@ -444,6 +447,7 @@ async function count(now: number): Promise<void> {
     // Someone's ETH may still be on its way, and is told from what was there when they chose it.
     ...(least?.done_at === null && !here ? { balance_wei: least.balance_wei, deposit_wei: least.deposit_wei, reserve_wei: least.reserve_wei } : has(wallet)),
     raise_usd: (all ? free : Math.min(dollarsOf(came, ethUsd), free)).toFixed(2),
+    raise_eth: here && came > 0n && (!first || dollarsOf(came, ethUsd) >= free) ? ethOf(came) : null,
     reserved: here ? came < LEAST_ARRIVAL : (least?.reserved ?? false),
     arrival: here,
     follows: true,

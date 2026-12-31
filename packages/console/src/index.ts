@@ -17,6 +17,7 @@ export { WorkspaceDetailView, WorkspacesView, type WorkspaceDetailProps, type Wo
 export { ConsoleLoading } from "./components/loading";
 export { JobsView, type CancelJobResult, type JobsViewProps } from "./views/jobs";
 export { CostsTable, CostsTableLoading, CostsView, VIEWS as COSTS_VIEWS, type CostsBy, type CostsTableProps, type CostsViewProps } from "./views/costs";
+export { StatementsView, StatementView } from "./views/statements";
 export { PricingView, type PricingViewProps } from "./views/pricing";
 export { BillingView, NoBilling, type BillingViewProps } from "./views/billing";
 export { FundingView, type FundingViewProps } from "./views/funding";

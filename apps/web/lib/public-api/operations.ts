@@ -1,4 +1,4 @@
-import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, HeldSignInMethods, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits } from "@livepeer/api-client";
+import type { Statement, StatementMonth, KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, HeldSignInMethods, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { VIDEO_RESOLUTIONS } from "@livepeer/config/session-apps";
@@ -245,6 +245,12 @@ export interface Context {
   holdCharacters: (userId: string, held: boolean) => Promise<void>;
   /** The names behind some people's ids, read from sign-in for an operator and never kept. */
   namesOf: (ids: string[]) => Promise<Map<string, string>>;
+  /** What was added, spent and left each month. */
+  statements: {
+    list(client: OperatorClient, months?: number): Promise<{ data: StatementMonth[]; earlier: boolean }>;
+    /** Null for what isn't a month there has been. */
+    read(client: OperatorClient, month: string): Promise<{ data: Statement } | null>;
+  };
   /** Deletes every API key a person made. */
   forgetApiKeys: (userId: string) => Promise<void>;
   /** Forgets which invitation a person came through. */
@@ -1511,6 +1517,20 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "operator_costs", description: "Operator: wholesale network cost by class and capability over a number of days.", method: "GET", path: "/operator/costs", output: "CostSummary", input: object({ days: { type: "number", default: 30 } }), operator: true, mobile: "read", run: async (context, input) => (await operator(context).getCostSummary(Number(input.days) || 30)).data },
+  { name: "operator_list_statements", description: "Operator: what was added, spent and left in each month, newest first, in cents of a US dollar. Months are in UTC. A month under way is open. What was added and left is null for a month before the instance kept a record of it. earlier says whether there are months before these.", method: "GET", path: "/operator/statements", input: object({ months: { type: "integer", minimum: 1, maximum: 120, default: 12, description: "How many months, counting this one" } }), operator: true, run: async (context, input) => { const { data, earlier } = await context.statements.list(operator(context), input.months === undefined ? undefined : Number(input.months) || 1); return { months: data, earlier }; } },
+  {
+    name: "operator_get_statement",
+    description: "Operator: one month's statement, in cents of a US dollar: what there was at the start, each time money was added, what was spent by model and by person or key, and what was left.",
+    method: "GET",
+    path: "/operator/statements/{month}",
+    input: object({ month: text("The month, such as 2026-11") }, ["month"]),
+    operator: true,
+    run: async (context, input) => {
+      const found = await context.statements.read(operator(context), str(input, "month"));
+      if (!found) throw new ApiError(404, "There is no statement for that. Send a month there has been, such as 2026-11.", "not_found");
+      return found.data;
+    },
+  },
   { name: "operator_list_reports", description: "Operator: reports of shared characters, open ones first.", method: "GET", path: "/operator/reports", input: object({}), output: ["CharacterReport"], operator: true, mobile: "read", run: async (context) => { operator(context); return context.moderation.reportsWithMakers(context.namesOf); } },
   {
     name: "operator_resolve_report",

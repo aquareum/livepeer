@@ -33,7 +33,7 @@ const CLASSES: ReadonlyArray<CostClass> = [...ENDED, "pending"];
 export type Customers = { except: ReadonlyArray<string> } | { only: ReadonlyArray<string> };
 
 /** One summary with others added to it, or taken from it. Never less than nothing: the parts of a whole can be read a moment apart. */
-function combine(whole: CostSummary, parts: ReadonlyArray<CostSummary>, sign: 1 | -1): CostSummary {
+export function combine(whole: CostSummary, parts: ReadonlyArray<CostSummary>, sign: 1 | -1): CostSummary {
   const join = (a: number, b: number) => Math.max(0, a + sign * b);
   const fees = (a: Fees | undefined, b: Fees | undefined): Fees => ({
     fee_eth: String(join(Number(a?.fee_eth ?? 0), Number(b?.fee_eth ?? 0))),

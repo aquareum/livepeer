@@ -26,6 +26,7 @@ import { TEAM_AGENT_POSTS } from "../team-agents/reads";
 import { runOperation } from "./dispatch";
 import { failureOf } from "./failure";
 import { ApiError, OPERATIONS, describeNewAccounts, matchOperation, type Account, type AlertsAccess, type Context, type DeviceAccess } from "./operations";
+import { listStatements, readStatement } from "../operator/statements";
 
 const provider = createMockProvider();
 const client = createApiClient({ env: { MOCK_ONLY: "1" }, provider });
@@ -71,7 +72,7 @@ const agents = { list: vi.fn(async () => []), revoke: vi.fn(async () => false), 
 const trustedApps = { list: vi.fn(async () => []), add: vi.fn(), remove: vi.fn(async () => false) };
 const passkeys = { list: vi.fn(async () => []), remove: vi.fn(async (_userId: string, id: string) => id === "cred_mine"), forget: vi.fn(async () => undefined) };
 const signInMethods = { of: vi.fn(async (userId: string) => ({ readable: true, methods: [{ kind: "passkey" as const, id: `cred_${userId}`, name: "iPhone", provider: null, added_at: null }] })) };
-const base: Context = { via: "api_key", agent: null, trustedApps, passkeys, signInMethods, teamAgents: teamAgents(), jobClaims: jobClaims(), jobCancels: jobCancels(), findings: agentFindings(), serviceAlerts: serviceAlerts(), client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, offeredIn: async () => [], models: async () => [], adultShown: async () => false, owners: async () => [{ name: "Sam Whitfield", email: "sam@example.test" }], agentModelMenu, chatAvailability, studioMediums };
+const base: Context = { via: "api_key", agent: null, trustedApps, passkeys, signInMethods, teamAgents: teamAgents(), jobClaims: jobClaims(), jobCancels: jobCancels(), findings: agentFindings(), serviceAlerts: serviceAlerts(), client, operator: null, operatorRole: null, can: () => false, describeRole: (role) => ({ name: role, can: "" }), nameActors: async (actors, query) => actors.filter((actor) => !query.trim() || [actor.name, actor.label, actor.actor_id].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase()))), newAccounts: async () => ({ start: { grantId: "grt_launch", allowance: { amount: "5.00", currency: "USD" } }, live: false }), account: null, sender: { id: "usr_key", workspaceId: null, key: "Card app" }, team: teamManagement(), devices, operatorDevice: null, operatorDevices: operatorDeviceSessions(testOperatorDevices(), TEST_SECRET, audit), audit, alerts, moderation: desk, results, funds: async () => null, forgetBuilderKey: async () => {}, browsers, agents, holdApiKeys, holdCharacters, namesOf: async () => new Map(), statements: { list: listStatements, read: readStatement }, forgetApiKeys, forgetInvitation, privacy: async () => describePrivacy(), instance, labels, offeredIn: async () => [], models: async () => [], adultShown: async () => false, owners: async () => [{ name: "Sam Whitfield", email: "sam@example.test" }], agentModelMenu, chatAvailability, studioMediums };
 /** A caller with a place on the team: the operator client, and what that role may do. */
 const seat = (role: OperatorRole): Pick<Context, "via" | "operator" | "operatorRole" | "can"> => ({ via: "browser", operator, operatorRole: role, can: (action) => operatorCan(role, action) });
 const owner = seat("owner");
@@ -796,6 +797,17 @@ describe("public API operations", () => {
     await expect(run("operator_resolve_result_report", { id: report.id, outcome: "removed" }, owner)).rejects.toMatchObject({ status: 400 });
     expect(await run("operator_resolve_result_report", { id: report.id, outcome: "dismissed" }, owner)).toMatchObject({ state: "dismissed" });
     expect(await run("get_result_report", { id: report.id })).toMatchObject({ state: "dismissed" });
+  });
+
+  it("gives an operator each month's statement, and says when there is none", async () => {
+    const run = (name: string, input: Record<string, unknown>, as: Partial<Context> = owner) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, ...as }, input);
+    vi.stubEnv("MOCK_ONLY", "1");
+    const { months, earlier } = (await run("operator_list_statements", { months: 2 })) as { months: Array<{ month: string; spent_cents: number }>; earlier: boolean };
+    expect([months.length, earlier]).toEqual([2, true]);
+    expect(await run("operator_get_statement", { month: months[1]!.month })).toMatchObject({ open: false, spent_cents: months[1]!.spent_cents });
+    await expect(run("operator_get_statement", { month: "soon" })).rejects.toMatchObject({ status: 404 });
+    for (const name of ["operator_list_statements", "operator_get_statement"]) await expect(run(name, { month: "2026-11" }, {})).rejects.toMatchObject({ status: 403 });
+    vi.unstubAllEnvs();
   });
 
   it("tells a person who has too many reports open, in words an app can show", async () => {

@@ -10,6 +10,7 @@ import { reportDesk } from "../moderation";
 import { waitingReports } from "../moderation/filing";
 import { buildReaderClient } from "../operator/client";
 import { countArrival } from "../operator/clearinghouse";
+import { noteFunding } from "../operator/funding-readings";
 import { readStanding } from "../operator/funding";
 import { mobileConsoleEnabled, operatorDevices } from "../operator-devices";
 import { operators } from "../operators";
@@ -84,7 +85,11 @@ async function check(service: ReturnType<typeof alerts>, round: { jobsReadAt: nu
   if (health) await tell({ type: "queue", oldest: health.oldest_queued_s ?? null });
 
   // ETH that came with nobody looking. Before the funds are read, and tried again the next time.
-  if (jobsDue) await countArrival();
+  if (jobsDue) {
+    await countArrival();
+    // Money that came in any other way, dated for the month's statement.
+    await answered(client.provider.budgets.listGrants()).then(noteFunding, () => undefined);
+  }
   const [jobs, funds] = jobsDue
     ? await Promise.all([
         answered(client.listJobs(FAILURES_WINDOW)).then((list) => list.data, () => null),

@@ -3,6 +3,7 @@ import { cancelStoredGeneration, madeJobs, type MadeJob } from "../mock/store";
 import { mockSharedKeyRuns, mockSharedKeySpending } from "../mock/shared-keys";
 import { mockCustomerRuns } from "../provider/mock-customers";
 import type { UsageEntry } from "../provider/types";
+import { combine } from "./costs";
 import type { AccessKey, BillingSettings, CostClass, CostSummary, EngineHealth, EngineJob, EngineJobCost, Fees, GenerationTally, JobCancellation, JobOutcome, OperatorJobDetail, IssuableKeyKind, KnownActor, Payment, Runner } from "./types";
 
 const USERS = ["usr_demo_adam", "usr_demo_sam", "usr_demo_ines", "usr_demo_tomas", "usr_demo_priya"];
@@ -374,6 +375,28 @@ export function mockCostSummary(start: string, end: string, actorId?: string): C
     jobs_pending: jobs.filter((job) => job.state === "running").length,
     by_app: Object.fromEntries([...byApp].map(([app, row]) => [app, toFees(row)])),
   };
+}
+
+/** When the sample instance began, and what it had spent by now: its funds' own figures (`provider/mock.ts`). */
+const BEGAN = Date.parse("2026-08-19T08:45:00Z");
+const SPENT_IN_ALL_USD = 276.58;
+
+/**
+ * The same with the months before the sample jobs, for statements. They are those jobs again, further back, at prices that
+ * bring all that was spent to what the sample funds say was.
+ */
+export function mockCostsSince(start: string, end: string, actorId?: string): CostSummary {
+  const oldest = Date.parse(mockRun(ALL_SAMPLE_JOBS).at(-1)?.created_at ?? new Date().toISOString());
+  const span = (Math.floor((Date.now() - oldest) / DAY) + 1) * DAY;
+  const again = Array.from({ length: Math.max(0, Math.ceil((Date.now() - BEGAN) / span) - 1) }, (_, index) => (index + 1) * span);
+  const later = (at: number, by: number) => new Date(at + by).toISOString();
+  const earlier = (from: number, to: number, who?: string) => again.map((by) => mockCostSummary(later(Math.max(from, BEGAN), by), later(to, by), who));
+  const spent = (summaries: ReadonlyArray<CostSummary>) => summaries.reduce((sum, { by_class: of }) => sum + Number(of.delivered.fee_usd) + Number(of.failed_after_payment.fee_usd) + Number(of.uncertain.fee_usd), 0);
+  const before = spent(earlier(BEGAN, Date.now()));
+  const price = before > 0 ? Math.max(0, SPENT_IN_ALL_USD - spent([mockCostSummary(new Date(BEGAN).toISOString(), new Date().toISOString())])) / before : 0;
+  const priced = (sums: Partial<Record<CostClass, Fees>>) => Object.fromEntries((Object.entries(sums) as Array<[CostClass, Fees]>).map(([cls, sum]) => [cls, cls === "pending" ? fees(0, 0) : fees(Number(sum.fee_usd) * price, sum.row_count)])) as Record<CostClass, Fees>;
+  const parts = earlier(Date.parse(start), Date.parse(end), actorId).map((part) => ({ ...part, by_class: priced(part.by_class), jobs_pending: 0, by_app: Object.fromEntries(Object.entries(part.by_app).map(([app, sums]) => [app, priced(sums)])) }));
+  return combine(mockCostSummary(start, end, actorId), parts, 1);
 }
 
 export function mockHealth(): EngineHealth {

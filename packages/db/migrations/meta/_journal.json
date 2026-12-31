@@ -351,6 +351,13 @@
       "when": 1798574989494,
       "tag": "0049_chat_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798687528254,
+      "tag": "0050_funding_readings",
+      "breakpoints": true
     }
   ]
 }

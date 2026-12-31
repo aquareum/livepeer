@@ -50,6 +50,7 @@ beforeEach(async () => {
   budgets.listGrants.mockReset().mockImplementation(async () => [{ id: "g", funded: { amount: String(budgets.funded), currency: "USD" }, spent: { amount: String(budgets.spent), currency: "USD" } }]);
   budgets.fundGrant.mockReset().mockImplementation(async (_id: string, { amount }: { amount: string }) => {
     budgets.funded += Number(amount);
+    return { id: "g", funded: { amount: String(budgets.funded), currency: "USD" } };
   });
   await testDatabase().delete(schema.instanceSettings).where(inArray(schema.instanceSettings.id, ["clearinghouse", "eth_top_up", "eth_top_up_sample", "eth_back", "eth_back_sample", "wallet_program"]));
 });
@@ -366,6 +367,13 @@ describe("ETH that comes with nobody adding it here", () => {
     expect(raises()).toEqual(["6.00", "5.00"]);
     // Nobody chose an amount, so nobody is told where theirs has got to.
     expect(await readTopUp()).toBeNull();
+  });
+
+  it("is written down with the day and how much ETH it was, except what was there already", async () => {
+    await testDatabase().delete(schema.fundingReadings);
+    await look(paid);
+    await look({ ...paid, deposit: eth(0.0155) });
+    expect((await testDatabase().select().from(schema.fundingReadings)).map(({ fundedUsd, eth: sent }) => [Number(fundedUsd), sent]).sort()).toEqual([[36, null], [41, "0.0025"]]);
   });
 
   it("isn't mistaken for the price of ETH going up, or for jobs costing the wallet less than they were counted at", async () => {
