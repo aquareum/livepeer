@@ -19,5 +19,8 @@ export const activityHref = ({ kinds, people, when }: ActivityFilter, show: numb
 export const jobsHref = ({ statuses, people, models, when, search }: JobsFilter, show: number | null = null): string =>
   hrefOf(JOBS, [["q", [search]], ["status", statuses], ["person", people], ["model", models], ...timeIn(when), ["show", [show === null ? null : String(show)]]]);
 
+/** The jobs a choice leaves, as a spreadsheet. */
+export const jobsDownloadHref = (filter: JobsFilter): string => jobsHref(filter).replace(JOBS, `${JOBS}/download`);
+
 /** One job, opened in the list. */
 export const jobHref = (id: string): string => hrefOf(JOBS, [["q", [id]]]);

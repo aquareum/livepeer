@@ -7,6 +7,7 @@ import { Fragment, useEffect, useRef, useState, type ComponentType, type ReactNo
 
 import { usePointedAt } from "../chat/chat-state";
 import { DayHeading, byDay } from "../components/days";
+import { DownloadButton } from "../components/download-button";
 import { label, span, usd } from "../components/format";
 import { JobOpened, ON_OPEN_ROW, type DetailState } from "../components/job-detail";
 import { ALL_JOBS, JOB_STATUSES, jobsNarrowed, type JobStatusChosen, type JobsFilter } from "../components/jobs";
@@ -30,6 +31,8 @@ export interface JobsViewProps {
   /** Who asked for the jobs there are, and which models ran them, to choose from. */
   people: ReadonlyArray<string>;
   models: ReadonlyArray<string>;
+  /** Where the same jobs are as a spreadsheet, however far back they go. */
+  download: string;
   /** Adds the ones before these to the list. Null when there are none. */
   onMore: (() => void) | null;
   /** Whether those are on their way. */
@@ -93,7 +96,7 @@ function useCosts(costs: JobsViewProps["costs"]): Record<string, EngineJobCost |
   return known;
 }
 
-export function JobsView({ jobs: listed, filter, onFilter, waiting, people, models, onMore, adding, reaches, costs, selling, uncertain, names, agents, customers, accounts, readDetail, cancel, Link, sources }: JobsViewProps) {
+export function JobsView({ jobs: listed, filter, onFilter, waiting, people, models, download, onMore, adding, reaches, costs, selling, uncertain, names, agents, customers, accounts, readDetail, cancel, Link, sources }: JobsViewProps) {
   const can = useOperatorCan();
   const dayOf = useDays();
   /** Jobs changed from here since the list was read, by id. */
@@ -173,7 +176,7 @@ export function JobsView({ jobs: listed, filter, onFilter, waiting, people, mode
     [...new Set([...there, ...chosen])].map((id) => ({ value: id, label: name(id) })).sort((a, b) => a.label.localeCompare(b.label));
 
   return (
-    <ConsolePage title="Jobs" ask={["Why did jobs fail this week?", "What is waiting right now?"]} sources={sources} note="What was asked for and what was made are never shown here. Live sessions are not served by the engine yet, so they aren't listed.">
+    <ConsolePage title="Jobs" ask={["Why did jobs fail this week?", "What is waiting right now?"]} sources={sources} actions={jobs.length > 0 ? <DownloadButton href={download} what="these jobs" /> : null} note="What was asked for and what was made are never shown here. Live sessions are not served by the engine yet, so they aren't listed.">
       <div className="mb-3 flex flex-col gap-3 @min-[776px]/page:flex-row-reverse @min-[776px]/page:items-center @min-[776px]/page:justify-between">
         <SearchField label="Search jobs" search={filter.search} placeholder="Search by person, model or job id" searching={waiting} onSearch={(search) => onFilter({ ...filter, search })} />
         <Filters>
@@ -296,7 +299,7 @@ export function JobsView({ jobs: listed, filter, onFilter, waiting, people, mode
       )}
       <ShowMore onMore={onMore} adding={adding} shown={jobs.length === 1 ? "1 job" : `${jobs.length} jobs`} />
       {/* At the end of what there is, and nowhere before it. */}
-      {reaches && !onMore ? <p className="mt-4 text-[12px] text-muted-foreground">Jobs from before {dayOf(reaches)} aren’t here. Only the newest 500 can be looked through.</p> : null}
+      {reaches && !onMore ? <p className="mt-4 text-[12px] text-muted-foreground">Jobs from before {dayOf(reaches)} aren’t here. Only the newest 500 can be looked through. Download has the older ones too.</p> : null}
       <Sheet
         open={asking !== null}
         onOpenChange={(value) => !value && setAsking(null)}

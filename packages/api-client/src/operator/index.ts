@@ -24,6 +24,7 @@ import { ranMs, wasCancelled } from "./jobs";
 import { read, write, type OperatorEngine } from "./live";
 import { mockServerLogs, troublesIn, type Trouble } from "./server-logs";
 import {
+  ALL_SAMPLE_JOBS,
   mockActors,
   mockCancelJob,
   mockJobDetail,
@@ -158,7 +159,8 @@ export interface OperatorClient {
   readonly provider: PaymentProvider;
   getEngineHealth(): Promise<Sourced<EngineHealth>>;
   listOfferings(): Promise<Sourced<Offering[]>>;
-  listJobs(limit?: number): Promise<Sourced<EngineJob[]>>;
+  /** Newest first. With `before`, those asked for before that moment, which `jobPages` uses to read all of them. */
+  listJobs(limit?: number, before?: string): Promise<Sourced<EngineJob[]>>;
   /** What a job cost, and what the instance's record says became of it. Never what it was asked for or made. */
   getJobDetail(id: string): Promise<Sourced<OperatorJobDetail>>;
   /**
@@ -476,7 +478,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     const usd = (cls: keyof CostSummary["by_class"]) => Number(all.by_class[cls]?.fee_usd ?? 0);
     return { revenue_usd: Number(sold.by_class.delivered?.fee_usd ?? 0) * pricing.default, wholesale_usd: usd("delivered") + usd("failed_after_payment") + usd("uncertain") };
   };
-  const jobs = (limit: number) => fromEngine((e) => read.jobs(e, limit), () => mockJobs(limit));
+  const jobs = (limit: number, before?: string) => fromEngine((e) => read.jobs(e, limit, before), () => (before ? mockJobs(ALL_SAMPLE_JOBS).filter((job) => Date.parse(job.created_at) < Date.parse(before)).slice(0, limit) : mockJobs(limit)));
 
   /** What a job took. One that can't be read is said to be unknown, and never holds up the rest. */
   const costOf = (e: OperatorEngine, id: string): Promise<EngineJobCost | null> => read.jobCost(e, id).catch(() => null);
@@ -555,7 +557,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       await latency();
       return mock(MOCK_OFFERINGS);
     },
-    listJobs: (limit = 50) => jobs(limit),
+    listJobs: (limit = 50, before) => jobs(limit, before),
     getJobDetail: (id) =>
       fromEngine(
         async (e) => {

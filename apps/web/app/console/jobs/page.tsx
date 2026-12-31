@@ -1,4 +1,4 @@
-import { JOB_COSTS_MAX, isSharedAccount, type EngineJobCost } from "@livepeer/api-client";
+import { JOBS_PAGE_MAX as WINDOW, JOB_COSTS_MAX, isSharedAccount, type EngineJobCost } from "@livepeer/api-client";
 import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { OwnJobsView } from "@livepeer/console";
 import type { Metadata } from "next";
@@ -11,6 +11,7 @@ import { cancelJobAction, readJobDetailAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 import { narrowJobs, readJobsSearch } from "@/lib/operator/job-filter";
 import { LISTED, momentsOf, shownOf, type ListSearch } from "@/lib/operator/list-filter";
+import { jobsDownloadHref } from "@/lib/operator/list-href";
 import { actorNames } from "@/lib/operator/names";
 import { adminViewer } from "@/lib/operator/standing";
 import { operators } from "@/lib/operators";
@@ -21,14 +22,11 @@ export const metadata: Metadata = { title: "Jobs" };
 
 /** How many of their own someone with no role is shown. */
 const OWN = 100;
-/** The most the engine lists. */
-const WINDOW = 500;
-
 export default async function JobsPage({ searchParams }: { searchParams: Promise<ListSearch> }) {
   // Someone who doesn't run the instance sees their own.
   if (!(await adminViewer()).role) {
     const own = await (await api()).listJobs(OWN);
-    return <OwnJobsView jobs={own.data} sources={[{ name: "listJobs", source: own.source }]} />;
+    return <OwnJobsView jobs={own.data} download={`${ADMIN_PATHS.jobs}/download`} sources={[{ name: "listJobs", source: own.source }]} />;
   }
   const search = await searchParams;
   const filter = readJobsSearch(search);
@@ -70,6 +68,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     <ConsoleJobs
       jobs={listed}
       filter={filter}
+      download={jobsDownloadHref(filter)}
       people={[...new Set(jobs.data.map((job) => job.actor_id))]}
       models={[...new Set(jobs.data.map((job) => job.app))]}
       more={matching.length > shown ? shown + LISTED : null}

@@ -1551,9 +1551,10 @@ export const OPERATIONS: Operation[] = [
       if (before !== null && Number.isNaN(before)) throw new ApiError(400, "before is a time, such as 2026-11-21T09:00:00Z.");
       const from = momentGiven(input, "from");
       const [actor, app] = [input.user_id, input.app].map((value) => (typeof value === "string" && value ? value : null));
-      if (!state && before === null && !from && !actor && !app) return (await operator(context).listJobs(limit)).data;
-      // The engine lists its newest jobs and takes no filter, so a filter or an earlier page is cut from its widest list.
-      return (await operator(context).listJobs(JOBS_WINDOW)).data.filter((job) => (!state || job.state === state) && (before === null || Date.parse(job.created_at) < before) && (!from || Date.parse(job.created_at) >= Date.parse(from)) && (!actor || job.actor_id === actor) && (!app || job.app === app)).slice(0, limit);
+      const until = before === null ? undefined : new Date(before).toISOString();
+      if (!state && !from && !actor && !app) return (await operator(context).listJobs(limit, until)).data;
+      // The engine takes no filter but a time to read back from, so any other is cut from its widest list.
+      return (await operator(context).listJobs(JOBS_WINDOW, until)).data.filter((job) => (!state || job.state === state) && (!from || Date.parse(job.created_at) >= Date.parse(from)) && (!actor || job.actor_id === actor) && (!app || job.app === app)).slice(0, limit);
     },
   },
   { name: "operator_costs", description: "Operator: wholesale network cost by class and capability over a number of days.", method: "GET", path: "/operator/costs", output: "CostSummary", input: object({ days: { type: "number", default: 30 } }), operator: true, mobile: "read", run: async (context, input) => (await operator(context).getCostSummary(Number(input.days) || 30)).data },

@@ -16,7 +16,7 @@ export { UserDetailView, UsersView, type UserDetailProps, type UserRow, type Use
 export { WorkspaceDetailView, WorkspacesView, type WorkspaceDetailProps, type WorkspacesViewProps } from "./views/workspaces";
 export { ConsoleLoading } from "./components/loading";
 export { JobsView, type CancelJobResult, type JobsViewProps } from "./views/jobs";
-export { CostsTable, CostsTableLoading, CostsView, type CostsBy, type CostsTableProps, type CostsViewProps } from "./views/costs";
+export { CostsTable, CostsTableLoading, NameYourCustomers, CostsView, VIEWS as COSTS_VIEWS, type CostsBy, type CostsTableProps, type CostsViewProps } from "./views/costs";
 export { PricingView, type PricingViewProps } from "./views/pricing";
 export { BillingView, NoBilling, type BillingViewProps } from "./views/billing";
 export { FundingView, type FundingViewProps } from "./views/funding";
@@ -49,5 +49,6 @@ export { AllowStudio, type AllowStudioProps } from "./views/allow-studio";
 export { label, networkPrice } from "./components/format";
 export { ClearinghouseSetupView, MakeWalletView, type ClearinghouseProgress, type ClearinghouseSetupViewProps } from "./views/clearinghouse-setup";
 export { ConsolePage } from "./components/parts";
+export { DownloadButton } from "./components/download-button";
 export { RangeSwitch, rangeOf } from "./components/range";
 export { HomeMoney } from "./components/home-money";
