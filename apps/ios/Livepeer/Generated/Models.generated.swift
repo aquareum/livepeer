@@ -633,7 +633,7 @@ struct FoundLine: Codable, Sendable, Hashable {
     var text: String
 }
 
-/// A newer version of a part of the instance. It is started somewhere else, so this only leads there.
+/// A newer version of a part of the instance.
 struct UpdateOffer: Codable, Sendable, Hashable {
     var title: String
     var effect: String
@@ -641,6 +641,8 @@ struct UpdateOffer: Codable, Sendable, Hashable {
     var href: String?
     /// What to paste on the server, where it is started there.
     var command: String?
+    /// The version the button here installs, where the server has the helper that does it.
+    var version: String?
 }
 
 enum OfferKind: String, Codable, Sendable, Hashable, CaseIterable {
@@ -836,6 +838,34 @@ struct Money: Codable, Sendable, Hashable {
     /// Decimal string, as the engine and providers report amounts.
     var amount: String
     var currency: String
+}
+
+struct CustomerCosts: Codable, Sendable, Hashable {
+    /// Most spent first.
+    var customers: [CustomerCost]
+    /// The first job there is a record of. Null with none. Anything run before it was never counted.
+    var since: String?
+}
+
+/// What one customer of one shared key cost over a time.
+struct CustomerCost: Codable, Sendable, Hashable {
+    var accountId: String
+    var customer: String?
+    /// Jobs that were paid for.
+    var jobs: Double
+    var costUsd: Double
+    var failedUsd: Double
+    /// Jobs whose cost isn't final, which are in none of the others.
+    var pending: Double
+
+    enum CodingKeys: String, CodingKey {
+        case accountId = "account_id"
+        case customer
+        case jobs
+        case costUsd = "cost_usd"
+        case failedUsd = "failed_usd"
+        case pending
+    }
 }
 
 /// The answer to a delete.
@@ -1210,6 +1240,8 @@ struct GenerationRequest: Codable, Sendable, Hashable {
     var references: [String]?
     /// The video or picture to change. Video-to-video and image-edit can't run without one.
     var source: String?
+    /// From a shared key only: the app's own id for whichever of its customers this is for.
+    var customer: String?
 
     enum CodingKeys: String, CodingKey {
         case kind
@@ -1223,6 +1255,7 @@ struct GenerationRequest: Codable, Sendable, Hashable {
         case lastFrame = "last_frame"
         case references
         case source
+        case customer
     }
 }
 

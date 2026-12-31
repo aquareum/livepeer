@@ -12,6 +12,11 @@ describe("searching jobs", () => {
     expect(matchesJob(job, "osprey", "Fernhill Media")).toBe(false);
     expect(matchesJob(job, "fernhill")).toBe(false);
   });
+
+  it("finds one by the app's own id for its customer", () => {
+    expect(matchesJob(job, "team-1", "Website", "team-1")).toBe(true);
+    expect(narrowJobs([{ ...job, state: "succeeded", created_at: "2026-12-27T12:00:00Z" }, { ...job, id: "other", state: "succeeded", created_at: "2026-12-27T12:00:00Z" }], readJobsSearch({ q: "team-1" }), {}, {}, { other: "team-1" }).map(({ id }) => id)).toEqual(["other"]);
+  });
 });
 
 describe("narrowing jobs", () => {

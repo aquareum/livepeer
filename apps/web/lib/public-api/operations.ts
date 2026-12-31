@@ -3,6 +3,7 @@ import type { KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, O
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { VIDEO_RESOLUTIONS } from "@livepeer/config/session-apps";
 import { CHARACTER_LIMITS, MAX_PICTURES } from "@livepeer/api-client/characters";
+import { CUSTOMER_ID, isSharedAccount } from "@livepeer/api-client/shared-account";
 import { MAX_SPENDING_LIMIT } from "@livepeer/api-client/spending";
 import { PersonInvitationRefused } from "@livepeer/api-client/person-invitations";
 import { PERMISSIONS, PERMISSION_KINDS, PROPOSALS, AGENT_CHANGES, isPermission } from "@livepeer/api-client/proposals";
@@ -367,6 +368,20 @@ const reportWords = (input: Record<string, unknown>) => {
   return words;
 };
 const END_USER: Schema = { type: "string", maxLength: 128, description: "With an API key: your own id for whichever of your users reported it, so that two of them count as two reports. An id, not a name or an email: the people who run the instance see it" };
+const CUSTOMER: Schema = { type: "string", minLength: 1, maxLength: 128, description: "With a shared key: your own id for whichever of your customers this is for, so that what each one costs can be told apart. No spaces. An id, not a name or an email: the people who run the instance see it" };
+/** Who a shared key's request is for. Refused before anything starts when it can't be kept as asked. */
+function customerIn(context: Pick<Context, "sender">, input: Record<string, unknown>): string | undefined {
+  if (input.customer === undefined || input.customer === null || input.customer === "") return undefined;
+  if (!context.sender || !isSharedAccount(context.sender.id)) throw new ApiError(400, "Only a shared key has customers. Leave out customer, or use a shared key. Nothing was started.", "shared_key_required");
+  return customerNamed(input.customer);
+}
+function customerNamed(value: unknown): string {
+  if (typeof value !== "string" || !CUSTOMER_ID.test(value)) throw new ApiError(400, "customer is your own id for one, 1 to 128 printable characters without spaces. Nothing was started.", "invalid_customer");
+  return value;
+}
+function ofSharedKey({ sender }: Pick<Context, "sender">): void {
+  if (!sender || !isSharedAccount(sender.id)) throw new ApiError(403, "Only a shared key has customers.", "shared_key_required");
+}
 const endUserOf = (input: Record<string, unknown>) => str(input, "end_user").trim().slice(0, 128) || null;
 const desk = ({ moderation, results }: Context): ReportDesk => ({ moderation, results });
 const aspect = { enum: ["16:9", "9:16", "1:1"], default: "16:9" };
@@ -556,6 +571,13 @@ function momentGiven(input: Record<string, unknown>, name: string): string | und
   const at = new Date(String(input[name]));
   if (Number.isNaN(at.getTime())) throw new ApiError(400, `${name} isn't a date and time. Send one such as 2026-12-27T09:00:00Z.`, "invalid_request");
   return at.toISOString();
+}
+
+const CUSTOMER_COSTS_BETWEEN = { from: text("Only jobs created at or after this time (ISO 8601)"), until: text("Only jobs created before this time (ISO 8601). Now, if left out") };
+function costsBetween(input: Record<string, unknown>): { from: Date; until: Date } {
+  // Up to and including this moment, so that what was only just run counts.
+  const until = new Date(momentGiven(input, "until") ?? Date.now() + 1);
+  return { from: new Date(momentGiven(input, "from") ?? until.getTime() - 30 * 24 * 3600_000), until };
 }
 
 /** What a device remembers that fits a message, as `create_conversation` and `send_message` take it. */
@@ -907,7 +929,7 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "list_models", description: "List the model behind each capability on offer, with the most context it takes, where its runners say.", method: "GET", path: "/offerings/models", output: ["AppModel"], public: true, input: object({}), run: async ({ models }) => models() },
-  { name: "run_capability", unpriced: true, description: "Run any discovered capability with a request body of your own.", method: "POST", path: "/run", output: "CapabilityRun", input: object({ app: text("Capability name from list_capabilities"), request: { type: "object", description: "The request body for the capability" } }, ["app"]), run: async ({ client }, input) => (await client.runCapability(str(input, "app"), input.request ?? {})).data },
+  { name: "run_capability", unpriced: true, description: "Run any discovered capability with a request body of your own.", method: "POST", path: "/run", output: "CapabilityRun", input: object({ app: text("Capability name from list_capabilities"), request: { type: "object", description: "The request body for the capability" }, customer: CUSTOMER }, ["app"]), run: async (context, input) => (await context.client.runCapability(str(input, "app"), input.request ?? {}, customerIn(context, input))).data },
   { name: "get_run_cost", description: "What a run made with run_capability cost, by its job_id. `credits_final` is false until it has settled, which can take a minute: ask again.", method: "GET", path: "/run/{id}/cost", output: "RunCost", input: object({ id: text("job_id from run_capability") }, ["id"]), run: async ({ client }, input) => found((await client.getRunCost(str(input, "id"))).data, "Run") },
   { name: "list_studio_mediums", description: "List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions.", method: "GET", path: "/studio", output: ["StudioMedium"], public: true, input: object({}), run: async ({ studioMediums }) => studioMediums() },
   {
@@ -937,13 +959,14 @@ export const OPERATIONS: Operation[] = [
     path: "/generations",
     output: "Generation",
     input: object(
-      { kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use, e.g. text-to-video"), prompt: text("What to make"), aspect, duration_seconds: { type: ["number", "null"] }, resolution: { enum: [...VIDEO_RESOLUTIONS, null] }, negative_prompt: text("What to leave out"), first_frame: text("Library id of the image a video starts from"), last_frame: text("Library id of the image a video ends on"), references: { type: "array", items: { type: "string" }, description: "Library ids of images to follow" }, source: text("Library id of the video or picture to change"), operation_ref: { ...text("Your reference for this one generation, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference and the same input, and you get the generation it started. A different request under it is refused with operation_ref_conflict. To make something again, use a new one"), pattern: OPERATION_REF } },
+      { kind: { enum: ["video", "image", "audio"] }, app: text("Capability to use, e.g. text-to-video"), prompt: text("What to make"), aspect, duration_seconds: { type: ["number", "null"] }, resolution: { enum: [...VIDEO_RESOLUTIONS, null] }, negative_prompt: text("What to leave out"), first_frame: text("Library id of the image a video starts from"), last_frame: text("Library id of the image a video ends on"), references: { type: "array", items: { type: "string" }, description: "Library ids of images to follow" }, source: text("Library id of the video or picture to change"), operation_ref: { ...text("Your reference for this one generation, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference and the same input, and you get the generation it started. A different request under it is refused with operation_ref_conflict. To make something again, use a new one"), pattern: OPERATION_REF }, customer: CUSTOMER },
       ["kind", "app", "prompt"],
     ),
-    run: async ({ client }, input) => {
+    run: async (context, input) => {
       const operationRef = operationRefIn(input);
+      const customer = customerIn(context, input);
       try {
-        return (await client.createGeneration(generationRequestFrom(input.kind as "video" | "image" | "audio", str(input, "app"), input), operationRef)).data;
+        return (await context.client.createGeneration({ ...generationRequestFrom(input.kind as "video" | "image" | "audio", str(input, "app"), input), ...(customer ? { customer } : {}) }, operationRef)).data;
       } catch (cause) {
         throw generationError(cause);
       }
@@ -1376,6 +1399,30 @@ export const OPERATIONS: Operation[] = [
   },
   { name: "get_usage", description: "What the user has spent, by capability, and recent jobs.", method: "GET", path: "/usage", output: "Usage", input: object({}), run: async ({ client }) => (await client.getUsage()).data },
   {
+    name: "get_customer_costs",
+    description: "With a shared key: what each of your customers cost, for the ones you named with `customer`, most first. `customer` is null for what you ran without naming one. `cost_usd` is what the network was paid; `pending` counts jobs whose cost isn't final and so isn't in it. Without from, the 30 days before until. Jobs from before `since` were never counted.",
+    method: "GET",
+    path: "/usage/customers",
+    output: "CustomerCosts",
+    input: object(CUSTOMER_COSTS_BETWEEN),
+    run: async (context, input) => {
+      ofSharedKey(context);
+      return (await context.client.getCustomerCosts(costsBetween(input))).data;
+    },
+  },
+  {
+    name: "forget_customer",
+    description: "With a shared key: take one of your customers' ids off everything kept here for this key. What they cost stays, under no customer. `deleted` is false when nothing had it.",
+    method: "DELETE",
+    path: "/usage/customers/{customer}",
+    output: "Deleted",
+    input: object({ customer: CUSTOMER }, ["customer"]),
+    run: async (context, input) => {
+      ofSharedKey(context);
+      return { deleted: (await context.client.forgetCustomer(customerNamed(input.customer))).data > 0 };
+    },
+  },
+  {
     name: "open_session",
     unpriced: true,
     description: "Open a real-time session, such as a live restyle of a camera. It stays open and is billed by the second until closed.",
@@ -1504,12 +1551,14 @@ export const OPERATIONS: Operation[] = [
       if (before !== null && Number.isNaN(before)) throw new ApiError(400, "before is a time, such as 2026-11-21T09:00:00Z.");
       const from = momentGiven(input, "from");
       const [actor, app] = [input.user_id, input.app].map((value) => (typeof value === "string" && value ? value : null));
-      if (!state && before === null && !from && !actor && !app) return (await operator(context).listJobs(limit)).data;
-      // The engine lists its newest jobs and takes no filter, so a filter or an earlier page is cut from its widest list.
-      return (await operator(context).listJobs(JOBS_WINDOW)).data.filter((job) => (!state || job.state === state) && (before === null || Date.parse(job.created_at) < before) && (!from || Date.parse(job.created_at) >= Date.parse(from)) && (!actor || job.actor_id === actor) && (!app || job.app === app)).slice(0, limit);
+      const until = before === null ? undefined : new Date(before).toISOString();
+      if (!state && !from && !actor && !app) return (await operator(context).listJobs(limit, until)).data;
+      // The engine takes no filter but a time to read back from, so any other is cut from its widest list.
+      return (await operator(context).listJobs(JOBS_WINDOW, until)).data.filter((job) => (!state || job.state === state) && (!from || Date.parse(job.created_at) >= Date.parse(from)) && (!actor || job.actor_id === actor) && (!app || job.app === app)).slice(0, limit);
     },
   },
   { name: "operator_costs", description: "Operator: wholesale network cost by class and capability over a number of days.", method: "GET", path: "/operator/costs", output: "CostSummary", input: object({ days: { type: "number", default: 30 } }), operator: true, mobile: "read", run: async (context, input) => (await operator(context).getCostSummary(Number(input.days) || 30)).data },
+  { name: "operator_customer_costs", description: "Operator: what each customer cost that an app named with `customer` over a shared key, most first. Without from, the 30 days before until. `account_id` is the key's account. `customer` is null for what a key ran without naming one.", method: "GET", path: "/operator/costs/customers", output: "CustomerCosts", input: object(CUSTOMER_COSTS_BETWEEN), operator: true, run: async (context, input) => (await operator(context).getCustomerCosts(costsBetween(input))).data },
   { name: "operator_list_reports", description: "Operator: reports of shared characters, open ones first.", method: "GET", path: "/operator/reports", input: object({}), output: ["CharacterReport"], operator: true, mobile: "read", run: async (context) => { operator(context); return context.moderation.reportsWithMakers(context.namesOf); } },
   {
     name: "operator_resolve_report",

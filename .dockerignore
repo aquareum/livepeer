@@ -17,6 +17,11 @@ deploy
 !deploy/helper/main.go
 !deploy/config/discovery.toml
 instance.config.json
+# A locked copy of all of it, made by `./livepeer backup` or `move`
+**/*.livepeer
+**/*.livepeer.partial
+**/.livepeer-pack-*
+.moved
 
 # Dependencies and build output
 **/node_modules

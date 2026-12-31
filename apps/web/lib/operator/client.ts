@@ -4,6 +4,7 @@ import { adminOpenToAll } from "@livepeer/config";
 import { OperatorRoleRefused, createBatteriesProvider, createOperatorClient, mockProvider, operatorCan, type OperatorAction, type OperatorClient, type OperatorRole, type PaymentProvider } from "@livepeer/api-client";
 
 import { apiKeys } from "../api-keys";
+import { customerJobStore } from "../customer-jobs";
 import { builderKeyStore } from "../builder-keys";
 import { SIGN_IN_AGAIN, mayChange, needsRecentSignIn } from "../auth/fresh";
 import { getSession } from "../auth/session";
@@ -122,6 +123,7 @@ async function build(readOnly: boolean, timeZone?: string, logs = false): Promis
     media: instanceMedia,
     apiKeys: apiKeys() ?? undefined,
     keyNotices: keyNotices() ?? undefined,
+    customerJobs: customerJobStore() ?? undefined,
     builderKeys: builderKeyStore() ?? undefined,
     invitations: personInvitations(),
     ...(knowsSales(config, provider)

@@ -1,6 +1,8 @@
 import type { CostFigures, CostRow, CostSummary, DataSource } from "@livepeer/api-client";
+import { cn } from "@livepeer/ui";
 import type { ComponentType, ReactNode } from "react";
 
+import { DownloadButton } from "../components/download-button";
 import { count, usd } from "../components/format";
 import { Amount, ConsolePage, GapNote, ModelName } from "../components/parts";
 import { MoneyFigures } from "../components/money-card";
@@ -10,7 +12,7 @@ import { Table } from "../components/table";
 /** What each line of Costs is: a model, a customer, or someone on the team. */
 export type CostsBy = "model" | "customer" | "team";
 
-const VIEWS: Record<CostsBy, { label: string; header: string; empty: string }> = {
+export const VIEWS: Record<CostsBy, { label: string; header: string; empty: string }> = {
   model: { label: "Model", header: "Model", empty: "Nothing was run in this period." },
   customer: { label: "Customer", header: "Customer", empty: "No customer ran anything in this period." },
   team: { label: "Team", header: "Person or shared key", empty: "Nobody on the team ran anything in this period." },
@@ -25,6 +27,8 @@ export interface CostsViewProps {
   /** Where jobs are sold, what the instance ran for itself: part of the cost, and none of the revenue. */
   own: { spent: number; href: string; /** Accounts of its own that couldn't be read, so are counted as customers'. */ unread: number } | null;
   ranges: ReactNode;
+  /** Where the table is as a spreadsheet. */
+  download: string;
   by: CostsBy;
   /** The views there are, in order, each with its address. */
   views: ReadonlyArray<{ by: CostsBy; href: string }>;
@@ -41,7 +45,7 @@ const FAILED_JOBS = "/console/jobs?status=failed";
  * Network cost is everything paid for jobs that have ended, failed ones included, so revenue less cost is margin
  * with nothing left over.
  */
-export function CostsView({ summary, totals, own, ranges, by, views, children, Link, sources }: CostsViewProps) {
+export function CostsView({ summary, totals, own, ranges, download, by, views, children, Link, sources }: CostsViewProps) {
   const { spent, failed, pending, revenue, margin } = totals;
   const jobs = `${count(summary.jobs_with_cost)} ${summary.jobs_with_cost === 1 ? "job" : "jobs"}`;
   const selling = revenue !== null && margin !== null;
@@ -50,7 +54,7 @@ export function CostsView({ summary, totals, own, ranges, by, views, children, L
       ask={["Who spent the most this week?", "Which models cost the most this month?"]}
       title="Costs"
       sources={sources}
-      actions={ranges}
+      actions={<>{ranges}{summary.jobs_with_cost > 0 ? <DownloadButton href={download} what={`costs by ${VIEWS[by].label.toLowerCase()}`} /> : null}</>}
       {...(selling ? { note: "Network cost is the engine's own record. Revenue is that cost at each one's markup; the engine doesn't know what customers were charged." } : {})}
     >
       <MoneyFigures
@@ -85,11 +89,26 @@ export interface CostsTableProps {
   /** Most spent first. */
   rows: ReadonlyArray<CostRow>;
   selling: boolean;
-  /** What a line opens, by its id: a customer's own page, or the jobs behind it. */
-  hrefOf: (id: string) => string;
+  /** What a line opens: a customer's own page, or the jobs behind it. Null for nothing. */
+  hrefOf: (row: CostRow) => string | null;
   /** What the table leaves out, if anything. */
   note?: string | undefined;
   Link: CostsLink;
+}
+
+/** What a line earned. An app charges its own customers, so theirs has none to say. */
+const Earned = ({ value }: { value: number | null }) => (value === null ? <span className="text-subtle-foreground">—</span> : <Amount value={value} />);
+
+/** Where the customers will be, before an app has named one: how it does. */
+export function NameYourCustomers() {
+  return (
+    <div className="flex flex-col items-center rounded-card border border-dashed border-input px-6 py-14 text-center">
+      <h2 className="text-lead font-semibold text-foreground">See what each customer costs</h2>
+      <p className="mt-1.5 max-w-[440px] text-body text-muted-foreground">Have your app add its own ID for the customer to each request it sends with a shared key. Each one then has a line here.</p>
+      <code className="mt-5 max-w-full overflow-x-auto whitespace-nowrap rounded-media bg-muted px-4 py-2.5 font-mono text-[12.5px] text-foreground">&quot;customer&quot;: &quot;acct_2041&quot;</code>
+      <p className="mt-3 text-[12px] text-muted-foreground">In OpenAI’s format it is <span className="font-mono">user</span>. In fal’s, the header <span className="whitespace-nowrap font-mono">x-customer-id</span>.</p>
+    </div>
+  );
 }
 
 /** Costs by one thing or another, in the same columns each time, so that a switch regroups the same money. */
@@ -105,16 +124,19 @@ export function CostsTable({ by, rows, selling, hrefOf, note, Link }: CostsTable
         sorted={{ key: "spent", descending: true }}
         columns={[
           { key: "name", header, sort: (row) => row.name, cell: (row) => {
-            const link = <Link href={hrefOf(row.id)} className="text-foreground underline-offset-2 hover:underline">{row.name}</Link>;
+            const href = hrefOf(row);
+            const link = href === null ? <span className="text-muted-foreground">{row.name}</span> : <Link href={href} className={cn("text-foreground underline-offset-2 hover:underline", row.through && "break-all font-mono text-[12.5px]")}>{row.name}</Link>;
             // On a phone there is room for one figure a line, so the rest of a line that sells is under its name.
-            const name = selling ? <>{link}<span className="block text-[12px] tabular-nums text-subtle-foreground md:hidden">{count(row.jobs)} {row.jobs === 1 ? "job" : "jobs"}, <Amount value={row.spent} /> cost</span></> : link;
+            const line = selling ? <>{link}<span className="block text-[12px] tabular-nums text-subtle-foreground md:hidden">{count(row.jobs)} {row.jobs === 1 ? "job" : "jobs"}, <Amount value={row.spent} /> cost</span></> : link;
+            const name = row.through ? <>{line}<span className="block text-[12px] text-subtle-foreground md:hidden">{row.through.app}</span></> : line;
             return by === "model" ? <ModelName app={row.id}>{name}</ModelName> : name;
           } },
+          ...(rows.some((row) => row.through) ? [{ key: "key", header: "Shared key", sort: (row: CostRow) => row.through?.app ?? "", cell: (row: CostRow) => <span className="text-muted-foreground">{row.through?.app}</span>, wide: true }] : []),
           { key: "jobs", header: "Jobs", sort: (row) => row.jobs, cell: (row) => count(row.jobs), mono: true, align: "right", wide: selling },
-          ...(selling ? [{ key: "revenue", header: "Revenue", sort: (row: CostRow) => row.revenue, cell: (row: CostRow) => <Amount value={row.revenue} />, mono: true, align: "right" as const, wide: true }] : []),
+          ...(selling ? [{ key: "revenue", header: "Revenue", sort: (row: CostRow) => row.revenue, cell: (row: CostRow) => <Earned value={row.revenue} />, mono: true, align: "right" as const, wide: true }] : []),
           { key: "spent", header: selling ? "Cost" : "Spent", sort: (row) => row.spent, cell: (row) => <Amount value={row.spent} />, mono: true, align: "right", wide: selling },
           { key: "failed", header: "Failed", sort: (row) => row.failed, cell: (row) => <Amount value={row.failed} />, mono: true, align: "right", wide: true },
-          ...(selling ? [{ key: "margin", header: "Margin", sort: (row: CostRow) => row.margin, cell: (row: CostRow) => <span className="text-foreground"><Amount value={row.margin} /></span>, mono: true, align: "right" as const }] : []),
+          ...(selling ? [{ key: "margin", header: "Margin", sort: (row: CostRow) => row.margin, cell: (row: CostRow) => <span className="text-foreground"><Earned value={row.margin} /></span>, mono: true, align: "right" as const }] : []),
         ]}
       />
       {note ? <GapNote className="mt-3">{note}</GapNote> : null}

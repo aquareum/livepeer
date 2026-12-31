@@ -6,6 +6,7 @@ import { cache } from "react";
 import { isCapabilityEnabled, sharedKeyLimits } from "@livepeer/config";
 
 import { apiKeys, suspended } from "./api-keys";
+import { customerJobStore } from "./customer-jobs";
 import { getSession } from "./auth/session";
 import { lateBuilderKey } from "./builder-keys";
 import { characters } from "./characters";
@@ -73,6 +74,7 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
   const conversations = conversationStore();
   const generations = generationStore();
   const keys = apiKeys();
+  const customerJobs = customerJobStore();
   const kept = characters();
   const keptPreferences = preferences();
   const sales = cardSales(config);
@@ -97,6 +99,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     ...(keys ? { apiKeys: keys, apiKeysHeld: () => (user ? suspended(user.id) : Promise.resolve(false)), apiKeyId } : {}),
     // A shared key serves an app's many users, and its app can be told when something is done.
     ...(user && isSharedAccount(user.id) ? { openLimit: sharedKeyLimits(config).atOnce, noticeWanted: async () => (await keyNoticeStore()?.has(user.id)) ?? false } : {}),
+    // Who a shared key's jobs are for is kept beside them, for what each customer costs.
+    ...(customerJobs ? { customerJobs } : {}),
     // The characters people make are kept in the instance's database too. One the operator took down is cast by nobody but its owner.
     ...(kept ? { characters: kept, charactersHeld: () => (user ? suspended(user.id) : Promise.resolve(false)), charactersTakenDown: () => moderation().takenDown() } : {}),
     // What a person set is kept in the instance's database, and follows them to every device.

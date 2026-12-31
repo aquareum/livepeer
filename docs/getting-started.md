@@ -145,6 +145,33 @@ DOMAIN=video.example.com sh deploy/templates/vps/install.sh
 It installs Docker, Node and a web server, asks the same questions, and ends with your link. Everything after that is the same,
 at your own address. An agent can do most of it with you: point it at [agent-runbook.md](agent-runbook.md).
 
+## Move it to a server
+
+If you started on your own computer, you can take everything with you: accounts, API keys, videos, settings and the wallet.
+You need a server and a domain, as above. Finish any video being made first.
+
+1. On your computer, run `./livepeer move`. Choose a password. It turns this copy off and puts everything in one locked file,
+   whose name it prints.
+2. Copy that file to the server, for example `scp livepeer-20261231-0900.livepeer root@video.example.com:/root/`.
+3. On the server, get the code as in step 1 of this guide. Then run this as root, with your own domain and file name, and type
+   the password when asked:
+
+   ```bash
+   DOMAIN=video.example.com RESTORE=/root/livepeer-20261231-0900.livepeer sh deploy/templates/vps/install.sh
+   ```
+
+What changes is the address:
+
+- People sign in with the same email and password. A passkey works at one address only, so they add a new one.
+- Keys still work. Give your apps and agents the new address.
+- An instance on sample data has only the test sign-in, which doesn't answer on a public address.
+  [agent-runbook.md](agent-runbook.md), A5, connects a real one.
+
+The copy on your computer stays off, because two copies would pay from the same wallet. If the new one didn't work out and is off
+for good, `./livepeer move --undo` lets the old one start again. Once you are happy with the new one, delete the file.
+
+This moves an instance between machines that run it with Docker, as this guide sets it up. It doesn't move one to Railway.
+
 ## If you get stuck
 
 `./livepeer doctor` checks everything and says how to fix what is wrong.
@@ -166,5 +193,6 @@ at your own address. An agent can do most of it with you: point it at [agent-run
 docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity --profile cards stop    # stop it
 ```
 
-Back up the folder's `.env` and `deploy/secrets/`, and the database, as [deploy/README.md](../deploy/README.md#database)
-says. An update makes its own copy first and goes back by itself if it doesn't work ([updates](updates.md)).
+To back everything up, run `./livepeer backup` and keep the file and its password in two different places.
+[deploy/README.md](../deploy/README.md#back-up-or-move-to-another-machine) says how to open it again. An update makes a copy of its own first
+and goes back by itself if it doesn't work ([updates](updates.md)).

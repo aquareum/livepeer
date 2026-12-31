@@ -1,4 +1,4 @@
-import { JOB_COSTS_MAX, isSharedAccount, type EngineJobCost } from "@livepeer/api-client";
+import { JOBS_PAGE_MAX as WINDOW, JOB_COSTS_MAX, isSharedAccount, type EngineJobCost } from "@livepeer/api-client";
 import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { OwnJobsView } from "@livepeer/console";
 import type { Metadata } from "next";
@@ -11,6 +11,7 @@ import { cancelJobAction, readJobDetailAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 import { narrowJobs, readJobsSearch } from "@/lib/operator/job-filter";
 import { LISTED, momentsOf, shownOf, type ListSearch } from "@/lib/operator/list-filter";
+import { jobsDownloadHref } from "@/lib/operator/list-href";
 import { actorNames } from "@/lib/operator/names";
 import { adminViewer } from "@/lib/operator/standing";
 import { operators } from "@/lib/operators";
@@ -21,14 +22,11 @@ export const metadata: Metadata = { title: "Jobs" };
 
 /** How many of their own someone with no role is shown. */
 const OWN = 100;
-/** The most the engine lists. */
-const WINDOW = 500;
-
 export default async function JobsPage({ searchParams }: { searchParams: Promise<ListSearch> }) {
   // Someone who doesn't run the instance sees their own.
   if (!(await adminViewer()).role) {
     const own = await (await api()).listJobs(OWN);
-    return <OwnJobsView jobs={own.data} sources={[{ name: "listJobs", source: own.source }]} />;
+    return <OwnJobsView jobs={own.data} download={`${ADMIN_PATHS.jobs}/download`} sources={[{ name: "listJobs", source: own.source }]} />;
   }
   const search = await searchParams;
   const filter = readJobsSearch(search);
@@ -44,8 +42,12 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     // Only a mark beside a job, so the list is shown without them when they can't be read.
     jobClaims().list().catch(() => []),
   ]);
-  const names = await actorNames(client, actors.data);
-  const matching = narrowJobs(jobs.data, filter, momentsOf(filter.when, await readerZone()), names);
+  const [names, customersOf] = await Promise.all([
+    actorNames(client, actors.data),
+    // Only shared keys have any. The list is worth having without them.
+    client.listJobCustomers(jobs.data.filter(({ actor_id }) => isSharedAccount(actor_id)).map(({ id }) => id)).then(({ data }) => data, () => ({})),
+  ]);
+  const matching = narrowJobs(jobs.data, filter, momentsOf(filter.when, await readerZone()), names, customersOf);
   const listed = matching.slice(0, shown);
   // Not waited for: each is a read of its own, and the list is worth having first.
   const ran = listed.filter((job) => job.attempts.length > 0 && job.state !== "queued" && job.state !== "running").map((job) => job.id);
@@ -66,6 +68,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     <ConsoleJobs
       jobs={listed}
       filter={filter}
+      download={jobsDownloadHref(filter)}
       people={[...new Set(jobs.data.map((job) => job.actor_id))]}
       models={[...new Set(jobs.data.map((job) => job.app))]}
       more={matching.length > shown ? shown + LISTED : null}
@@ -76,6 +79,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       names={names}
       agents={Object.fromEntries(claims.map(({ job_id, agent }) => [job_id, agent]))}
       accounts={Object.fromEntries([...actors.data.map(({ actor_id: id }) => isSharedAccount(id) ? ([id, ADMIN_PATHS.api] as const) : pageOf(id, shared.has(id) ? ADMIN_PATHS.workspaces : personAt(id))), ...customers.map(({ id }) => pageOf(id, ADMIN_PATHS.customers))])}
+      customers={customersOf}
       readDetail={readJobDetailAction}
       cancel={cancelJobAction}
       sources={[
@@ -83,6 +87,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         { name: "listJobCosts", source: jobs.source },
         ...(uncertain ? [{ name: "listUncertainJobs", source: uncertain.source }] : []),
         { name: "getJobDetail", source: jobs.source },
+        { name: "listJobCustomers", source: jobs.source },
         { name: "cancelJob", source: jobs.source },
       ]}
     />

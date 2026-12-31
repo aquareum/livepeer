@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * livepeer setup | doctor | update | updates | upgrade | clearinghouse | cards | invite-operator | connect-engine | grant-names
+ * livepeer setup | doctor | update | updates | upgrade | clearinghouse | cards | invite-operator | connect-engine | grant-names | backup | move | restore
  *
  * Non-interactive, safe to run twice, JSON on request. Exit codes:
  *   0 ok · 1 doctor found problems · 2 bad usage · 3 invalid config · 4 Docker unavailable
@@ -8,7 +8,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createPrivateKey, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { askForKey, writeKey } from "../lib/cards.mjs";
 import { FIRST_LIMIT_USD, clearinghouse, installPayments, run, terminal } from "../lib/clearinghouse-setup.mjs";
 import { grantNames, keycloakIssuer, namesReadable } from "../lib/identity-names.mjs";
+import { MOVED, alreadyHere, pack, unlock, unpack } from "../lib/move.mjs";
 import { networkFiles, networkUser } from "../lib/network-files.mjs";
 import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
 import { UpdateStopped, cutOff, listen, updater } from "../lib/update.mjs";
@@ -49,6 +50,9 @@ Commands
   invite-operator   Print a link that makes whoever opens it an owner of the instance, once
   connect-engine    Give the instance its place on the engine: its grant, and the keys it reads and writes with
   grant-names       Let the console read people's names and emails from Keycloak (setup and upgrade do this for the bundle's own)
+  backup            Put everything this instance keeps, its wallet included, in one file that only your password opens. It stops for as long as that takes
+  move              The same file, for opening on another machine: this copy stays off afterwards, so that two never spend from one wallet
+  restore <file>    Open such a file where nothing is set up yet, and start it. --domain gives it a new address
 
 Options
   --preset <full|headless>   Preset to start from (setup; default: full)
@@ -74,6 +78,10 @@ Options
   --to <version>             The version to move to (update; default: the newest)
   --now                      Don't wait for videos being made, which are then lost (update)
   --build-only               Build this checkout's release and start nothing (upgrade)
+  --out <file>               Where to write the file (backup, move; default: a dated name in the instance directory)
+  --password-stdin           Read the file's password from stdin, instead of asking (backup, move, restore)
+  --undo                     Let a copy that was moved start again (move). Only when the new one is off for good
+  --yes                      Say yes to what a terminal would ask (move, restore)
   --json                     Machine-readable output
   -h, --help                 Show this help`;
 
@@ -177,13 +185,17 @@ function release() {
   };
 }
 
-function compose(dir, args, { network = false, identity = false, capture = false } = {}) {
+function composeArgs(dir, args, { network = false, identity = false } = {}) {
   const base = ["compose", "-f", path.join(ROOT, "deploy/compose.yaml"), "--env-file", path.join(dir, ".env")];
   if (network) base.push("--profile", "network");
   if (identity) base.push("--profile", "identity");
   if (takesCards(dir)) base.push("--profile", "cards");
   if (updatesFromConsole(dir)) base.push("--profile", "updates");
-  return spawnSync("docker", [...base, ...args], {
+  return [...base, ...args];
+}
+
+function compose(dir, args, { network = false, identity = false, capture = false } = {}) {
+  return spawnSync("docker", composeArgs(dir, args, { network, identity }), {
     cwd: dir,
     encoding: "utf8",
     stdio: capture ? "pipe" : "inherit",
@@ -550,11 +562,11 @@ async function setup(given) {
   };
   if (options.network && !haveEngine) updates.ENGINE_URL = BUNDLE_ENGINE;
   // A person setting up a new instance can update it from the console. A script asks for that with `updates on`.
-  const helper = isNew && atTerminal(json) && !options["no-start"] ? helperSettings(dir) : null;
-  if (helper) {
-    Object.assign(updates, helper);
-    process.stdout.write("Updates: an owner can install them from the console. The helper that does it controls Docker on this server. To turn it off: ./livepeer updates off\n");
-  }
+  const turnedOn = isNew && atTerminal(json) && !options["no-start"];
+  // One that has it is told again where everything is, since it may have been moved to another machine.
+  const helper = turnedOn ? helperSettings(dir) : updatesFromConsole(dir) ? (helperSettings(dir) ?? { UPDATES_HELPER: "0" }) : null;
+  if (helper) Object.assign(updates, helper);
+  if (helper && turnedOn) process.stdout.write("Updates: an owner can install them from the console. The helper that does it controls Docker on this server. To turn it off: ./livepeer updates off\n");
   const pins = Object.keys(release());
   // How the sign-in pages look follows the config every time, unlike what the realm is made with.
   const look = identity ? Object.keys(identityLook(config, "")) : [];
@@ -1352,6 +1364,156 @@ async function updatesCommand(options, action) {
   else process.stdout.write(action === "on" ? "On. An owner can now update from the console, under System.\n" : "Off. To update, run: ./livepeer update\n");
 }
 
+/** The instance as its commands to back up, move and restore see it: every part of the bundle, whichever it runs. */
+function wholeBundle(dir) {
+  const every = { network: true, identity: true };
+  return {
+    composeArgs: (args) => composeArgs(dir, args, every),
+    compose: (args, { input, stdin } = {}) => spawnSync("docker", composeArgs(dir, args, every), { cwd: dir, encoding: "utf8", maxBuffer: 2 ** 26, stdio: [stdin ?? (input === undefined ? "ignore" : "pipe"), "pipe", "pipe"], input, env: { ...process.env, INSTANCE_DIR: dir } }),
+  };
+}
+
+/** The least a file's password may have. The file holds the wallet, and whoever has a copy can guess for as long as they like. */
+const PASSWORD_LENGTH = 12;
+
+/** The password of a backup: from stdin for a script, else asked for, twice when it is a new one. Never on the command line, where other programs can read it. */
+async function filePassword(options, { again }) {
+  const { json } = options;
+  if (options["password-stdin"]) {
+    const password = readFileSync(0, "utf8").replace(/\r?\n$/, "");
+    if (again && password.length < PASSWORD_LENGTH) fail(EXIT.usage, `the password needs ${PASSWORD_LENGTH} characters or more`, json);
+    return password;
+  }
+  if (!atTerminal(json)) fail(EXIT.usage, "this asks for a password, so it needs a person at a terminal, or --password-stdin", json);
+  const lines = terminal();
+  try {
+    if (!again) return await lines.secret("The file's password: ");
+    process.stdout.write(`Choose a password for the file, of ${PASSWORD_LENGTH} characters or more. Nobody can open the file without it, and it can't be recovered, so save it now.\n`);
+    for (;;) {
+      const password = await lines.secret("Password: ");
+      if (password.length < PASSWORD_LENGTH) process.stdout.write(`That has fewer than ${PASSWORD_LENGTH} characters.\n`);
+      else if ((await lines.secret("The same again: ")) === password) return password;
+      else process.stdout.write("Those two weren't the same.\n");
+    }
+  } finally {
+    lines.close();
+  }
+}
+
+/** Asks for a yes. Without a terminal it takes --yes. */
+async function agree(options, about, question) {
+  if (options.yes) return;
+  if (!atTerminal(options.json) || options["password-stdin"]) fail(EXIT.usage, `${about} Pass --yes to say so`, options.json);
+  const yes = await ask(about, `${question} (y/N)`, (answer) => (["", "n", "no"].includes(answer) ? false : ["y", "yes"].includes(answer) ? true : undefined));
+  if (!yes) {
+    process.stdout.write("Nothing was changed.\n");
+    process.exit(EXIT.ok);
+  }
+}
+
+const sizeOf = (bytes) => (bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} KB` : bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
+
+/** Writes everything the instance keeps to one locked file. `kind` is "move" when this copy is to stay off afterwards. */
+async function packInstance(options, kind) {
+  const { json } = options;
+  const dir = path.resolve(options.dir ?? ROOT);
+  if (![".env", "instance.config.json"].every((name) => existsSync(path.join(dir, name)))) fail(EXIT.usage, "there is no instance here yet. Run: livepeer setup", json);
+  const file = path.resolve(options.out ?? path.join(dir, `livepeer-${new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-")}.livepeer`));
+  if (existsSync(file)) fail(EXIT.usage, `${file} is already there. Choose another name with --out`, json);
+  needDocker(json);
+  if (kind === "move") await agree(options, "This copy stops now and stays off, and nobody can use it until the file is opened on the new machine. A video being made is lost, so finish those first.", "Pack it up and turn it off?");
+  const password = await filePassword(options, { again: true });
+  const say = (message) => json || process.stdout.write(`${message}\n`);
+  const { APP_COMMIT, ENGINE_REF } = release();
+  let packed;
+  try {
+    packed = await pack({ kind, dir, networkDir: networkFolder(), file, password, ...wholeBundle(dir), version: { commit: APP_COMMIT, engine: ENGINE_REF }, say });
+  } catch (error) {
+    fail(EXIT.problems, error.message, json);
+  }
+  const env = parseEnv(readFileSync(path.join(dir, ".env"), "utf8"));
+  // These are where the instance can still reach them from anywhere, so they aren't in the file.
+  const elsewhere = [env.DATABASE_URL && "database", env.S3_ENDPOINT && "file storage"].filter(Boolean);
+  if (json) return void process.stdout.write(`${JSON.stringify({ ok: true, file, bytes: packed.bytes, wallet: packed.manifest.wallet, moved: kind === "move", not_included: elsewhere })}\n`);
+  say(`\nEverything is in one locked file (${sizeOf(packed.bytes)}):\n  ${file}`);
+  if (packed.manifest.wallet) say("Your wallet is in it. Whoever has the file and its password can take what the wallet holds.");
+  if (elsewhere.length > 0) say(`Your own ${elsewhere.join(" and ")} isn't in it, and stays where it is.`);
+  if (kind === "move") say("\nThis copy is off. On the new machine, follow docs/getting-started.md, \"Move it to a server\".\nThe old data is still here until you delete it.");
+}
+
+const backup = (options) => packInstance(options, "backup");
+
+async function move(options) {
+  if (!options.undo) return packInstance(options, "move");
+  const marker = path.join(path.resolve(options.dir ?? ROOT), MOVED);
+  if (!existsSync(marker)) fail(EXIT.usage, "this copy wasn't moved, so there is nothing to undo", options.json);
+  await agree(options, "Two copies must never run at once: they would pay from the same wallet and lose track of what is spent.", "Is the new copy off for good?");
+  rmSync(marker);
+  if (options.json) process.stdout.write(`${JSON.stringify({ ok: true })}\n`);
+  else process.stdout.write("This copy can start again. Run: ./livepeer setup\n");
+}
+
+/** Opens a file that `backup` or `move` made, on a machine with nothing set up, and starts the instance. */
+async function restore(options, source) {
+  const { json } = options;
+  const dir = path.resolve(options.dir ?? ROOT);
+  const networkDir = networkFolder();
+  if (!source || !existsSync(source)) fail(EXIT.usage, source ? `${source} isn't there` : "say which file: livepeer restore <file>", json);
+  if (options.domain !== undefined && !DOMAIN.test(options.domain)) fail(EXIT.usage, `--domain is a name such as video.example.com, with no https:// (got "${options.domain}")`, json);
+  const here = alreadyHere({ dir, networkDir });
+  if (here) fail(EXIT.usage, `an instance is already set up here (${here}), and restoring never writes over one. Use a fresh copy of the code on a machine that has none`, json);
+  needDocker(json);
+  const file = path.resolve(source);
+  const password = await filePassword(options, { again: false });
+  const say = (message) => json || process.stdout.write(`${message}\n`);
+  mkdirSync(dir, { recursive: true });
+
+  say("Checking the file...");
+  let unlocked;
+  try {
+    unlocked = await unlock({ file, password, dir });
+  } catch (error) {
+    fail(EXIT.problems, error.message, json);
+  }
+  // What was unlocked is on disk in the clear until it is in its place, so it goes however this ends.
+  process.on("exit", unlocked.discard);
+  let restored;
+  // Ctrl-C reaches what is running too, which then fails, and what was written is taken away again.
+  const interrupted = () => {};
+  process.on("SIGINT", interrupted);
+  try {
+    const { manifest } = unlocked;
+    const { APP_COMMIT, ENGINE_REF } = release();
+    // Its databases may have what an older version doesn't know.
+    if (manifest.commit && APP_COMMIT && spawnSync("git", ["merge-base", "--is-ancestor", manifest.commit, "HEAD"], { cwd: ROOT, stdio: "ignore" }).status !== 0) {
+      throw new Error(`the file was made by a version this copy of the code doesn't have (${manifest.commit.slice(0, 7)}). Run git pull, or check that version out, then this again`);
+    }
+    if (manifest.kind !== "move" && manifest.wallet) {
+      await agree(options, "This is a backup, so the instance it came from may still be running. Two copies must never run at once: they would pay from the same wallet and lose track of what is spent.", "Is the other copy off for good?");
+    }
+    if (manifest.engine !== ENGINE_REF) say("The engine here is another version than the one the file came from. If it doesn't start, see AGENTS.md, \"Upgrade\".");
+    restored = await unpack({ unlocked, file, password, dir, networkDir, domain: options.domain, compose: wholeBundle(dir).compose, parseEnv, setEnv: (text, values) => mergeEnv(text, values, { overwrite: Object.keys(values) }).text, say });
+  } catch (error) {
+    fail(EXIT.problems, `${error.message}. Nothing was left behind`, json);
+  }
+  process.off("SIGINT", interrupted);
+  unlocked.discard();
+
+  const { env, config } = restored;
+  say("Starting it. The first time, this builds everything and takes a few minutes...");
+  await setup({ ...options, domain: undefined, network: env.ENGINE_URL === BUNDLE_ENGINE });
+  if (json) return;
+  say(`\nIt's back, with everyone's accounts, keys and videos, at ${publicAddress(config, env.APP_PORT)}`);
+  if (!options.domain) return;
+  if (config.auth?.provider === "oidc" && !hasIdentity(env)) say(`Your sign-in provider has to allow the new address: https://${options.domain}/auth/callback`);
+  if (config.auth?.provider !== "oidc") say("It runs on sample data with the test sign-in, which doesn't answer on a public address. docs/agent-runbook.md, A5, connects a real one.");
+  if (env.DATABASE_URL) say("If the console's Settings page has the old domain, change it there too.");
+  say("Passkeys belong to one address, so people sign in with their password and add a new one. Apps and agents need the new address. Their keys still work.");
+}
+
+/** Commands that would start a copy that was moved. */
+const STARTS = ["setup", "upgrade", "update", "updates", "clearinghouse", "cards", "connect-engine", "backup", "move", "restore"];
+
 let parsed;
 try {
   parsed = parseArgs({
@@ -1376,6 +1538,10 @@ try {
       "mock-only": { type: "boolean", default: false },
       network: { type: "boolean", default: false },
       identity: { type: "boolean", default: false },
+      out: { type: "string" },
+      "password-stdin": { type: "boolean", default: false },
+      undo: { type: "boolean", default: false },
+      yes: { type: "boolean", default: false },
       "no-start": { type: "boolean", default: false },
       to: { type: "string" },
       now: { type: "boolean", default: false },
@@ -1389,10 +1555,13 @@ try {
 }
 
 const [command, action] = parsed.positionals;
-const commands = { setup, doctor, upgrade, update: updateCommand, updates: updatesCommand, clearinghouse: clearinghouseCommand, cards: cardsCommand, "invite-operator": inviteOperator, "connect-engine": connectEngine, "grant-names": grantNamesCommand };
+const commands = { setup, doctor, upgrade, update: updateCommand, updates: updatesCommand, clearinghouse: clearinghouseCommand, cards: cardsCommand, "invite-operator": inviteOperator, "connect-engine": connectEngine, "grant-names": grantNamesCommand, backup, move, restore };
 if (parsed.values.help || !command) {
   process.stdout.write(`${USAGE}\n`);
   process.exit(command || parsed.values.help ? EXIT.ok : EXIT.usage);
 }
 if (!(command in commands)) fail(EXIT.usage, `unknown command "${command}". Run: livepeer --help`, parsed.values.json);
+if (STARTS.includes(command) && !(command === "move" && parsed.values.undo) && existsSync(path.join(path.resolve(parsed.values.dir ?? ROOT), MOVED))) {
+  fail(EXIT.usage, "this instance was moved to another machine, so this copy stays off. If the new one is off for good and you want this one back, run: livepeer move --undo", parsed.values.json);
+}
 await commands[command](parsed.values, action);

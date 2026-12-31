@@ -6,10 +6,11 @@ import { listOfferingsLive } from "../live/engine";
 import { ApiKeyRefused, CONSOLE_CHAT_ACCOUNT, type ApiKeys, type PersonApiKey, type SharedApiKey } from "../api-keys";
 import { createBuilderAccess, type BuilderKeyStore } from "../builder-access";
 import { createSharedKeys, type SharedKeys } from "../shared-keys";
+import type { CustomerCosts, CustomerJobStore } from "../customer-jobs";
 import type { NewPersonInvitationInput, PersonInvitations } from "../person-invitations";
 import { listPeopleStoredKeys, revokePersonStoredKey } from "../mock/account";
 import type { KeyNotices, KeyNoticesState, NoticeResult } from "../key-notices";
-import { mockKeyNotices, mockSharedKeys } from "../mock/shared-keys";
+import { mockCustomerJobs, mockKeyNotices, mockSharedKeys } from "../mock/shared-keys";
 import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
 import type { Sourced } from "../index";
@@ -23,6 +24,7 @@ import { ranMs, wasCancelled } from "./jobs";
 import { read, write, type OperatorEngine } from "./live";
 import { mockServerLogs, troublesIn, type Trouble } from "./server-logs";
 import {
+  ALL_SAMPLE_JOBS,
   mockActors,
   mockCancelJob,
   mockJobDetail,
@@ -109,6 +111,8 @@ export const OPERATOR_DATA_SOURCES = {
   getCostSummary: "live",
   getSales: "live",
   getAccountCosts: "live",
+  getCustomerCosts: "live",
+  listJobCustomers: "live",
   listRunners: "live",
   issueAccessKey: "live",
   revokeAccessKey: "live",
@@ -159,7 +163,8 @@ export interface OperatorClient {
   readonly provider: PaymentProvider;
   getEngineHealth(): Promise<Sourced<EngineHealth>>;
   listOfferings(): Promise<Sourced<Offering[]>>;
-  listJobs(limit?: number): Promise<Sourced<EngineJob[]>>;
+  /** Newest first. With `before`, those asked for before that moment, which `jobPages` uses to read all of them. */
+  listJobs(limit?: number, before?: string): Promise<Sourced<EngineJob[]>>;
   /** What a job cost, and what the instance's record says became of it. Never what it was asked for or made. */
   getJobDetail(id: string): Promise<Sourced<OperatorJobDetail>>;
   /**
@@ -240,6 +245,10 @@ export interface OperatorClient {
    * by account, so each is a read of its own (R4). Null for one that couldn't be read.
    */
   getAccountCosts(ids: ReadonlyArray<string>, days: number): Promise<Sourced<Record<string, CostSummary | null>>>;
+  /** What each customer cost that an app named over a shared key, across every key. Kept by the instance, since the engine can't say (R10). */
+  getCustomerCosts(between: { from: Date; until: Date }): Promise<Sourced<CustomerCosts>>;
+  /** The app's own id for who each of these jobs was for, by job. One that named nobody is left out. */
+  listJobCustomers(jobIds: ReadonlyArray<string>): Promise<Sourced<Record<string, string>>>;
   listRunners(app: string): Promise<Sourced<Runner[]>>;
   /** Today, and a series of that many days ending today, where whoever is asking is. Each day is one read of the engine's costs. */
   getOverview(days?: number): Promise<Sourced<OverviewStats>>;
@@ -323,6 +332,8 @@ export interface OperatorClientOptions {
   updates?: UpdateDesk | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared"> | undefined;
+  /** Where the instance keeps who shared keys' jobs were for. */
+  customerJobs?: Pick<CustomerJobStore, "costs" | "customersOf"> | undefined;
   /** Where the instance keeps the addresses shared keys' apps are told at. */
   keyNotices?: KeyNotices | undefined;
   /** Where the instance keeps the engine keys it gives out. A shared key has one, as a person does. */
@@ -398,6 +409,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
   /** The instance's own keys. Null in mock-only mode, whatever it was given. */
   const peopleKeys = isMockOnly(options.env ?? process.env) ? null : (options.apiKeys ?? null);
+  const customerJobs = isMockOnly(options.env ?? process.env) ? mockCustomerJobs() : options.customerJobs;
   const { budgets } = provider;
   /** The grant a budget can come out of: the first with room for it. */
   const grantWith = async (amount: Money): Promise<string | null> => (await budgets.listGrants()).find((grant) => Number(grant.funded.amount) - Number(grant.allocated.amount) >= Number(amount.amount))?.id ?? null;
@@ -474,7 +486,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     const usd = (cls: keyof CostSummary["by_class"]) => Number(all.by_class[cls]?.fee_usd ?? 0);
     return { revenue_usd: Number(sold.by_class.delivered?.fee_usd ?? 0) * pricing.default, wholesale_usd: usd("delivered") + usd("failed_after_payment") + usd("uncertain") };
   };
-  const jobs = (limit: number) => fromEngine((e) => read.jobs(e, limit), () => mockJobs(limit));
+  const jobs = (limit: number, before?: string) => fromEngine((e) => read.jobs(e, limit, before), () => (before ? mockJobs(ALL_SAMPLE_JOBS).filter((job) => Date.parse(job.created_at) < Date.parse(before)).slice(0, limit) : mockJobs(limit)));
 
   /** What a job took. One that can't be read is said to be unknown, and never holds up the rest. */
   const costOf = (e: OperatorEngine, id: string): Promise<EngineJobCost | null> => read.jobCost(e, id).catch(() => null);
@@ -553,7 +565,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       await latency();
       return mock(MOCK_OFFERINGS);
     },
-    listJobs: (limit = 50) => jobs(limit),
+    listJobs: (limit = 50, before) => jobs(limit, before),
     getJobDetail: (id) =>
       fromEngine(
         async (e) => {
@@ -735,6 +747,12 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
         },
         () => Object.fromEntries(asked.map((id) => [id, mockCostSummary(...window, id)])),
       );
+    },
+    async getCustomerCosts(between) {
+      return { data: (await customerJobs?.costs(between)) ?? { customers: [], since: null }, source: sharedKeysFrom };
+    },
+    async listJobCustomers(jobIds) {
+      return { data: (await customerJobs?.customersOf(jobIds)) ?? {}, source: sharedKeysFrom };
     },
     listRunners: (app) => fromEngine((e) => read.runners(e, app), () => mockRunners(app)),
 

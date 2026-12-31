@@ -43,9 +43,10 @@ Found during research (2026-11-17). Detail and evidence are in `docs/research/en
 ### Filter and page `GET /v1/jobs`
 
 The console on phones lists jobs by state (failed, running) and pages back through them. `GET /v1/jobs` takes
-only `limit`, so the instance asks for the newest 500 and filters and cuts pages itself
-(`operator_list_jobs`). That is fine for a small instance and wrong for a busy one: a failed job older than
-the newest 500 can't be found. Proposed: `state=` and `before=<created_at>` (or a cursor) on `GET /v1/jobs`.
+`limit` and `before` (a time) and no filter, so the instance asks for 500 at a time and filters them itself
+(`operator_list_jobs`, and the console's spreadsheet, which reads every page). That is fine for a small instance and slow
+for a busy one: the last failed job can be many pages back. Proposed: `state=`, `app=` and `actor_id=` on `GET /v1/jobs`, and a
+cursor, since two jobs in the same microsecond can be split across pages and one lost.
 
 ## Additional questions
 

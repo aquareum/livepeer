@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Drives a running mock-only instance in a real browser: runs the main flows, then opens screens in both themes
 // and at desktop and phone width, saves a picture of each, and reports what broke. Usage is in ../SKILL.md.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -878,6 +878,30 @@ const FLOWS = [
       await page.getByText("Jobs stopped").first().waitFor();
       await again.click();
       await manage.waitFor();
+    },
+  },
+  {
+    name: "an operator downloads the jobs they narrowed the list to, then what the team spent",
+    role: "operator",
+    async run(page, problems) {
+      const file = async (press) => {
+        const [saved] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), press.click()]);
+        return { name: saved.suggestedFilename(), lines: readFileSync(await saved.path(), "utf8").trimEnd().split("\r\n") };
+      };
+      await page.goto(`${base}/console/jobs?status=failed`);
+      await settle(page);
+      const jobs = await file(page.getByRole("button", { name: "Download these jobs as a spreadsheet" }));
+      if (!/^jobs-[\d-]+\.csv$/.test(jobs.name) || jobs.lines.length < 2) throw new Error(`${jobs.name} has ${jobs.lines.length} lines`);
+      if (jobs.lines.slice(1).some((line) => line.includes(",Succeeded,"))) throw new Error("the file has jobs the list leaves out");
+      await page.goto(`${base}/console/costs?by=team&range=month`);
+      await settle(page);
+      const costs = await file(page.getByRole("button", { name: "Download costs by team as a spreadsheet" }));
+      if (!costs.name.startsWith("costs-by-team-") || costs.lines.length < 2) throw new Error(`${costs.name} has ${costs.lines.length} lines`);
+      await page.route("**/console/costs/download*", (route) => route.abort());
+      await page.getByRole("button", { name: /^Download/ }).click();
+      await page.getByText("nothing was saved").waitFor();
+      // The browser logs the read this flow cuts off.
+      problems.splice(0, problems.length, ...problems.filter((problem) => !problem.includes("ERR_FAILED")));
     },
   },
   {

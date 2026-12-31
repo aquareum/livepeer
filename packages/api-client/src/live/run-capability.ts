@@ -12,10 +12,10 @@ const ANSWER_MAX_BYTES = 256 * 1024;
  * Runs one discovered capability with a request body of the caller's own, through `POST /v1/jobs` with the
  * person's builder key, and answers with what the runner said. Paid. One attempt only, so a request a runner
  * refuses is not tried, and paid for, on another. What it cost is read back from the engine; until the engine
- * has settled it, `credits_final` is false and `credits_charged` is 0.
+ * has settled it, `credits_final` is false and `credits_charged` is 0. `started` is told the job, once there is one.
  */
-export async function runCapabilityLive(config: EngineConfig, app: string, request: Record<string, unknown>, pricing: MarkupRule): Promise<CapabilityRun> {
-  const started = Date.now();
+export async function runCapabilityLive(config: EngineConfig, app: string, request: Record<string, unknown>, pricing: MarkupRule, started?: (jobId: string) => Promise<void>): Promise<CapabilityRun> {
+  const began = Date.now();
   const answer = await runJobRaw(config, {
     app,
     path: "",
@@ -24,10 +24,13 @@ export async function runCapabilityLive(config: EngineConfig, app: string, reque
     timeout_s: RUN_TIMEOUT_S,
     max_attempts: 1,
     operation_ref: `run-${globalThis.crypto.randomUUID()}`,
-  }).catch((cause: unknown) => {
+  }).catch(async (cause: unknown) => {
+    // A runner that was reached and failed may have been paid.
+    if (cause instanceof EngineError && cause.jobId) await started?.(cause.jobId);
     throw refused(app, cause, pricing);
   });
-  const elapsed = Date.now() - started;
+  const elapsed = Date.now() - began;
+  if (answer.job_id) await started?.(answer.job_id);
   const cost = answer.job_id ? await readRunCost(config, answer.job_id, app, pricing).catch(() => UNSETTLED) : UNSETTLED;
   return {
     job_id: answer.job_id || null,

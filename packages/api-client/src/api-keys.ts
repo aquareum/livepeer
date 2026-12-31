@@ -1,4 +1,5 @@
 import { MAX_SPENDING_LIMIT, memorySpendingStore, spendingOver, type LimitChange, type Spending, type SpendingLimits, type SpendingStore } from "./spending";
+import { SHARED_ACCOUNT_PREFIX, isSharedAccount } from "./shared-account";
 import type { ApiKey, CreatedApiKey } from "./types";
 
 /**
@@ -40,12 +41,6 @@ export interface ApiKeyRecord extends SpendingLimits {
   madeBy: string | null;
 }
 
-/**
- * What the account of a shared key is called, where a person's is their id at sign-in. The engine takes any id.
- * Everything that has to tell the two apart asks `isSharedAccount`.
- */
-export const SHARED_ACCOUNT_PREFIX = "shared-key-";
-export const isSharedAccount = (accountId: string): boolean => accountId.startsWith(SHARED_ACCOUNT_PREFIX);
 /** The account the console's chat pays for its answers from. It has a budget as a shared key's does, and no key anyone can hold. */
 export const CONSOLE_CHAT_ACCOUNT = `${SHARED_ACCOUNT_PREFIX}console-chat`;
 export const sharedAccountId = (): string => `${SHARED_ACCOUNT_PREFIX}${crypto.randomUUID().replaceAll("-", "")}`;
