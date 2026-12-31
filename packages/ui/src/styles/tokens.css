@@ -397,16 +397,15 @@ textarea {
   color: var(--badge);
 }
 
-/* A lit tube: letters brighter than the green they give off, and light that is tight round them and thins out into the
-   dark. The outline is lit by it, and stays dimmer. */
-.brand-badge-line {
-  opacity: 0.6;
-  filter: drop-shadow(0 0 2px rgb(from var(--badge) r g b / var(--badge-glow))) drop-shadow(0 0 11px rgb(from var(--badge) r g b / calc(var(--badge-glow) * 0.9)));
+/* A lit sign: letters brighter than the green they give off, light that is tight round them and thins out into the dark,
+   and a plate behind them that only catches it. */
+.brand-badge-plate {
+  opacity: 0.16;
 }
 
 .brand-badge-name {
   fill: var(--badge-lit);
-  filter: drop-shadow(0 0 1px rgb(from var(--badge) r g b / var(--badge-glow))) drop-shadow(0 0 3px rgb(from var(--badge) r g b / var(--badge-glow))) drop-shadow(0 0 10px rgb(from var(--badge) r g b / calc(var(--badge-glow) * 0.8)));
+  filter: drop-shadow(0 0 2px rgb(from var(--badge) r g b / var(--badge-glow))) drop-shadow(0 0 8px rgb(from var(--badge) r g b / var(--badge-glow)));
 }
 
 /* On a light page a glow is a smudge, so it keeps only its colour. */
