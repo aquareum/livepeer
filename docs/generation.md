@@ -820,11 +820,14 @@ sound, as their hosts describe them.
   ([Runware](https://runware.ai/docs/models/alibaba-happywan/guides/editing-video),
   [Atlas Cloud](https://www.atlascloud.ai/models/alibaba/happywan/video-edit)), the stricter where they differ.
 - **Two people are swapped from left to right.** fal's page says each photo replaces one of the main people in that order, and that words
-  can say who becomes whom or what to keep. Create offers both, and only the face, as prompts to try. The prompts haven't been tried on a
-  paid run. The model takes four photos; an agent can send them all.
+  can say who becomes whom or what to keep. Create offers both, and only the face, as prompts to try. The model takes four photos; an
+  agent can send them all.
 - **Left out.** Muse Video 2 takes a video too, but how its length setting relates to the video isn't known. In fal's format
   (`docs/switching-from-fal.md`) neither model is offered, since a file given by address isn't in the library to be measured.
-- **Not proven yet.** No paid run of either has been made, so it isn't known that a runner counts seconds as we do.
+- **Proven on the live instance, 31 December 2026,** on one 5.0-second video, each charged as quoted: a restyle on HappyWan at
+  480p ($0.55, about two and a half minutes), and on Recast at 768p one person and only the face, with Create's own prompts
+  ($1.50 each, about a minute and a half). Only the face kept the clothes, and the hair nearly so. Recast's result was the
+  video's exact length and HappyWan's was 0.13 seconds shorter. Two people at once hasn't been tried on a paid run.
 - **Next.** Trimming a video that is too long, in Create.
 
 ## Sources
