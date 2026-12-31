@@ -50,7 +50,7 @@ import { MOCK_OFFERINGS } from "./mock/offerings";
 import { MOCK_SHOWCASE, MOCK_STARTERS } from "./mock/showcase";
 import { deskFromWords } from "./mock/desk";
 import { memoryConversations, step, type AgentOptions, type AgentThought, type ConversationScope, type ConversationStore, type JobApps, type ScriptedStep, type Think } from "./mock/conversations";
-import { clipRulesFor, isSessionApp, sessionAppsServing } from "@livepeer/config/session-apps";
+import { clipRulesFor, isSessionApp, sessionAppsServing, takenBy } from "@livepeer/config/session-apps";
 import type { Owner } from "./mock/shared";
 import { cancelStoredGeneration, createStoredGeneration, generationOwner, generationSeconds, latency, listStoredGenerations, madeJobs, noteCapabilityRun, quoteCredits, readStoredGeneration, sizedAs } from "./mock/store";
 import { createLiveGenerations } from "./generation/live";
@@ -562,10 +562,13 @@ export function processConversations(): ConversationStore {
   return shared("conversations.store", memoryConversations);
 }
 
-/** The apps that can make a picture and a video when they are asked for in words, the one to try first in front. */
-const JOB_CANDIDATES = { image: [...sessionAppsServing("text-to-image"), "text-to-image"], video: sessionAppsServing("text-to-video") } satisfies Record<keyof JobApps, string[]>;
+/**
+ * The apps that can make a picture and a video when they are asked for in words, and a video from one picture, the
+ * one to try first in front.
+ */
+const JOB_CANDIDATES = { image: [...sessionAppsServing("text-to-image"), "text-to-image"], video: sessionAppsServing("text-to-video"), animate: sessionAppsServing("image-to-video").filter((app) => !takenBy(app)?.includes("last_frame")) } satisfies Record<keyof JobApps, string[]>;
 
-const jobApps = (image: string | undefined, video: string | undefined): JobApps => ({ ...(image ? { image } : {}), ...(video ? { video } : {}) });
+const jobApps = (image: string | undefined, video: string | undefined, animate?: string): JobApps => ({ ...(image ? { image } : {}), ...(video ? { video } : {}), ...(animate ? { animate } : {}) });
 
 /** How long a conversation is kept after its last message where `keepConversations` is off. */
 export const CONVERSATION_IDLE_MS = 60 * 60_000;
@@ -766,8 +769,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (problem || !clip) throw new InputRefused("input_unsuitable", problem ?? "That video can’t be used.");
     return clip.seconds;
   };
-  /** The uploads a message attaches, which the mock agent can't look up for itself. */
-  const attachedUploads = async (input: SendMessageInput): Promise<MediaItem[]> => (input.attachment_ids?.length ? (await uploads()).filter((item) => input.attachment_ids?.includes(item.id)) : []);
+  /** The uploads a message attaches, or the history sent with it did, which the agent can't look up for itself. */
+  const attachedUploads = async (input: SendMessageInput): Promise<MediaItem[]> => {
+    const wanted = new Set([...(input.attachment_ids ?? []), ...(input.history ?? []).flatMap((entry) => entry.attachment_ids ?? [])]);
+    return wanted.size > 0 ? (await uploads()).filter((item) => wanted.has(item.id)) : [];
+  };
   /**
    * Whether this instance runs on the network. Sample results are for a mock-only instance: on the network,
    * what is still mocked and has no runner is refused and not answered with a sample (docs/generation.md, G3).
@@ -861,8 +867,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       for (const app of apps) if (offers(app) && (await onNetwork(app)) && (await options.describeProfile?.(app))) return app;
       return undefined;
     };
-    const [image, video] = await Promise.all([first(JOB_CANDIDATES.image), first(JOB_CANDIDATES.video)]);
-    return jobApps(image, video);
+    const [image, video, animate] = await Promise.all([first(JOB_CANDIDATES.image), first(JOB_CANDIDATES.video), first(JOB_CANDIDATES.animate)]);
+    return jobApps(image, video, animate);
   };
   /** The model's answer to these messages, asked for with this key. */
   const answerFrom = async (asking: EngineConfig, offerings: Offering[], messages: ChatRequest["messages"], max_tokens: number, ref: string, picked?: string): Promise<{ answer: string; app: string }> => {
@@ -970,7 +976,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     // With no key to ask with on the network, nothing is made and nothing is made up: the turn says why.
     if (!asking && onTheNetwork) return { can: { image: false, video: false, film: false, animate: false, watch: false }, think: async () => mustBeAble("chat") };
     if (!asking) return { can: { image: offers("text-to-image"), video: offers("text-to-video"), film: offers("text-to-video"), animate: offers("image-to-video"), watch: true } };
-    const canMake = (apps: JobApps): RouteOptions => ({ image: !!apps.image, video: !!apps.video, film: false, animate: false, watch: false });
+    const canMake = (apps: JobApps): RouteOptions => ({ image: !!apps.image, video: !!apps.video, film: false, animate: !!apps.animate, watch: false });
     // What was attached or cast decides the turn before the model is asked, so the network is read first.
     // Otherwise it is read with the decision, and a slow engine doesn't hold up the message.
     const given = (input.attachment_ids?.length ?? 0) > 0 || !!input.character_slug || /https?:\/\/\S+/.test(input.text);
@@ -983,12 +989,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       ...(live ? { make: async (request: GenerationRequest) => {
         // What was planned in a conversation may have been planned by someone who could use more than this key.
         mustOffer(request.app);
-        return live.create(request, []);
+        return live.create(request, request.first_frame ? resolveInputs(request, await uploads()) : []);
+      }, madePicture: async (id: string) => {
+        const made = await live.get(id);
+        if (made?.state === "succeeded") return (await uploads()).find((item) => item.id === made.media_id) ?? null;
+        return made && made.state !== "failed" ? "making" : null;
       }, quote: async (request: GenerationRequest) => {
         mustOffer(request.app);
         return live.quote(request);
       }, confirm: await asksBeforeSpending() } : {}),
-      think: async (history) => {
+      think: async (history, _say, picture) => {
         const apps = chosen ?? (await appsOnOffer());
         const can = canMake(apps);
         // The model the person picked, or on Auto the first with a runner free.
@@ -999,7 +1009,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           throw new NotAvailable(input.agent_model, "That model isn't available right now, so nothing was made or charged. Pick another, or Auto.");
         }
         // What the device remembers goes to the model with this message and nowhere else.
-        const { app, answer } = await answerFrom(asking, offerings, routingMessages(history, can, memoriesFrom(input.memories)), ROUTE_MAX_TOKENS, "agent", input.agent_model);
+        const { app, answer } = await answerFrom(asking, offerings, routingMessages(history, can, memoriesFrom(input.memories), picture), ROUTE_MAX_TOKENS, "agent", input.agent_model);
         const route = parseRoute(answer);
         if (!route) throw new Error("The model answered with nothing.");
         return { route, app, can, apps };

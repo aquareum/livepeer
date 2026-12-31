@@ -8,7 +8,9 @@ export type AgentRoute =
   /** Something is wanted but not enough is known to start, so a question goes back and nothing is spent. */
   | { action: "ask"; text: string }
   /** A still picture, one moving shot, or a piece made of several shots, from the prompt given. */
-  | { action: "image" | "video" | "film"; prompt: string };
+  | { action: "image" | "video" | "film"; prompt: string }
+  /** One moving shot that opens on a picture already in the conversation. The prompt says what moves. */
+  | { action: "animate"; prompt: string };
 
 export type AgentAction = AgentRoute["action"];
 
@@ -46,21 +48,35 @@ const DESCRIPTIONS: Record<AgentAction, string> = {
   ask: "ask: they want something made but haven't said what it should show, or it isn't clear whether they want a picture or a video. Under it, write one short question.",
   image: "image: they want a still picture and have said what it shows. Under it, write the prompt for the picture: the subject as they described it, with light, lens and composition added.",
   video: "video: they want one moving shot and have said what it shows. Under it, write the prompt for the shot: the subject as they described it, with movement, lens and light added.",
+  animate: "animate: they want the picture in this conversation to move, or a video of who or what is in it. The video opens on that picture. Under it, write what moves and how the camera moves, in their words. Don't describe how the picture looks, because you can't see it.",
   film: "film: they want a piece made of several shots, such as a trailer, an advert or a short story. Under it, write a one-paragraph brief.",
 };
 
-function actionsFor(can: RouteOptions): AgentAction[] {
-  return ["reply", "ask", ...(can.image ? (["image"] as const) : []), ...(can.video ? (["video"] as const) : []), ...(can.video && can.film ? (["film"] as const) : [])];
+function actionsFor(can: RouteOptions, picture: boolean): AgentAction[] {
+  return ["reply", "ask", ...(can.image ? (["image"] as const) : []), ...(can.video ? (["video"] as const) : []), ...(can.animate && picture ? (["animate"] as const) : []), ...(can.video && can.film ? (["film"] as const) : [])];
 }
 
-function instructions(can: RouteOptions): string {
-  const actions = actionsFor(can);
+/** What the model has to know of pictures, which it is never shown. */
+function aboutPictures(can: RouteOptions, picture: boolean): string[] {
+  if (picture) {
+    return [
+      can.animate
+        ? "There is a picture in this conversation. You can't see it, but a video can start from it, so never say that you can't animate it. When they want a video of what it shows, choose animate, not video."
+        : "There is a picture in this conversation. You can't see it, and a video can't start from a picture here right now. Say so if that is what they want.",
+    ];
+  }
+  return can.animate ? ["A video can start from a picture. When they want one of theirs animated, such as a logo or a photo, choose ask, and ask them to attach it with the plus button."] : [];
+}
+
+function instructions(can: RouteOptions, picture: boolean): string {
+  const actions = actionsFor(can, picture);
   const motion = can.film ? "video or film" : "video";
   const cost = can.image && can.video ? ` A video costs far more than a picture, so choose ${motion} only when the person asked for motion. When they describe a scene without saying which they want, choose ask.` : "";
   return [
     "You are the assistant inside a product where people generate, edit and understand video and pictures. Read the conversation and decide what the latest message needs.",
     `Answer with one word on the first line (${actions.join(", ")}), then your text on the lines under it. Write nothing before that word.`,
     ...actions.map((action) => DESCRIPTIONS[action]),
+    ...aboutPictures(can, picture),
     `Never make anything the person didn't ask for.${cost} Write in plain sentences, with no markdown.`,
   ].join("\n\n");
 }
@@ -81,12 +97,15 @@ function remembered(memories: ReadonlyArray<string>): string {
   ].join("\n");
 }
 
-/** The messages sent to the model: the instructions, what is remembered about the person, then the end of the conversation. */
-export function routingMessages(history: ReadonlyArray<RouterTurn>, can: RouteOptions, memories: ReadonlyArray<string> = []): ChatMessage[] {
+/**
+ * The messages sent to the model: the instructions, what is remembered about the person, then the end of the
+ * conversation. `picture` is whether there is a picture in it that a shot could start from.
+ */
+export function routingMessages(history: ReadonlyArray<RouterTurn>, can: RouteOptions, memories: ReadonlyArray<string> = [], picture = false): ChatMessage[] {
   const recent = history.slice(-HISTORY_TURNS);
   // A chat template expects the conversation to open with the person, not the assistant.
   const from = recent.findIndex((turn) => turn.role === "user");
-  const system = memories.length > 0 ? `${instructions(can)}\n\n${remembered(memories)}` : instructions(can);
+  const system = memories.length > 0 ? `${instructions(can, picture)}\n\n${remembered(memories)}` : instructions(can, picture);
   return [{ role: "system", content: system }, ...recent.slice(Math.max(0, from)).map((turn) => ({ role: turn.role, content: clip(turn.content) }))];
 }
 
@@ -95,7 +114,7 @@ export function routeAsText(route: AgentRoute): string {
   return `${route.action}\n${route.action === "reply" || route.action === "ask" ? route.text : route.prompt}`;
 }
 
-const FIRST_LINE = /^\W*(?:action\W+)?(reply|ask|image|video|film)\b\W*/i;
+const FIRST_LINE = /^\W*(?:action\W+)?(reply|ask|image|video|animate|film)\b\W*/i;
 
 /**
  * Reads the model's answer. A model that ignores the form and simply answers has still written something to

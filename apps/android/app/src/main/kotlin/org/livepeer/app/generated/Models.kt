@@ -442,12 +442,59 @@ data class UserMessage(
     @SerialName("id") val id: String,
     @SerialName("role") val role: String,
     @SerialName("text") val text: String,
+    /** What was attached. Absent when nothing was, and in messages kept before it was. */
+    @SerialName("attachments") val attachments: List<AttachedMedia>? = null,
     /** The character the message asked to put on screen, if any. */
     @SerialName("cast") val cast: CharacterCast? = null,
     /** The language model the user picked to run the agent; `null` was Auto. */
     @SerialName("agent_model") val agentModel: String? = null,
     @SerialName("created_at") val createdAt: String,
 )
+
+@Serializable(with = AttachedMediaAspect.Serializer::class)
+enum class AttachedMediaAspect(val value: String) {
+    V16x9("16:9"),
+    V9x16("9:16"),
+    V1x1("1:1"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<AttachedMediaAspect> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("AttachedMediaAspect", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): AttachedMediaAspect = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: AttachedMediaAspect) = encoder.encodeString(value.value)
+    }
+}
+
+/** A picture or a video that went with a message, as the conversation shows it. */
+@Serializable
+data class AttachedMedia(
+    /** Its library id. */
+    @SerialName("id") val id: String,
+    @SerialName("kind") val kind: MediaKind,
+    @SerialName("title") val title: String,
+    @SerialName("aspect") val aspect: AttachedMediaAspect,
+    @SerialName("image") val image: String? = null,
+    @SerialName("video") val video: String? = null,
+    @SerialName("artwork") val artwork: MockArtwork,
+)
+
+@Serializable(with = MediaKind.Serializer::class)
+enum class MediaKind(val value: String) {
+    Video("video"),
+    Image("image"),
+    Audio("audio"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<MediaKind> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("MediaKind", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): MediaKind = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: MediaKind) = encoder.encodeString(value.value)
+    }
+}
 
 /** Who a request puts on screen: just enough of a character to show and to start a shot from. */
 @Serializable
@@ -1141,22 +1188,6 @@ data class GenerationRequest(
     /** From a shared key only: the app's own id for whichever of its customers this is for. */
     @SerialName("customer") val customer: String? = null,
 )
-
-@Serializable(with = MediaKind.Serializer::class)
-enum class MediaKind(val value: String) {
-    Video("video"),
-    Image("image"),
-    Audio("audio"),
-
-    /** A value this build doesn't know, from a newer instance. */
-    Unknown("");
-
-    object Serializer : KSerializer<MediaKind> {
-        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("MediaKind", PrimitiveKind.STRING)
-        override fun deserialize(decoder: Decoder): MediaKind = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
-        override fun serialize(encoder: Encoder, value: MediaKind) = encoder.encodeString(value.value)
-    }
-}
 
 @Serializable(with = VideoResolution.Serializer::class)
 enum class VideoResolution(val value: String) {

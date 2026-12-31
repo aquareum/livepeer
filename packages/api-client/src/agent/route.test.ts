@@ -60,6 +60,14 @@ describe("what the model is sent", () => {
     expect(routingMessages([], everything)[0]?.content).toContain("(reply, ask, image, video, film)");
   });
 
+  it("offers to animate only when there is a picture, and otherwise says how to add one", () => {
+    const system = (can: typeof everything, picture: boolean) => routingMessages([{ role: "user", content: "Make it dance" }], can, [], picture)[0]?.content ?? "";
+    expect(system(everything, true)).toContain("(reply, ask, image, video, animate, film)");
+    expect(system(everything, false)).toContain("attach it with the plus button");
+    expect(system({ ...everything, animate: false }, true)).toContain("a video can't start from a picture here right now");
+    expect(parseRoute("animate\nIt dances")).toEqual({ action: "animate", prompt: "It dances" });
+  });
+
   it("sends the end of the conversation, opening with the person, with long messages cut", () => {
     const history = Array.from({ length: 12 }, (_, index) => ({ role: index % 2 === 0 ? ("user" as const) : ("assistant" as const), content: index === 11 ? "x".repeat(2000) : `message ${index}` }));
     const sent = routingMessages(history, everything);

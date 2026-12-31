@@ -232,10 +232,24 @@ export interface AgentStep {
   state: AgentStepState;
 }
 
+/** A picture or a video that went with a message, as the conversation shows it. */
+export interface AttachedMedia {
+  /** Its library id. */
+  id: string;
+  kind: MediaKind;
+  title: string;
+  aspect: "16:9" | "9:16" | "1:1";
+  image: string | null;
+  video: string | null;
+  artwork: MockArtwork;
+}
+
 export interface UserMessage {
   id: string;
   role: "user";
   text: string;
+  /** What was attached. Absent when nothing was, and in messages kept before it was. */
+  attachments?: AttachedMedia[];
   /** The character the message asked to put on screen, if any. */
   cast: CharacterCast | null;
   /** The language model the user picked to run the agent; `null` was Auto. */
@@ -399,6 +413,8 @@ export interface HistoryEntry {
   id: string;
   role: "user" | "agent";
   text: string;
+  /** The library ids of what was attached to it. Any that aren't the person's own are left out. */
+  attachment_ids?: string[];
   created_at: string;
 }
 
