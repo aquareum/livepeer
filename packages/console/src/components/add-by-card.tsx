@@ -1,7 +1,7 @@
 "use client";
 
 import type { CardLimits, CardPayment } from "@livepeer/api-client";
-import { Badge, Button, Input, PaymentReturn, PillChoice, Sheet, useOperationRefs } from "@livepeer/ui";
+import { answered, Badge, Button, Input, PaymentReturn, PillChoice, Sheet, useOperationRefs } from "@livepeer/ui";
 import { ArrowUpRight } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
@@ -85,7 +85,7 @@ export function AddByCard({ card: { limits, start, read, returned }, left, open,
     setBusy(true);
     setError(null);
     const what = String(amount);
-    const result = await start(amount, refs.of(what)).catch(() => ({ ok: false as const, error: NO_ANSWER }));
+    const result = await answered(start(amount, refs.of(what))).catch(() => ({ ok: false as const, error: NO_ANSWER }));
     if (result.ok) {
       // Another press after coming back is another payment.
       refs.done(what);

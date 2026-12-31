@@ -1,7 +1,7 @@
 "use client";
 
 import type { DataSource, OperatorWorkspace, OperatorWorkspaceDetail, Plan, UsageEntry } from "@livepeer/api-client";
-import { Button, Chip, Sheet, useOperationRefs } from "@livepeer/ui";
+import { answered, Button, Chip, Sheet, useOperationRefs } from "@livepeer/ui";
 import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
@@ -95,7 +95,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
     setBusy(name);
     setError(null);
     try {
-      await action();
+      await answered(action());
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : "That change didn't apply.");
     } finally {
@@ -109,7 +109,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
     setError(null);
     const what = String(amount);
     // The server didn't answer: the same amount tried again carries the same reference, so it is added once.
-    const result = await topUp(amount, refs.of(what)).catch((): AddMoneyResult => ({ ok: false, error: UNCONFIRMED_ADDITION }));
+    const result = await answered(topUp(amount, refs.of(what))).catch((): AddMoneyResult => ({ ok: false, error: UNCONFIRMED_ADDITION }));
     if (result.ok) refs.done(what);
     else setError(result.error);
     setBusy(null);

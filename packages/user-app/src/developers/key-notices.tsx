@@ -1,7 +1,7 @@
 "use client";
 
 import type { KeyNoticesState, NoticeResult } from "@livepeer/api-client";
-import { Button, Field, Input } from "@livepeer/ui";
+import { answered, Button, Field, Input } from "@livepeer/ui";
 import { useState, type FormEvent } from "react";
 
 import { CodeBlock } from "./code-block";
@@ -44,7 +44,7 @@ export function KeyNotices({ about, change, onChange, onBack }: { about: SharedK
   const during = async (what: "save" | "test" | "stop", work: () => Promise<void>) => {
     setBusy(what);
     setError(null);
-    await work().catch(() => setError(FAILED));
+    await answered(work()).catch(() => setError(FAILED));
     setBusy(null);
   };
   const save = (event: FormEvent) => {

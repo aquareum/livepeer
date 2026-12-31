@@ -1,7 +1,7 @@
 "use client";
 
 import type { ApiKey, CreatedApiKey } from "@livepeer/api-client/types";
-import { Badge, Button, Card, EmptyState, MakesRoom, RollingNumber, Sheet, SortHeading, cn, lift, pressed, sortRows, type Sorting, type SortValue } from "@livepeer/ui";
+import { answered, Badge, Button, Card, EmptyState, MakesRoom, RollingNumber, Sheet, SortHeading, cn, lift, pressed, sortRows, type Sorting, type SortValue } from "@livepeer/ui";
 import { Ban, KeyRound, Pencil, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -219,7 +219,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
     const by = revoking?.own ? revoke : revokeOthers;
     if (!revoking || !by) return;
     setBusy(true);
-    const result = await by(revoking.id).catch(() => null);
+    const result = await answered(by(revoking.id)).catch(() => null);
     setBusy(false);
     if (!result) return setError("The key wasn't revoked. Try again.");
     setKeys((current) => current.map((key) => (key.id === result.id ? { ...key, status: result.status, revoked_by: result.revoked_by } : key)));

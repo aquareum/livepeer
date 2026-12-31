@@ -1,7 +1,7 @@
 "use client";
 
 import { ranMs, type DataSource, type EngineJob, type EngineJobCost, type JobCancellation, type OperatorJobDetail, type UncertainJob } from "@livepeer/api-client";
-import { Button, MultiSelect, Sheet, cn } from "@livepeer/ui";
+import { answered, Button, MultiSelect, Sheet, cn } from "@livepeer/ui";
 import { Bot, ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 
@@ -157,7 +157,7 @@ export function JobsView({ jobs: listed, filter, onFilter, waiting, people, mode
     const whose = `${names[asking.actor_id] ?? asking.actor_id}’s ${label(app).toLowerCase()} job`;
     setSaid(null);
     setCancelling(true);
-    const result = await cancel(id).catch((): CancelJobResult => ({ ok: false, error: "That didn’t reach the engine. Reload to see whether the job is still waiting." }));
+    const result = await answered(cancel(id)).catch((): CancelJobResult => ({ ok: false, error: "That didn’t reach the engine. Reload to see whether the job is still waiting." }));
     setCancelling(false);
     setAsking(null);
     if (!result.ok) return setSaid({ ok: false, message: `${whose} wasn’t cancelled. ${result.error}` });

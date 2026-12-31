@@ -1,7 +1,7 @@
 "use client";
 
 import type { CardLimits, CreditPack, DataSource, MarkupRule, Plan, ProviderFeatures, TopUpRange } from "@livepeer/api-client";
-import { Badge, Button, Field, Input, Sheet, Switch, Textarea } from "@livepeer/ui";
+import { answered, Badge, Button, Field, Input, Sheet, Switch, Textarea } from "@livepeer/ui";
 import { Check, ChevronRight, Minus, Plus } from "lucide-react";
 import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 
@@ -73,7 +73,7 @@ function OtherAmounts({ initial, save }: { initial: TopUpRange; save: PricingVie
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setState({ kind: "saving" });
-    const result = await save({ enabled: value.enabled, min: { amount: Number(value.min).toFixed(2), currency }, max: { amount: Number(value.max).toFixed(2), currency } }).catch(() => ({ ok: false as const, error: "The limits weren't saved." }));
+    const result = await answered(save({ enabled: value.enabled, min: { amount: Number(value.min).toFixed(2), currency }, max: { amount: Number(value.max).toFixed(2), currency } })).catch(() => ({ ok: false as const, error: "The limits weren't saved." }));
     if (result.ok) {
       setSaved(result.range);
       setState({ kind: "idle" });
@@ -120,7 +120,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, by
     setBusy(true);
     setError(null);
     try {
-      const saved = await savePlan(editing.id, editing.value);
+      const saved = await answered(savePlan(editing.id, editing.value));
       setPlans((current) => (editing.id ? current.map((plan) => (plan.id === saved.id ? saved : plan)) : [...current, saved]));
       setEditing(null);
     } catch {

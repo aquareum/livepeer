@@ -1,7 +1,7 @@
 "use client";
 
 import { LEAST_BUY_USD, MOST_BUY_USD, buyerContact, type BuyerChecks, type BuyerContact, type EthQuote } from "@livepeer/api-client";
-import { AppleMark, Button, cn, Field, GoogleMark, Input } from "@livepeer/ui";
+import { answered, AppleMark, Button, cn, Field, GoogleMark, Input } from "@livepeer/ui";
 import { Lock } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 
@@ -130,7 +130,7 @@ export function BuyEth({ buying, usd, bought, sendInstead }: { buying: EthBuying
   const doing = async <T extends object>(ask: () => Answer<T>): Promise<({ ok: true } & T) | null> => {
     setBusy(true);
     setError(null);
-    const answer = await ask().catch(failed);
+    const answer = await answered(ask()).catch(failed);
     setBusy(false);
     if (answer.ok) return answer;
     setError(answer.error);

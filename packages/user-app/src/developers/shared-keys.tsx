@@ -2,7 +2,7 @@
 
 import type { KeyNoticesState } from "@livepeer/api-client";
 import type { ApiKey } from "@livepeer/api-client/types";
-import { Badge, Button, Card, Field, Input, pressed, Sheet, SortHeading, sortRows, useOperationRefs, type Sorting, type SortValue } from "@livepeer/ui";
+import { answered, Badge, Button, Card, Field, Input, pressed, Sheet, SortHeading, sortRows, useOperationRefs, type Sorting, type SortValue } from "@livepeer/ui";
 import { Ban, Pencil, RefreshCw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -89,7 +89,7 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
   const carryOut = async (act: () => Promise<Change>): Promise<boolean> => {
     setBusy(true);
     setError(null);
-    const result = await act().catch((): Change => ({ refused: FAILED }));
+    const result = await answered(act()).catch((): Change => ({ refused: FAILED }));
     setBusy(false);
     if ("refused" in result) {
       setError(result.refused);
@@ -113,7 +113,7 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
     }
     if (!change || usd === null) return { row };
     const addition = `${about.id} ${usd}`;
-    const added = await change.addBudget(about.id, usd, refs.of(addition)).catch((): Change => ({ refused: FAILED }));
+    const added = await answered(change.addBudget(about.id, usd, refs.of(addition))).catch((): Change => ({ refused: FAILED }));
     if (!("refused" in added)) refs.done(addition);
     return added;
   };

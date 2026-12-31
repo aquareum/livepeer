@@ -1,7 +1,7 @@
 "use client";
 
 import type { TeamAlertChoice, TeamAlertKind } from "@livepeer/api-client";
-import { Badge, Button, Field, Input, Sheet, Switch, cn } from "@livepeer/ui";
+import { answered, Badge, Button, Field, Input, Sheet, Switch, cn } from "@livepeer/ui";
 import { ChevronRight, Mail, Plus, Smartphone } from "lucide-react";
 import { useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 
@@ -200,7 +200,7 @@ export function AlertSettingsView({ email, team, phones, Link }: AlertSettingsVi
   const run = async <T extends { ok: true } | { ok: false; error: string }>(what: string, change: () => Promise<T>, take: (result: T) => void): Promise<Said> => {
     setBusy(what);
     setSaid(null);
-    const result = await change().catch(() => null);
+    const result = await answered(change()).catch(() => null);
     if (result) take(result);
     setBusy(null);
     return !result ? { error: true, words: FAILED } : result.ok ? null : { error: true, words: result.error };
