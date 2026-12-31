@@ -10,6 +10,7 @@ import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
 import { operatorApi } from "@/lib/operator/client";
 import { accountRows, costsView, daysOf, modelRows } from "@/lib/operator/cost-rows";
+import { customerJobsHref } from "@/lib/operator/list-href";
 import { adminViewer } from "@/lib/operator/standing";
 import { readerZone } from "@/lib/reader-zone";
 
@@ -20,7 +21,7 @@ const hrefOf = (by: CostsBy, range: MoneyRange) => `${ADMIN_PATHS.costs}?by=${by
 const downloadOf = (by: CostsBy, range: MoneyRange) => `${ADMIN_PATHS.costs}/download?by=${by}&range=${range}`;
 const jobsOf = (id: string) => `${ADMIN_PATHS.jobs}?q=${encodeURIComponent(id)}`;
 /** An account's own page, or the jobs of an app's customer. What it named nobody for has nowhere to go. */
-const customerOf = ({ id, through }: CostRow) => (through ? through.customer && jobsOf(through.customer) : customerAt(id));
+const customerOf = ({ id, through }: CostRow) => (through ? through.customer && customerJobsHref(through.account, through.customer) : customerAt(id));
 /** The most of an app's customers the page lists. */
 const LISTED = 200;
 
