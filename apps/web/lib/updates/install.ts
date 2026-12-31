@@ -101,7 +101,9 @@ export async function askForUpdate(version: string): Promise<UpdateProgress> {
 export async function callOffUpdate(): Promise<UpdateProgress | null> {
   const record = await read();
   if (!record || !EARLY.includes(record.state)) return null;
-  return shown(await save({ ...record, state: "cancelled", making: 0, at: now() }));
+  // The door may just have been shut for it.
+  const { closed_until: _shut, ...open } = record;
+  return shown(await save({ ...open, state: "cancelled", making: 0, at: now() }));
 }
 
 export function isHelper(authorization: string | null): boolean {

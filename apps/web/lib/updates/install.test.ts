@@ -66,6 +66,13 @@ describe("an update an owner asked for", () => {
     expect(await callOffUpdate()).toBeNull();
   });
 
+  it("opens the door again when it is called off in the moment it was shut", async () => {
+    await askForUpdate("0.2.0");
+    const calledOff = async () => void (await callOffUpdate());
+    expect(await hear({ step: "ready", version: "0.2.0" }, none, calledOff)).toEqual({ cancelled: true });
+    expect(await updating()).toBe(false);
+  });
+
   it("says why it went back, and opens the door", async () => {
     await askForUpdate("0.2.0");
     await hear({ step: "ready", version: "0.2.0" }, none, soon);
