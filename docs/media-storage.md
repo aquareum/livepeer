@@ -269,8 +269,6 @@ including through the app in the bundle.
   (`UPLOAD_LIMIT_MB`) and dropped it when this merged: Vercel has a body limit but no disk, so files there go
   straight to storage, and no supported host has both.
 - **Sending files straight to the bundle's Garage** under a media domain (section 9): described, not set up.
-- **A backup recipe for the bundle's storage volume.** `deploy/README.md` says what to back up; a tested
-  command, as the database has, is not written.
 
 **Not verified**
 

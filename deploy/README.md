@@ -50,7 +50,7 @@ Names and emails are never stored in the clear: where one has to be kept it is e
 `SESSION_SECRET`. Keep that secret with your backups, or a restored database shows people by their ids only
 and every phone signs in again.
 
-Back up and restore:
+`./livepeer backup` copies this with everything else (below). To copy only the database, or put it back:
 
 ```bash
 docker compose -f deploy/compose.yaml --env-file .env exec -T db pg_dump -U livepeer livepeer > backup.sql
@@ -82,8 +82,8 @@ port. Browsers and phones send a file to the instance's own address and the app 
 without holding it, so a reverse proxy in front of the app (the VPS template's Caddy) needs no change, and
 no CORS rule is needed. Garage is AGPL-3.0 software, run here as its maintainers publish it.
 
-Back up the `storage-data` volume with the database: the database holds the record of each file, the volume
-the file.
+The database holds the record of each file and the `storage-data` volume the file, so they are backed up together:
+`./livepeer backup` does.
 
 **To use a storage service of your own instead**, anything that speaks the S3 API, set these in `.env`.
 Files then go straight from the browser or phone to that service, and the bundled `storage` sits idle:
@@ -116,6 +116,40 @@ right for development, and can't work on a host with no disk.
 started and never finished are removed within the hour by the same round of checks that sends alerts.
 
 Back up a bucket of your own with your provider's tools, alongside the database.
+
+## Back up, or move to another machine
+
+```bash
+./livepeer backup                                                  # everything in one locked file, then it starts again
+./livepeer move                                                    # the same, and this copy stays off
+./livepeer restore <file> --domain video.example.com               # on a machine with nothing set up
+```
+
+[getting-started.md](../docs/getting-started.md#move-it-to-a-server) has the move step by step.
+
+- **What is in the file.** `.env` and the files beside it, `instance.config.json`, the network's credentials and the wallet, every
+  database on the bundle's Postgres (the app's, Keycloak's, card payments'), uploaded files, and what the engine, the payment
+  provider and the signer keep. A database or storage of your own (`DATABASE_URL`, `S3_ENDPOINT`) isn't: it stays where it is and
+  the new copy uses it too.
+- **It is locked with a password you choose**, of 12 characters or more (scrypt and AES-256-GCM). Nobody can open it without that,
+  and it can't be recovered. Whoever has both has the wallet and every secret of the instance. While it is written and
+  opened, a copy that isn't locked is on this machine's disk, in a folder only your account can read, and is then deleted.
+- **It stops while it is copied**, so nothing is half in the file. A video being made then is lost. The file is read back before
+  the command says it is done.
+- **One copy at a time.** Two would pay from one wallet, each with its own record of what was spent. After `move` the old copy
+  refuses to start until `./livepeer move --undo`. Starting it with Compose directly goes round that, so don't. A backup of an
+  instance with a wallet opens only once you say the original is off.
+- **`restore` writes over nothing.** It needs a copy of the code with nothing set up in it, at the same version as the one the
+  file came from or a later one, on a machine that hasn't run an instance. If it fails before it starts the instance, it takes away
+  what it wrote. If starting is what fails, `./livepeer setup` carries on.
+- **`--domain`** gives the config, the console's saved settings and the bundle's own sign-in the new address. Without it the
+  address stays as it was. Another sign-in provider has to be told the new `/auth/callback` address by you.
+- **From a script**, `--password-stdin` reads the password, `--yes` says yes to what a terminal would ask, and `--json` prints
+  the result.
+
+Tried on 31 December 2026 between two copies on one Linux machine, from `localhost` to a domain, with the bundle's sign-in and the
+network services on an empty wallet: the password, an API key, an upload, the funds and the wallet all came across. Not tried: ETH
+in the wallet, a Mac to a server, or a large library. Railway isn't covered: it keeps the same things in other places.
 
 ## Running the network profile
 
@@ -338,7 +372,7 @@ to `.env` (`IDENTITY_URL`, `IDENTITY_APP_URL`, `IDENTITY_NAME`, `IDENTITY_ADMIN_
 - **Read once.** The realm is made the first time the service starts. After that the app's address, the
   name, the client secret and Google are changed in Keycloak's console, not in `.env`.
 - **Its records.** Names, email addresses and password hashes are in a database called `keycloak` on the
-  bundle's Postgres. The app's own tables hold none of them. Back it up with the rest (`pg_dumpall`).
+  bundle's Postgres. The app's own tables hold none of them. `./livepeer backup` copies it with the rest.
 - **Memory.** About 600 MB.
 
 `./livepeer doctor` checks that it answers and that it calls itself what the config calls it, and that the
