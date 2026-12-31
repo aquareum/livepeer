@@ -42,28 +42,18 @@ export interface ModeSpec {
   /** The capability a draft runs once it has an input, where the mode also works from words alone. */
   inputApp?: string;
   durations?: number[];
-  /** Ways to start, one press each: words to go on from, or for swapping a person, a model that does only that. */
+  /** Prompts to try, one press each. One that swaps people also moves the draft to a model that does. */
   starters?: ReadonlyArray<Starter>;
-  /** What to try on a model that swaps people, once one is chosen. */
-  swaps?: ReadonlyArray<Swap>;
   /** The mode only makes sense with an input: a source to edit, or references to follow. */
   needsInput?: boolean;
 }
 
 export interface Starter {
   label: string;
-  /** Words put in the prompt to go on from. */
-  words?: string;
-  /** Moves the draft to a model that needs a reference picture. */
-  needsReference?: boolean;
-}
-
-export interface Swap {
-  label: string;
-  /** How many people are swapped, each with a photo of their own. */
-  people: 1 | 2;
-  /** What to tell the model. Without any, it swaps the main people, from left to right. */
-  words?: string;
+  /** Words put in the prompt, whole or to go on from. */
+  words: string;
+  /** How many people it swaps, each with a photo of their own. Without it, it runs on a model that swaps nobody. */
+  people?: 1 | 2;
 }
 
 export interface MediumSpec {
@@ -149,8 +139,13 @@ export const MEDIUMS: Record<Medium, MediumSpec> = {
           { role: "reference", label: "Guide image", icon: ImagePlus, accepts: ["image"], whenNeeded: { label: "New person", add: "a photo of the new person" }, whenTwo: { label: "1st person", add: "a photo for the person on the left" } },
           { role: "reference", label: "Second person", icon: ImagePlus, accepts: ["image"], whenTwo: { label: "2nd person", add: "a photo for the person on the right" } },
         ],
-        starters: [{ label: "Swap the person", needsReference: true }, { label: "Restyle it", words: "Restyle it as " }, { label: "Change one thing", words: "Keep everything the same, but " }],
-        swaps: [{ label: "One person", people: 1 }, { label: "Two people", people: 2 }, { label: "Face only", people: 1, words: "Change only the face. Keep the hair, body and clothes as they are." }],
+        starters: [
+          { label: "Replace the main person", people: 1, words: "Replace the main person with the person in the photo. Keep everything else the same." },
+          { label: "Swap two people", people: 2, words: "Replace the person on the left with the first photo, and the person on the right with the second." },
+          { label: "Change only the face", people: 1, words: "Change only the main person’s face to the one in the photo. Keep their hair, body and clothes as they are." },
+          { label: "Restyle it", words: "Restyle it as " },
+          { label: "Change one thing", words: "Keep everything the same, but " },
+        ],
         apps: /^video-to-video$/,
         fallbackApp: "video-to-video",
         durations: VIDEO_SECONDS,

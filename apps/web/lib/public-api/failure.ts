@@ -26,8 +26,9 @@ export function failureOf(cause: unknown): Failure {
   return { status: 500, message: cause instanceof Error ? cause.message : "The request failed." };
 }
 
-/** What an operation needs and wasn't given. */
+/** What an operation needs and wasn't given. An empty value counts as not given, unless its schema says `minLength: 0`: the operation then decides. */
 export function missingFrom(schema: Record<string, unknown>, input: Record<string, unknown>): ApiError | null {
-  const missing = ((schema as { required?: string[] }).required ?? []).filter((key) => input[key] === undefined || input[key] === "");
+  const { required = [], properties = {} } = schema as { required?: string[]; properties?: Record<string, { minLength?: number }> };
+  const missing = required.filter((key) => input[key] === undefined || (input[key] === "" && properties[key]?.minLength !== 0));
   return missing.length > 0 ? new ApiError(400, `Missing: ${missing.join(", ")}`, "missing_input") : null;
 }

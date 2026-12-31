@@ -107,12 +107,17 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
   const cast = draft.inputs[castAt];
   const changes = clipRulesFor(request.app) !== null;
   const starters = (mode.starters ?? []).flatMap((starter) => {
-    const app = available.find((offering) => (inputsOf(offering.app).referenceNeeded === true) === (starter.needsReference === true))?.app;
+    const app = available.find((offering) => (inputsOf(offering.app).referenceNeeded === true) === (starter.people !== undefined))?.app;
     return app ? [{ ...starter, app }] : [];
   });
-  const tries = swaps ? (mode.swaps ?? []) : [];
-  const tried = tries.find(({ people, words = "" }) => people === (draft.people ?? 1) && words === request.prompt);
+  const tried = starters.find(({ words }) => words === request.prompt);
   const prompt = useRef<HTMLTextAreaElement>(null);
+  /** Another model. A prompt that was only tried goes when it asks for what the new one doesn't do. */
+  const choose = (app: string) => {
+    const moved = move(app);
+    const lost = tried && (tried.people !== undefined) !== (inputsOf(app).referenceNeeded === true);
+    onChange(lost ? { ...moved, people: 1, request: { ...moved.request, prompt: "" } } : moved);
+  };
 
   return (
     <>
@@ -153,15 +158,18 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
           />
           </div>
           {starters.length > 1 && (!request.prompt || tried) ? (
-            <div role="group" aria-label="Ways to change it" className="flex flex-wrap gap-1.5">
-              {starters.map(({ label, words = "", app, needsReference = false }) => (
+            <div role="group" aria-label="Prompts to try" className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+              {starters.map(({ label, words, app, people = 1 }) => (
                 <Chip
                   key={label}
-                  className={cn("h-9 px-3.5 text-[13px]", needsReference && swaps ? "bg-foreground text-background hover:bg-foreground hover:text-background" : "bg-muted text-foreground")}
-                  aria-pressed={needsReference && swaps}
-                  onClick={() => {
+                  className={cn("h-9 shrink-0 px-3.5 text-[13px]", tried?.label === label ? "bg-foreground text-background hover:bg-foreground hover:text-background" : "bg-muted text-foreground")}
+                  aria-pressed={tried?.label === label}
+                  onClick={(event) => {
+                    // On a phone they are one row to swipe, which may have cut this one off.
+                    event.currentTarget.scrollIntoView({ block: "nearest", inline: "center" });
                     const moved = move(app);
-                    onChange({ ...moved, people: 1, request: { ...moved.request, prompt: words } });
+                    // The second person's photo goes with them.
+                    onChange({ ...moved, people, inputs: people === 2 ? moved.inputs : moved.inputs.slice(0, 2), request: { ...moved.request, prompt: words } });
                     // The words end where the person goes on.
                     requestAnimationFrame(() => {
                       prompt.current?.focus();
@@ -174,20 +182,6 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
               ))}
             </div>
           ) : null}
-          {tried ? (
-            <Segmented
-              label="Who to swap"
-              size="sm"
-              options={tries.map(({ label }) => ({ value: label, label }))}
-              value={tried.label}
-              onValueChange={(chosen) => {
-                const { people, words = "" } = tries.find(({ label }) => label === chosen) ?? tried;
-                // The second person's photo goes with them.
-                onChange({ ...draft, people, inputs: people === 2 ? draft.inputs : draft.inputs.slice(0, 2), request: { ...request, prompt: words } });
-              }}
-              className="w-full border border-hairline bg-card sm:w-fit sm:self-start [&>button]:flex-1 sm:[&>button]:px-4"
-            />
-          ) : null}
           <div className="flex flex-wrap items-center gap-1.5">
             {cast ? (
               <Chip className={SETTING} onClick={() => setInput(castAt, null)}><X />Without {cast.title}</Chip>
@@ -195,7 +189,7 @@ export function DraftCard({ spec, modes, mode, draft, onChange, onModeChange, of
               // Only before there are words, which leaving would lose.
               <Button asChild variant="ghost" className={SETTING}><Link href="/studio/characters"><Users />Add a character</Link></Button>
             ) : null}
-            {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={(app) => onChange(move(app))} className={cn(SETTING, "pr-2.5")} /> : null}
+            {available.length > 0 ? <OfferingPicker offerings={available} models={models} value={request.app} onValueChange={choose} className={cn(SETTING, "pr-2.5")} /> : null}
             {spec.aspects && !changes ? (
               <Setting name={`Aspect ratio ${request.aspect}`} options={shapesFor(request.app, spec.aspects)} value={request.aspect} onChange={(aspect) => set({ aspect })}>
                 <ShapeMark shape={request.aspect} />

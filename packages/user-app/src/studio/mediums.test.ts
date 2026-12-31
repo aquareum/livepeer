@@ -69,6 +69,10 @@ describe("the studio an instance offers", () => {
     expect(slotsFor(edit, listed, RECAST, 1).map(({ label }) => label)).toEqual(["Video", "New person"]);
     expect(slotsFor(edit, listed, RECAST, 2).map(({ label, required }) => [label, required])).toEqual([["Video", true], ["1st person", true], ["2nd person", true]]);
     expect(slotsFor(edit, listed, HAPPYWAN, 2).map(({ label }) => label)).toEqual(["Video", "Guide image"]);
+    // Each prompt to try is told from the others by its words.
+    const words = (edit.starters ?? []).map((starter) => starter.words);
+    expect(new Set(words).size).toBe(words.length);
+    expect(edit.starters?.map(({ people }) => people)).toEqual([1, 2, 1, undefined, undefined]);
     // A new person's photo isn't a guide to restyle by.
     const [clip, face] = ["clip", "face"].map((id) => ({ id, title: id, image: null })) as [SlotInput, SlotInput];
     const slots = slotsFor(edit, listed, RECAST, 1);

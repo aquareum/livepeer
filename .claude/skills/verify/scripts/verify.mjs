@@ -390,11 +390,11 @@ const FLOWS = [
       await page.getByRole("button", { name: "Remove video" }).click();
       await file.setInputFiles("apps/web/public/samples/fox.mp4");
       await page.getByRole("button", { name: /^Video: fox/ }).waitFor({ timeout: 45_000 });
-      await page.getByRole("button", { name: "Swap the person" }).click();
+      await page.getByRole("button", { name: "Replace the main person" }).click();
       await page.getByText("Add a photo of the new person to generate.").waitFor();
-      await page.getByRole("radio", { name: "Two people" }).click();
+      await page.getByRole("button", { name: "Swap two people" }).click();
       await page.getByRole("button", { name: /^Add 2nd person/ }).waitFor();
-      await page.getByRole("radio", { name: "Face only" }).click();
+      await page.getByRole("button", { name: "Change only the face" }).click();
       await page.getByRole("button", { name: /^Add 2nd person/ }).waitFor({ state: "detached" });
       await page.getByRole("button", { name: "Restyle it" }).click();
       await page.keyboard.type("a watercolour");
