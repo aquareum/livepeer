@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandBadge, BrandWordmark, type Brand } from "@livepeer/ui";
+import { BrandProduct, BrandWordmark, type Brand } from "@livepeer/ui";
 import { HomeBackdrop } from "@livepeer/user-app";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -25,7 +25,7 @@ export function OnStage({ tint = null, brand = STUDIO_BRAND, house = true, child
         {brand ? (
           <Link href="/studio" aria-label={`${brand.name}${house ? " Studio" : ""} home`} className="inline-flex h-10 items-center gap-[7px] rounded-full">
             <BrandWordmark brand={brand} className="h-3 w-auto shrink-0" />
-            {house ? <BrandBadge label="Studio" /> : null}
+            {house ? <BrandProduct label="Studio" /> : null}
           </Link>
         ) : null}
       </header>

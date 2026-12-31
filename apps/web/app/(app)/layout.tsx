@@ -1,5 +1,6 @@
 import { adminOpenToAll, hasOwnBrand, modeOf } from "@livepeer/config";
-import { CreditsProvider, SIDEBAR_COOKIE, sidebarOpenFrom } from "@livepeer/user-app";
+import { SIDEBAR_COOKIE, sidebarOpenFrom } from "@livepeer/ui";
+import { CreditsProvider } from "@livepeer/user-app";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";

@@ -1,6 +1,8 @@
 import { NewPhoneNotice, PausedChange, UpdateActionsProvider } from "@livepeer/console";
 import { adminOpenToAll } from "@livepeer/config";
+import { SIDEBAR_COOKIE, sidebarOpenFrom } from "@livepeer/ui";
 import { AccountBaseProvider, ApiViewProvider, CreditsProvider } from "@livepeer/user-app";
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -51,7 +53,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
       <ApiViewProvider base="/console">
       <AppScreens brand={brandOf(config)} account={account} app={surfaces.app} phones={surfaces.mobile === true} money={moneyShown(config)}>
         <UpdateActionsProvider actions={{ install: installUpdateAction, cancel: cancelUpdateAction, making: countUpdateStopsAction }}>
-        <Console brand={brandOf(config)} nav={nav} elsewhere={elsewhere} marks={marks} balanceAt={role && nav.some(({ page }) => page === "funding") ? `${ADMIN_PATHS.funding}/left` : null} role={role} chat={role !== null} library={surfaces.app ? "/studio/library" : null} account={{ name: session.name, email: session.email }}>
+        <Console brand={brandOf(config)} nav={nav} elsewhere={elsewhere} marks={marks} balanceAt={role && nav.some(({ page }) => page === "funding") ? `${ADMIN_PATHS.funding}/left` : null} role={role} chat={role !== null} library={surfaces.app ? "/studio/library" : null} account={{ name: session.name, email: session.email }} sidebarOpen={sidebarOpenFrom((await cookies()).get(SIDEBAR_COOKIE)?.value)}>
           {role ? (
             // Nothing here says how old the sign-in is. A change asked for with one too old is kept while whoever
             // asked confirms it is them, here or at the sign-in page, and finished here (`lib/operator/change.ts`).

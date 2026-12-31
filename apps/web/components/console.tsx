@@ -43,7 +43,7 @@ async function readChat<T>(address: string): Promise<T> {
 
 const NOTICES = { read: readNotices, answers: { close: closeFindingAction, approve: approveProposalAction } };
 
-export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account, chat, library, children }: { brand: Brand; nav: AdminNavItem[]; elsewhere: { href: string; label: string } | null; marks: Readonly<Record<string, string>>; /** Where what is left is read. Null for someone who can't open Funding. */ balanceAt: string | null; role: OperatorRole | null; account: ConsoleAccount; /** Whether they have the chat. */ chat: boolean; /** Where what is made in it is kept. Null with no Studio. */ library: string | null; children: ReactNode }) {
+export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account, chat, library, sidebarOpen, children }: { brand: Brand; nav: AdminNavItem[]; elsewhere: { href: string; label: string } | null; marks: Readonly<Record<string, string>>; /** Where what is left is read. Null for someone who can't open Funding. */ balanceAt: string | null; role: OperatorRole | null; account: ConsoleAccount; /** Whether they have the chat. */ chat: boolean; /** Where what is made in it is kept. Null with no Studio. */ library: string | null; /** From the sidebar cookie, so the first paint matches how the person left it. */ sidebarOpen: boolean; children: ReactNode }) {
   const read = useMemo(() => (balanceAt ? () => readBalance(balanceAt) : null), [balanceAt]);
   const router = useRouter();
   const talk = useMemo<ConsoleChatProps | null>(
@@ -74,7 +74,7 @@ export function Console({ brand, nav, elsewhere, marks, balanceAt, role, account
     [chat, library, router],
   );
   return (
-    <ConsoleShell brand={brand} pathname={usePathname()} Link={ConsoleLink} nav={nav} elsewhere={elsewhere} marks={marks} readBalance={read} notices={role ? NOTICES : null} role={role} account={account} signOutAction="/auth/sign-out" chat={talk}>
+    <ConsoleShell brand={brand} pathname={usePathname()} Link={ConsoleLink} nav={nav} elsewhere={elsewhere} marks={marks} readBalance={read} notices={role ? NOTICES : null} role={role} account={account} signOutAction="/auth/sign-out" chat={talk} initialOpen={sidebarOpen}>
       {children}
     </ConsoleShell>
   );
