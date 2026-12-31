@@ -42,8 +42,8 @@ const secondsWithin = (request: GenerationRequest, shortest: number): number => 
 /** What Kling 4.5 takes. It makes 480 or 1080 lines and nothing between. */
 const klingShot = (request: GenerationRequest): Record<string, unknown> => ({ prompt: request.prompt, duration: secondsWithin(request, 3), resolution: request.resolution === null || request.resolution === "480p" ? "480p" : "1080p" });
 
-/** What Muse Video 2 takes. It has one size, and is sold from 7 seconds. */
-const museShot = (request: GenerationRequest): Record<string, unknown> => ({ prompt: request.prompt, duration: secondsWithin(request, 4), resolution: "720p" });
+/** What Muse Video 2 takes. It has one size. Its host makes 4 seconds, but the network sells it from 7, so nothing shorter is paid for and not made. */
+const museShot = (request: GenerationRequest): Record<string, unknown> => ({ prompt: request.prompt, duration: secondsWithin(request, 7), resolution: "720p" });
 
 /** What HappyWan takes. Left to itself it makes 1080 lines, so the size that was paid for is always named. */
 const happyWanShot = (request: GenerationRequest): Record<string, unknown> => ({ prompt: request.prompt, duration: secondsWithin(request, 2), resolution: request.resolution ?? "480p" });
