@@ -223,7 +223,7 @@ describe("what is refused, before anything starts or is kept", () => {
       ["videos", { model: RAY, prompt: "x", input_reference: "http://pictures.example/a.jpg" }, "input_reference"],
       ["videos", { model: "storyboard/fal-veo-t2v", prompt: "x", seconds: "4", aspect_ratio: "1:1" }, "aspect_ratio"],
       // Kling has no version that starts from a picture.
-      ["videos", { model: "storyboard/fal-kling-45-t2v", prompt: "x", input_reference: `data:image/jpeg;base64,${Buffer.from(JPEG).toString("base64")}` }, "model"],
+      ["videos", { model: "storyboard/fal-minimax-h3-t2v", prompt: "x", input_reference: `data:image/jpeg;base64,${Buffer.from(JPEG).toString("base64")}` }, "model"],
       ["images/generations", { prompt: "x", n: 2 }, "n"],
       ["images/generations", { prompt: "x", stream: true }, "stream"],
       ["images/edits", { prompt: "x" }, "image"],
