@@ -501,6 +501,8 @@ warm instances, so it will often appear to work, which is worse than failing.
 
 **Changed on 4 December 2026.** API keys are the instance's too, in `api_keys`, and `verifyApiKey` checks them there (`docs/api-keys.md`). `generations` gained `api_key_id` (migration `0015_generation_api_key`), the key that started one, null for a signed-in person.
 
+**Changed on 31 December 2026.** `customer_jobs` (migration `0050_customer_jobs`) keeps who each job of a shared key was for, by the app's own id, beside a copy of its final cost (`docs/customer-costs.md`). It is for adding up, not a ledger.
+
 **Changed on 25 December 2026.** `generations` gained `notice_at` and `notice_failures` (migration `0032_key_notices`): when to next tell the app behind a shared key that it has ended, and how often that has failed (`docs/api-keys.md`, section 13).
 
 **Changed on 30 November 2026.** The library and the record of each generation are the instance's, in `media_files` and `generations` (`docs/generation.md`, G1). The engine keeps a result for days and hosts no media. The rest of this section stands, and mock data still never goes in the database.

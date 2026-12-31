@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createApiKeys, isSharedAccount, memoryApiKeyStore } from "./api-keys";
+import { createApiKeys, memoryApiKeyStore } from "./api-keys";
+import { isSharedAccount } from "./shared-account";
 import { memoryBuilderKeys } from "./builder-access";
 import { createOperatorClient } from "./operator";
 import { createBatteriesProvider } from "./provider/batteries";

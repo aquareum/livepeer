@@ -70,6 +70,8 @@ export interface JobOpenedProps {
   account: string | undefined;
   /** The team's agent looking into it now. */
   agent: string | undefined;
+  /** The id a shared key's app gave for whoever it was for. */
+  customer: string | undefined;
   /** What can be done about it here. */
   action?: ReactNode;
   Link: ComponentType<{ href: string; className?: string; children: ReactNode }>;
@@ -79,7 +81,7 @@ export interface JobOpenedProps {
  * What a job's row opens to: what happened, in a sentence where there is something to know, the one thing to do about it, and how it got there. Never what
  * was asked for or made, and no way to either.
  */
-export function JobOpened({ job, detail, again, account, agent, action, Link }: JobOpenedProps) {
+export function JobOpened({ job, detail, again, account, agent, customer, action, Link }: JobOpenedProps) {
   const failed = (job.state === "failed" || job.state === "uncertain") && !wasCancelled(job);
   const read = detail.state === "read" ? detail.detail : null;
   const owed = failed && account && read && giveBack(read.outcome, read.cost) === "operator";
@@ -105,7 +107,7 @@ export function JobOpened({ job, detail, again, account, agent, action, Link }: 
         </div>
       ) : null}
       <Journey job={job} />
-      <Closer job={job} detail={detail} />
+      <Closer job={job} detail={detail} customer={customer} />
     </div>
   );
 }
@@ -154,7 +156,7 @@ function Journey({ job }: { job: EngineJob }) {
 }
 
 /** What someone looking into it needs: who had it, the engine's own error, what it cost, and its id to copy. */
-function Closer({ job, detail }: { job: EngineJob; detail: DetailState }) {
+function Closer({ job, detail, customer }: { job: EngineJob; detail: DetailState; customer: string | undefined }) {
   const read = detail.state === "read" ? detail.detail : null;
   // Only what the cost beside it doesn't already say.
   const classes = read?.cost ? costClasses(read.cost).filter((kind) => kind !== "delivered" && kind !== "pending") : [];
@@ -170,6 +172,7 @@ function Closer({ job, detail }: { job: EngineJob; detail: DetailState }) {
       {job.state === "succeeded" ? <Fact term="Result"><Result job={job} /></Fact> : null}
       {/* Its line is there from the start, so nothing below it moves when the cost arrives. */}
       {detail.state !== "failed" && job.state !== "queued" ? <Fact term="Cost">{read ? <Cost job={job} detail={read} /> : breathing}{classes.length > 0 ? <span className="text-muted-foreground"> · {classes.join(", ").replace(/_/g, " ")}</span> : null}</Fact> : null}
+      {customer ? <Fact term="Customer"><span className="break-all font-mono text-[12px]">{customer}</span></Fact> : null}
       <Fact term="Model"><span className="font-mono text-[12px]">{job.app}</span></Fact>
       <Fact term="Job id"><CopyId id={job.id} /></Fact>
     </dl>

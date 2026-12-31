@@ -1358,6 +1358,12 @@
                   "request": {
                     "type": "object",
                     "description": "The request body for the capability"
+                  },
+                  "customer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "With a shared key: your own id for whichever of your customers this is for, so that what each one costs can be told apart. No spaces. An id, not a name or an email: the people who run the instance see it"
                   }
                 },
                 "required": [
@@ -1636,6 +1642,12 @@
                     "type": "string",
                     "description": "Your reference for this one generation, 1 to 200 printable characters without spaces. Repeat a request that got no clear answer with the same reference and the same input, and you get the generation it started. A different request under it is refused with operation_ref_conflict. To make something again, use a new one",
                     "pattern": "^[\\x21-\\x7e]{1,200}$"
+                  },
+                  "customer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "With a shared key: your own id for whichever of your customers this is for, so that what each one costs can be told apart. No spaces. An id, not a name or an email: the people who run the instance see it"
                   }
                 },
                 "required": [
@@ -4702,6 +4714,113 @@
         }
       }
     },
+    "/usage/customers": {
+      "get": {
+        "operationId": "get_customer_costs",
+        "summary": "With a shared key: what each of your customers cost, for the ones you named with `customer`, most first. `customer` is null for what you ran without naming one. `cost_usd` is what the network was paid; `pending` counts jobs whose cost isn't final and so isn't in it. Without from, the 30 days before until. Jobs from before `since` were never counted.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Only jobs created at or after this time (ISO 8601)"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Only jobs created before this time (ISO 8601). Now, if left out"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCosts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/usage/customers/{customer}": {
+      "delete": {
+        "operationId": "forget_customer",
+        "summary": "With a shared key: take one of your customers' ids off everything kept here for this key. What they cost stays, under no customer. `deleted` is false when nothing had it.",
+        "parameters": [
+          {
+            "name": "customer",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "With a shared key: your own id for whichever of your customers this is for, so that what each one costs can be told apart. No spaces. An id, not a name or an email: the people who run the instance see it"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sessions": {
       "post": {
         "operationId": "open_session",
@@ -7694,6 +7813,68 @@
         "additionalProperties": false,
         "description": "The payment and identity provider behind the engine, in the engine's terms: grants fund allocations, an allocation is a user's budget, usage is what was spent, a plan is the provider's plan. Nothing here is a second ledger: every amount is read from the provider."
       },
+      "CustomerCosts": {
+        "type": "object",
+        "properties": {
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerCost"
+            },
+            "description": "Most spent first."
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first job there is a record of. Null with none. Anything run before it was never counted."
+          }
+        },
+        "required": [
+          "customers",
+          "since"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerCost": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "customer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jobs": {
+            "type": "number",
+            "description": "Jobs that were paid for."
+          },
+          "cost_usd": {
+            "type": "number"
+          },
+          "failed_usd": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number",
+            "description": "Jobs whose cost isn't final, which are in none of the others."
+          }
+        },
+        "required": [
+          "account_id",
+          "customer",
+          "jobs",
+          "cost_usd",
+          "failed_usd",
+          "pending"
+        ],
+        "additionalProperties": false,
+        "description": "What one customer of one shared key cost over a time."
+      },
       "Deleted": {
         "type": "object",
         "properties": {
@@ -8389,6 +8570,10 @@
           "source": {
             "type": "string",
             "description": "The video or picture to change. Video-to-video and image-edit can't run without one."
+          },
+          "customer": {
+            "type": "string",
+            "description": "From a shared key only: the app's own id for whichever of its customers this is for."
           }
         },
         "required": [

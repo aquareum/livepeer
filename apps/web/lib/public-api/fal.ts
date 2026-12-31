@@ -9,6 +9,8 @@ import { capabilityOf, takenBy, type SessionApp } from "@livepeer/config/session
 
 /** Where fal's own libraries say a request was going, when they are given another address to send it to. */
 export const FAL_TARGET_HEADER = "x-fal-target-url";
+/** Where an app with a shared key says which of its customers a request is for. fal has no field for it. */
+export const CUSTOMER_HEADER = "x-customer-id";
 /** The host of fal's queue, the only one of its hosts whose requests are answered here. */
 const QUEUE_HOST = "queue.fal.run";
 

@@ -8,6 +8,7 @@
     "./types": "./src/types.ts",
     "./provider": "./src/provider/types.ts",
     "./workspaces": "./src/workspaces.ts",
+    "./shared-account": "./src/shared-account.ts",
     "./spending": "./src/spending.ts",
     "./characters": "./src/characters.ts",
     "./generation-request": "./src/generation/request.ts",

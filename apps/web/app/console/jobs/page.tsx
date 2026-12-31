@@ -42,8 +42,12 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     // Only a mark beside a job, so the list is shown without them when they can't be read.
     jobClaims().list().catch(() => []),
   ]);
-  const names = await actorNames(client, actors.data);
-  const matching = narrowJobs(jobs.data, filter, momentsOf(filter.when, await readerZone()), names);
+  const [names, customersOf] = await Promise.all([
+    actorNames(client, actors.data),
+    // Only shared keys have any. The list is worth having without them.
+    client.listJobCustomers(jobs.data.filter(({ actor_id }) => isSharedAccount(actor_id)).map(({ id }) => id)).then(({ data }) => data, () => ({})),
+  ]);
+  const matching = narrowJobs(jobs.data, filter, momentsOf(filter.when, await readerZone()), names, customersOf);
   const listed = matching.slice(0, shown);
   // Not waited for: each is a read of its own, and the list is worth having first.
   const ran = listed.filter((job) => job.attempts.length > 0 && job.state !== "queued" && job.state !== "running").map((job) => job.id);
@@ -75,6 +79,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       names={names}
       agents={Object.fromEntries(claims.map(({ job_id, agent }) => [job_id, agent]))}
       accounts={Object.fromEntries([...actors.data.map(({ actor_id: id }) => isSharedAccount(id) ? ([id, ADMIN_PATHS.api] as const) : pageOf(id, shared.has(id) ? ADMIN_PATHS.workspaces : personAt(id))), ...customers.map(({ id }) => pageOf(id, ADMIN_PATHS.customers))])}
+      customers={customersOf}
       readDetail={readJobDetailAction}
       cancel={cancelJobAction}
       sources={[
@@ -82,6 +87,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         { name: "listJobCosts", source: jobs.source },
         ...(uncertain ? [{ name: "listUncertainJobs", source: uncertain.source }] : []),
         { name: "getJobDetail", source: jobs.source },
+        { name: "listJobCustomers", source: jobs.source },
         { name: "cancelJob", source: jobs.source },
       ]}
     />

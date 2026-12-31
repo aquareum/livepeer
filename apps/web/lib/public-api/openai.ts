@@ -1,4 +1,4 @@
-import { sessionSettings, type Generation, type GenerationRequest, type ModelSettings, type Offering, type Quote } from "@livepeer/api-client";
+import { CUSTOMER_ID, isSharedAccount, sessionSettings, type Generation, type GenerationRequest, type ModelSettings, type Offering, type Quote } from "@livepeer/api-client";
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import { modelName } from "@livepeer/api-client/makes";
 import { capabilityOf, isSessionApp, studioRank } from "@livepeer/config/session-apps";
@@ -91,6 +91,12 @@ export function modelFor(id: unknown, kind: FormatModel["kind"], hasPicture: boo
   if (hasPicture) throw invalid("model", `${found.id} doesn't work from a picture.${instead}`);
   throw kind === "video" ? invalid("input_reference", `${found.id} needs the picture to start from. Send it as input_reference.`) : invalid("model", `${found.id} changes a picture. Send it to /${PATH.source}.`);
 }
+
+/**
+ * Who a request is for: `user`, OpenAI's own field for the app's customer. Only a shared key has customers, so it is
+ * passed over with any other, and so is one that isn't an id, since apps written for OpenAI may send anything in it.
+ */
+export const customerOf = ({ user }: Fields, accountId: string | undefined): string | null => (isSharedAccount(accountId ?? "") && typeof user === "string" && CUSTOMER_ID.test(user) ? user : null);
 
 /** Settings of OpenAI's that change nothing about what is made here or its cost, so they are taken and not used. */
 const UNUSED = ["user", "metadata", "quality", "style", "moderation", "output_format", "output_compression", "partial_images", "input_fidelity", "safety_identifier"];

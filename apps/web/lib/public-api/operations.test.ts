@@ -1,4 +1,4 @@
-import { balanceInCredits, MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, createApiClient, createMockProvider, createOperatorClient, createPersonInvitations, memoryPersonInvitationStore, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
+import { type CustomerCosts, balanceInCredits, MOCK_ONLY_DEMO_KEY, OPERATOR_ROLES, OutcomeUnknown, operatorCan, createApiClient, createMockProvider, createOperatorClient, createPersonInvitations, memoryPersonInvitationStore, type DeviceSession, type InstanceDescription, type OperatorRole } from "@livepeer/api-client";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
 import { describe, expect, it, vi } from "vitest";
@@ -930,5 +930,37 @@ describe("public API operations", () => {
     expect(forgetInvitation).toHaveBeenCalledWith(adam.user.id);
     expect((await desk.visible(adam.user.id))({ slug: "juno-live", author: "relay-club", mine: false } as never)).toBe(true);
     expect(await provider.identity.getUser(adam.user.id)).toBeNull();
+  });
+});
+
+describe("an app's own customers", () => {
+  const account = "shared-key-studio";
+  const shared = { ...base, sender: { id: account, workspaceId: null, key: "Website" }, client: createApiClient({ env: { MOCK_ONLY: "1" }, user: { id: account, name: "Website" }, provider: createMockProvider() }) };
+  const run = (name: string, input: Record<string, unknown> = {}, context: Context = shared) => runOperation(OPERATIONS.find((operation) => operation.name === name)!, context, input, null);
+
+  it("are named on a job, costed apart, and forgotten", async () => {
+    await run("run_capability", { app: "text-to-image", request: { prompt: "A lighthouse" }, customer: "team-1" });
+    await run("run_capability", { app: "text-to-image", request: { prompt: "A lighthouse" } });
+    const costs = async () => ((await run("get_customer_costs")) as CustomerCosts).customers;
+    expect(await costs()).toEqual(expect.arrayContaining([expect.objectContaining({ account_id: account, customer: "team-1", jobs: 1 }), expect.objectContaining({ account_id: account, customer: null, jobs: 1 })]));
+    expect(await costs()).toHaveLength(2);
+    expect(((await run("operator_customer_costs", {}, { ...base, ...owner })) as CustomerCosts).customers).toEqual(expect.arrayContaining([expect.objectContaining({ account_id: account, customer: "team-1" })]));
+    expect(await run("forget_customer", { customer: "team-1" })).toEqual({ deleted: true });
+    expect(await costs()).toEqual([expect.objectContaining({ customer: null, jobs: 2 })]);
+  });
+
+  it("are a shared key's alone, and an id", async () => {
+    const job = { app: "text-to-image", request: { prompt: "A lighthouse" } };
+    await expect(run("run_capability", { ...job, customer: "team-1" }, base)).rejects.toMatchObject({ status: 400, code: "shared_key_required" });
+    await expect(run("create_generation", { kind: "image", app: "text-to-image", prompt: "x", customer: "team-1" }, base)).rejects.toMatchObject({ status: 400, code: "shared_key_required" });
+    await expect(run("run_capability", { ...job, customer: "Ada Lovelace" })).rejects.toMatchObject({ status: 400, code: "invalid_customer" });
+    for (const [name, input] of [["get_customer_costs", {}], ["forget_customer", { customer: "team-1" }]] as const) await expect(run(name, input, base)).rejects.toMatchObject({ status: 403, code: "shared_key_required" });
+  });
+
+  it("can't be changed on a request that is sent again", async () => {
+    const asked = { kind: "image", app: "text-to-image", prompt: "A pier", customer: "team-1", operation_ref: "order-1" };
+    const { id } = (await run("create_generation", asked)) as { id: string };
+    expect(await run("create_generation", asked)).toMatchObject({ id });
+    await expect(run("create_generation", { ...asked, customer: "team-2" })).rejects.toMatchObject({ code: "operation_ref_conflict" });
   });
 });
