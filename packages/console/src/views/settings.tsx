@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Button, Chip, Field, Input, Sheet, Switch, cn } from "@livepeer/ui";
+import { answered, Badge, Button, Chip, Field, Input, Sheet, Switch, cn } from "@livepeer/ui";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { BrandPreview, ColourInput, MarkRow } from "../components/appearance";
@@ -152,7 +152,7 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
     setReviewing(false);
     setSwitching(false);
     setState({ kind: "saving" });
-    const result = await save(next).catch(() => ({ ok: false as const, error: "The settings didn't save." }));
+    const result = await answered(save(next)).catch(() => ({ ok: false as const, error: "The settings didn't save." }));
     if (result.ok) {
       setValue(next);
       setSaved(next);
@@ -165,7 +165,7 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
     setResetting(false);
     setState({ kind: "saving" });
     try {
-      const settings = await reset();
+      const settings = await answered(reset());
       setValue(settings);
       setSaved(settings);
       setKept({ saved: false, ignored: false });

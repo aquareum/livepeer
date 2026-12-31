@@ -1,7 +1,7 @@
 "use client";
 
 import type { CreditPack } from "@livepeer/api-client";
-import { Badge, Button, Field, Input, Sheet, Switch } from "@livepeer/ui";
+import { answered, Badge, Button, Field, Input, Sheet, Switch } from "@livepeer/ui";
 import { Plus } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 
@@ -53,7 +53,7 @@ export function CreditPacks({ initial, editable, providerName, creditsPerUsd, sa
     setBusy(true);
     setError(null);
     const value = { ...editing.value, price: { ...editing.value.price, amount: Number(editing.value.price.amount).toFixed(2) } };
-    const result = await save(editing.id, value).catch(() => ({ ok: false as const, error: "The pack wasn't saved. Try again." }));
+    const result = await answered(save(editing.id, value)).catch(() => ({ ok: false as const, error: "The pack wasn't saved. Try again." }));
     setBusy(false);
     if (!result.ok) return setError(result.error);
     setPacks(result.packs);

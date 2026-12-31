@@ -1,6 +1,6 @@
 "use client";
 
-import { BrandSymbol, Button, DURATION, EASE_OUT_EXPO, cn, type Brand } from "@livepeer/ui";
+import { answered, BrandSymbol, Button, DURATION, EASE_OUT_EXPO, cn, type Brand } from "@livepeer/ui";
 import { Check, Eye, Lock, Undo2 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useState, type ReactNode } from "react";
@@ -33,7 +33,7 @@ export function AllowStudio({ brand, studio, allowed: before, mayAllow, home, al
   const press = async () => {
     setStep("allowing");
     setError(null);
-    const result = await allow().catch(() => ({ ok: false as const, error: "That didn’t go through. Try again." }));
+    const result = await answered(allow()).catch(() => ({ ok: false as const, error: "That didn’t go through. Try again." }));
     if (!result.ok) {
       setStep("ask");
       return setError(result.error);

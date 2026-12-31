@@ -69,7 +69,7 @@ describe("a person's API key", () => {
 
     expect((await get("generations", key.secret)).status).toBe(200);
     // The client is the person's: their id, their own account, their kept engine key, and which key called.
-    expect(vi.mocked(apiFor).mock.calls.at(-1)).toEqual([{ id: ADAM, name: "" }, "offered", null, false, "lpk_kept_for_adam", key.id]);
+    expect(vi.mocked(apiFor).mock.calls.at(-1)).toEqual([{ id: ADAM, name: "" }, "offered", null, false, "lpk_kept_for_adam", key.id, null, null]);
     // The key itself is given to nothing that could send it on.
     expect(JSON.stringify(vi.mocked(apiFor).mock.calls.at(-1))).not.toContain(key.secret);
   });
@@ -92,7 +92,7 @@ describe("a person's API key", () => {
     await holdApiKeys(ADAM, true);
     await forgetApiKeys(ADAM);
     expect((await get("generations", key.secret)).status).toBe(200);
-    expect(vi.mocked(apiFor).mock.calls.at(-1)).toEqual([{ id: account, name: "" }, "offered", null, false, "lpk_kept_for_the_key", key.id]);
+    expect(vi.mocked(apiFor).mock.calls.at(-1)).toEqual([{ id: account, name: "" }, "offered", null, false, "lpk_kept_for_the_key", key.id, null, null]);
     for (const pathname of ["me", "accounts", "devices"]) expect(await get(pathname, key.secret)).toMatchObject({ status: 403, code: "account_required" });
   });
 

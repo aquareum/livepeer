@@ -1,7 +1,7 @@
 "use client";
 
 import type { KeyNoticesState, NoticeResult } from "@livepeer/api-client";
-import { Button, Field, Input, Sheet } from "@livepeer/ui";
+import { answered, Button, Field, Input } from "@livepeer/ui";
 import { useState, type FormEvent } from "react";
 
 import { CodeBlock } from "./code-block";
@@ -28,16 +28,8 @@ const EXAMPLE = `{
   }
 }`;
 
-/** Where a shared key's app is told that a generation has ended, so its server doesn't have to keep asking. */
-export function KeyNoticesSheet({ about, change, onChange, onClose }: { about: SharedKeyRow | null; change: NoticeChanges; onChange: (row: SharedKeyRow) => void; onClose: () => void }) {
-  return (
-    <Sheet open={about !== null} onOpenChange={(open) => !open && onClose()} title="Notices" description={`When something ${about?.label ?? ""} started is done, or fails, your server is told. It doesn’t have to keep asking.`}>
-      {about ? <Notices key={about.id} about={about} change={change} onChange={onChange} onClose={onClose} /> : null}
-    </Sheet>
-  );
-}
-
-function Notices({ about, change, onChange, onClose }: { about: SharedKeyRow; change: NoticeChanges; onChange: (row: SharedKeyRow) => void; onClose: () => void }) {
+/** Where a shared key's app is told that a generation has ended, so its server doesn't have to keep asking. It is a step inside Edit. */
+export function KeyNotices({ about, change, onChange, onBack }: { about: SharedKeyRow; change: NoticeChanges; onChange: (row: SharedKeyRow) => void; onBack: () => void }) {
   const [notices, setNotices] = useState(about.notices);
   const [url, setUrl] = useState("");
   const [replacing, setReplacing] = useState(false);
@@ -52,7 +44,7 @@ function Notices({ about, change, onChange, onClose }: { about: SharedKeyRow; ch
   const during = async (what: "save" | "test" | "stop", work: () => Promise<void>) => {
     setBusy(what);
     setError(null);
-    await work().catch(() => setError(FAILED));
+    await answered(work()).catch(() => setError(FAILED));
     setBusy(null);
   };
   const save = (event: FormEvent) => {
@@ -87,7 +79,7 @@ function Notices({ about, change, onChange, onClose }: { about: SharedKeyRow; ch
         </Field>
         {problem}
         <div className="flex gap-2">
-          {replacing ? <Button className="flex-1" onClick={() => setReplacing(false)}>Cancel</Button> : null}
+          <Button className="flex-1" onClick={() => (replacing ? setReplacing(false) : onBack())}>{replacing ? "Cancel" : "Back"}</Button>
           <Button type="submit" variant="primary" className="flex-1" disabled={busy !== null || url.trim() === ""}>{busy === "save" ? "Saving…" : "Save address"}</Button>
         </div>
       </form>
@@ -121,7 +113,7 @@ function Notices({ about, change, onChange, onClose }: { about: SharedKeyRow; ch
         <Button variant="ghost" className="flex-1" disabled={busy !== null} onClick={() => setReplacing(true)}>Change address</Button>
         <Button variant="ghost" className="flex-1" disabled={busy !== null} onClick={() => void stop()}>{busy === "stop" ? "Stopping…" : "Stop notices"}</Button>
       </div>
-      {secret ? <Button variant="primary" onClick={onClose}>Done</Button> : null}
+      <Button variant={secret ? "primary" : "secondary"} onClick={onBack}>{secret ? "Done" : "Back"}</Button>
     </div>
   );
 }

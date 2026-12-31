@@ -1,7 +1,7 @@
 "use client";
 
 import type { OperatorPhone } from "@livepeer/api-client";
-import { Badge, Button, Sheet } from "@livepeer/ui";
+import { answered, Badge, Button, Sheet } from "@livepeer/ui";
 import { useEffect, useState } from "react";
 
 import { ago, day, moment } from "../components/format";
@@ -70,7 +70,7 @@ export function OperatorPhonesPanel({ phones: initial, added, unseen, seen, offe
     setBusy(true);
     setError(null);
     try {
-      setPhones(asking === "all" ? await revokeAll() : await revoke(asking.id));
+      setPhones(await answered(asking === "all" ? revokeAll() : revoke(asking.id)));
     } catch {
       setError("That didn't go through. Nothing was revoked.");
     }

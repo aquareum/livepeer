@@ -2,7 +2,7 @@
 
 import type { CapabilitySetting, DataSource, Offering } from "@livepeer/api-client";
 import { byModel, modelMatches, modelOf, modelTabs, type ModelGroup } from "@livepeer/api-client/makes";
-import { Badge, Button, Input, Segmented, Sheet, sortRows, type Sorting } from "@livepeer/ui";
+import { answered, Badge, Button, Input, Segmented, Sheet, sortRows, type Sorting } from "@livepeer/ui";
 import { Search } from "lucide-react";
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 
@@ -77,7 +77,7 @@ export function ModelsView({ rows: initial, defaultMarkup, oneMarkup, Link, upda
     setResetting(false);
     setFailed(null);
     try {
-      setRows(await reset());
+      setRows(await answered(reset()));
       setKept({ saved: false, ignored: false });
       setDrawn((count) => count + 1);
     } catch {
@@ -92,7 +92,7 @@ export function ModelsView({ rows: initial, defaultMarkup, oneMarkup, Link, upda
     change(patch);
     setFailed(null);
     try {
-      const saved = await update(app, patch);
+      const saved = await answered(update(app, patch));
       // Only what was changed is the same for every size: one may still have a setting of its own beside it.
       change({ ...("enabled" in patch ? { enabled: saved.enabled } : {}), ...("markup" in patch ? { markup: saved.markup } : {}) });
       setKept({ saved: true, ignored: false });

@@ -29,6 +29,8 @@ export interface UseAKeyProps {
   origin: string;
   /** A call that works here. Null when nothing that answers a single request is offered, and then the list of what is. */
   call: ApiCall | null;
+  /** The model it runs, by the name a key is held to. */
+  model?: string | null;
   /** The key to write in, right after it is made. */
   secret?: string | null;
   onCopied?: () => void;

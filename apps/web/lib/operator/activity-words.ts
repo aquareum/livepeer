@@ -165,6 +165,7 @@ export const ACTIVITY_WORDS: Readonly<Record<string, Words>> = {
 
   createSharedApiKey: { kind: "keys", byName: true, say: ({ target, detail }) => ({ did: ["made", "make"], rest: [...(target ? ["the key ", { name: target }] : ["a key"]), ...(money(detail) ? [` with a budget of ${money(detail)}`] : [])] }) },
   addToSharedApiKey: { kind: "keys", say: ({ it, detail }) => { const of = it("a key"); return { did: ["added", "add"], rest: [`${money(detail) ?? "budget"} to `, ...(typeof of === "string" ? [of] : ["the key ", of])] }; } },
+  changeSharedApiKey: key("keys", "changed", "change", "keys"), replaceSharedApiKey: key("keys", "replaced", "replace", "keys"),
   revokeSharedApiKey: key("keys", "revoked", "revoke", "keys"), revokePersonApiKey: key("keys", "revoked", "revoke", "keys"), revokeKey: key("keys", "revoked", "revoke", "keys"),
   issueKey: simple("keys", "made", "make", "an engine key"),
   setKeyNotices: key("keys", "turned on notices for", "turn on notices for", "keys"), removeKeyNotices: key("keys", "turned off notices for", "turn off notices for", "keys"), testKeyNotices: key("keys", "sent a test notice for", "send a test notice for", "keys"),

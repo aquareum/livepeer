@@ -33,6 +33,8 @@ describe("a change as a sentence", () => {
     ["addToSharedApiKey", "key_1", "$4.00 of budget added.", "Sam added $4.00 to the key Test"],
     ["createSharedApiKey", "Test", "Key made with a budget of $2.00.", "Sam made the key Test with a budget of $2.00"],
     ["revokeSharedApiKey", "key_2", "Key revoked.", "Sam revoked the key Old site"],
+    ["changeSharedApiKey", "key_2", "Key changed.", "Sam changed the key Old site"],
+    ["replaceSharedApiKey", "key_2", "Key replaced.", "Sam replaced the key Old site"],
     ["testKeyNotices", "key_1", "Test sent.", "Sam sent a test notice for the key Test"],
     ["setNewAccounts", null, "New people start with $2.00.", "Sam set new people to start with $2.00"],
     ["createGrant", null, "Fund added: Films, $1,250.00.", "Sam added the fund Films with $1,250.00"],

@@ -2,7 +2,7 @@
 
 import { OPERATOR_ROLES, OPERATOR_ROLE_COPY, type OperatorInvitation, type OperatorRole, type HeldSignInMethod, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
 import { signInMethodLabels } from "@livepeer/api-client/sign-in-methods";
-import { Badge, Button, MakesRoom, Sheet, cn, lift } from "@livepeer/ui";
+import { answered, Badge, Button, MakesRoom, Sheet, cn, lift } from "@livepeer/ui";
 import { Plus } from "lucide-react";
 import { Suspense, use, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
@@ -141,7 +141,7 @@ export function TeamView({ team: initial, people, methods, agents, Link, me, ori
     setBusy(true);
     setError(null);
     try {
-      const result = await change();
+      const result = await answered(change());
       if (!result.ok) return setError(result.error);
       if ("left" in result) return onLeft();
       setTeam(result.team);

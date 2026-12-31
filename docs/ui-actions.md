@@ -115,7 +115,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Join | Join, or decline | `acceptInvitation`, `declineInvitation` | iOS and Android: an invitation row in the account tray opens a tray with what joining means, Join and Decline (`accept_invitation`, `decline_invitation`, by the invitation's id). Joining starts working in the workspace |
 | Settings · Usage | In a workspace: see usage by member and API key (owner, admin) | `getMemberUsage`; `getUsage` answers a member with their own entries only | iOS and Android: Usage shows the workspace's totals or the member's own (`get_usage`) and says which. By member stays on the web |
 | Settings · Plan | In a workspace: see the plan and balance; only the owner buys credit or changes the plan | `getAccount`, `getCreditBalance`; `buyCreditPack`, `buyCredits`, `changePlan` refuse anyone else | iOS and Android: the workspace's balance and plan under its name (`get_account`, `get_me`), with whose they are to change. Nothing is bought on phones |
-| Developers | Choose the most a new key may spend in a month, and change that or add a daily limit later | `createApiKey`, `setApiKeyLimit` | Not on mobile |
+| Developers | Choose the most a new key may spend in a month, when it ends and which models it may use, and change those or add a daily limit later | `createApiKey`, `changeApiKey` | Not on mobile |
+| Developers | Replace a key with a new one that keeps its name, limits and history. The old one stops right away or in 24 hours | `replaceApiKey` | Not on mobile |
 | Developers | In a workspace: keys are listed, made and revoked by its owner and admins | `listApiKeys`, `createApiKey`, `revokeApiKey` refuse a member | Not on mobile |
 | Settings | Read who can see a job | `get_privacy` (`describePrivacy`); the web page draws it as a table from `privacyAccount`, in the same file | Built (slice 6) |
 | Settings | Delete the account | `deleteAccount` (`delete_account`: also signs out every device and forgets the person's blocks); on the web `deleteAccountAction` | Built (slice 6) |
@@ -241,6 +242,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console · API, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | See the instance's shared keys, who made each, what it spent of its budget, and open its jobs | `listSharedApiKeys`, `provider.budgets.getAllocation`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
 | Console · API | Make a shared key: name it, say what it is for and choose a budget, then copy it once, alone or inside a call that is ready to run | `createSharedApiKey` (`createSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | Choose when a shared key ends and which models it may use, as it is made or later; see which in Edit | `createSharedApiKey`, `changeSharedApiKey` (`changeSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | Replace a shared key with a new one on the same budget. The old one stops right away or in 24 hours | `replaceSharedApiKey` (`replaceSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | Add to a shared key's budget | `provider.budgets.topUpAllocation` (`addToSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | See where a shared key's app is told that something has ended, and whether the last notice arrived | `listKeyNotices` | Not on mobile |
 | Console · API | Give a shared key's app an address to be told at, or change it | `setKeyNotices` (`setKeyNoticesAction`; needs `manage_keys`) | Not on mobile |

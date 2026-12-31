@@ -1,5 +1,5 @@
 {
-  "id": "35cc8996-286c-4a5b-b975-62a9eea213f2",
+  "id": "eaba49e9-c198-4721-92d0-2683e5f976c1",
   "prevId": "88d3ac85-3e68-4c5b-ab12-b332dc8bc1c7",
   "version": "7",
   "dialect": "postgresql",
@@ -773,6 +773,30 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "models": {
+          "name": "models",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_hash": {
+          "name": "previous_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_until": {
+          "name": "previous_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -787,6 +811,21 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "api_keys_previous_hash": {
+          "name": "api_keys_previous_hash",
+          "columns": [
+            {
+              "expression": "previous_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2088,36 +2127,9 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "held_at": {
-          "name": "held_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
-        "generations_held": {
-          "name": "generations_held",
-          "columns": [
-            {
-              "expression": "held_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "generations_owner_created": {
           "name": "generations_owner_created",
           "columns": [

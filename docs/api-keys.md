@@ -392,7 +392,7 @@ monthly and a daily limit (UTC), as a connected agent can, by the same rules and
 spend").
 
 - **A new key starts at $5 a month, or its worth in credits.** The New key card offers $5, $25, $100 and no limit. Any
-  other amount, and a daily limit, are under Limit on the key's row. A key made before this has none until its person
+  other amount, and a daily limit, are under Edit in the key's menu. A key made before this has none until its person
   sets one, so nothing already running stops.
 - **With a limit, a key makes only what has a price first.** `POST /run` and the rest marked `unpriced` are refused with
   `key_limit_unpriced`. The example call given with a new key is one that works with its limit.
@@ -402,6 +402,26 @@ spend").
 - **A shared key has neither.** It has a budget of its own, which already stops it (section 12).
 - Only the key's person changes its limits. Whoever runs the instance can revoke it.
 - Kept in `api_keys` (`limit_credits`, `daily_limit_credits`) and `api_key_spending` (migration `0046_api_key_limits`).
+
+## 15. When a key ends, what it may run, and replacing it
+
+Added on 31 December 2026, at the owner's request. All three are for a person's own key and for a shared one, and all are
+optional: a new key has no end date and may use every model unless its maker says otherwise, and no key made before changed.
+
+- **An end date.** The key works until the end of that day where its maker is, and is then refused with `key_expired` (401).
+  It stays on the list as Ended until it is revoked, and moving the date makes it work again. A date that has passed is refused.
+- **A list of models.** A name on it covers every size the model is sold in. Anything else is refused with
+  `key_model_refused` (403) before it is priced or paid for, and isn't listed for the key: `GET /offerings`, `GET /models` and MCP show
+  only what it may use. OpenAI's and fal's formats answer 404, as they do for a model a key has no access to. The gate is
+  `offers` in `createApiClient`, so it holds for generations, quotes, `/run`, the agent and live sessions alike. Calls that
+  choose their own model (`start_call`, `understand_video`) are refused to any key with a list, since it couldn't be shown to be kept to. An empty list is refused: it would
+  read as every model.
+- **Replacing it.** The key gets a new secret and keeps its name, limits, list, budget and history, so nothing is set up
+  again. The old secret stops at once, or works for another 24 hours when it is asked to. Revoking or holding the key stops both, and
+  replacing it a second time stops the one before last. The new secret is shown once.
+- Only the key's person changes or replaces it. A shared one needs `manage_keys`, and the change is on the Activity page.
+- A key can't do any of this to itself or to another: none of it is in `/api/v1` or over MCP.
+- Kept in `api_keys` (`expires_at`, `models`, `previous_hash`, `previous_until`, migration `0052_key_bounds`).
 
 ## Built so far
 
