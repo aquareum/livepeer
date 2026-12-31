@@ -55,7 +55,7 @@ export interface SignInQuestionProps {
   /** The page to come back to. */
   next: string;
   /** The picture behind Home, for the window's colour. */
-  sky: { image: string; tint: string | null } | null;
+  sky: string | null;
 }
 
 /**
@@ -109,7 +109,7 @@ export function SignInQuestion({ gateway, methods, any, setUpFrom, next, sky }: 
       onOpenChange={(open) => !open && door?.close()}
       title={TITLE[view]}
       description={about[view]}
-      sky={sky && { image: sky.image, tint: chosen ? chosen.color : sky.tint }}
+      sky={sky}
     >
       {view === "own" && setUpFrom ? (
         <OwnGateway from={setUpFrom} onBack={() => setView("list")} />

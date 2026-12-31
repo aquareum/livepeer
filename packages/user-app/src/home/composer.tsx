@@ -2,7 +2,7 @@
 
 import type { AgentModel, Character, CharacterCast, MediaItem, Offering, SendMessageInput } from "@livepeer/api-client/types";
 import { Chip, EASE_OUT_EXPO, Sheet, cn } from "@livepeer/ui";
-import { ArrowUp, Check, Film, ImageIcon, Mic, Plus, Upload, UserRound, X } from "lucide-react";
+import { ArrowUp, Check, Plus, Upload, UserRound, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
 
@@ -91,14 +91,16 @@ export function messageFrom(value: ComposerValue): SendMessageInput {
 const ASPECTS: Aspect[] = ["16:9", "9:16", "1:1"];
 const DURATIONS = [5, 10, 15];
 
+const TOOL = "inline-flex size-10 items-center justify-center rounded-tool text-muted-foreground transition-[background-color,color,transform] duration-200 ease-out-expo hover:bg-hover hover:text-foreground active:scale-[0.92] md:size-9";
+
 function cycle<T>(options: ReadonlyArray<T>, current: T): T {
   const next = options[(options.indexOf(current) + 1) % options.length];
   return next ?? current;
 }
 
 /**
- * The one object on the home screen. Video parameters appear only when the request is a video,
- * and the send button is the only ink in view.
+ * The one object on the home screen. Its corners step inwards: 16 outside, 8 of space, 8 inside. Video
+ * parameters appear only when the request is a video, and send stays dim until there is something to send.
  */
 export function Composer({
   value,
@@ -209,15 +211,24 @@ export function Composer({
   return (
     <motion.form
       layout
+      data-composer
       onSubmit={submit}
       transition={{ layout: { duration: 0.32, ease: EASE_OUT_EXPO } }}
-      className="w-full glass rounded-sheet border border-glass-edge p-2 transition-[border-color] duration-200 focus-within:border-input"
+      className="w-full rounded-media border border-input bg-card p-2 shadow-float transition-[border-color] duration-200 focus-within:border-foreground/30"
     >
       {value.attachments.length > 0 || value.cast ? (
-        <motion.ul layout="position" className="flex flex-wrap gap-1.5 px-2 pt-2">
+        <motion.ul layout="position" className="mb-1 flex flex-wrap items-end gap-1.5">
+          {value.attachments.map((item) => (
+            <li key={item.id} title={item.title} className="relative h-[54px] w-24 overflow-hidden rounded-tool">
+              <MediaStill image={item.image} video={item.video} artwork={item.artwork} still eager />
+              <button type="button" aria-label={`Remove ${item.title}`} onClick={() => toggleAttachment(item)} className="absolute right-1 top-1 inline-flex size-[22px] items-center justify-center rounded-[6px] bg-black/65 text-white transition-colors before:absolute before:-inset-2.5 hover:bg-black/80">
+                <X className="size-[13px]" aria-hidden />
+              </button>
+            </li>
+          ))}
           {value.cast ? (
-            <li className="inline-flex h-8 items-center gap-1.5 rounded-full bg-secondary pl-1 pr-1 text-caption font-medium text-secondary-foreground">
-              <span className="relative size-6 shrink-0 overflow-hidden rounded-full bg-muted">
+            <li className="inline-flex h-9 items-center gap-2 rounded-tool bg-secondary pl-1.5 pr-1 text-caption font-medium text-secondary-foreground">
+              <span className="relative size-6 shrink-0 overflow-hidden rounded-[5px] bg-muted">
                 {value.cast.image ? (
                   // eslint-disable-next-line @next/next/no-img-element -- a small, already-cached portrait
                   <img src={value.cast.image} alt="" className="size-full object-cover" />
@@ -226,20 +237,11 @@ export function Composer({
                 )}
               </span>
               <span className="max-w-[180px] truncate">With {value.cast.name}</span>
-              <button type="button" aria-label={`Take ${value.cast.name} out`} onClick={() => onChange({ ...value, cast: null, app: value.app === "image-to-video" ? null : value.app })} className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-hover hover:text-foreground">
+              <button type="button" aria-label={`Take ${value.cast.name} out`} onClick={() => onChange({ ...value, cast: null, app: value.app === "image-to-video" ? null : value.app })} className="inline-flex size-7 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-hover hover:text-foreground">
                 <X className="size-3.5" />
               </button>
             </li>
           ) : null}
-          {value.attachments.map((item) => (
-            <li key={item.id} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-secondary pl-2.5 pr-1 text-caption font-medium text-secondary-foreground">
-              {item.kind === "image" ? <ImageIcon className="size-3.5 text-muted-foreground" aria-hidden /> : <Film className="size-3.5 text-muted-foreground" aria-hidden />}
-              <span className="max-w-[180px] truncate">{item.title}</span>
-              <button type="button" aria-label={`Remove ${item.title}`} onClick={() => toggleAttachment(item)} className="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-hover hover:text-foreground">
-                <X className="size-3.5" />
-              </button>
-            </li>
-          ))}
         </motion.ul>
       ) : null}
       <motion.textarea
@@ -256,24 +258,24 @@ export function Composer({
         aria-label="Describe what you want to make"
         placeholder={value.cast ? `Put ${value.cast.name} in a scene: where, doing what, in what light…` : placeholder}
         className={cn(
-          "block max-h-[220px] w-full resize-none bg-transparent px-4 pb-1 pt-3 text-lead text-foreground outline-none placeholder:text-subtle-foreground",
-          compact ? "min-h-[36px]" : "min-h-[56px]",
+          "block max-h-[220px] w-full resize-none bg-transparent px-2.5 pt-2 text-[17px] leading-[1.5] text-foreground outline-none placeholder:text-subtle-foreground",
+          compact ? "min-h-[34px]" : "min-h-[60px]",
         )}
       />
       {chatUnavailable && needsModel ? (
-        <p role="status" className="px-4 pb-2 text-caption text-muted-foreground">
+        <p role="status" className="px-2.5 pb-1 pt-1 text-caption text-muted-foreground">
           Chat isn’t available right now, because no language model is being offered. Reload the page to check again.
         </p>
       ) : null}
-      <motion.div layout="position" className="flex items-center gap-1 pl-1">
+      <motion.div layout="position" className="mt-1.5 flex items-center gap-0.5">
         {loadLibrary || guest ? (
         <button
           type="button"
           onClick={openPicker}
           aria-label="Attach a photo or video"
-          className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-200 ease-out-expo hover:bg-hover hover:text-foreground active:scale-[0.92]"
+          className={TOOL}
         >
-          <Plus className="size-[18px]" />
+          <Plus className="size-[18px]" strokeWidth={1.6} />
         </button>
         ) : null}
         {loadCharacters || guest?.characters ? (
@@ -282,9 +284,9 @@ export function Composer({
             onClick={openCasting}
             aria-label="Put a character in it"
             aria-pressed={value.cast !== null}
-            className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-200 ease-out-expo hover:bg-hover hover:text-foreground active:scale-[0.92] aria-pressed:text-foreground"
+            className={cn(TOOL, "aria-pressed:text-foreground")}
           >
-            <UserRound className="size-[18px]" />
+            <UserRound className="size-[18px]" strokeWidth={1.6} />
           </button>
         ) : null}
         <AgentModelPicker models={agentModels} value={value.model} onValueChange={(model) => onChange({ ...value, model })} />
@@ -301,14 +303,14 @@ export function Composer({
               <Chip
                 aria-label={`Aspect ratio ${value.aspect}. Press to change.`}
                 onClick={() => onChange({ ...value, aspect: cycle(ASPECTS, value.aspect) })}
-                className="font-mono"
+                className="rounded-tool font-mono"
               >
                 {value.aspect}
               </Chip>
               <Chip
                 aria-label={`Duration ${value.durationSeconds} seconds. Press to change.`}
                 onClick={() => onChange({ ...value, durationSeconds: cycle(DURATIONS, value.durationSeconds) })}
-                className="font-mono"
+                className="rounded-tool font-mono"
               >
                 {value.durationSeconds}s
               </Chip>
@@ -318,19 +320,12 @@ export function Composer({
         <div className="ml-auto flex items-center gap-1">
           {held === null ? null : <span role="status" className="animate-[fade-in_360ms_var(--ease-out-expo)] whitespace-nowrap px-2 text-caption text-muted-foreground">{held}</span>}
           <button
-            type="button"
-            aria-label="Dictate"
-            className="inline-flex size-10 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-200 ease-out-expo hover:bg-hover hover:text-foreground active:scale-[0.92]"
-          >
-            <Mic className="size-[18px]" />
-          </button>
-          <button
             type="submit"
             aria-label="Send"
             disabled={!canSend}
             className={cn(
-              "inline-flex size-10 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-200 ease-out-expo active:scale-[0.92]",
-              canSend ? "bg-primary text-primary-foreground" : "bg-active text-subtle-foreground",
+              "inline-flex size-10 items-center justify-center rounded-tool transition-[background-color,color,transform] duration-200 ease-out-expo active:scale-[0.92] md:size-9",
+              canSend ? "bg-primary text-primary-foreground" : "bg-active text-muted-foreground",
             )}
           >
             <ArrowUp className="size-[18px]" strokeWidth={2.25} />

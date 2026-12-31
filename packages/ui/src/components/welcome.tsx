@@ -12,7 +12,7 @@ export interface WelcomeProps {
   title: string;
   description?: string | undefined;
   /** A picture of the place. Out of focus, it gives the window its colour. */
-  sky?: { image: string; /** A colour it takes on, as #rrggbb. */ tint?: string | null } | null;
+  sky?: string | null;
   children: ReactNode;
 }
 
@@ -47,8 +47,7 @@ export function Welcome({ open, onOpenChange, title, description, sky = null, ch
           {sky ? (
             <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden opacity-90 brightness-[0.42] light:opacity-15 light:brightness-100">
               {/* eslint-disable-next-line @next/next/no-img-element -- already on the page behind, at this address */}
-              <img src={sky.image} alt="" className="size-full scale-[1.6] object-cover object-[60%_40%] blur-[44px]" />
-              {sky.tint ? <div className="absolute inset-0 opacity-50 mix-blend-color" style={{ backgroundColor: sky.tint }} /> : null}
+              <img src={sky} alt="" className="size-full scale-[1.6] object-cover object-[60%_40%] blur-[44px]" />
             </div>
           ) : null}
           <div className="relative px-7 pb-3 pt-7">

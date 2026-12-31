@@ -1,9 +1,9 @@
 "use client";
 
 import type { AgentModel } from "@livepeer/api-client/types";
-import { Bot } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
+import { CreatureMark, useHouseBrand } from "../creature/creature";
 import { agentModelEntries } from "../lib/capability-menu";
 import { MenuPicker } from "./offering-picker";
 
@@ -23,6 +23,7 @@ export interface AgentModelPickerProps {
  */
 export function AgentModelPicker({ models, value, onValueChange }: AgentModelPickerProps) {
   const entries = useMemo(() => agentModelEntries(models), [models]);
+  const house = useHouseBrand();
   // With one model or none, Agent is the only real choice, so there is nothing to pick, and a model
   // carried over from an earlier message must not ride along unseen.
   const choosing = entries.length >= 2;
@@ -35,9 +36,9 @@ export function AgentModelPicker({ models, value, onValueChange }: AgentModelPic
       entries={entries}
       value={value}
       onValueChange={onValueChange}
-      auto={{ label: "Agent", description: "Picks a model for each request" }}
-      icon={<Bot className="size-4" aria-hidden />}
+      auto={{ label: "Agent", description: "Picks a model for each request", ...(house ? { mark: <CreatureMark className="text-muted-foreground" /> } : {}) }}
       side="top"
+      className="h-10 rounded-tool pl-3 text-body font-normal md:h-9"
     />
   );
 }

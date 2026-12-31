@@ -2,16 +2,17 @@ import type { UserMessage } from "@livepeer/api-client/types";
 import type { ReactNode } from "react";
 
 /** What a conversation's composer asks for. */
-export const NEXT_MESSAGE = "Ask for a change, or describe the next shot…";
+export const NEXT_MESSAGE = "Ask for a change, or the next shot…";
 
 /** A conversation's page: what was said, scrolling, over the composer. */
-export function ChatFrame({ children, foot }: { children: ReactNode; foot: ReactNode }) {
+export function ChatFrame({ behind, children, foot }: { /** What is still on the floor behind it. */ behind?: ReactNode; children: ReactNode; foot: ReactNode }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-4 pb-10 pt-8 md:px-6">{children}</div>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {behind}
+      <div className="relative flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-[768px] flex-col gap-8 px-4 pb-10 pt-8 md:px-6">{children}</div>
       </div>
-      <div className="mx-auto w-full max-w-[760px] px-4 pb-4 md:px-6 md:pb-6">{foot}</div>
+      <div className="relative mx-auto w-full max-w-[768px] px-4 pb-4 md:px-6 md:pb-6">{foot}</div>
     </div>
   );
 }
@@ -29,7 +30,7 @@ export function SentMessage({ message: { text, cast } }: { message: Pick<UserMes
           With {cast.name}
         </span>
       ) : null}
-      <p className="whitespace-pre-wrap rounded-card bg-secondary px-4 py-2.5 text-lead text-secondary-foreground">{text}</p>
+      <p className="whitespace-pre-wrap rounded-[14px] bg-secondary px-4 py-2.5 text-lead text-secondary-foreground">{text}</p>
     </div>
   );
 }

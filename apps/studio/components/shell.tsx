@@ -1,14 +1,14 @@
 "use client";
 
 import type { AccountList, ConversationSummary, Generation, InstanceDescription, Me } from "@livepeer/api-client/types";
-import { AppShell, BackdropProvider, ReadyNotice, ShotsProvider, SignInDoorProvider, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
+import { AppShell, BackdropProvider, HouseBrandProvider, ReadyNotice, ShotsProvider, SignInDoorProvider, listChats, mergeRecents, type LinkProps } from "@livepeer/user-app";
 import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
 import { takeArrival, type Arrival } from "@/lib/arrival";
-import { STUDIO_BRAND, STUDIO_SKY } from "@/lib/brand";
+import { STUDIO_BRAND, STUDIO_STAGE, backdropOf } from "@/lib/brand";
 import type { GatewayRoom } from "@/lib/gateway/room";
 import { isOurs, signInOnHomeHref } from "@/lib/paths";
 
@@ -72,13 +72,13 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
   }, [deviceAccount, pathname]);
   // Shared accounts are something customers buy into. Where the owner pays there are none.
   const shared = accounts?.workspaces_supported && payments_mode !== "owner" ? accounts : null;
-  // For any gateway Studio is itself: its own marks and sky, in the light of whichever it is on.
+  // For any gateway Studio is itself: its own marks and stage, in the light of whichever it is on.
   const [ahead, setAhead] = useState<Ahead | null>(null);
   const { trouble, suspect } = useTrouble(room !== null);
   const on = ahead?.gateway ?? room?.current ?? null;
   const gateway = useMemo(() => (on ? { name: on.name, color: on.color, trouble, suspect } : null), [on, trouble, suspect]);
   const backdrop = useMemo(
-    () => (on ? { ...STUDIO_SKY, tint: on.color } : { video: home.background_video, poster: home.background_poster, image: home.background_image, aurora: home.aurora }),
+    () => (on ? { ...STUDIO_STAGE, tint: on.color } : backdropOf(home)),
     [home, on],
   );
   const [arrival, setArrival] = useState<Arrival | null>(null);
@@ -97,6 +97,7 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
     <ConversationsProvider value={conversations}>
     <LiveChangesProvider>
     <BackdropProvider value={backdrop}>
+    <HouseBrandProvider value={room !== null || !own_brand}>
     <ShotsProvider read={readGeneration}>
     <AppShell
       brand={room ? STUDIO_BRAND : { name, symbol: logo.symbol ?? undefined, wordmark: logo.wordmark ?? undefined, tint: logo.tint }}
@@ -130,6 +131,7 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
       {arrival === "connect" && on && !landed ? <ArrivingMark gateway={on} onLanded={() => setLanded(true)} /> : null}
     </AppShell>
     </ShotsProvider>
+    </HouseBrandProvider>
     </BackdropProvider>
     </LiveChangesProvider>
     </ConversationsProvider>

@@ -1,10 +1,12 @@
 "use client";
 
 import type { AgentModel, AppModel, Character, Conversation, Generation, MediaItem, Offering, SendMessageInput, VideoMoment } from "@livepeer/api-client/types";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Composer, messageFrom, type ComposerValue } from "../home/composer";
 import { COMPOSER_DEFAULTS, emptyComposer, type ComposerDefaults } from "../home/composer-defaults";
+import { StageFloor, floorIsHere } from "../home/stage-floor";
 import { AgentTurn } from "./agent-turn";
 import { ChatFrame, NEXT_MESSAGE, SentMessage } from "./chat-frame";
 import { historyOf, mergeConversation } from "./chat-history";
@@ -220,8 +222,21 @@ export function ChatScreen({ conversation: initial, behind = false, offerings, a
     [conversation, sendMessage, deviceAccount, memory],
   );
 
+  // Opened from the opening screen, its floor stays until the first shot is made from it, or there turns out to be none.
+  const [opened] = useState(floorIsHere);
+  const floor = opened && count <= 2 && working && generationIds.every((id) => !generations[id]);
+
   return (
     <ChatFrame
+      behind={
+        <AnimatePresence initial={false}>
+          {floor ? (
+            <motion.div key="floor" exit={{ opacity: 0 }} transition={{ duration: 0.4 }} className="pointer-events-none absolute inset-0">
+              <StageFloor held />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      }
       foot={
         <>
           {error ? (
@@ -240,6 +255,7 @@ export function ChatScreen({ conversation: initial, behind = false, offerings, a
           <AgentTurn
             key={message.id}
             message={message}
+            newest={index === conversation.messages.length - 1}
             generations={message.generation_ids.flatMap((id) => generations[id] ?? [])}
             models={stepModels}
             onOpenInStudio={onOpenInStudio}
