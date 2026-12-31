@@ -144,7 +144,8 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   // Work of this medium started somewhere else is shown too, and followed.
   const listRef = useRef(listOpenGenerations);
   const untouched = useRef(initialPrompt === "" && !cast);
-  untouched.current &&= draft.request.prompt === "" && staged.length === 0;
+  // A draft can start from a mode or a file as well as from words, and nothing takes its place once it has.
+  untouched.current &&= draft.request.prompt === "" && draft.mode === firstMode.value && !draft.inputs.some(Boolean) && sending === 0 && staged.length === 0;
   useEffect(() => {
     let gone = false;
     void listRef.current?.().catch(() => []).then((open) => {

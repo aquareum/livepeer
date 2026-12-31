@@ -371,9 +371,14 @@ const FLOWS = [
   },
   {
     name: "Create prices a change to a video by its length, and refuses one the model can't take",
-    role: "user",
+    // Not the user's account: another flow deletes the newest thing in that library, which would be this one's video.
+    role: "operator",
     async run(page) {
       await page.goto(`${base}/studio/create/video`);
+      // Another flow's shot may be on the surface already, since they share an account.
+      const again = page.getByRole("button", { name: "New shot" });
+      await page.getByText("Edit", { exact: true }).or(again).first().waitFor();
+      if (await again.isVisible()) await again.click();
       await page.getByText("Edit", { exact: true }).first().click();
       await page.getByRole("button", { name: "Restyle it" }).waitFor();
       await page.getByRole("button", { name: /^Add video/ }).waitFor();
