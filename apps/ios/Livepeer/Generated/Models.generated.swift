@@ -2812,7 +2812,7 @@ struct StudioMode: Codable, Sendable, Hashable {
     /// The capability a draft runs once it has an input, when that isn't `app`. Null otherwise.
     var inputApp: String?
     /// Everything on offer that this mode can run. `app` is the first that needs no input.
-    var models: [StudioModel]
+    var models: [StudioModeModel]
     /// The mode only makes sense with an input (a source to edit, references to follow).
     var needsInput: Bool
 
@@ -2851,19 +2851,19 @@ struct StudioSlot: Codable, Sendable, Hashable {
     var required: Bool
 }
 
-struct StudioModelClipSeconds: Codable, Sendable, Hashable {
+struct StudioModeModelClipSeconds: Codable, Sendable, Hashable {
     var min: Double
     var max: Double
 }
 
 /// One model a studio mode can run: what it does, what it is given, and for one that changes a video, how long that may be.
-struct StudioModel: Codable, Sendable, Hashable {
+struct StudioModeModel: Codable, Sendable, Hashable {
     var app: String
     var name: String
     var description: String
     var inputs: [StudioSlot]
     /// The shortest and longest video it changes. What it makes is as long as that video. Null for one that doesn't change a video, or doesn't say.
-    var clipSeconds: StudioModelClipSeconds?
+    var clipSeconds: StudioModeModelClipSeconds?
 
     enum CodingKeys: String, CodingKey {
         case app

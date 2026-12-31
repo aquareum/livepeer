@@ -11208,7 +11208,7 @@
           "models": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StudioModel"
+              "$ref": "#/components/schemas/StudioModeModel"
             },
             "description": "Everything on offer that this mode can run. `app` is the first that needs no input."
           },
@@ -11266,7 +11266,7 @@
         "additionalProperties": false,
         "description": "One place in a studio mode for an input: what it is for and what it takes."
       },
-      "StudioModel": {
+      "StudioModeModel": {
         "type": "object",
         "properties": {
           "app": {

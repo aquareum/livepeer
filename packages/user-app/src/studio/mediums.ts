@@ -1,5 +1,5 @@
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
-import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium, StudioModel, StudioSlot } from "@livepeer/api-client/types";
+import type { Generation, GenerationInputRole, GenerationRequest, MediaItem, MediaKind, Offering, StudioMedium, StudioModeModel, StudioSlot } from "@livepeer/api-client/types";
 import { capabilityOf, clipRulesFor, isSessionApp, lengthsFor, resolutionsFor, shapesFor, studioRank, usualResolution } from "@livepeer/config/session-apps";
 import { AudioLines, Clapperboard, Film, Image as ImageIcon, ImagePlus, Images, type LucideIcon } from "lucide-react";
 
@@ -402,7 +402,7 @@ export function studioModes(medium: Medium, withdrawn: ReadonlyArray<string>): M
 }
 
 /** One model a mode can run, for a client or an agent choosing between them. */
-function describeModel(mode: ModeSpec, offered: ReadonlyArray<Offering>, offering: Offering): StudioModel {
+function describeModel(mode: ModeSpec, offered: ReadonlyArray<Offering>, offering: Offering): StudioModeModel {
   const { app, name, description } = capabilityEntry(offering);
   const seconds = clipRulesFor(app)?.seconds;
   return { app, name, description, inputs: slotsFor(mode, offered, app).map(slotWords), clip_seconds: seconds ? { min: seconds[0], max: seconds[1] } : null };
