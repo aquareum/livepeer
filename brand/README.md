@@ -42,7 +42,8 @@ Each comes in white, for dark backgrounds, and black, for light ones.
 
 - The logo is white or black, all one colour. Never green, and never a gradient, shadow or outline.
 - Want colour? Put it around the logo: a Livepeer green background, or a film behind it.
-- The one exception is a second of the network animation, below. Its last frame is white again.
+- There are two exceptions, both below: the token's main version, in its own two greens, and a second of the network animation, whose
+  last frame is white again.
 
 ## The token
 
@@ -50,10 +51,14 @@ The Livepeer Token uses the same creature, on a circle. It has no symbol of its 
 
 | File | Use it |
 |---|---|
-| `token/livepeer-token-black.*` | The usual choice: exchanges, wallets, price sites and token lists |
-| `token/livepeer-token-white.*` | On black or very dark pages, where the black circle would disappear |
+| `token/livepeer-token.*` | The main one, in emerald: exchanges, wallets, price sites and token lists, light or dark |
+| `token/livepeer-token-black.*` | A white creature on black, where colour isn't possible or would clash: printing in one ink, a page of partners' logos in black and white. On light backgrounds |
+| `token/livepeer-token-white.*` | A black creature on white, for the same places on dark backgrounds |
 | `token/special-edition/livepeer-coin-2018-*.png` | For fun and for occasions, such as an anniversary post. A silver and a gold coin, each from the front and at an angle, marking the year the token went live on Ethereum |
 
+- When in doubt, use emerald. One listing shows one version, so people learn to recognise it.
+- Emerald is two shades of one green: a pale creature (`#D6FBEA`) on a deeper circle (`#0B6B4A`). They belong to the
+  token only; the logo, icon and wordmark stay white or black.
 - The flat logo comes as SVG and as PNG at 200, 256 and 1000 pixels, with a transparent background.
 - The coins go alongside the flat logo and never replace it. Don't use them in a token list: their detail is lost at
   small sizes.
