@@ -253,6 +253,33 @@ const FLOWS = [
     },
   },
   {
+    name: "files dropped on the chat are added to it, words written meanwhile stay, and a file it can't take is refused",
+    role: "user",
+    async run(page) {
+      await page.goto(`${base}/studio`);
+      const words = page.getByRole("textbox", { name: "Describe what you want to make" });
+      await words.waitFor();
+      await settle(page);
+      const picture = readFileSync("apps/web/public/samples/fox.webp").toString("base64");
+      const drag = (names) =>
+        page.evaluate(([bytes, files]) => {
+          const dataTransfer = new DataTransfer();
+          for (const [name, type] of files) dataTransfer.items.add(new File([Uint8Array.from(atob(bytes), (letter) => letter.charCodeAt(0))], name, { type }));
+          for (const event of ["dragover", "drop"]) document.querySelector("main").dispatchEvent(new DragEvent(event, { bubbles: true, cancelable: true, dataTransfer }));
+        }, [picture, names]);
+      await drag([["first.webp", "image/webp"], ["notes.pdf", "application/pdf"], ["second.webp", "image/webp"]]);
+      await words.pressSequentially("Make the fox run");
+      await page.getByText("“notes.pdf” can’t be added.").waitFor();
+      await page.getByRole("button", { name: /^Remove (first|second)/ }).nth(1).waitFor();
+      await page.getByText("Uploading…", { exact: true }).waitFor({ state: "hidden", timeout: 20_000 });
+      const added = await page.getByRole("button", { name: /^Remove (first|second)/ }).evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+      if (!/first/.test(added[0]) || !/second/.test(added[1])) throw new Error(`added as ${added.join(", ")}`);
+      if ((await words.inputValue()) !== "Make the fox run") throw new Error(`the words became "${await words.inputValue()}"`);
+      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await page.waitForURL(/\/studio\/chat\//, { timeout: 45_000 });
+    },
+  },
+  {
     name: "a starting point opens its conversation before the instance has answered",
     role: "user",
     async run(page) {
