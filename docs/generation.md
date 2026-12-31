@@ -799,12 +799,16 @@ What a generation that failed is called is not known, so any other state is read
   where Lite cost $0.15 at 720p. A request in OpenAI's format that names no model still gets Lite, since Kling costs more
   and has no 720p (`UNNAMED_VIDEO` in `apps/web/lib/public-api/openai.ts`). The owner then asked for Lite to go from
   Create altogether, so it is `outclassed`: left out while anything else there makes video from words, and still sold by
-  name through the API. Starting from one picture is still Lite, the
-  only model connected for it. The best not connected yet are Kling 4.5 from a picture, Muse Video 2 (1262) and HappyWan (1195).
-- **Three more connected, not shown yet (31 December 2026).** Kling 4.5 from a picture (`storyboard/fal-kling-45-i2v`), Muse
+  name through the API. Muse Video 2 has 1262 and HappyWan 1195.
+  From a picture the order is Kling 4.5 (1246), Muse Video 2 (1185), HappyWan (1184), then Lite (990).
+- **Three more connected (31 December 2026).** Kling 4.5 from a picture (`storyboard/fal-kling-45-i2v`), Muse
   Video 2 (`…-muse-video-2-t2v`, `-i2v`, 720p, sold from 7 seconds at $0.56) and HappyWan (`…-happywan-t2v`, `-i2v`, 480p to
-  1080p, $0.50 for 5 seconds at 720p). Each is sent the input its host publishes. They can be asked for by name through the
-  API, and stay out of Create and chat until a paid run of each has made its video.
+  1080p, $0.50 for 5 seconds at 720p). Each is sent the input its host publishes.
+- **Kling 4.5 and HappyWan from a picture shown (31 December 2026).** One paid run of each through the live API, from the same
+  picture: Kling, 4 seconds at 1080p, $0.79, under two minutes and a half; HappyWan, 5 seconds at 480p, $0.25, under two minutes. Both
+  kept to the picture and have sound. Create and chat now start a video from a picture on Kling, and Grok Imagine Lite is
+  `outclassed` there too. In OpenAI's format an unnamed model from a picture is still Lite. Muse Video 2, and HappyWan from
+  words, can be asked for by name and are kept out of Create until a paid run of each has made its video.
 - **Not built.** A shot from a character's portrait in chat: a character is cast in words. Create has it. The mock
   agent does not ask before a video, since it spends nothing.
 

@@ -47,25 +47,26 @@ interface Listed {
  */
 export const SESSION_APPS = {
   "storyboard/fal-flux-schnell": { serves: "text-to-image", name: "FLUX schnell" },
-  // Video from words, best first (docs/generation.md, section 17, "Best first").
+  // Video from words, best first (docs/generation.md, section 17, "Best first"). Muse Video 2, and HappyWan from
+  // words, are kept out of Create until a paid run of each has made its video.
   "storyboard/fal-kling-45-t2v": { serves: "text-to-video", name: "Kling 4.5", resolutions: ["480p", "1080p"] },
+  "storyboard/fal-muse-video-2-t2v": { serves: "text-to-video", name: "Muse Video 2", resolutions: ["720p"], lengths: [7, 10, 15], outclassed: true },
   // Sold for 4, 7, 9, 12 seconds and up, so a length between two is charged as the longer.
   "storyboard/fal-seedance-26-t2v": { serves: "text-to-video", name: "Seedance 2.6", resolutions: ["720p"], lengths: [4, 7, 12] },
   "storyboard/fal-pixverse-v7-t2v": { serves: "text-to-video", name: "Pixverse 7", resolutions: ["480p", "720p", "1080p"] },
+  "storyboard/fal-happywan-t2v": { serves: "text-to-video", name: "HappyWan", resolutions: ["480p", "720p", "1080p"], outclassed: true },
   "storyboard/fal-minimax-h3-t2v": { serves: "text-to-video", name: "MiniMax H3", resolutions: ["720p"], lengths: [5, 10] },
   "storyboard/fal-ray-32-t2v": { serves: "text-to-video", name: "Luma Ray 3.2", lengths: [5] },
   "storyboard/fal-grok-imagine-video-t2v": { serves: "text-to-video", name: "Grok Imagine" },
   "storyboard/fal-grok-imagine-lite-t2v": { serves: "text-to-video", name: "Grok Imagine Lite", outclassed: true },
   "storyboard/fal-veo-t2v": { serves: "text-to-video", name: "Veo 3.1 Fast", lengths: [4, 6, 8], shapes: ["16:9", "9:16"] },
   "storyboard/fal-wan-22-5b-t2v": { serves: "text-to-video", name: "Wan 2.2", resolutions: ["720p"], lengths: [5] },
-  // These two, and the three from a picture below, are kept out of Create until a paid run of each has made its video.
-  "storyboard/fal-muse-video-2-t2v": { serves: "text-to-video", name: "Muse Video 2", resolutions: ["720p"], lengths: [7, 10, 15], outclassed: true },
-  "storyboard/fal-happywan-t2v": { serves: "text-to-video", name: "HappyWan", resolutions: ["480p", "720p", "1080p"], outclassed: true },
   "storyboard/fal-kontext-edit": { serves: "image-edit", name: "FLUX Kontext", takes: ["source"] },
-  "storyboard/fal-grok-imagine-lite-i2v": { serves: "image-to-video", name: "Grok Imagine Lite", takes: ["first_frame"] },
-  "storyboard/fal-kling-45-i2v": { serves: "image-to-video", name: "Kling 4.5", takes: ["first_frame"], resolutions: ["480p", "1080p"], outclassed: true },
+  // Video from a picture, best first.
+  "storyboard/fal-kling-45-i2v": { serves: "image-to-video", name: "Kling 4.5", takes: ["first_frame"], resolutions: ["480p", "1080p"] },
   "storyboard/fal-muse-video-2-i2v": { serves: "image-to-video", name: "Muse Video 2", takes: ["first_frame"], resolutions: ["720p"], lengths: [7, 10, 15], outclassed: true },
-  "storyboard/fal-happywan-i2v": { serves: "image-to-video", name: "HappyWan", takes: ["first_frame"], resolutions: ["480p", "720p", "1080p"], outclassed: true },
+  "storyboard/fal-happywan-i2v": { serves: "image-to-video", name: "HappyWan", takes: ["first_frame"], resolutions: ["480p", "720p", "1080p"] },
+  "storyboard/fal-grok-imagine-lite-i2v": { serves: "image-to-video", name: "Grok Imagine Lite", takes: ["first_frame"], outclassed: true },
   // Both keep the length, movement and sound of the video they are given (docs/generation.md, section 18).
   "storyboard/fal-happywan-edit": { serves: "video-to-video", name: "HappyWan Edit", does: "Restyles your video, or changes one thing in it", takes: ["source"], references: 1, resolutions: ["480p", "720p", "1080p"], clip: { seconds: [2, 15], charged: 2, fps: [24, 60], side: [240, 4096], maxBytes: 100 * 1024 * 1024 } },
   "storyboard/fal-h3-max-recast": { serves: "video-to-video", name: "MiniMax H3 Recast", does: "Puts someone else in your video, from a photo", takes: ["source", "reference"], references: 4, clip: { seconds: [5, 15] } },
