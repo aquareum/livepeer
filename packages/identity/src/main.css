@@ -3,6 +3,17 @@
 
 @source "../../ui/src";
 
+/* The letters of the title under Livepeer's own name. The app gets them from the geist package, which needs Next. */
+@font-face {
+  font-family: "Geist Pixel Square";
+  src: url("./fonts/GeistPixel-Square.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+:root {
+  --font-geist-pixel-square: "Geist Pixel Square";
+}
+
 @layer base {
   body {
     @apply min-h-dvh bg-background font-sans text-foreground antialiased;
