@@ -27,6 +27,33 @@ export interface LineOptions {
   now?: () => number;
 }
 
+/** The most the engine holds at once, with room for it to be set higher. */
+const DRIVEN = 200;
+/** One is asked about every second. After this long without, whichever server did it is gone. */
+const UNASKED_MS = 10_000;
+
+/**
+ * Goes on asking about videos whose server stopped, as `drive` did for each until then. A model lets go of one nobody has
+ * asked about for about a minute, so every server looks for them all the time. Two that find the same one do no harm.
+ * `driving` holds those this server has taken up. Answers with how many were.
+ */
+export async function driveUnasked({ store, media, engineUrl, keyOf, background, now = Date.now, driving }: Omit<LineOptions, "open" | "report"> & { driving: Set<string> }): Promise<number> {
+  const found = (await store.unaskedSessions(new Date(now()), new Date(now() - UNASKED_MS), DRIVEN)).filter(({ id }) => !driving.has(id));
+  for (const { id, user_id } of found) {
+    driving.add(id);
+    const drive = async (): Promise<void> => {
+      try {
+        const token = await keyOf(user_id);
+        if (token) await createFollower({ engine: { url: engineUrl, token }, store, media, now }).drive(id);
+      } finally {
+        driving.delete(id);
+      }
+    };
+    background(drive());
+  }
+  return found.length;
+}
+
 /** `later`: this person can't have it made yet. `silent`: the engine didn't answer, so nobody's is worth trying now. */
 type Sent = "started" | "ended" | "later" | "silent";
 

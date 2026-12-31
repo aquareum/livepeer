@@ -259,6 +259,17 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     // Counted from when it was sent, however long it waited.
     expect([await store.underWay(new Date(at(29))), await store.underWay(new Date(at(29)), "sessions")]).toEqual([2, 1]);
 
+    // A session is looked for once it has a job, until it has run out, and only while nobody asks about it.
+    const unasked = async (now: number, since: number) => (await store.unaskedSessions(new Date(at(now)), new Date(at(since)), 9)).map(({ id }) => id);
+    expect(await unasked(10, 9)).toEqual([]);
+    await store.change("gen_sent", { job_id: "job_sent" });
+    expect([await unasked(10, 9), await unasked(10, 4), await unasked(20, 19)]).toEqual([["gen_sent"], [], []]);
+    await store.change("gen_sent", { checked_at: at(9) });
+    expect([await unasked(11, 9), await unasked(11, 10)]).toEqual([[], ["gen_sent"]]);
+    expect([await store.claim("gen_1", new Date(at(30)), new Date(at(120))), await store.claim("gen_1", new Date(at(31)), new Date(at(121)))]).toEqual([true, false]);
+    await store.letGoOfAll();
+    expect(await store.claim("gen_1", new Date(at(32)), new Date(at(122)))).toBe(true);
+
     await store.putBackInLine("gen_1");
     expect(await store.takeFromLine(new Date(at(31)))).toMatchObject({ id: "gen_1" });
     await store.change("gen_1", { job_id: "job_1" });

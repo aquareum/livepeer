@@ -88,6 +88,10 @@ export interface GenerationStore {
   putBackInLine(id: string): Promise<void>;
   /** Whether anything waits in line, across every account. */
   hasLine(): Promise<boolean>;
+  /** Open ones whose session is still running `now` and that nobody has asked about since a moment, the longest unasked first. */
+  unaskedSessions(now: Date, since: Date, limit: number): Promise<GenerationRecord[]>;
+  /** Lets go of every result someone was copying. Only for a server that is the only one, before it answers anyone: whoever it was is gone. */
+  letGoOfAll(): Promise<void>;
   /** Open ones that were sent and nobody has asked about since a moment, the longest unasked first. With `userIds`, only those accounts' own. */
   unattended(since: Date, limit: number, userIds?: ReadonlyArray<string>): Promise<GenerationRecord[]>;
   /**
@@ -176,6 +180,14 @@ export function memoryGenerations(): GenerationStore {
     },
     async hasLine() {
       return [...rows.values()].some(inLine);
+    },
+    async unaskedSessions(now, since, limit) {
+      const asked = (row: GenerationRecord): number => Date.parse(row.checked_at ?? sentAt(row));
+      const runs = ({ submission, ...row }: GenerationRecord): boolean => opensSession(submission) && Date.parse(row.sent_at ?? row.created_at) + submission.max_duration_s * 1000 > now.getTime();
+      return structuredClone([...rows.values()].filter((row) => open(row) && row.job_id !== null && runs(row) && asked(row) < since.getTime()).sort((a, b) => asked(a) - asked(b)).slice(0, limit));
+    },
+    async letGoOfAll() {
+      for (const row of rows.values()) if (open(row)) row.collecting_until = null;
     },
     async unattended(since, limit, userIds) {
       const asked = (row: GenerationRecord): number => (row.checked_at === null ? 0 : Date.parse(row.checked_at));

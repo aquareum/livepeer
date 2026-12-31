@@ -291,7 +291,7 @@ export function consoleLookups(client: OperatorClient, zone = hereZone(), now = 
     if (state === "current") return found(`No, everything is up to date.${themselves}`);
     if (install && !["done", "went_back", "failed", "cancelled"].includes(install.state)) return found(`${install.version} is being installed now. System shows how it’s going.`);
     if (by === "helper" && next) return found(`Yes, ${next} is ready. You have ${version}.`, { title: `Livepeer ${next} is ready`, effect: "Your records are backed up first. The console is away for a minute or two, and the old version comes back by itself if the new one doesn’t work." });
-    if (by === "command" && next) return found(`Yes, ${next} is ready. You have ${version}.`, { title: `Livepeer ${next} is ready`, effect: "Paste this on your server, in Livepeer’s folder. It waits for videos being made, and goes back by itself if the new version doesn’t work." });
+    if (by === "command" && next) return found(`Yes, ${next} is ready. You have ${version}.`, { title: `Livepeer ${next} is ready`, effect: "Paste this on your server, in Livepeer’s folder. No video being made is lost, and it goes back by itself if the new version doesn’t work." });
     if (by === "command") {
       const effect = `Paste this on your server, in Livepeer’s folder. ${lost}`;
       return state === "ready" ? found("Yes, there’s a newer version.", { title: "An update is ready", effect }) : found("I can’t tell how old this version is. Updating once lets me tell from then on.", { title: "Get the newest version", effect });

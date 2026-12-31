@@ -1,7 +1,7 @@
 import { memoryStorage } from "@livepeer/storage/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createApiClient, createCharacters, createMediaStore, memoryCharacterStore, memoryGenerations, memoryUploadRecords, runGenerationRound, startTheLine, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
+import { createApiClient, createCharacters, createMediaStore, memoryCharacterStore, memoryGenerations, memoryUploadRecords, driveUnasked, runGenerationRound, startTheLine, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
 import type { AsyncJob } from "../live/engine";
 import { createPreferences, memoryPreferenceStore } from "../preferences";
 import { appProfile } from "./profiles";
@@ -818,6 +818,27 @@ describe("while an update goes in", () => {
       expect(await generations.get(data.id)).toMatchObject({ state: "succeeded", held_at: null, media_id: expect.stringMatching(/^med_/) });
       expect(await generations.hasLine()).toBe(false);
     }
+  });
+
+  it("takes up a video whose server stopped, once nobody has asked about it for a while", async () => {
+    const { client, now, work, state, generations, later, storage } = held();
+    now.work = "open";
+    state.model = "running";
+    // Its server goes away: what it was to do in the background is never done.
+    const { data } = await client({ background: () => undefined }).createGeneration(video);
+    const media = createMediaStore({ records: memoryUploadRecords(), storage });
+    const driving = new Set<string>();
+    const takeUp = () => driveUnasked({ store: generations, media, engineUrl: "https://engine.example", keyOf: async () => "lpk_adam", background: (job) => void work.push(job), driving });
+    later(5000);
+    expect(await takeUp()).toBe(0);
+    later(10_000);
+    expect(await takeUp()).toBe(1);
+    later(20_000);
+    expect(await takeUp()).toBe(0);
+    state.model = "completed";
+    await Promise.all(work);
+    expect(await generations.get(data.id)).toMatchObject({ state: "succeeded" });
+    expect(driving.size).toBe(0);
   });
 
   it("sends an ordinary job from the line too", async () => {

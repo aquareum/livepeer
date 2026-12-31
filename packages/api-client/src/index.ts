@@ -191,7 +191,7 @@ export { followAwaited, sendNotices, NOTICE_RETRY_AFTER_MS, type FollowAwaitedOp
 export { memoryCustomerJobs, runCustomerCostRound, settledCost, startedFor, type CustomerCost, type CustomerCosts, type CustomerJob, type CustomerJobStore } from "./customer-jobs";
 export { createKeyNotices, memoryKeyNoticeStore, noticeAddress, type GenerationNotice, type KeyNoticeAddress, type KeyNoticeStore, type KeyNotices, type KeyNoticesState, type NoticeResult, type SendNotice } from "./key-notices";
 export { GIVE_BACKS_A_DAY, feeAmount, runGenerationRound, type GenerationRound, type GenerationRoundOptions } from "./generation/round";
-export { startTheLine, type LineOptions } from "./generation/line";
+export { driveUnasked, startTheLine, type LineOptions } from "./generation/line";
 export { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT, type NewWork } from "./generation/refusals";
 export { TYPICAL_OF, memoryGenerations, middle, type GenerationAccount, type GenerationChange, type GenerationRecord, type GenerationStore } from "./generation/store";
 export { READ_SECONDS, UPLOAD_RULES, UploadRefused, createMediaStore, memoryUploadRecords, type MadeMedia, type MediaAccount, type MediaStore, type StoredMedia, type UploadRecord, type UploadRecords } from "./media";

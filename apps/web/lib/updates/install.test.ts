@@ -104,6 +104,16 @@ describe("an update an owner asked for", () => {
     expect(await callOffUpdate()).toBeNull();
   });
 
+  it("is either called off or going in when both happen at once, never told one and doing the other", async () => {
+    for (let round = 0; round < 5; round++) {
+      await emptyDatabase();
+      await askForUpdate("0.2.0", false);
+      const [told, off] = await Promise.all([hear({ step: "ready", version: "0.2.0" }, none, soon), callOffUpdate()]);
+      expect(off === null).toBe(told.go === true);
+      expect(await doorNow()).toBe(told.go ? "closed" : "open");
+    }
+  });
+
   it("opens the door again when it is called off in the moment it was shut", async () => {
     await askForUpdate("0.2.0");
     const calledOff = async () => void (await callOffUpdate());
@@ -122,6 +132,14 @@ describe("an update an owner asked for", () => {
     expect(await doorNow()).toBe("open");
     // Another version is another update.
     expect(await hear({ step: "ready", version: "0.3.0" }, none, soon)).toEqual({ go: true, making: 0 });
+  });
+
+  it("doesn't wait for videos that carry on through it, but does for answers", async () => {
+    await askForUpdate("0.2.0");
+    expect(await hear({ step: "ready", version: "0.2.0", videosCarryOn: true }, being(9, 1), soon)).toEqual({ go: false, making: 1 });
+    expect([await doorNow(), await lastUpdate()]).toMatchObject(["closed", { state: "waiting", making: 1, videos_carry_on: true }]);
+    expect(await hear({ step: "ready", version: "0.2.0", videosCarryOn: true }, being(9), soon)).toEqual({ go: true, making: 0 });
+    expect(await lastUpdate()).toMatchObject({ state: "installing", videos_carry_on: true });
   });
 
   it("goes in at once for an owner who chose to stop what is being made, and only that time", async () => {

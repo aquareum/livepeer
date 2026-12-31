@@ -78,6 +78,7 @@ Options
   --to <version>             The version to move to (update; default: the newest)
   --now                      Don't wait for videos being made, which are then lost (update)
   --build-only               Build this checkout's release and start nothing (upgrade)
+  --built                    Start what --build-only made, without building again (upgrade)
   --out <file>               Where to write the file (backup, move; default: a dated name in the instance directory)
   --password-stdin           Read the file's password from stdin, instead of asking (backup, move, restore)
   --undo                     Let a copy that was moved start again (move). Only when the new one is off for good
@@ -239,7 +240,13 @@ function needDocker(json) {
   if (problem) fail(EXIT.docker, problem, json);
 }
 
-async function waitForHealth(url, seconds) {
+/** Whether the app has fallen over so often since it was started that it won't come up. */
+function appKeepsFalling(dir, services) {
+  const id = compose(dir, ["ps", "--all", "--quiet", "app"], { ...services, capture: true }).stdout?.trim();
+  return Boolean(id) && Number(spawnSync("docker", ["inspect", "--format", "{{.RestartCount}}", id], { encoding: "utf8" }).stdout) >= 3;
+}
+
+async function waitForHealth(url, seconds, hopeless = () => false) {
   const deadline = Date.now() + seconds * 1000;
   let last = "no response";
   while (Date.now() < deadline) {
@@ -250,6 +257,7 @@ async function waitForHealth(url, seconds) {
     } catch (error) {
       last = error.cause?.code ?? error.message;
     }
+    if (hopeless()) return { ok: false, detail: "it stopped each time it was started" };
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }
   return { ok: false, detail: last };
@@ -1230,11 +1238,13 @@ async function upgrade(options) {
     if (json) process.stdout.write(`${JSON.stringify({ ok: true, built: pins.APP_VERSION })}\n`);
     return;
   }
-  const up = compose(dir, ["up", "-d", "--build"], services);
+  // An update has built it already, and building again could replace a part that is to keep running.
+  const up = compose(dir, ["up", "-d", options.built ? "--no-build" : "--build"], services);
   if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
   const migrated = migrations(dir);
   const url = `http://localhost:${parseEnv(merged.text).APP_PORT || 3000}`;
-  const health = await waitForHealth(`${appHere(parseEnv(merged.text))}/api/health`, 120);
+  // Videos may be going on without it, so an update finds out as soon as it can.
+  const health = await waitForHealth(`${appHere(parseEnv(merged.text))}/api/health`, 120, () => options.built && appKeepsFalling(dir, services));
   if (!health.ok) fail(EXIT.health, `the app did not become healthy (${health.detail}). Run: livepeer doctor`, json);
   // A realm is made once, so one from an earlier release is given what this one's console needs of it.
   const after = parseEnv(merged.text);
@@ -1304,7 +1314,7 @@ async function updateCommand(options) {
       if (tries > 1) await new Promise((resolve) => setTimeout(resolve, 3000));
     }
   };
-  const made = updater({ root: ROOT, dir, ...tools, readEnv: env, report, say, askQuiet: (version) => tellConsole(env(), { step: "ready", version }), healthy: async (seconds) => (await waitForHealth(`${appHere(env())}/api/health`, seconds)).ok });
+  const made = updater({ root: ROOT, dir, ...tools, readEnv: env, report, say, askQuiet: (version, videosCarryOn) => tellConsole(env(), { step: "ready", version, videosCarryOn }), healthy: async (seconds) => (await waitForHealth(`${appHere(env())}/api/health`, seconds)).ok });
   let result;
   try {
     result = await made.update({ to: options.to, now: options.now });
@@ -1546,6 +1556,7 @@ try {
       to: { type: "string" },
       now: { type: "boolean", default: false },
       "build-only": { type: "boolean", default: false },
+      built: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },

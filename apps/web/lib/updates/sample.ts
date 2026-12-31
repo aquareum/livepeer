@@ -4,12 +4,11 @@ import type { InstanceUpdates, UpdateDesk, UpdateProgress } from "@livepeer/api-
 
 import release from "../../../../release.config.json";
 
-/** What each step of a sample update takes, in seconds from when it was asked for. */
-const STEPS: ReadonlyArray<{ until: number; state: UpdateProgress["state"]; making?: number }> = [
+/** What each step of a sample update takes, in seconds from when it was asked for. It leaves the engine running, as most do. */
+const STEPS: ReadonlyArray<{ until: number; state: UpdateProgress["state"] }> = [
   { until: 1, state: "asked" },
   { until: 6, state: "building" },
-  { until: 10, state: "waiting", making: 2 },
-  { until: 13, state: "waiting", making: 1 },
+  { until: 9, state: "waiting" },
   { until: 18, state: "installing" },
 ];
 const NEXT = "0.2.0";
@@ -24,7 +23,7 @@ const progress = (): UpdateProgress | null => {
   const since = (Date.now() - asked.asked) / 1000;
   if (since > FORGOTTEN) return null;
   const step = (asked.wait ? STEPS : STEPS.filter(({ state }) => state !== "waiting")).find(({ until }) => since < until);
-  return { version: asked.version, state: step?.state ?? "done", making: step?.making ?? 0, why: null, at: new Date(asked.asked).toISOString() };
+  return { version: asked.version, state: step?.state ?? "done", making: 0, videos_carry_on: step?.state === "waiting" || step?.state === "installing", why: null, at: new Date(asked.asked).toISOString() };
 };
 
 const sampleRead = async (): Promise<InstanceUpdates> => {
