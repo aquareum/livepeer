@@ -26,6 +26,8 @@ export interface HelperSays {
   step: HelperStep;
   version?: string;
   why?: string;
+  /** This update leaves the engine running, so no video is lost by it. */
+  videosCarryOn?: boolean;
 }
 /** What a restart would lose. `long`: videos and everything else held in a session. `short`: answers someone is waiting for. */
 export interface BeingMade {
@@ -83,7 +85,7 @@ const save = async (record: UpdateRecord): Promise<UpdateRecord> => {
   return record;
 };
 const now = (): string => new Date().toISOString();
-const shown = ({ version, state, making, why, at }: UpdateRecord): UpdateProgress => ({ version, state, making, why, at });
+const shown = ({ version, state, making, videos_carry_on, why, at }: UpdateRecord): UpdateProgress => ({ version, state, making, videos_carry_on, why, at });
 
 /** The same with nothing held. */
 const opened = ({ holding_until: _held, closed_until: _shut, closed_at: _since, ...rest }: UpdateRecord): UpdateRecord => rest;
@@ -120,7 +122,7 @@ export async function lastUpdate(): Promise<UpdateProgress | null> {
 export async function askForUpdate(version: string, wait = true): Promise<UpdateProgress> {
   const under = await lastUpdate();
   if (under && !ENDED.includes(under.state)) return under;
-  return shown(await save({ version, state: "asked", making: 0, why: null, at: now(), ...(wait ? {} : { no_wait: true }) }));
+  return shown(await save({ version, state: "asked", making: 0, videos_carry_on: false, why: null, at: now(), ...(wait ? {} : { no_wait: true }) }));
 }
 
 /** Null when it is already being installed, or there is none. */
@@ -144,9 +146,11 @@ export function isHelper(authorization: string | null): boolean {
  * video can take, however many people ask for more. Then the door is shut for everything else, it is counted once more, and
  * answers that are on their way get to arrive. So nothing can start between the last count and the restart.
  *
- * When its owner chose not to wait, it goes in at once and what is being made is lost.
+ * When its owner chose not to wait, it goes in at once, and what can't carry on through it is lost.
+ *
+ * When the engine keeps running, videos aren't waited for, however long they take: only answers are, which come through the console.
  */
-export async function hear({ step, version, why }: HelperSays, making: () => Promise<BeingMade>, pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<HelperTold> {
+export async function hear({ step, version, why, videosCarryOn = false }: HelperSays, making: () => Promise<BeingMade>, pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<HelperTold> {
   const record = await read();
   if (step === "waiting") {
     await rows().write(HEARD_ROW, { at: Date.now() });
@@ -156,26 +160,27 @@ export async function hear({ step, version, why }: HelperSays, making: () => Pro
   }
   const about = version ?? record?.version ?? "";
   // One started in a terminal was asked for by nobody here, and is shown all the same.
-  const known: UpdateRecord = record?.version === about ? record : { version: about, state: "asked", making: 0, why: null, at: now() };
+  const known: UpdateRecord = record?.version === about ? record : { version: about, state: "asked", making: 0, videos_carry_on: false, why: null, at: now() };
   const open = opened(known);
   switch (step) {
     case "building":
       await rows().move({ ...open, state: "building", at: now() });
       return {};
     case "ready": {
-      const goesIn = async (): Promise<HelperTold> => ((await rows().move({ ...open, state: "installing", making: 0, closed_until: Date.now() + INSTALLING_MS, at: now() })) ? { go: true, making: 0 } : { cancelled: true });
+      const goesIn = async (): Promise<HelperTold> => ((await rows().move({ ...open, state: "installing", making: 0, videos_carry_on: videosCarryOn, closed_until: Date.now() + INSTALLING_MS, at: now() })) ? { go: true, making: 0 } : { cancelled: true });
       if (known.no_wait) return goesIn();
+      const waitedFor = async (): Promise<BeingMade> => ({ ...(await making()), ...(videosCarryOn ? { long: 0 } : {}) });
       const shutBefore = (known.closed_until ?? 0) > Date.now();
-      const waiting = (count: number, more: Partial<UpdateRecord> = {}) => rows().move({ ...open, state: "waiting", making: count, holding_until: Date.now() + WAITING_MS, at: now(), ...more });
+      const waiting = (count: number, more: Partial<UpdateRecord> = {}) => rows().move({ ...open, state: "waiting", making: count, videos_carry_on: videosCarryOn, holding_until: Date.now() + WAITING_MS, at: now(), ...more });
       // Held before it is counted. What was let in just before is seen by the next count at the latest.
       if (!shutBefore && !(await waiting(known.making))) return { cancelled: true };
-      let { long, short } = await making();
+      let { long, short } = await waitedFor();
       const closed_at = shutBefore ? (known.closed_at ?? Date.now()) : Date.now();
       const shut = () => ({ closed_at, closed_until: Date.now() + WAITING_MS });
       if (long === 0 && !shutBefore) {
         if (!(await waiting(0, shut()))) return { cancelled: true };
         await pause(LAST_IN_MS);
-        ({ long, short } = await making());
+        ({ long, short } = await waitedFor());
       }
       if (long > 0) return (await waiting(long)) ? { go: false, making: long } : { cancelled: true };
       if (short > 0 && Date.now() - closed_at < ANSWERED_MS) return (await waiting(short, shut())) ? { go: false, making: short } : { cancelled: true };

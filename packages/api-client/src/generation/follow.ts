@@ -9,6 +9,8 @@ import { inLine, sentAt, type GenerationRecord, type GenerationStore } from "./s
 const ASK_EVERY_MS = 1000;
 /** How long one request has a result to itself while it copies it. */
 const COLLECT_MS = 90_000;
+/** The same while it only asks a model. Short, since a server that stops while it asks leaves it behind, and the model lets go in a minute. */
+const ASK_MS = 20_000;
 /** How long a submit whose answer was lost is sent again before it is given up. */
 const SUBMIT_FOR_MS = 60 * 60_000;
 
@@ -79,11 +81,12 @@ export function createFollower({ engine, store, media, now }: FollowerOptions): 
 
   /**
    * Asks an open session's model, on every read until it has made something, and copies that into the library.
-   * Only one caller at a time. The session is closed last: a reader who finds it closed finds the generation ended.
+   * Only one caller at a time, though one that takes long to answer may be asked twice. The session is closed last: a reader who finds it closed finds the generation ended.
    */
   const converse = async (record: GenerationRecord, job: AsyncJob): Promise<GenerationRecord | null> => {
     const at = now();
-    if (!(await store.claim(record.id, new Date(at), new Date(at + COLLECT_MS)))) return store.get(record.id);
+    if (!(await store.claim(record.id, new Date(at), new Date(at + ASK_MS)))) return store.get(record.id);
+    const beforeCopy = async (): Promise<void> => void (await store.change(record.id, { collecting_until: stamp(now() + COLLECT_MS) }));
     const end = async (ending: Promise<GenerationRecord | null>): Promise<GenerationRecord | null> => {
       const latest = await ending;
       // One that can't be closed now ends by itself, at the limit it was opened with.
@@ -94,7 +97,7 @@ export function createFollower({ engine, store, media, now }: FollowerOptions): 
       const { kind } = record.request;
       const body = sessionRequest(record.app, record.request, record.handed ?? []);
       if (!body || (kind !== "image" && kind !== "video")) return await end(fail(record, "result_lost", true));
-      const step = await askSession({ engine, sessionId: job.id, generationId: record.id, body, kind });
+      const step = await askSession({ engine, sessionId: job.id, generationId: record.id, body, kind, beforeCopy });
       if (step.state === "failed") return await end(fail(record, "failed", true));
       if (step.state === "making") return await store.change(record.id, { collecting_until: null });
       const kept = await keep(record, kind, step.file);

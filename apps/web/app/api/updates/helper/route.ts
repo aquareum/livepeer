@@ -19,5 +19,5 @@ export async function POST(request: NextRequest): Promise<Response> {
   const said = (await request.json().catch(() => null)) as Partial<Record<keyof HelperSays, unknown>> | null;
   const version = typeof said?.version === "string" && /^\d+\.\d+\.\d+$/.test(said.version) ? said.version : undefined;
   if (typeof said?.step !== "string" || !STEPS.includes(said.step) || (said.version !== undefined && said.version !== null && !version)) return new NextResponse(null, { status: 400, headers });
-  return NextResponse.json(await hear({ step: said.step as HelperStep, ...(version ? { version } : {}), ...(typeof said.why === "string" ? { why: said.why } : {}) }, countBeingMade), { headers });
+  return NextResponse.json(await hear({ step: said.step as HelperStep, ...(version ? { version } : {}), ...(typeof said.why === "string" ? { why: said.why } : {}), videosCarryOn: said.videosCarryOn === true }, countBeingMade), { headers });
 }

@@ -269,6 +269,8 @@ export interface SessionAsk {
   generationId: string;
   body: Record<string, unknown>;
   kind: MediaKind;
+  /** Told once the model has made a file, before it is copied. */
+  beforeCopy?: () => Promise<void>;
 }
 
 /** A refusal that asking again won't change, as opposed to a busy app, a lost answer or a key the engine turned away. */
@@ -280,7 +282,7 @@ const refuses = (status: number): boolean => status >= 400 && status < 500 && ![
  * with nothing. Throws `UnreadableAnswer` for a file that can't be kept, and anything else when nobody
  * answered, so the caller asks again later.
  */
-export async function askSession({ engine, sessionId, generationId, body, kind }: SessionAsk): Promise<SessionStep> {
+export async function askSession({ engine, sessionId, generationId, body, kind, beforeCopy }: SessionAsk): Promise<SessionStep> {
   const headers = { "App-Job-Id": await appJobId(generationId) };
   const call = (method: "GET" | "POST", path: string, sent?: unknown): Promise<Response> => callSession(engine, sessionId, method, path, headers, sent);
 
@@ -300,5 +302,6 @@ export async function askSession({ engine, sessionId, generationId, body, kind }
   if (!result.ok) throw new Error(`The session answered ${result.status} for its result.`);
   const made = callable((await json(result))?.url);
   if (!made) throw new UnreadableAnswer("The result names no file.");
+  await beforeCopy?.();
   return { state: "made", file: await copy(made, kind) };
 }

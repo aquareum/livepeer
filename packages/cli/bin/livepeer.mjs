@@ -78,6 +78,7 @@ Options
   --to <version>             The version to move to (update; default: the newest)
   --now                      Don't wait for videos being made, which are then lost (update)
   --build-only               Build this checkout's release and start nothing (upgrade)
+  --built                    Start what --build-only made, without building again (upgrade)
   --out <file>               Where to write the file (backup, move; default: a dated name in the instance directory)
   --password-stdin           Read the file's password from stdin, instead of asking (backup, move, restore)
   --undo                     Let a copy that was moved start again (move). Only when the new one is off for good
@@ -1230,7 +1231,8 @@ async function upgrade(options) {
     if (json) process.stdout.write(`${JSON.stringify({ ok: true, built: pins.APP_VERSION })}\n`);
     return;
   }
-  const up = compose(dir, ["up", "-d", "--build"], services);
+  // An update has built it already, and building again could replace a part that is to keep running.
+  const up = compose(dir, ["up", "-d", options.built ? "--no-build" : "--build"], services);
   if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
   const migrated = migrations(dir);
   const url = `http://localhost:${parseEnv(merged.text).APP_PORT || 3000}`;
@@ -1304,7 +1306,7 @@ async function updateCommand(options) {
       if (tries > 1) await new Promise((resolve) => setTimeout(resolve, 3000));
     }
   };
-  const made = updater({ root: ROOT, dir, ...tools, readEnv: env, report, say, askQuiet: (version) => tellConsole(env(), { step: "ready", version }), healthy: async (seconds) => (await waitForHealth(`${appHere(env())}/api/health`, seconds)).ok });
+  const made = updater({ root: ROOT, dir, ...tools, readEnv: env, report, say, askQuiet: (version, videosCarryOn) => tellConsole(env(), { step: "ready", version, videosCarryOn }), healthy: async (seconds) => (await waitForHealth(`${appHere(env())}/api/health`, seconds)).ok });
   let result;
   try {
     result = await made.update({ to: options.to, now: options.now });
@@ -1546,6 +1548,7 @@ try {
       to: { type: "string" },
       now: { type: "boolean", default: false },
       "build-only": { type: "boolean", default: false },
+      built: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },

@@ -24,7 +24,7 @@ const progress = (): UpdateProgress | null => {
   const since = (Date.now() - asked.asked) / 1000;
   if (since > FORGOTTEN) return null;
   const step = (asked.wait ? STEPS : STEPS.filter(({ state }) => state !== "waiting")).find(({ until }) => since < until);
-  return { version: asked.version, state: step?.state ?? "done", making: step?.making ?? 0, why: null, at: new Date(asked.asked).toISOString() };
+  return { version: asked.version, state: step?.state ?? "done", making: step?.making ?? 0, videos_carry_on: false, why: null, at: new Date(asked.asked).toISOString() };
 };
 
 const sampleRead = async (): Promise<InstanceUpdates> => {

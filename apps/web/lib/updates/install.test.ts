@@ -124,6 +124,14 @@ describe("an update an owner asked for", () => {
     expect(await hear({ step: "ready", version: "0.3.0" }, none, soon)).toEqual({ go: true, making: 0 });
   });
 
+  it("doesn't wait for videos that carry on through it, but does for answers", async () => {
+    await askForUpdate("0.2.0");
+    expect(await hear({ step: "ready", version: "0.2.0", videosCarryOn: true }, being(9, 1), soon)).toEqual({ go: false, making: 1 });
+    expect([await doorNow(), await lastUpdate()]).toMatchObject(["closed", { state: "waiting", making: 1, videos_carry_on: true }]);
+    expect(await hear({ step: "ready", version: "0.2.0", videosCarryOn: true }, being(9), soon)).toEqual({ go: true, making: 0 });
+    expect(await lastUpdate()).toMatchObject({ state: "installing", videos_carry_on: true });
+  });
+
   it("goes in at once for an owner who chose to stop what is being made, and only that time", async () => {
     await askForUpdate("0.2.0", false);
     await hear({ step: "waiting" }, none);

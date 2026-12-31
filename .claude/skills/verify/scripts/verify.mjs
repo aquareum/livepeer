@@ -218,7 +218,7 @@ const FLOWS = [
       await page.keyboard.press("Enter");
       // On sample data it takes 18 seconds and installs nothing.
       await page.getByRole("button", { name: "Update", exact: true }).click({ timeout: 20_000 });
-      await page.getByRole("dialog", { name: "2 videos and pictures are being made" }).getByRole("button", { name: "Update when they’re done" }).click({ timeout: 10_000 });
+      await page.getByRole("dialog", { name: "2 videos and pictures are being made" }).getByRole("button", { name: "Update and keep them" }).click({ timeout: 10_000 });
       await page.getByText("Waiting for 2 jobs to finish").waitFor({ timeout: 15_000 });
       await page.getByText("Updated to 0.2.0").waitFor({ timeout: 20_000 });
       await page.goto(`${base}/console/system`);

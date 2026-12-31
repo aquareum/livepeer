@@ -62,6 +62,9 @@ const changed = (change: GenerationChange): Partial<typeof rows.$inferInsert> =>
 const open = inArray(rows.state, ["queued", "running"]);
 const inLine = and(eq(rows.state, "queued"), isNotNull(rows.heldAt));
 const sent = and(open, isNull(rows.heldAt));
+const sentAt = sql`coalesce(${rows.sentAt}, ${rows.createdAt})`;
+const sentSince = (since: Date) => sql`${sentAt} >= ${since.toISOString()}::timestamptz`;
+const holdsSession = sql`jsonb_exists(${rows.submission}, 'max_duration_s')`;
 
 /** Generations in Postgres: one started on one server is followed, and its result copied, by any other. */
 export function postgresGenerationStore(db: Database): GenerationStore {
@@ -108,6 +111,14 @@ export function postgresGenerationStore(db: Database): GenerationStore {
     },
     async hasLine() {
       return (await db.select({ id: rows.id }).from(rows).where(inLine).limit(1)).length > 0;
+    },
+    async unaskedSessions(now, since, limit) {
+      const asked = sql`coalesce(${rows.checkedAt}, ${sentAt})`;
+      const runs = sql`${sentAt} + (${rows.submission}->>'max_duration_s')::int * interval '1 second' > ${now.toISOString()}::timestamptz`;
+      return (await db.select().from(rows).where(and(sent, isNotNull(rows.jobId), holdsSession, runs, sql`${asked} < ${since.toISOString()}::timestamptz`)).orderBy(asked).limit(limit)).map(record);
+    },
+    async letGoOfAll() {
+      await db.update(rows).set({ collectingUntil: null }).where(and(open, isNotNull(rows.collectingUntil)));
     },
     async unattended(since, limit, userIds) {
       const whose = userIds ? and(isNull(rows.workspaceId), inArray(rows.userId, [...userIds])) : undefined;
@@ -158,8 +169,7 @@ export function postgresGenerationStore(db: Database): GenerationStore {
       return { to_collect: waiting?.total ?? 0, collect_by: iso(waiting?.first ?? null), lost: lost?.total ?? 0 };
     },
     async underWay(since, only) {
-      const sentSince = sql`coalesce(${rows.sentAt}, ${rows.createdAt}) >= ${since.toISOString()}::timestamptz`;
-      const [found] = await db.select({ total: count() }).from(rows).where(and(sent, sentSince, only ? sql`jsonb_exists(${rows.submission}, 'max_duration_s')` : undefined));
+      const [found] = await db.select({ total: count() }).from(rows).where(and(sent, sentSince(since), only ? holdsSession : undefined));
       return found?.total ?? 0;
     },
   };

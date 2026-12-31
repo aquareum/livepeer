@@ -491,6 +491,8 @@ export interface UpdateProgress {
   state: "asked" | "building" | "waiting" | "installing" | "done" | "went_back" | "failed" | "cancelled";
   /** How many things are being made that it waits for. */
   making: number;
+  /** The engine keeps running, so videos being made carry on and aren't waited for. Known once it is built. */
+  videos_carry_on: boolean;
   why: string | null;
   at: string;
 }

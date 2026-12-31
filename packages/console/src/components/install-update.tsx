@@ -24,17 +24,18 @@ const LOOK_MS = 2000;
 const AWAY_LONG_MS = 10 * 60_000;
 
 /** What each step means for whoever is waiting. */
-export function updateWords({ state, version, making, why }: UpdateProgress): { pill: string; tone: "waiting" | "stopped" | "done"; says: string } {
+export function updateWords({ state, version, making, videos_carry_on, why }: UpdateProgress): { pill: string; tone: "waiting" | "stopped" | "done"; says: string } {
   switch (state) {
     case "asked":
     case "building":
       return { pill: `Getting ${version} ready`, tone: "waiting", says: "Everything keeps working. This takes a few minutes, and you can leave this page." };
     case "waiting":
+      if (videos_carry_on) return { pill: making > 0 ? "Waiting for the last answers" : "Almost ready", tone: "waiting", says: "Videos being made carry on through the update. New ones start by themselves once it’s in." };
       return making > 0
         ? { pill: making === 1 ? "Waiting for 1 job to finish" : `Waiting for ${making} jobs to finish`, tone: "waiting", says: "New ones wait in line and start by themselves once it’s in, so nobody loses anything. This can take up to 15 minutes." }
         : { pill: "Checking nothing is being made", tone: "waiting", says: "New ones wait in line and start by themselves once it’s in." };
     case "installing":
-      return { pill: `Installing ${version}`, tone: "waiting", says: "The console and Studio are away for a minute or two. This page comes back by itself." };
+      return { pill: `Installing ${version}`, tone: "waiting", says: `The console and Studio are away for a minute or two. ${videos_carry_on ? "Videos being made carry on, and this" : "This"} page comes back by itself.` };
     case "done":
       return { pill: `Updated to ${version}`, tone: "done", says: "Everything is running." };
     case "went_back":
@@ -148,11 +149,11 @@ export function UpdateQuestion({ updating: { question } }: { updating: Updating 
       open={question !== null}
       onOpenChange={(open) => !open && question?.close()}
       title={one ? "1 video or picture is being made" : `${last} videos and pictures are being made`}
-      description={`Updating now stops ${one ? "it, and it is" : "them, and they are"} lost. Waiting takes up to 15 minutes, and new ones start once the update is in.`}
+      description={`Most updates let ${one ? "it" : "them"} carry on. If this one can’t, it can wait up to 15 minutes, or stop ${one ? "it, and it is" : "them, and they are"} lost.`}
     >
       <div className="flex flex-col gap-2">
-        <Button variant="primary" onClick={() => question?.answer(true)}>Update when {one ? "it’s" : "they’re"} done</Button>
-        <Button variant="destructive" onClick={() => question?.answer(false)}>Stop {one ? "it" : "them"} and update now</Button>
+        <Button variant="primary" onClick={() => question?.answer(true)}>Update and keep {one ? "it" : "them"}</Button>
+        <Button variant="destructive" onClick={() => question?.answer(false)}>Update now, even if {one ? "it stops" : "they stop"}</Button>
       </div>
     </Sheet>
   );
