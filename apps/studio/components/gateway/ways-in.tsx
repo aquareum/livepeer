@@ -76,8 +76,8 @@ export function WaysIn({ gateway, any, next, invitation = null, from }: WaysInPr
               disabled={opening !== null}
               onClick={() => void open(way)}
               className={cn(
-                "relative inline-flex h-12 items-center justify-center gap-2.5 overflow-hidden whitespace-nowrap rounded-full text-[15px] font-medium transition-[background-color,opacity,scale] duration-200 ease-out-expo active:scale-[0.97]",
-                index === 0 ? "bg-primary text-primary-foreground hover:bg-primary/88" : "border border-hairline bg-foreground/[0.06] text-foreground hover:bg-foreground/[0.1]",
+                "relative inline-flex h-12 items-center justify-center gap-2.5 overflow-hidden whitespace-nowrap rounded-tool text-[15px] font-medium transition-[background-color,opacity,scale] duration-200 ease-out-expo active:scale-[0.97]",
+                index === 0 ? "bg-primary text-primary-foreground hover:bg-primary/88" : "bg-secondary text-foreground hover:bg-accent",
                 opening !== null && !mine && "opacity-30",
               )}
             >

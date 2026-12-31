@@ -13,11 +13,13 @@ export interface WelcomeProps {
   description?: string | undefined;
   /** A picture of the place. Out of focus, it gives the window its colour. */
   sky?: string | null;
+  /** The floor the window stands on. */
+  floor?: ReactNode;
   children: ReactNode;
 }
 
 /** The window that lets someone in: the place's own light, one question. A tray on phones, as `Sheet` is. */
-export function Welcome({ open, onOpenChange, title, description, sky = null, children }: WelcomeProps) {
+export function Welcome({ open, onOpenChange, title, description, sky = null, floor, children }: WelcomeProps) {
   const from = useRef<HTMLElement | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -50,8 +52,9 @@ export function Welcome({ open, onOpenChange, title, description, sky = null, ch
               <img src={sky} alt="" className="size-full scale-[1.6] object-cover object-[60%_40%] blur-[44px]" />
             </div>
           ) : null}
-          <div className="relative px-7 pb-3 pt-7">
-            <Dialog.Title className="text-balance break-words pr-10 text-[26px] font-semibold leading-8 tracking-[-0.022em]">{title}</Dialog.Title>
+          {floor ? <div aria-hidden className="absolute inset-x-0 bottom-0 h-[128px] overflow-hidden rounded-b-[inherit] [mask-image:linear-gradient(to_bottom,transparent_30%,black_75%)]">{floor}</div> : null}
+          <div className={cn("relative px-6 pt-6", floor ? "pb-[84px]" : "pb-3")}>
+            <Dialog.Title className="page-title text-balance break-words pr-10">{title}</Dialog.Title>
             {description ? <Dialog.Description className="mt-1 text-[15px] leading-[22px] text-muted-foreground">{description}</Dialog.Description> : null}
             <div className="mt-6">{children}</div>
           </div>

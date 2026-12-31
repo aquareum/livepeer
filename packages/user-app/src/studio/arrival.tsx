@@ -1,6 +1,5 @@
 "use client";
 
-import { stillFrom } from "@livepeer/api-client/generation-inputs";
 import type { Generation } from "@livepeer/api-client/types";
 import { Room } from "@livepeer/ui";
 import { motion } from "motion/react";
@@ -9,19 +8,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Light } from "../media/film";
 import { MockArtwork } from "../media/mock-artwork";
 import { roomBox } from "./room-box";
-import { Words } from "./words";
 
 const SOFT = [0.5, 0, 0.12, 1] as const;
-/** When a video starts, which is about when it is in focus. */
+/** When a video starts, which is about when it has come to a stop. */
 const PLAY_AFTER_MS = 1100;
 /** How long something that doesn't move, or can't be played, is looked at. */
 const LOOK_MS = 4600;
-const CORNER = 18;
+const CORNER = 16;
 
 export interface ArrivalProps {
   generation: Generation;
   /** Where the frame is on the page, now. */
   from: () => DOMRect | null;
+  /** It covers its place, which can be left empty. */
+  onLifted: () => void;
   /** The lights are coming up: `at` is how far into the video it is, for the page to go on from. */
   onLeaving: (at: number) => void;
   /** It is back in its place, and still covers it. Whatever is under it can be shown. */
@@ -30,11 +30,11 @@ export interface ArrivalProps {
 }
 
 /**
- * The first shot of a visit arrives. The lights go down, the frame its words were waiting in comes forward to fill the
- * window, and the words turn into the picture. It plays once and goes back to its place, or does at any touch or key.
+ * The first shot of a visit gets the whole room. Once it is in its frame the lights go down, and it comes forward to
+ * fill the window. It plays once and goes back to its place, or does at any touch or key.
  */
-export function Arrival({ generation, from, onLeaving, onLanded, onGone }: ArrivalProps) {
-  const { image, video, artwork, request, inputs } = generation;
+export function Arrival({ generation, from, onLifted, onLeaving, onLanded, onGone }: ArrivalProps) {
+  const { image, video, artwork, request } = generation;
   const film = useRef<HTMLVideoElement>(null);
   const [box] = useState(() => roomBox(request.aspect, { width: window.innerWidth, height: window.innerHeight }));
   const placeOf = useCallback(
@@ -82,7 +82,14 @@ export function Arrival({ generation, from, onLeaving, onLanded, onGone }: Arriv
     };
   }, [leave]);
 
-  const still = stillFrom(inputs);
+  // Sample artwork has nothing to load.
+  const drawn = !video && !image;
+  const lifted = useRef(onLifted);
+  lifted.current = onLifted;
+  useEffect(() => {
+    if (drawn) lifted.current();
+  }, [drawn]);
+
   return (
     <Room label={request.kind === "video" ? "Your video is ready" : "Your image is ready"} leaving={leaving} onLeave={leave} light={<Light footage={generation} within="[data-arriving]" />}>
       <motion.div
@@ -99,24 +106,13 @@ export function Arrival({ generation, from, onLeaving, onLanded, onGone }: Arriv
         className="absolute text-foreground will-change-transform"
       >
         {/* A video under it is only drawn once it can be seen, so this one stays a moment longer. */}
-        <motion.div animate={{ opacity: landed ? 0 : 1 }} transition={{ duration: 0.25, delay: 0.12 }} onAnimationComplete={() => landed && onGone()} className="absolute inset-0 overflow-hidden rounded-[inherit] bg-muted">
-          <motion.div initial={{ opacity: 1, filter: "blur(0px)" }} animate={{ opacity: 0, filter: "blur(14px)" }} transition={{ duration: 0.9, ease: "easeIn" }} className="absolute inset-0">
-            {still ? (
-              // eslint-disable-next-line @next/next/no-img-element -- the frame it starts from, already on the page
-              <img src={still} alt="" className="size-full object-cover" />
-            ) : <Words scale={start.scale}>{request.prompt}</Words>}
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0, scale: 1.12, filter: "blur(28px) saturate(1.6)" }}
-            animate={{ opacity: [0, 1, 1], scale: [1.12, 1.07, 1], filter: ["blur(28px) saturate(1.6)", "blur(14px) saturate(1.4)", "blur(0px) saturate(1)"] }}
-            transition={{ duration: 2.1, times: [0, 0.35, 1], ease: [0.3, 0.1, 0.2, 1] }}
-            className="absolute inset-0"
-          >
-            {video ? <video ref={film} src={video} muted playsInline preload="auto" onEnded={leave} onError={() => setTimeout(leave, LOOK_MS)} className="size-full object-contain" />
-              // eslint-disable-next-line @next/next/no-img-element -- the instance's own file, at the size it was made
-              : image ? <img src={image} alt={request.prompt} className="size-full object-contain" />
-              : <MockArtwork artwork={artwork} />}
-          </motion.div>
+        <motion.div animate={{ opacity: landed ? 0 : 1 }} transition={{ duration: 0.25, delay: 0.12 }} onAnimationComplete={() => landed && onGone()} className="absolute inset-0 overflow-hidden rounded-[inherit]">
+          {video ? (
+            <video ref={film} src={video} poster={image ?? undefined} muted playsInline preload="auto" onLoadedData={onLifted} onEnded={leave} onError={() => setTimeout(leave, LOOK_MS)} className="size-full object-contain" />
+          ) : image ? (
+            // eslint-disable-next-line @next/next/no-img-element -- the instance's own file, at the size it was made
+            <img src={image} onLoad={onLifted} alt={request.prompt} className="size-full object-contain" />
+          ) : <MockArtwork artwork={artwork} />}
         </motion.div>
       </motion.div>
     </Room>

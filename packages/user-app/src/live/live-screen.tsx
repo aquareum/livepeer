@@ -2,11 +2,12 @@
 
 import type { LiveDestination, LiveDestinationInput, LiveHealth, LiveLook, LiveSession, LiveSessionInput, Offering } from "@livepeer/api-client/types";
 import { Badge, Button, Card, Chip, EASE_OUT_EXPO, Field, Input, Segmented, Sheet, Switch, cn, useTheme } from "@livepeer/ui";
-import { Camera, CircleDot, Monitor, Plus, Radio, Trash2, VideoOff } from "lucide-react";
+import { Camera, CircleDot, Monitor, Plus, Radio, Trash2 } from "lucide-react";
 import { Liveline } from "liveline";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { FrameDots } from "../home/frame-dots";
 import { MockArtwork } from "../media/mock-artwork";
 
 export interface LiveScreenProps {
@@ -44,7 +45,7 @@ function Monitor16x9({ label, live, children }: { label: string; live?: boolean;
         <span className="text-caption font-medium text-muted-foreground">{label}</span>
         {live ? <Badge tone="live"><span className="size-1.5 animate-breathe rounded-full bg-brand-fill" />On air</Badge> : null}
       </div>
-      <div className={cn("relative aspect-video overflow-hidden rounded-media bg-muted ring-1 ring-hairline transition-shadow duration-500", live && "ring-2 ring-brand-fill/60")}>
+      <div className={cn("relative aspect-video overflow-hidden rounded-media bg-background ring-1 ring-hairline transition-shadow duration-500", live && "ring-2 ring-brand-fill/60")}>
         {children}
       </div>
     </div>
@@ -171,18 +172,22 @@ export function LiveScreen(props: LiveScreenProps) {
           <Monitor16x9 label="Source">
             <video ref={videoRef} autoPlay muted playsInline className={cn("absolute inset-0 size-full object-cover", !hasSource && "hidden")} />
             {hasSource ? null : (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
-                <VideoOff className="size-6 text-subtle-foreground" aria-hidden />
-                <p className="text-body text-muted-foreground">{sourceError ?? "Pick a source to preview it here."}</p>
-                <div className="flex gap-2">
-                  <Button onClick={() => { setSource("camera"); void startSource("camera"); }}><Camera />Camera</Button>
-                  <Button onClick={() => { setSource("screen"); void startSource("screen"); }}><Monitor />Screen</Button>
+              <>
+                <FrameDots />
+                <div className="absolute inset-0 flex items-center justify-center px-6 text-center">
+                  <div data-clear className="flex flex-col items-center gap-3">
+                    <p className="text-body text-muted-foreground">{sourceError ?? "Choose what to restyle."}</p>
+                    <div className="flex gap-2">
+                      <Button onClick={() => { setSource("camera"); void startSource("camera"); }}><Camera />Camera</Button>
+                      <Button onClick={() => { setSource("screen"); void startSource("screen"); }}><Monitor />Screen</Button>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              </>
             )}
           </Monitor16x9>
           <Monitor16x9 label="Output" live={live}>
-            {look ? <MockArtwork artwork={look.artwork} still={!live} /> : null}
+            {look && hasSource ? <MockArtwork artwork={look.artwork} still={!live} /> : <FrameDots strength={0.6} />}
             <AnimatePresence mode="wait">
               <motion.p
                 key={prompt}

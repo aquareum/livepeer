@@ -12,12 +12,12 @@ export function CharacterCard({ character }: { character: Character }) {
   return (
     <Link
       href={`/studio/characters/${character.slug}`}
-      className="group flex gap-3.5 rounded-card border border-hairline bg-card p-3 transition-[background-color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.99]"
+      className="group flex gap-3.5 rounded-card border border-hairline bg-card p-2 transition-[background-color,transform] duration-200 ease-out-expo hover:bg-hover active:scale-[0.99]"
     >
-      <span className="relative size-[72px] shrink-0 overflow-hidden rounded-media ring-1 ring-hairline">
+      <span className="relative size-[72px] shrink-0 overflow-hidden rounded-tool ring-1 ring-hairline">
         <CharacterPortrait character={character} still initialClassName="text-title" />
       </span>
-      <span className="min-w-0 flex-1 py-0.5">
+      <span className="min-w-0 flex-1 py-1">
         <span className="flex items-center gap-2">
           <span className="truncate text-body font-semibold text-foreground">{character.name}</span>
           {character.mature ? <Badge tone="warn">18+</Badge> : null}

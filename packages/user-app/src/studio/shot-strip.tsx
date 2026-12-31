@@ -7,17 +7,18 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import { stillFrom } from "@livepeer/api-client/generation-inputs";
-import { Waiting } from "../media/film";
+import { ShotDots } from "../chat/shot-dots";
+import { FrameDots } from "../home/frame-dots";
 import { MediaStill } from "../media/media-still";
 import { useLink } from "../shell/link";
 import type { MediumSpec, Shape } from "./mediums";
 import { isOpen } from "./shots";
 import { Waveform } from "./waveform";
-import { Words } from "./words";
 
 const LISTED = 12;
+const nothing = () => undefined;
 const TILE: Record<Shape, string> = { "16:9": "aspect-video", "9:16": "aspect-[9/16]", "1:1": "aspect-square" };
-const BOX = "relative block h-24 overflow-hidden rounded-xl bg-muted ring-1 ring-hairline ring-inset outline-none transition-transform duration-300 ease-out-expo focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]";
+const BOX = "relative block h-24 overflow-hidden rounded-tool bg-background ring-1 ring-hairline ring-inset outline-none transition-transform duration-300 ease-out-expo focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]";
 const shapeOf = (kind: MediaItem["kind"], shape: Shape): string => (kind === "audio" ? "aspect-video" : TILE[shape]);
 
 export interface ShotStripProps {
@@ -57,9 +58,9 @@ export function ShotStrip({ spec, kind, shots, above, onChoose, loadLibrary }: S
     );
   }
   return (
-    <section aria-label={spec.yours} aria-busy={library === null} className="mt-7">
+    <section aria-label={spec.yours} aria-busy={library === null} className="mt-8">
       <div className="mb-2.5 flex items-center justify-between px-1">
-        <h2 className="text-body font-semibold text-foreground">{spec.yours}</h2>
+        <h2 className="text-body font-medium text-foreground">{spec.yours}</h2>
         <Link href="/studio/library" className="rounded-full text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground">Library</Link>
       </div>
       <ul className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:px-0">
@@ -70,9 +71,9 @@ export function ShotStrip({ spec, kind, shots, above, onChoose, loadLibrary }: S
             return (
               <motion.li key={shot.media_id ?? shot.id} layout="position" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.42, ease: EASE_OUT_EXPO }} className="shrink-0">
                 <button type="button" onClick={() => onChoose(shot)} aria-label={`${words}${isOpen(shot) ? ", being made" : state === "failed" ? ", didn’t finish" : ""}`} className={cn(BOX, shapeOf(kind, request.aspect))}>
-                  {state === "succeeded" ? <MediaStill image={shot.image} video={shot.video} artwork={artwork} still eager /> : stillFrom(shot.inputs) ? <MediaStill image={stillFrom(shot.inputs)} artwork={artwork} still eager className="[filter:saturate(0.4)]" /> : <Words lit={isOpen(shot)}>{words}</Words>}
+                  {state === "succeeded" ? <MediaStill image={shot.image} video={shot.video} artwork={artwork} still eager /> : stillFrom(shot.inputs) ? <MediaStill image={stillFrom(shot.inputs)} artwork={artwork} still eager className="[filter:saturate(0.4)]" /> : state === "failed" ? <FrameDots strength={0.4} /> : null}
                   {state === "succeeded" && kind === "audio" ? <span className="text-white"><Waveform seed={artwork.seed} /></span> : null}
-                  {isOpen(shot) ? <Waiting /> : state === "failed" ? <TriangleAlert aria-hidden className="absolute right-2 top-2 size-4 text-caution" /> : null}
+                  {isOpen(shot) ? <ShotDots state={state === "queued" ? "waiting" : "making"} travels={false} onRevealed={nothing} onDone={nothing} /> : state === "failed" ? <TriangleAlert aria-hidden className="absolute right-2 top-2 size-4 text-caution" /> : null}
                 </button>
               </motion.li>
             );
@@ -86,7 +87,7 @@ export function ShotStrip({ spec, kind, shots, above, onChoose, loadLibrary }: S
             </motion.li>
           ))}
         </AnimatePresence>
-        {library === null ? Array.from({ length: 5 }, (_, index) => <li key={index} aria-hidden className={cn("h-24 shrink-0 animate-breathe rounded-xl bg-muted", index % 3 === 1 ? "aspect-square" : "aspect-video")} />) : null}
+        {library === null ? Array.from({ length: 5 }, (_, index) => <li key={index} aria-hidden className={cn("h-24 shrink-0 animate-breathe rounded-tool bg-muted", index % 3 === 1 ? "aspect-square" : "aspect-video")} />) : null}
       </ul>
     </section>
   );

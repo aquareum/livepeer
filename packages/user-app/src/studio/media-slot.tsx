@@ -27,6 +27,8 @@ export interface MediaSlotProps {
   onGuest?: (() => void) | undefined;
   /** What the tray says under its title, where a file from the device does not join the library. */
   note?: string | undefined;
+  /** In an empty frame: the whole of it, or one of several places in it. */
+  place?: "frame" | "tile" | undefined;
 }
 
 const ACCEPT: Record<"image" | "video", string> = { image: "image/jpeg,image/png,image/webp", video: "video/mp4,video/quicktime,video/webm" };
@@ -36,7 +38,7 @@ const wants = (slot: SlotSpec): string => (slot.accepts.length > 1 ? "picture or
  * One input of a draft. A file dropped or chosen here goes to the library first, then onto the request by its
  * id, as an attachment in chat does. Something already in the library is chosen from the same tray.
  */
-export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, note }: MediaSlotProps) {
+export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, note, place }: MediaSlotProps) {
   const { label, icon: Icon, compact = false } = slot;
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [picking, setPicking] = useState(false);
@@ -83,9 +85,14 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, 
   return (
     <div
       className={cn(
-        "group relative min-w-0 flex-1 overflow-hidden rounded-media border bg-card transition-[border-color,background-color] duration-200",
-        value ? "border-hairline" : failed ? "border-dashed border-destructive/60" : "border-dashed border-input hover:border-ring hover:bg-hover",
-        compact ? "h-[72px]" : "h-[104px]",
+        "group",
+        place === "frame"
+          ? "absolute inset-0"
+          : [
+              "relative overflow-hidden border transition-[border-color,background-color] duration-200",
+              place === "tile" ? "h-[88px] w-full max-w-[168px] rounded-tool bg-panel sm:h-[112px]" : cn("min-w-0 flex-1 rounded-media bg-card", compact ? "h-[72px]" : "h-[104px]"),
+              value ? "border-hairline" : failed ? "border-dashed border-destructive/60" : place === "tile" ? "border-hairline hover:border-ring hover:bg-card" : "border-dashed border-input hover:border-ring hover:bg-hover",
+            ],
       )}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
@@ -97,12 +104,12 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, 
       {sending ? (
         <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-muted-foreground">
           <Upload className="size-[18px] animate-breathe" strokeWidth={1.75} aria-hidden />
-          <span className="max-w-full truncate px-2 text-caption font-medium">Uploading {sending}…</span>
+          <span data-clear className="max-w-full truncate px-2 text-caption font-medium">Uploading {sending}…</span>
         </div>
       ) : failed ? (
         <button type="button" onClick={() => void send(failed.file)} aria-label={`${label} didn't upload. ${failed.why} Press to try again.`} className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-2 text-center text-destructive">
           <RotateCw className="size-4" strokeWidth={1.75} aria-hidden />
-          <span role="alert" className="line-clamp-2 text-[11px] font-medium leading-tight">{failed.why}</span>
+          <span data-clear role="alert" className="line-clamp-2 text-[11px] font-medium leading-tight">{failed.why}</span>
         </button>
       ) : (
         <button
@@ -120,8 +127,13 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, 
           ) : value ? (
             <>
               <Film className="size-[18px] text-foreground" strokeWidth={1.75} aria-hidden />
-              <span className="max-w-full truncate px-2 text-caption font-medium text-foreground">{value.title}</span>
+              <span data-clear className="max-w-full truncate px-2 text-caption font-medium text-foreground">{value.title}</span>
             </>
+          ) : place === "frame" ? (
+            <span data-clear className="inline-flex h-10 items-center gap-2 rounded-tool border border-hairline bg-panel px-3.5 text-body text-muted-foreground transition-colors duration-200 group-hover:bg-card group-hover:text-foreground">
+              <Icon className="size-[17px]" strokeWidth={1.6} aria-hidden />
+              Add a {name}
+            </span>
           ) : (
             <>
               <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
@@ -139,7 +151,7 @@ export function MediaSlot({ slot, value, onChange, onSending, sources, onGuest, 
             onChange(null);
           }}
           aria-label={`Remove ${name}`}
-          className="absolute right-1.5 top-1.5 inline-flex size-6 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-md transition-transform active:scale-[0.92]"
+          className="absolute right-2.5 top-2.5 inline-flex size-[26px] items-center justify-center rounded-[6px] bg-black/65 text-white backdrop-blur-md transition-transform active:scale-[0.92]"
         >
           <X className="size-3.5" />
         </button>

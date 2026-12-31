@@ -32,7 +32,8 @@ Each comes in white, for dark backgrounds, and black, for light ones.
 
 ## Sizes
 
-- The logo and the icon: 24px tall or more. The wordmark: 12px tall or more.
+- The icon alone: 24px tall or more. The logo and the wordmark: 12px tall or more, as in the corner of Studio and the
+  console.
 - Prefer heights that divide by 12: 12, 24, 36, 48. Each square is then a whole number of pixels and every line is
   equally thick. In between, some lines come out a pixel thicker than others. If a small logo needs another height,
   draw it for that size and check it on 1x, 2x and 3x screens.

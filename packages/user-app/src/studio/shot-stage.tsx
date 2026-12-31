@@ -2,31 +2,34 @@
 
 import { stillFrom } from "@livepeer/api-client/generation-inputs";
 import type { Generation, Quote } from "@livepeer/api-client/types";
-import { Button, StatusPill, SurfacePart, Travels, cn } from "@livepeer/ui";
-import { Download, Flag, Plus, Wand2, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Button, cn } from "@livepeer/ui";
+import { Check, Download, Flag, Plus, Wand2, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { Film, Waiting, type Footage } from "../media/film";
+import { ShotDots } from "../chat/shot-dots";
+import { FrameDots } from "../home/frame-dots";
+import { Film, Glow, type Footage } from "../media/film";
 import { MediaStill } from "../media/media-still";
 import { ResultReportSheet, resultReportTitle, type ResultReporting } from "../reporting/result-report";
 import { Arrival } from "./arrival";
-import { carryToLibrary } from "./carry";
 import { BeforeAfter } from "./before-after";
+import { carryToLibrary } from "./carry";
 import { ChangeBox } from "./change-box";
 import { beforeOf, takesOf } from "./changes";
 import { downloadName } from "./download-name";
-import { FRAME, Frame } from "./frame";
+import { BOX, FRAME, Frame, SET } from "./frame";
 import type { MediumSpec, Shape } from "./mediums";
 import { isOpen, useShots } from "./shots";
 import { Takes } from "./takes";
 import { Waveform } from "./waveform";
-import { Words } from "./words";
 
 export interface ShotStageProps {
   spec: MediumSpec;
   /** What was asked for together: one, or as many images as were asked for at once. */
   shots: ReadonlyArray<Generation>;
+  /** What its light falls on the page from: one that is finished. */
+  lit?: Generation | undefined;
   onCancel: (shots: ReadonlyArray<Generation>) => void;
   onRetry: (shot: Generation) => void;
   /** Goes back to asking, with these words and settings or with none. */
@@ -38,6 +41,8 @@ export interface ShotStageProps {
   change?: { quote: (shot: Generation) => Promise<Quote | { refused: string } | null>; make: (shot: Generation, words: string) => Promise<void> } | undefined;
   reporting?: ResultReporting | undefined;
 }
+
+const nothing = () => undefined;
 
 /** Several of a shape, two across. */
 const SEVERAL: Record<Shape, string> = { "16:9": "w-full", "9:16": "w-[min(100%,400px)]", "1:1": "w-[min(100%,520px)]" };
@@ -54,33 +59,60 @@ function progressWords(shots: ReadonlyArray<Generation>): string {
   return [far ?? long, "You can leave. It’ll be in your library."].filter(Boolean).join(" ");
 }
 
-/** Leaves the page as the picture comes, in the frame they were waiting in. */
-function Leaves({ children }: { children: React.ReactNode }) {
-  return <motion.div initial={false} exit={{ opacity: 0, filter: "blur(14px)", transition: { duration: 0.6 } }} className="absolute inset-0">{children}</motion.div>;
+/** Goes from the page as the picture comes, in the frame they were waiting in. */
+function Leaves({ children }: { children: ReactNode }) {
+  return <motion.div initial={false} exit={{ opacity: 0, transition: { duration: 0.6 } }} className="absolute inset-0">{children}</motion.div>;
 }
 
-/** One shot in its frame, from the words that asked for it to what they made. */
-function One({ shot, before, held, settled, hidden }: { shot: Generation; /** What it was changed from. */ before: Footage | null; /** The new one alone, while more is asked of it. */ held: boolean; settled: boolean; /** Laid out and playing, but not to be seen: it is somewhere else for now. */ hidden: boolean }) {
+/** Where a finished one starts again from: just past the black that some videos open on. */
+const OPENING_S = 0.1;
+
+/** One shot in its frame: the frame's own dots, moving while it is made, and then the picture that comes out of them. */
+function One({ shot, before, held, settled, hidden, onShown }: {
+  shot: Generation;
+  /** What it was changed from. */
+  before: Footage | null;
+  /** The new one alone, while more is asked of it. */
+  held: boolean;
+  settled: boolean;
+  /** Laid out and playing, but not to be seen: it is somewhere else for now. */
+  hidden: boolean;
+  /** It has come out of the dots, and is all there. */
+  onShown: () => void;
+}) {
   const { request, state, inputs, artwork } = shot;
   const audio = request.kind === "audio";
-  const start = before ?? (stillFrom(inputs) ? { image: stillFrom(inputs), video: null, artwork } : null);
+  const done = state === "succeeded";
+  const image = stillFrom(inputs);
+  const start = before ?? (image ? { image, video: null, artwork } : null);
+  const [shown, setShown] = useState<"dots" | "under" | "whole">(settled ? "whole" : "dots");
+  const player = useRef<HTMLDivElement>(null);
+  // A change is uncovered from one side to the other instead, over what it was.
+  const develops = !settled && shown !== "whole" && state !== "failed" && !(done && before);
   return (
     <>
       <AnimatePresence initial={false}>
-        {state === "succeeded" ? null : (
-          <Leaves key="waiting">
-            {start ? <MediaStill image={start.image} video={start.video} artwork={start.artwork} still eager className={cn("transition-[filter] duration-500", state === "failed" ? "[filter:saturate(0.15)]" : "[filter:saturate(0.6)]")} /> : <Words lit={state !== "failed"}>{request.prompt}</Words>}
-            {start && state !== "failed" ? <Waiting /> : null}
-          </Leaves>
-        )}
+        {done || !start ? null : <Leaves key="start"><MediaStill image={start.image} video={start.video} artwork={start.artwork} still eager className={cn("opacity-60 transition-[filter] duration-500", state === "failed" ? "[filter:saturate(0.15)]" : "[filter:saturate(0.6)]")} /></Leaves>}
       </AnimatePresence>
-      {state !== "succeeded" ? null : audio ? (
-        <motion.div initial={settled ? false : { opacity: 0, scaleY: 0.2, filter: "blur(8px)" }} animate={{ opacity: 1, scaleY: 1, filter: "blur(0px)" }} transition={{ duration: 0.9, ease: [0.19, 1, 0.22, 1] }} className="absolute inset-0 text-foreground"><Waveform seed={artwork.seed} /></motion.div>
+      {state === "failed" && !start ? <FrameDots strength={0.4} /> : null}
+      {!done ? null : audio ? (
+        <motion.div initial={settled ? false : { opacity: 0, scaleY: 0.2 }} animate={{ opacity: 1, scaleY: 1 }} transition={{ duration: 0.9, ease: [0.19, 1, 0.22, 1] }} className="absolute inset-0 text-foreground"><Waveform seed={artwork.seed} /></motion.div>
       ) : before && !held ? (
         <BeforeAfter before={before} after={shot} says={request.prompt} settled={settled} />
       ) : (
-        <div className={cn("absolute inset-0", hidden && "opacity-0")}><Film footage={shot} says={request.prompt} settled={settled || hidden || before !== null} /></div>
+        <>
+          {/* Its first frame, which the dots are drawn from. The player takes a moment to load, so this lies over it and then gives way. */}
+          {develops || shown === "under" ? <div aria-hidden className={cn("pointer-events-none absolute -inset-px z-[1]", shown === "dots" && "opacity-[0.01]")}><MediaStill image={shot.image} video={shot.video} artwork={artwork} still eager /></div> : null}
+          <div ref={player} className={cn("absolute inset-0", ((develops && shown === "dots") || hidden) && "opacity-0")}><Film footage={shot} says={request.prompt} settled /></div>
+        </>
       )}
+      {develops ? <ShotDots state={done ? "arrived" : state === "queued" ? "waiting" : "making"} travels={false} onRevealed={() => setShown("under")} onDone={() => {
+        // The player has been running under its first frame. It starts there again, so nothing jumps.
+        const film = player.current?.querySelector("video");
+        if (film) film.currentTime = OPENING_S;
+        setShown("whole");
+        onShown();
+      }} /> : null}
     </>
   );
 }
@@ -89,30 +121,27 @@ function One({ shot, before, held, settled, hidden }: { shot: Generation; /** Wh
 function Several({ shots, settled, onChoose, onRetry }: Pick<ShotStageProps, "shots" | "onChoose" | "onRetry"> & { settled: boolean }) {
   const shape = shots[0]?.request.aspect ?? "1:1";
   return (
-    <>
-      <div className="grid grid-cols-2 gap-1.5 bg-card">
-        {shots.map((shot, index) => (
-          <div key={shot.id} className={cn("relative overflow-hidden rounded-xl bg-muted", CELL[shape])}>
-            {shot.state === "succeeded" ? (
-              <button type="button" onClick={() => onChoose(shot)} aria-label={`Look at image ${index + 1} by itself`} className="absolute inset-0 transition-transform duration-300 ease-out-expo active:scale-[0.985]">
-                <Film footage={shot} says="" settled={settled} />
-              </button>
-            ) : shot.state === "failed" ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center text-caption text-muted-foreground">
-                <p>{shot.failure?.message ?? "This one didn’t finish."}</p>
-                {canRetry(shot) ? <Button size="sm" onClick={() => onRetry(shot)}><RotateCcw />Try again</Button> : null}
-              </div>
-            ) : <Waiting />}
-          </div>
-        ))}
-      </div>
-      <AnimatePresence initial={false}>{shots.every(isOpen) ? <Leaves key="words"><Words>{shots[0]?.request.prompt ?? ""}</Words></Leaves> : null}</AnimatePresence>
-    </>
+    <div className="grid grid-cols-2 gap-2">
+      {shots.map((shot, index) => (
+        <div key={shot.id} className={cn("relative overflow-hidden rounded-tool border border-hairline bg-background", CELL[shape])}>
+          {shot.state === "succeeded" ? (
+            <button type="button" onClick={() => onChoose(shot)} aria-label={`Look at image ${index + 1} by itself`} className="absolute inset-0 transition-transform duration-300 ease-out-expo active:scale-[0.985]">
+              <Film footage={shot} says="" settled={settled} />
+            </button>
+          ) : shot.state === "failed" ? (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center text-caption text-muted-foreground">
+              <p>{shot.failure?.message ?? "This one didn’t finish."}</p>
+              {canRetry(shot) ? <Button size="sm" onClick={() => onRetry(shot)}><RotateCcw />Try again</Button> : null}
+            </div>
+          ) : <ShotDots state={shot.state === "queued" ? "waiting" : "making"} travels={false} onRevealed={nothing} onDone={nothing} />}
+        </div>
+      ))}
+    </div>
   );
 }
 
 /** What was asked for and what comes of it, on the surface it was asked for on. */
-export function ShotStage({ spec, shots, onCancel, onRetry, onReuse, onAnother, onChoose, change, reporting }: ShotStageProps) {
+export function ShotStage({ spec, shots, lit, onCancel, onRetry, onReuse, onAnother, onChoose, change, reporting }: ShotStageProps) {
   const { shots: all, hasSeen, see, takeTheRoom } = useShots();
   const calm = useReducedMotion() ?? false;
   const [reportOpen, setReportOpen] = useState(false);
@@ -133,19 +162,13 @@ export function ShotStage({ spec, shots, onCancel, onRetry, onReuse, onAnother, 
     requestAnimationFrame(() => changeButton.current?.focus({ preventScroll: true }));
   };
 
-  // One already seen, opened again, is simply there. The first of a visit gets the whole room.
+  // One already seen, opened again, is simply there. The first of a visit gets the whole room, once it has come out of the dots.
   const place = useRef<HTMLSpanElement>(null);
   const [settled] = useState(() => making.length === 0 && shots.every(({ id }) => hasSeen(id)));
-  const [room, setRoom] = useState<"none" | "down" | "landed">("none");
-  const onlyMade = only?.state === "succeeded" ? only.id : null;
-  const handled = useRef(false);
+  const [room, setRoom] = useState<"none" | "taken" | "down" | "landed">("none");
   useLayoutEffect(() => {
     for (const { id } of made) see(id);
-    if (settled || !onlyMade || handled.current) return;
-    handled.current = true;
-    // A changed one is looked at beside what it was, in its place.
-    if (kind !== "audio" && !calm && !before && takeTheRoom()) setRoom("down");
-  }, [made, see, settled, onlyMade, kind, calm, before, takeTheRoom]);
+  }, [made, see]);
   const from = useCallback(() => place.current?.getBoundingClientRect() ?? null, []);
   const inPlace = () => place.current?.parentElement?.querySelector<HTMLElement>("[data-made]") ?? null;
 
@@ -155,32 +178,42 @@ export function ShotStage({ spec, shots, onCancel, onRetry, onReuse, onAnother, 
   return (
     <>
       <h2 tabIndex={-1} className="sr-only">{done ? "What was made" : "Being made"}</h2>
-      <Frame className={cn("mx-auto", kind === "audio" ? "h-40" : only ? FRAME[aspect] : cn(SEVERAL[aspect], "border-0 bg-transparent"))}>
-        <span ref={place} aria-hidden className="absolute inset-0" />
-        {only ? <One shot={only} before={before} held={changing} settled={settled} hidden={room === "down"} /> : <Several shots={shots} settled={settled} onChoose={onChoose} onRetry={onRetry} />}
-      </Frame>
-      {changing && only && change ? <ChangeBox quote={() => change.quote(only)} onMake={(words) => change.make(only, words)} onBack={leaveIt} /> : <>
+      <div className={cn(SET, kind === "audio" && "md:h-[168px]", !only && "md:h-auto")}>
+        <AnimatePresence>{lit ? <Glow key={lit.id} footage={lit} first={false} /> : null}</AnimatePresence>
+        <Frame className={cn(kind === "audio" ? "h-[132px] w-full md:h-full" : only ? FRAME[aspect] : cn(SEVERAL[aspect], "border-0 bg-transparent"))}>
+          <span ref={place} aria-hidden className="absolute inset-0" />
+          {only ? <One key={only.id} shot={only} before={before} held={changing} settled={settled} hidden={room === "down"} onShown={() => kind !== "audio" && !calm && !changing && takeTheRoom() && setRoom("taken")} /> : <Several shots={shots} settled={settled} onChoose={onChoose} onRetry={onRetry} />}
+        </Frame>
+      </div>
+      {changing && only && change ? (
+        <motion.div initial="before" animate="here" variants={{ here: { transition: { staggerChildren: 0.035 } } }}>
+          <ChangeBox quote={() => change.quote(only)} onMake={(words) => change.make(only, words)} onBack={leaveIt} />
+        </motion.div>
+      ) : <>
       {takes.some(({ id }) => id !== only?.id) ? <Takes takes={takes} current={only?.id ?? ""} onChoose={onChoose} /> : null}
-      {done || failed || before || stillFrom(subject.inputs) ? (
-        <SurfacePart className="mt-3.5 px-0.5"><p className="line-clamp-3 text-[15px] font-medium leading-[22px] tracking-[-0.008em] [overflow-wrap:anywhere]">{failed ? (failed.failure?.message ?? "It wasn’t made. Try it again.") : prompt}</p></SurfacePart>
-      ) : null}
-      <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-2.5 px-0.5 lg:flex-nowrap">
-        <Travels name="status"><StatusPill tone={failed ? "stopped" : done ? "done" : "waiting"}>{status}</StatusPill></Travels>
-        {making.length > 0 ? <SurfacePart className="min-w-0"><p className="text-pretty text-[13px] leading-[18px] text-muted-foreground">{before ? "The one you have stays as it is." : progressWords(making)}</p></SurfacePart> : null}
-        {only && done && (file || canChange || (reporting && only.media_id)) ? (
-          <SurfacePart className="flex gap-0.5">
-            {file ? <Button asChild size="icon-sm" variant="ghost"><a href={file} download={downloadName({ words: prompt, video: only.video !== null })} aria-label="Download" title="Download"><Download /></a></Button> : null}
-            {canChange ? <Button size="icon-sm" variant="ghost" aria-label="Reuse settings" title="Reuse settings" onClick={() => onReuse(subject)}><SlidersHorizontal /></Button> : null}
-            {reporting && only.media_id ? <Button size="icon-sm" variant="ghost" aria-label={resultReportTitle(kind)} title={resultReportTitle(kind)} onClick={() => setReportOpen(true)}><Flag /></Button> : null}
-          </SurfacePart>
-        ) : null}
-        <SurfacePart className="flex w-full gap-1.5 lg:ml-auto lg:w-auto">
-          {making.length > 0 && making.every(({ state }) => state === "queued") ? <Button className="flex-1 lg:flex-none" onClick={() => onCancel(making)}>Cancel</Button> : null}
-          {(done && !canChange) || (failed && !canRetry(failed)) ? <Button className="flex-1 lg:flex-none" onClick={() => onReuse(subject)}><SlidersHorizontal />Reuse settings</Button> : null}
-          {failed && canRetry(failed) ? <Button variant="primary" className="order-last flex-1 lg:flex-none" onClick={() => onRetry(failed)}><RotateCcw />Try again</Button> : null}
-          <Button variant={making.length > 0 ? "ghost" : canChange || (failed && canRetry(failed)) ? "secondary" : "primary"} className="flex-1 lg:flex-none" onClick={onAnother}><Plus />{spec.another}</Button>
-          {canChange ? <Button ref={changeButton} variant="primary" className="flex-1 lg:flex-none" onClick={() => setChanging(true)}><Wand2 />Change it</Button> : null}
-        </SurfacePart>
+      <div data-composer className={cn(BOX, "mt-3")}>
+        <p className="line-clamp-3 min-h-[60px] px-2.5 pt-2 text-[17px] leading-[1.5] text-foreground [overflow-wrap:anywhere]">{failed ? (failed.failure?.message ?? "It wasn’t made. Try it again.") : prompt}</p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-y-2">
+          <p role="status" className={cn("flex min-h-9 min-w-0 flex-1 items-center gap-2 px-2.5 text-body text-muted-foreground", !done && "max-md:basis-full max-md:flex-col max-md:items-start max-md:gap-0.5")}>
+            {done ? <span aria-hidden className="flex size-4 shrink-0 items-center justify-center rounded-full bg-brand-fill text-card"><Check className="size-2.5" strokeWidth={3.5} /></span> : null}
+            <span className={cn("shrink-0", !done && "text-foreground")}>{status}</span>
+            {making.length > 0 ? <span className="min-w-0 text-pretty">{before ? "The one you have stays as it is." : progressWords(making)}</span> : null}
+          </p>
+          {only && done && (file || canChange || (reporting && only.media_id)) ? (
+            <div className="flex gap-0.5 md:mr-1.5">
+              {file ? <Button asChild size="icon" className="md:size-9" variant="ghost"><a href={file} download={downloadName({ words: prompt, video: only.video !== null })} aria-label="Download" title="Download"><Download /></a></Button> : null}
+              {canChange ? <Button size="icon" className="md:size-9" variant="ghost" aria-label="Reuse settings" title="Reuse settings" onClick={() => onReuse(subject)}><SlidersHorizontal /></Button> : null}
+              {reporting && only.media_id ? <Button size="icon" className="md:size-9" variant="ghost" aria-label={resultReportTitle(kind)} title={resultReportTitle(kind)} onClick={() => setReportOpen(true)}><Flag /></Button> : null}
+            </div>
+          ) : null}
+          <div className={cn("flex gap-1.5 [&>button]:md:h-9", done && "max-md:w-full [&>button]:max-md:h-11 [&>button]:max-md:flex-1")}>
+            {making.length > 0 && making.every(({ state }) => state === "queued") ? <Button variant="ghost" onClick={() => onCancel(making)}>Cancel</Button> : null}
+            {(done && !canChange) || (failed && !canRetry(failed)) ? <Button onClick={() => onReuse(subject)}><SlidersHorizontal />Reuse settings</Button> : null}
+            {failed && canRetry(failed) ? <Button variant="primary" className="order-last" onClick={() => onRetry(failed)}><RotateCcw />Try again</Button> : null}
+            <Button variant={making.length > 0 ? "ghost" : canChange || (failed && canRetry(failed)) ? "secondary" : "primary"} onClick={onAnother}><Plus />{spec.another}</Button>
+            {canChange ? <Button ref={changeButton} variant="primary" onClick={() => setChanging(true)}><Wand2 />Change it</Button> : null}
+          </div>
+        </div>
       </div>
       </>}
       {reporting && only?.media_id ? <ResultReportSheet open={reportOpen} onOpenChange={setReportOpen} mediaId={only.media_id} kind={kind} reporting={reporting} /> : null}
@@ -188,6 +221,7 @@ export function ShotStage({ spec, shots, onCancel, onRetry, onReuse, onAnother, 
         <Arrival
           generation={only}
           from={from}
+          onLifted={() => setRoom((now) => (now === "taken" ? "down" : now))}
           onLeaving={(at) => {
             const film = inPlace()?.querySelector("video");
             if (film) film.currentTime = at;

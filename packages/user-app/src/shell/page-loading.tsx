@@ -1,13 +1,15 @@
 "use client";
 
-import { Page, RaisedSurface, cn } from "@livepeer/ui";
+import { Page, cn } from "@livepeer/ui";
 import type { ReactNode } from "react";
 
 import { Composer } from "../home/composer";
 import { COMPOSER_DEFAULTS, emptyComposer } from "../home/composer-defaults";
 import { BoxCreature, useHouseBrand } from "../creature/creature";
+import { FrameDots } from "../home/frame-dots";
 import { OpeningBackdrop } from "../home/home-backdrop";
 import { HomeWords } from "../home/home-words";
+import { BOX, FRAME, Frame, SET } from "../studio/frame";
 import { StudioHeader } from "../studio/studio-header";
 import { CHARACTERS_HEAD, LIBRARY_HEAD } from "./page-heads";
 
@@ -55,18 +57,16 @@ export function CreateLoading() {
   return (
     <Outline of="Create">
       <StudioHeader column current="video" onChange={nothing} />
-      <div className="mx-auto w-full max-w-[680px] px-4 pb-10 pt-1">
-        <RaisedSurface className="max-w-none">
-          <div className="p-3.5 sm:p-[18px]">
-          <Place className="mb-2.5 h-9 rounded-full" />
-          <div className="rounded-[18px] border border-hairline bg-muted">
-            <div className="flex h-[358px] flex-col justify-end gap-1.5 px-4 pb-2.5 pt-4 sm:h-[266px]">
-              <div className="flex gap-1.5">{[120, 76, 60].map((width) => <span key={width} style={{ width }}><Place className="h-9 rounded-full" /></span>)}</div>
-            </div>
+      <div className="mx-auto w-full max-w-[768px] px-4 pb-10 pt-1 md:px-6">
+        <div className={SET}><Frame className={FRAME["16:9"]}><FrameDots /></Frame></div>
+        <div className={cn(BOX, "mt-3")}>
+          <div className="h-[60px]" />
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <div className="flex flex-1 gap-1.5 max-md:basis-full">{[120, 76, 60].map((width) => <span key={width} style={{ width }}><Place className="h-10 rounded-tool md:h-9" /></span>)}</div>
+            <Place className="h-11 w-[124px] rounded-tool max-md:w-full md:h-9" />
           </div>
-          <Place className="mt-3.5 h-12 rounded-full" />
-          </div>
-        </RaisedSurface>
+        </div>
+        <div className="mt-3.5 flex gap-2 overflow-hidden md:justify-center">{[96, 128, 84].map((width) => <span key={width} style={{ width }} className="shrink-0"><Place className="h-[38px] rounded-full" /></span>)}</div>
       </div>
     </Outline>
   );
@@ -75,14 +75,14 @@ export function CreateLoading() {
 export function CharactersLoading() {
   return (
     <Outline of={CHARACTERS_HEAD.title}>
-      <Page {...CHARACTERS_HEAD} actions={<Place className="h-10 w-[148px] rounded-full" />}>
+      <Page {...CHARACTERS_HEAD} actions={<Place className="h-10 w-[148px] rounded-control" />}>
         {[2, 6].map((cards) => (
           <section key={cards} className="mb-10">
             <Place className="mb-3 h-5 w-28 rounded-[4px]" />
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {Array.from({ length: cards }, (_, at) => (
-                <li key={at} className="flex gap-3.5 rounded-card border border-hairline bg-card p-3">
-                  <Place className="size-[72px] shrink-0 rounded-media" />
+                <li key={at} className="flex gap-3.5 rounded-card border border-hairline bg-card p-2">
+                  <Place className="size-[72px] shrink-0 rounded-tool" />
                   <span className="flex-1 space-y-2 py-1.5"><Place className="h-3.5 w-28 rounded-[4px]" /><Place className="h-3 w-4/5 rounded-[4px]" /></span>
                 </li>
               ))}
@@ -99,7 +99,7 @@ export function LibraryLoading() {
     <Outline of={LIBRARY_HEAD.title}>
       <Page {...LIBRARY_HEAD}>
         <div className="mb-5 flex flex-wrap items-center gap-2">
-          <div className="min-w-[240px] flex-1 sm:max-w-[420px]"><Place className="h-10 rounded-full" /></div>
+          <div className="min-w-[240px] flex-1 sm:max-w-[420px]"><Place className="h-10 rounded-control" /></div>
           <Place className="h-8 w-[232px] rounded-full" />
         </div>
         <ul className="columns-2 gap-3 md:columns-3 xl:columns-4 [&>li]:mb-3">

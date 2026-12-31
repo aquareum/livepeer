@@ -2,7 +2,7 @@
 
 import type { SignInMethodName } from "@livepeer/api-client/types";
 import { Welcome, cn, useCopied } from "@livepeer/ui";
-import { useSignInDoor } from "@livepeer/user-app";
+import { FrameDots, useSignInDoor } from "@livepeer/user-app";
 import { ArrowUpRight, Check, Copy, Link2, Server } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -110,6 +110,7 @@ export function SignInQuestion({ gateway, methods, any, setUpFrom, next, sky }: 
       title={TITLE[view]}
       description={about[view]}
       sky={sky}
+      floor={sky ? null : <FrameDots lit={0.7} />}
     >
       {view === "own" && setUpFrom ? (
         <OwnGateway from={setUpFrom} onBack={() => setView("list")} />

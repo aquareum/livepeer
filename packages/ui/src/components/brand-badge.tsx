@@ -2,64 +2,76 @@ import type { CSSProperties } from "react";
 
 import { cn } from "../lib/cn";
 
-/*
- * The star field around the badge, as offsets from its centre (% of the badge box). `dx`/`dy` is how far
- * each star drifts while it twinkles, and `d` staggers them so the field shimmers rather than blinking at once.
- * Adapted from Livepeer Explorer's ExplorerBadge (MIT, Livepeer Inc).
- */
-const STARS: Array<{ x: number; y: number; s: number; d: number; dx: number; dy: number; spark?: boolean }> = [
-  { x: -8, y: 12, s: 2, d: 0, dx: -4, dy: -2 },
-  { x: 6, y: -38, s: 1.5, d: 0.35, dx: -2, dy: -4 },
-  { x: 24, y: 118, s: 1.5, d: 0.9, dx: -1, dy: 4 },
-  { x: 38, y: -30, s: 5, d: 0.15, dx: 0, dy: -3, spark: true },
-  { x: 55, y: 132, s: 2, d: 0.6, dx: 1, dy: 4 },
-  { x: 70, y: -44, s: 1.5, d: 1.1, dx: 2, dy: -3 },
-  { x: 88, y: 120, s: 4, d: 0.45, dx: 2, dy: 3, spark: true },
-  { x: 104, y: -14, s: 2, d: 0.8, dx: 4, dy: -2 },
-  { x: 112, y: 70, s: 1.5, d: 0.25, dx: 5, dy: 1 },
-  { x: -14, y: 84, s: 3.5, d: 1.25, dx: -4, dy: 2, spark: true },
-  { x: 16, y: -18, s: 1, d: 0.55, dx: -1, dy: -3 },
-  { x: 82, y: -26, s: 1, d: 1.4, dx: 1, dy: -3 },
-];
+/** Letters six squares tall. A square is 1.5px: smaller than the wordmark beside it, which is the name to read first, and whole dots on a sharp screen. */
+const LETTERS: Record<string, readonly string[]> = {
+  C: ["####", "#", "#", "#", "#", "####"],
+  D: ["###", "#  #", "#  #", "#  #", "#  #", "###"],
+  E: ["####", "#", "###", "#", "#", "####"],
+  I: ["#", "#", "#", "#", "#", "#"],
+  L: ["#", "#", "#", "#", "#", "####"],
+  N: ["#  #", "## #", "## #", "# ##", "# ##", "#  #"],
+  O: ["####", "#  #", "#  #", "#  #", "#  #", "####"],
+  S: ["####", "#", "####", "   #", "   #", "####"],
+  T: ["#####", "  #", "  #", "  #", "  #", "  #"],
+  U: ["#  #", "#  #", "#  #", "#  #", "#  #", "####"],
+};
+const SQUARE = 1.5;
+const HEIGHT = 18;
+const LEFT = 6;
+const TOP = 4.5;
+/** The outline, as thick as the letters. */
+const LINE = 1.5;
 
-function Sparkle({ size }: { size: number }) {
-  return (
-    <svg viewBox="0 0 10 10" width={size * 2} height={size * 2}>
-      <path d="M5 0C5.4 3.2 6.8 4.6 10 5 6.8 5.4 5.4 6.8 5 10 4.6 6.8 3.2 5.4 0 5 3.2 4.6 4.6 3.2 5 0Z" fill="currentColor" />
-    </svg>
-  );
+/** The bright line along the middle of a stroke, where the gas in a tube is lit. One dot on a sharp screen. */
+const CORE = 0.5;
+
+/** A name as the squares it is lit in, from left to right and top to bottom. */
+function squaresOf(name: string): boolean[][] {
+  const columns: boolean[][] = [];
+  for (const letter of name.toUpperCase()) {
+    const rows = LETTERS[letter] ?? [];
+    if (columns.length > 0) columns.push([]);
+    const width = Math.max(...rows.map((row) => row.length));
+    for (let column = 0; column < width; column++) columns.push(rows.map((row) => row[column] === "#"));
+  }
+  return columns;
 }
 
+const box = (x: number, y: number, width: number, height: number) => `M${x} ${y}h${width}v${height}h-${width}z`;
+
 /**
- * The product's name beside the Livepeer wordmark ("Console"): a glowing pill that comes alive, with light
- * running round its edge and a field of stars, while the link it sits in is hovered or focused. Brand
- * expression, not a control: it lives inside the wordmark's link. Styles are in tokens.css under `.brand-badge`.
+ * The product's name beside the Livepeer wordmark: a small neon sign in the wordmark's own squares, with a corner
+ * missing at each end of its outline. Brand expression, not a control: it lives inside the wordmark's link. Its colour,
+ * its glow, how it is switched on and what it does while that link is pointed at are in tokens.css under `.brand-badge`.
  */
-export function BrandBadge({ label, className }: { label: string; className?: string }) {
+export function BrandBadge({ label, className }: { label: "Studio" | "Console"; className?: string }) {
+  const columns = squaresOf(label);
+  const width = LEFT * 2 + columns.length * SQUARE;
+  const [right, foot] = [width - LINE, HEIGHT - LINE];
+  const at = (column: number, row: number) => [LEFT + column * SQUARE, TOP + row * SQUARE] as const;
+  const inset = (SQUARE - CORE) / 2;
+  const core = columns
+    .flatMap((rows, column) =>
+      rows.map((lit, row) => {
+        if (!lit) return "";
+        const [x, y] = at(column, row).map((edge) => edge + inset) as [number, number];
+        const lights = (across: number, down: number) => columns[column + across]?.[row + down] ?? false;
+        // It runs on into the next square, so that a stroke has one line in it and not a row of dots: along, down, and over a corner.
+        const along = lights(1, 0) && !(lights(0, -1) && lights(1, -1));
+        const corner = (way: 1 | -1) => (lights(way, 1) && !lights(way, 0) && !lights(0, 1) ? `M${x} ${y}h${CORE}l${way * SQUARE} ${SQUARE}v${CORE}h-${CORE}l${-way * SQUARE} -${SQUARE}z` : "");
+        return box(x, y, along ? SQUARE + CORE : CORE, CORE) + (lights(0, 1) ? box(x, y, CORE, SQUARE + CORE) : "") + corner(1) + corner(-1);
+      }),
+    )
+    .join("");
   return (
-    <span className={cn("brand-badge", className)}>
-      <span className="brand-badge-stars" aria-hidden="true">
-        {STARS.map((star, index) => (
-          <span
-            key={index}
-            className={cn("brand-badge-star", star.spark && "brand-badge-spark")}
-            style={
-              {
-                left: `${star.x}%`,
-                top: `${star.y}%`,
-                width: star.spark ? undefined : star.s,
-                height: star.spark ? undefined : star.s,
-                "--d": `${star.d}s`,
-                "--dx": `${star.dx}px`,
-                "--dy": `${star.dy}px`,
-              } as CSSProperties
-            }
-          >
-            {star.spark ? <Sparkle size={star.s} /> : null}
-          </span>
+    <svg role="img" aria-label={label} width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} fill="currentColor" className={cn("brand-badge", className)}>
+      <path className="brand-badge-line" d={`M${LINE} 0H${right}V${LINE}H${LINE}zM${LINE} ${foot}H${right}V${HEIGHT}H${LINE}zM0 ${LINE}H${LINE}V${foot}H0zM${right} ${LINE}H${width}V${foot}H${right}z`} />
+      <g className="brand-badge-name">
+        {columns.map((rows, column) => (
+          <path key={column} d={rows.map((lit, row) => (lit ? box(...at(column, row), SQUARE, SQUARE) : "")).join("")} className="brand-badge-column" style={{ "--d": `${column * 22}ms` } as CSSProperties} />
         ))}
-      </span>
-      <span className="brand-badge-text">{label}</span>
-    </span>
+      </g>
+      <path className="brand-badge-core" d={core} />
+    </svg>
   );
 }

@@ -22,18 +22,18 @@ const TABS = [
  */
 export function StudioHeader({ current, onChange, hidden = [], characters = false, column = false }: { current: StudioTab; onChange: (tab: StudioTab) => void; hidden?: ReadonlyArray<StudioTab>; characters?: boolean; /** Set over one column, flush with both its edges, where the page is one. */ column?: boolean }) {
   const Link = useLink();
-  const tabs = <Segmented label="Media type" options={TABS.filter((tab) => !hidden.includes(tab.value))} value={current} onValueChange={onChange} className="max-sm:[&>button]:px-3" />;
+  const tabs = <Segmented label="Media type" options={TABS.filter((tab) => !hidden.includes(tab.value))} value={current} onValueChange={onChange} className="max-sm:[&>button]:px-3 sm:-mr-1.5" />;
   if (column) {
     return (
-      <header className="mx-auto flex h-16 w-full max-w-[680px] shrink-0 items-center justify-center px-4 sm:justify-between md:mt-2">
-        <h1 className="text-title font-semibold text-foreground max-sm:sr-only">Create</h1>
+      <header className="mx-auto flex h-14 w-full max-w-[768px] shrink-0 items-center justify-center px-4 sm:justify-between md:my-2 md:h-16 md:px-6">
+        <h1 className="page-title text-foreground max-sm:sr-only">Create</h1>
         {tabs}
       </header>
     );
   }
   return (
     <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 sm:gap-3 md:px-6">
-      <h1 className="hidden text-lead font-semibold text-foreground sm:block">Create</h1>
+      <h1 className="page-title hidden text-foreground sm:block">Create</h1>
       <span className="sm:hidden" />
       {tabs}
       {characters ? (
