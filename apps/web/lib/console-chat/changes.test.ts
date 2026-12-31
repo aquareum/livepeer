@@ -210,7 +210,7 @@ describe("restarting", () => {
   };
   const making = async (count: number) => {
     const client = await buildReaderClient("UTC");
-    return { ...client, countUnderWay: async () => ({ data: count, source: "live" as const }), restartProgram: vi.fn(async () => ({ data: "restarted" as const, source: "live" as const })) };
+    return { ...client, countUnderWay: async () => ({ data: { all: count, sessions: count, runs: 0 }, source: "live" as const }), restartProgram: vi.fn(async () => ({ data: "restarted" as const, source: "live" as const })) };
   };
 
   it("finds which program was meant, and asks when it can't tell", async () => {

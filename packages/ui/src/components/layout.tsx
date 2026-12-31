@@ -102,7 +102,7 @@ export function Badge({ children, tone = "neutral", className }: { children: Rea
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center gap-1 rounded-full px-2 text-[11px] font-medium",
+        "inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-medium",
         tone === "neutral" && "bg-secondary text-muted-foreground",
         tone === "live" && "bg-[color-mix(in_srgb,var(--brand)_14%,transparent)] text-brand",
         tone === "caution" && "bg-[color-mix(in_srgb,var(--caution)_14%,transparent)] text-caution",

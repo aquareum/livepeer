@@ -209,16 +209,20 @@ const FLOWS = [
     },
   },
   {
-    name: "the console's chat says an update is ready, and leads to GitHub",
+    name: "an owner installs an update from the console's chat, and System says it is in",
     role: "operator",
     async run(page) {
       await page.goto(`${base}/console/chat`);
       await settle(page);
       await page.getByRole("textbox", { name: "Message" }).fill("Is there an update?");
       await page.keyboard.press("Enter");
-      await page.getByText("An engine update is ready").waitFor({ timeout: 20_000 });
-      const href = await page.getByRole("link", { name: "Open GitHub" }).getAttribute("href");
-      if (!href?.startsWith("https://github.com/")) throw new Error(`Open GitHub leads to ${href}`);
+      // On sample data it takes 18 seconds and installs nothing.
+      await page.getByRole("button", { name: "Update", exact: true }).click({ timeout: 20_000 });
+      await page.getByRole("dialog", { name: "2 videos and pictures are being made" }).getByRole("button", { name: "Update and keep them" }).click({ timeout: 10_000 });
+      await page.getByText("Videos being made carry on").first().waitFor({ timeout: 15_000 });
+      await page.getByText("Updated to 0.2.0").waitFor({ timeout: 20_000 });
+      await page.goto(`${base}/console/system`);
+      await page.getByText("This is the newest version.").waitFor({ timeout: 10_000 });
     },
   },
   {

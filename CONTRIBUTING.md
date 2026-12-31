@@ -49,6 +49,11 @@ A check on every pull request (`.github/workflows/pr-title.yml`) fails a title t
 | `engine` | The pinned engine, provider and signer, and requests upstream |
 | `design` | Tokens and shared components |
 
+## Releases
+
+Changing `version` in `release.config.json` on `main` publishes a release that instances can install. See
+[docs/updates.md](docs/updates.md#4-making-a-release).
+
 ## Claude review
 
 Claude reads every pull request that isn't a draft or from a fork, each time it changes

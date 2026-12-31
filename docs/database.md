@@ -505,6 +505,8 @@ warm instances, so it will often appear to work, which is worse than failing.
 
 **Changed on 25 December 2026.** `generations` gained `notice_at` and `notice_failures` (migration `0032_key_notices`): when to next tell the app behind a shared key that it has ended, and how often that has failed (`docs/api-keys.md`, section 13).
 
+**Changed on 31 December 2026.** `generations` gained `held_at` and `sent_at` (migration `0054_generation_line`): since when one waits in line because an update is going in, and when it was sent after that (`docs/updates.md`, section 3).
+
 **Changed on 30 November 2026.** The library and the record of each generation are the instance's, in `media_files` and `generations` (`docs/generation.md`, G1). The engine keeps a result for days and hosts no media. The rest of this section stands, and mock data still never goes in the database.
 
 This state is not the instance's to keep: jobs and the library belong to the engine, and users, balances and

@@ -196,7 +196,7 @@ async function offerRestart(client: OperatorClient, words: string, before: strin
   if (!program) return { ask: "Which one?", rows: can.map((each) => ({ label: SERVER_PROGRAMS[each].label, note: null, value: "", says: `Restart ${SERVER_PROGRAMS[each].said}` })) };
   const { said } = SERVER_PROGRAMS[program];
   if (!can.includes(program)) return { said: ALREADY.restart_program(said) };
-  const making = program === "engine" ? (await client.countUnderWay()).data : 0;
+  const making = program === "engine" ? (await client.countUnderWay()).data.all : 0;
   if (making > 0) return { said: underWayWords(making) };
   const { asks, did } = PROPOSALS.restart_program;
   return { change: { change: "restart_program", target: program, amount: null, asks: asks(said, 0), did: did(said, 0), effect: `${program === "engine" ? "No videos are being made right now. " : ""}${RESTARTS[program]}`, state: "waiting" } };

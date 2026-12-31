@@ -441,7 +441,7 @@ longest life and a list of models. Each is optional, and with none set nothing i
 - **The month's limit** is checked where the key's own is, in the same statement. A key with any limit can only make things
   that have a price before they start, so this rule stops `/run` for personal keys, and the sheet says so.
 - Only an owner sets them (`manage_keys`), with a recent sign-in, and the change is on the Activity page.
-- Kept in a row of `instance_settings` (`key-rules`). `api_keys.replaced_at` came with it (migration `0054_key_replaced_at`).
+- Kept in a row of `instance_settings` (`key-rules`). `api_keys.replaced_at` came with it (migration `0055_key_replaced_at`).
 
 ## Built so far
 

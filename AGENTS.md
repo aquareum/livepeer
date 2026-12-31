@@ -97,8 +97,13 @@ viewer). See `docs/operator-invitations.md`.
 ## Upgrade
 
 ```bash
-git pull && ./livepeer upgrade --json
+./livepeer update --json            # the newest release: waits for videos, backs up, and goes back by itself if it fails
+git pull && ./livepeer upgrade --json   # whatever is checked out, with none of that
 ```
+
+Use `update` once releases are published. `outcome` says how it ended: `done`, `current`, `went_back`, `failed` or `cancelled`, with
+`why`. `./livepeer updates on` starts the helper behind the console's Update button. It holds Docker's socket, so ask the
+person first (`docs/updates.md`).
 
 The engine version is pinned per release in `release.config.json`, so the app and engine move together.
 

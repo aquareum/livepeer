@@ -594,7 +594,7 @@ data class FoundLine(
     @SerialName("text") val text: String,
 )
 
-/** A newer version of a part of the instance. It is started somewhere else, so this only leads there. */
+/** A newer version of a part of the instance. */
 @Serializable
 data class UpdateOffer(
     @SerialName("title") val title: String,
@@ -603,6 +603,8 @@ data class UpdateOffer(
     @SerialName("href") val href: String? = null,
     /** What to paste on the server, where it is started there. */
     @SerialName("command") val command: String? = null,
+    /** The version the button here installs, where the server has the helper that does it. */
+    @SerialName("version") val version: String? = null,
 )
 
 @Serializable(with = OfferKind.Serializer::class)

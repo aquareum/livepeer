@@ -1,0 +1,32 @@
+name: Release
+
+# Publishes a numbered version when `version` in release.config.json changes on main (docs/updates.md, "Making a release"). The
+# tag is what `./livepeer update` and the console's Update button move an instance to, so merging that change is releasing.
+on:
+  push:
+    branches: [main]
+    paths: [release.config.json]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      checks: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # to see whether the version is what changed
+      - name: Publish the version, once its checks have passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node .github/scripts/release.mjs

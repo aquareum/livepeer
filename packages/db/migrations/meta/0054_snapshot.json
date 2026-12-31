@@ -1,5 +1,5 @@
 {
-  "id": "fd8a044c-7e51-462f-af4a-3b7c304caab7",
+  "id": "73e76b9d-4a4f-4aa0-817c-41ce0f34df08",
   "prevId": "5c4baece-91cf-4b1a-8308-921b8f7508a3",
   "version": "7",
   "dialect": "postgresql",
@@ -794,12 +794,6 @@
         },
         "previous_until": {
           "name": "previous_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "replaced_at": {
-          "name": "replaced_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -2133,9 +2127,36 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "held_at": {
+          "name": "held_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
+        "generations_held": {
+          "name": "generations_held",
+          "columns": [
+            {
+              "expression": "held_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "generations_owner_created": {
           "name": "generations_owner_created",
           "columns": [

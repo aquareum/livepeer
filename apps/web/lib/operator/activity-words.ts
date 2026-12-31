@@ -195,6 +195,8 @@ export const ACTIVITY_WORDS: Readonly<Record<string, Words>> = {
   approveProposal: approved, operator_approve_proposal: approved, decline_proposal: answered("declined", "decline", /: declined to /),
   closeFinding: doneWith, operator_close_finding: doneWith,
 
+  installUpdate: { kind: "service", say: ({ detail }) => ({ did: ["started", "start"], rest: [`an update${/ to \d+\.\d+\.\d+/.exec(detail ?? "")?.[0] ?? ""}`] }) },
+  cancelUpdate: simple("service", "cancelled", "cancel", "an update"),
   cancelJob: cancelled, operator_cancel_job: cancelled, retryJob: simple("service", "retried", "retry", "a job"),
   updateCapability: model, operator_set_capability: model, operator_set_capability_enabled: model, resetCapabilities: resetModels, operator_reset_capabilities: resetModels,
   setOperatorBlocked: { kind: "service", byName: true, say: ({ target, detail }) => ({ did: detail === null ? ["changed", "block or allow"] : /allowed/.test(detail) ? ["allowed", "allow"] : ["blocked", "block"], rest: ["the GPU operator ", { name: hostOf(target) }] }) },

@@ -3,12 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { parts } from "../../../../deploy/images/tags.mjs";
-import { instanceUpdates } from ".";
+import { emptyDatabase, useTestDatabase } from "../data/testing";
+import { forgetAnswers, instanceUpdates, updateDesk } from ".";
+import { hear } from "./install";
 
 const COMMIT = "a".repeat(40);
+useTestDatabase();
 
-beforeEach(() => {
-  for (const name of ["LIVEPEER_BUNDLE", "APP_COMMIT", "ENGINE_URL", "RAILWAY_GIT_REPO_OWNER", "RAILWAY_GIT_REPO_NAME", "RAILWAY_GIT_BRANCH", "RUNNING_PARTS"]) vi.stubEnv(name, "");
+beforeEach(async () => {
+  await emptyDatabase();
+  forgetAnswers();
+  for (const name of ["LIVEPEER_BUNDLE", "UPDATES_HELPER", "UPDATES_TOKEN", "MOCK_ONLY", "APP_COMMIT", "ENGINE_URL", "RAILWAY_GIT_REPO_OWNER", "RAILWAY_GIT_REPO_NAME", "RAILWAY_GIT_BRANCH", "RUNNING_PARTS"]) vi.stubEnv(name, "");
   vi.stubEnv("RELEASE_PARTS", JSON.stringify(parts));
 });
 afterEach(() => {
@@ -47,7 +52,11 @@ describe("an app that Railway builds from main", () => {
 });
 
 describe("the Compose bundle", () => {
-  const github = (status: number, body: object) => vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify(body), { status }));
+  /** GitHub before the first release, or with one. */
+  const github = (status: number, body: object, latest?: string) => {
+    forgetAnswers();
+    return vi.fn(async (url: string, _init: RequestInit) => (url.endsWith("/releases/latest") ? new Response(JSON.stringify(latest ? { tag_name: latest, html_url: "https://github.com/notes" } : {}), { status: latest ? 200 : 404 }) : new Response(JSON.stringify(body), { status })));
+  };
   beforeEach(() => {
     vi.stubEnv("LIVEPEER_BUNDLE", "1");
     vi.stubEnv("APP_COMMIT", COMMIT);
@@ -57,9 +66,27 @@ describe("the Compose bundle", () => {
     const asked = github(200, { ahead_by: 3, files: [{ filename: "apps/web/lib/env.ts" }] });
     vi.stubGlobal("fetch", asked);
     expect(await instanceUpdates()).toMatchObject({ by: "command", state: "ready", command: "git pull && ./livepeer upgrade" });
-    expect(asked.mock.calls[0]?.[0]).toContain(`/compare/${COMMIT}...main`);
+    expect(asked.mock.calls[1]?.[0]).toContain(`/compare/${COMMIT}...main`);
     vi.stubEnv("ENGINE_URL", "http://engine:8080");
     expect((await instanceUpdates()).command).toBe("git pull && ./livepeer upgrade --network");
+  });
+
+  it("compares with the newest release once there is one, and installs it only where the helper is", async () => {
+    const asked = github(200, { ahead_by: 3 }, "v0.2.0");
+    vi.stubGlobal("fetch", asked);
+    expect(await instanceUpdates()).toMatchObject({ by: "command", state: "ready", next: "0.2.0", command: "./livepeer update", notes: "https://github.com/notes" });
+    expect(asked.mock.calls[1]?.[0]).toContain(`/compare/${COMMIT}...v0.2.0`);
+    await instanceUpdates();
+    expect(asked).toHaveBeenCalledTimes(2);
+    await expect(updateDesk(true).install?.("0.2.0", true)).rejects.toThrow(/isn't answering/);
+
+    vi.stubEnv("UPDATES_HELPER", "1");
+    vi.stubEnv("UPDATES_TOKEN", "t".repeat(43));
+    await hear({ step: "waiting" }, async () => ({ long: 0, short: 0 }));
+    expect(await instanceUpdates()).toMatchObject({ by: "helper", next: "0.2.0" });
+    await expect(updateDesk(true).install?.("0.1.9", true)).rejects.toThrow(/newest version/);
+    expect(await updateDesk(true).install?.("0.2.0", true)).toMatchObject({ state: "asked", version: "0.2.0" });
+    expect(updateDesk(false).install).toBeUndefined();
   });
 
   it("isn't out of date for a change to what it doesn't run", async () => {

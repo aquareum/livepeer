@@ -1,7 +1,7 @@
 "use server";
 
 import { OPERATOR_ROLES, PROPOSALS, buyerContact, madeInPublic, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
-import type { KeyNoticesState, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, BuyerChecks, BuyerContact, EthQuote, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
+import type { KeyNoticesState, UpdateProgress, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, BuyerChecks, BuyerContact, EthQuote, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey, KeyRules } from "@livepeer/api-client";
 import type { KeyTerms, SharedKeyRow, TypedKeyRules } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
@@ -89,6 +89,28 @@ export const cancelJobAction = change("cancelJob", { doing: "Cancelling the job"
     return { ok: false, error: explain(error) };
   }
 });
+
+export const installUpdateAction = change("installUpdate", { doing: (version) => `Updating to ${version}`, done: (version) => `The update to ${version} has started.`, record: (version) => `Started the update to ${version}.` }, async (version: string, wait: boolean): Promise<{ ok: true; progress: UpdateProgress } | { ok: false; error: string }> => {
+  try {
+    return { ok: true, progress: (await (await operatorApi("install_update")).installUpdate(version, { wait })).data };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});
+
+export const cancelUpdateAction = change("cancelUpdate", { doing: "Cancelling the update", done: "Update cancelled." }, async (): Promise<{ ok: true; progress: UpdateProgress } | { ok: false; error: string }> => {
+  try {
+    const { data: progress } = await (await operatorApi("install_update")).cancelUpdate();
+    return progress ? { ok: true, progress } : { ok: false, error: "It’s too late to cancel. The update is going in." };
+  } catch (error) {
+    return { ok: false, error: explain(error) };
+  }
+});
+
+/** A read: how many videos and pictures an update that doesn't wait would lose. */
+export async function countUpdateStopsAction(): Promise<number> {
+  return (await (await operatorApi()).countUpdateStops()).data;
+}
 
 /** A read: what a job's row opens to. */
 export async function readJobDetailAction(id: string): Promise<OperatorJobDetail> {

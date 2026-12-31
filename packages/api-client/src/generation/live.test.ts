@@ -1,7 +1,7 @@
 import { memoryStorage } from "@livepeer/storage/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createApiClient, createCharacters, createMediaStore, memoryCharacterStore, memoryGenerations, memoryUploadRecords, runGenerationRound, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
+import { createApiClient, createCharacters, createMediaStore, memoryCharacterStore, memoryGenerations, memoryUploadRecords, driveUnasked, runGenerationRound, startTheLine, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
 import type { AsyncJob } from "../live/engine";
 import { createPreferences, memoryPreferenceStore } from "../preferences";
 import { appProfile } from "./profiles";
@@ -778,6 +778,159 @@ describe("a session, from the moment it opens", () => {
   });
 });
 
+describe("while an update goes in", () => {
+  const RAY = "storyboard/fal-ray-32-t2v";
+  const video: GenerationRequest = { kind: "video", app: RAY, prompt: "A praying mantis on a Vespa on Mars", aspect: "16:9", duration_seconds: 5, resolution: "720p" };
+
+  function held(door: "holding" | "closed" = "holding") {
+    const made = setup();
+    made.state.sessions = [RAY];
+    made.state.model = "completed";
+    const now = { work: door as "open" | "holding" | "closed" };
+    const work: Array<Promise<void>> = [];
+    const client = (more: Parameters<typeof made.client>[0] = {}) => made.client({ describeProfile: async (app) => (app === RAY ? knownProfile(app, []) : appProfile(app, made.runners.list)), newWork: async () => now.work, background: (job) => void work.push(job), ...more });
+    const media = createMediaStore({ records: memoryUploadRecords(), storage: made.storage });
+    const start = (more: Partial<Parameters<typeof startTheLine>[0]> = {}) => startTheLine({ store: made.generations, media, engineUrl: "https://engine.example", keyOf: async () => "lpk_adam", open: async () => now.work === "open", background: (job) => void work.push(job), ...more });
+    const askAs = (user: string, prompt = video.prompt) => client({ user: { id: user, name: user } }).createGeneration({ ...video, prompt });
+    return { ...made, client, api: client(), now, work, start, askAs };
+  }
+  const full = (method: string, path: string): Answer | null => (method === "POST" && path === "/v1/sessions" ? { status: 503, body: { code: "no_capacity" } } : null);
+
+  it("takes a new video into the line instead of refusing it, and sends it by itself afterwards", async () => {
+    for (const door of ["holding", "closed"] as const) {
+      const { api, now, work, start, submits, generations, later } = held(door);
+      const { data } = await api.createGeneration(video, "shot-1");
+      expect(data).toMatchObject({ state: "queued", failure: null });
+      // Asked about, asked for again and followed by the round, it still isn't sent.
+      later();
+      expect((await api.getGeneration(data.id)).data?.state).toBe("queued");
+      expect((await api.createGeneration(video, "shot-1")).data.id).toBe(data.id);
+      later(40_000);
+      await runGenerationRound({ store: generations, media: createMediaStore({ records: memoryUploadRecords(), storage: memoryStorage() }), engineUrl: "https://engine.example", keyOf: async () => "lpk_adam" });
+      expect(await start()).toBe(0);
+      expect(submits).toEqual([]);
+      expect(await generations.underWay(new Date(0))).toBe(0);
+
+      now.work = "open";
+      await start();
+      await Promise.all(work);
+      expect(submits).toHaveLength(1);
+      expect(await generations.get(data.id)).toMatchObject({ state: "succeeded", held_at: null, media_id: expect.stringMatching(/^med_/) });
+      expect(await generations.hasLine()).toBe(false);
+    }
+  });
+
+  it("takes up a video whose server stopped, once nobody has asked about it for a while", async () => {
+    const { client, now, work, state, generations, later, storage } = held();
+    now.work = "open";
+    state.model = "running";
+    // Its server goes away: what it was to do in the background is never done.
+    const { data } = await client({ background: () => undefined }).createGeneration(video);
+    const media = createMediaStore({ records: memoryUploadRecords(), storage });
+    const driving = new Set<string>();
+    const takeUp = () => driveUnasked({ store: generations, media, engineUrl: "https://engine.example", keyOf: async () => "lpk_adam", background: (job) => void work.push(job), driving });
+    later(5000);
+    expect(await takeUp()).toBe(0);
+    later(10_000);
+    expect(await takeUp()).toBe(1);
+    later(20_000);
+    expect(await takeUp()).toBe(0);
+    state.model = "completed";
+    await Promise.all(work);
+    expect(await generations.get(data.id)).toMatchObject({ state: "succeeded" });
+    expect(driving.size).toBe(0);
+  });
+
+  it("sends an ordinary job from the line too", async () => {
+    const { api, now, start, jobs, generations } = held();
+    const { data } = await api.createGeneration(request);
+    now.work = "open";
+    expect(await start()).toBe(1);
+    expect(jobs.size).toBe(1);
+    expect(await generations.get(data.id)).toMatchObject({ job_id: "job-1", state: "queued" });
+  });
+
+  it("refuses what someone waits for the answer of only once the door is shut", async () => {
+    const { api, now, submits } = held("closed");
+    await expect(api.runCapability("chat", {})).rejects.toMatchObject({ code: "busy", message: expect.stringMatching(/update is being installed/) });
+    now.work = "holding";
+    expect((await api.runCapability("chat", {})).source).toBe("live");
+    expect(submits).toEqual([]);
+  });
+
+  it("answers in Chat with why it can't, once the door is shut", async () => {
+    const { api } = held("closed");
+    const { id } = (await api.createConversation({ text: "Hello", app: null, aspect: "16:9", duration_seconds: 5 })).data;
+    await vi.waitFor(async () => expect(JSON.stringify((await api.getConversation(id)).data?.messages)).toMatch(/An update is being installed/));
+  });
+
+  it("can be cancelled in the line, for nothing, and is never sent", async () => {
+    const { api, now, start, submits } = held();
+    const { data } = await api.createGeneration(video);
+    expect((await api.cancelGeneration(data.id)).data).toMatchObject({ state: "failed", credits_charged: 0, failure: { code: "cancelled" } });
+    now.work = "open";
+    await start();
+    expect(submits).toEqual([]);
+  });
+
+  it("keeps everyone's place while the engine is full, and passes over someone at their own limit", async () => {
+    const { askAs, now, start, state, generations, submits, later } = held();
+    const [first, second, other] = [await askAs("usr_a"), (later(), await askAs("usr_a", "A second")), (later(), await askAs("usr_b"))].map(({ data }) => data.id) as [string, string, string];
+    now.work = "open";
+    state.override = full;
+    expect(await start()).toBe(0);
+    expect((await Promise.all([first, second, other].map((id) => generations.get(id)))).map((row) => [row?.state, row?.held_at === row?.created_at])).toEqual([["queued", true], ["queued", true], ["queued", true]]);
+
+    state.override = (method, path) => (submits.some((body) => body.includes(other)) ? full(method, path) : null);
+    const busyFor = new Set([first, second]);
+    vi.stubGlobal("fetch", ((ask) => async (url: URL | string, init?: RequestInit) => (init?.method === "POST" && [...busyFor].some((id) => String(init.body).includes(id)) ? new Response(JSON.stringify({ code: "no_capacity" }), { status: 503 }) : ask(url, init)))(globalThis.fetch));
+    await start();
+    expect((await generations.get(other))?.job_id).toBe("job-1");
+    busyFor.clear();
+    state.override = null;
+    await start();
+    expect(submits.map((body) => (JSON.parse(body) as { operation_ref: string }).operation_ref).slice(-2).sort()).toEqual([first, second].sort());
+  });
+
+  it("stops at once when an update begins, and leaves the rest in line", async () => {
+    const { askAs, start, generations, submits } = held();
+    for (const user of ["usr_a", "usr_b", "usr_c", "usr_d", "usr_e", "usr_f"]) await askAs(user);
+    let asked = 0;
+    await start({ open: async () => (asked += 1) <= 2 });
+    expect(submits).toHaveLength(2);
+    expect(await generations.hasLine()).toBe(true);
+  });
+
+  it("says why one couldn't be made after all, and charges nothing for it", async () => {
+    const { askAs, now, start, state, generations } = held();
+    const { id } = (await askAs("usr_a")).data;
+    now.work = "open";
+    state.override = (method, path) => (method === "POST" && path === "/v1/sessions" ? { status: 402, body: { code: "allowance_exhausted" } } : null);
+    await start();
+    expect(await generations.get(id)).toMatchObject({ state: "failed", failure_code: "insufficient_credits", paid: false });
+    now.work = "holding";
+    const gone = (await askAs("usr_b")).data.id;
+    now.work = "open";
+    await start({ keyOf: async () => null });
+    expect(await generations.get(gone)).toMatchObject({ state: "failed", failure_code: "not_available", paid: false });
+  });
+
+  it("is found again when the engine's answer was lost, and never opened twice", async () => {
+    const { askAs, now, start, state, generations, jobs, work } = held();
+    const { id } = (await askAs("usr_a")).data;
+    now.work = "open";
+    // Hours in line don't make it look like an answer that never came.
+    vi.advanceTimersByTime(3 * 3_600_000);
+    let lost = true;
+    state.override = (method, path) => (method === "POST" && path === "/v1/sessions" && lost ? ((lost = false), "lost after") : null);
+    await start();
+    vi.advanceTimersByTime(1500);
+    await Promise.all(work);
+    expect(await generations.get(id)).toMatchObject({ state: "succeeded" });
+    expect(jobs.size).toBe(1);
+  });
+});
+
 describe("a session given a picture", () => {
   const EDIT = "storyboard/fal-kontext-edit";
   const change: GenerationRequest = { ...request, app: EDIT, prompt: "Make it snow" };
@@ -798,8 +951,20 @@ describe("a session given a picture", () => {
     const media = createMediaStore({ records: memoryUploadRecords(), storage });
     const kept = await media.keepMade({ userId: "usr_real_adam", workspaceId: null }, { generationId: "gen_source", bytes: Uint8Array.from(Buffer.from(PNG, "base64")), contentType: "image/png", kind: "image", app: "text-to-image", prompt: "A lighthouse", aspect: "1:1" });
     const api = made.client({ media, describeProfile: async (app) => knownProfile(app, []), origin: async () => origin });
-    return { ...made, api, bodies, source: kept.id };
+    return { ...made, api, bodies, media, source: kept.id };
   }
+
+  it("signs a picture's address again for one that waited in line, since the first has run out", async () => {
+    const { client, bodies, media, generations, source } = await given();
+    const api = client({ media, describeProfile: async (app) => knownProfile(app, []), origin: async () => "https://studio.example", newWork: async () => "holding" });
+    await api.createGeneration({ ...change, source });
+    await api.createGeneration({ ...change, source: "https://pictures.example/a.jpg" });
+    const work: Array<Promise<void>> = [];
+    vi.advanceTimersByTime(20 * 60_000);
+    await startTheLine({ store: generations, media, engineUrl: "https://engine.example", keyOf: async () => "lpk_adam", open: async () => true, background: (job) => void work.push(job) });
+    const urls = new Set(bodies.map((body) => (JSON.parse(body) as { image_url: string }).image_url));
+    expect([...urls].sort()).toEqual(["https://pictures.example/a.jpg", expect.stringMatching(/^https:\/\/studio\.example\/files\/.+n=2$/)]);
+  });
 
   it("hands its host an address for the picture, the same one each time it asks, and forgets it at the end", async () => {
     const { api, bodies, state, generations, later, source } = await given();

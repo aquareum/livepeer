@@ -7500,6 +7500,10 @@
           "command": {
             "type": "string",
             "description": "What to paste on the server, where it is started there."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version the button here installs, where the server has the helper that does it."
           }
         },
         "required": [
@@ -7507,7 +7511,7 @@
           "effect"
         ],
         "additionalProperties": false,
-        "description": "A newer version of a part of the instance. It is started somewhere else, so this only leads there."
+        "description": "A newer version of a part of the instance."
       },
       "Offer": {
         "type": "object",

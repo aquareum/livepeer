@@ -33,6 +33,8 @@ const made = (id: string, extra: Partial<GenerationRecord> = {}): GenerationReco
   given_back_at: null,
   notice_at: null,
   notice_failures: 0,
+  held_at: null,
+  sent_at: null,
   api_key_id: null,
   ...extra,
 });
@@ -236,5 +238,43 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     expect(await store.tally(new Date(at(5)))).toEqual({ to_collect: 2, collect_by: at(40), lost: 1 });
     await store.insert(made("gen_never_ended", { state: "running", created_at: at(-600) }), 9);
     expect(await store.underWay(new Date(at(-120)))).toBe(3);
+  });
+
+  it("holds a line across accounts, in the order it was asked for, and gives each to one caller", async () => {
+    const session = { app: "ray", operation_ref: "", max_duration_s: 900, idle_timeout_s: 60, keepalive_path: "/status" };
+    expect(await store.hasLine()).toBe(false);
+    expect(await store.takeFromLine(new Date(at(9)))).toBeNull();
+    await store.insert(made("gen_2", { created_at: at(2), held_at: at(2), submission: session }), 9);
+    await store.insert(made("gen_1", { created_at: at(1), held_at: at(1), submission: session }), 9);
+    await store.insert(made("gen_3", { user_id: "usr_rae", created_at: at(3), held_at: at(3) }), 9);
+    await store.insert(made("gen_sent", { created_at: at(4), submission: session }), 9);
+    expect(await store.hasLine()).toBe(true);
+    // Nobody follows or counts what the engine has never heard of.
+    expect((await store.unattended(new Date(at(50)), 9)).map(({ id }) => id)).toEqual(["gen_sent"]);
+    expect([await store.underWay(new Date(at(0))), await store.underWay(new Date(at(0)), "sessions")]).toEqual([1, 1]);
+
+    const both = await Promise.all([store.takeFromLine(new Date(at(30))), store.takeFromLine(new Date(at(30)), { exceptUsers: ["usr_adam"] })]);
+    expect(both).toMatchObject([{ id: "gen_1", held_at: null, sent_at: at(30), checked_at: at(30) }, { id: "gen_3" }]);
+    expect(await store.takeFromLine(new Date(at(30)), { id: "gen_1" })).toBeNull();
+    // Counted from when it was sent, however long it waited.
+    expect([await store.underWay(new Date(at(29))), await store.underWay(new Date(at(29)), "sessions")]).toEqual([2, 1]);
+
+    // A session is looked for once it has a job, until it has run out, and only while nobody asks about it.
+    const unasked = async (now: number, since: number) => (await store.unaskedSessions(new Date(at(now)), new Date(at(since)), 9)).map(({ id }) => id);
+    expect(await unasked(10, 9)).toEqual([]);
+    await store.change("gen_sent", { job_id: "job_sent" });
+    expect([await unasked(10, 9), await unasked(10, 4), await unasked(20, 19)]).toEqual([["gen_sent"], [], []]);
+    await store.change("gen_sent", { checked_at: at(9) });
+    expect([await unasked(11, 9), await unasked(11, 10)]).toEqual([[], ["gen_sent"]]);
+    expect([await store.claim("gen_1", new Date(at(30)), new Date(at(120))), await store.claim("gen_1", new Date(at(31)), new Date(at(121)))]).toEqual([true, false]);
+    await store.letGoOfAll();
+    expect(await store.claim("gen_1", new Date(at(32)), new Date(at(122)))).toBe(true);
+
+    await store.putBackInLine("gen_1");
+    expect(await store.takeFromLine(new Date(at(31)))).toMatchObject({ id: "gen_1" });
+    await store.change("gen_1", { job_id: "job_1" });
+    await store.putBackInLine("gen_1");
+    expect(await store.takeFromLine(new Date(at(32)), { id: "gen_2" })).toMatchObject({ id: "gen_2" });
+    expect(await store.hasLine()).toBe(false);
   });
 });

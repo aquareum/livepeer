@@ -1,4 +1,4 @@
-import type { HandedInput } from "./session";
+import { opensSession, type HandedInput } from "./session";
 import type { AsyncJobBody, SessionBody } from "../live/engine";
 import type { JobOutcome } from "../operator/types";
 import type { GenerationFailureCode, GenerationInput, GenerationRequest, GenerationState } from "../types";
@@ -46,7 +46,16 @@ export interface GenerationRecord {
   notice_at: string | null;
   /** How many times telling it has failed. */
   notice_failures: number;
+  /** Since when it waits in line without having been sent, because an update is going in. Null: it was sent. */
+  held_at: string | null;
+  /** When one that waited in line was sent. Null: it was sent as it was created, or still waits. */
+  sent_at: string | null;
 }
+
+/** Whether it waits in line here, so the engine has never heard of it. */
+export const inLine = (record: Pick<GenerationRecord, "held_at" | "state">): boolean => record.held_at !== null && record.state === "queued";
+/** When it was sent to the engine. */
+export const sentAt = (record: Pick<GenerationRecord, "sent_at" | "created_at">): string => record.sent_at ?? record.created_at;
 
 export type GenerationChange = Partial<Omit<GenerationRecord, "id" | "user_id" | "workspace_id" | "api_key_id" | "app" | "submission" | "profile" | "request" | "inputs" | "created_at">>;
 
@@ -63,11 +72,27 @@ export interface GenerationStore {
   get(id: string): Promise<GenerationRecord | null>;
   /** An account's generations, newest first: a workspace's, or with none the person's own. */
   list(account: GenerationAccount, filter: { open?: boolean; limit: number }): Promise<GenerationRecord[]>;
-  /** Changes one that hasn't ended, and answers with it as it now is. One that has ended is left alone, so a late answer can't undo an end. */
+  /**
+   * Changes one that hasn't ended, and answers with it as it now is. One that has ended is left alone, so a late answer can't undo
+   * an end. One given a job has left the line.
+   */
   change(id: string, change: GenerationChange): Promise<GenerationRecord | null>;
   /** Takes the result to copy until a moment, unless someone else has it or it has ended. */
   claim(id: string, now: Date, until: Date): Promise<boolean>;
-  /** Open ones nobody has asked about since a moment, the longest unasked first. With `userIds`, only those accounts' own. */
+  /**
+   * Takes one out of the line to be sent or cancelled, by one caller only: the first of all, or of those not belonging to
+   * `exceptUsers`, or the one with an `id`. Null when there is none.
+   */
+  takeFromLine(now: Date, which?: { id: string } | { exceptUsers: ReadonlyArray<string> }): Promise<GenerationRecord | null>;
+  /** Puts back one that was taken and couldn't be sent, where it stood. One the engine has a job for by now is left. */
+  putBackInLine(id: string): Promise<void>;
+  /** Whether anything waits in line, across every account. */
+  hasLine(): Promise<boolean>;
+  /** Open ones whose session is still running `now` and that nobody has asked about since a moment, the longest unasked first. */
+  unaskedSessions(now: Date, since: Date, limit: number): Promise<GenerationRecord[]>;
+  /** Lets go of every result someone was copying. Only for a server that is the only one, before it answers anyone: whoever it was is gone. */
+  letGoOfAll(): Promise<void>;
+  /** Open ones that were sent and nobody has asked about since a moment, the longest unasked first. With `userIds`, only those accounts' own. */
   unattended(since: Date, limit: number, userIds?: ReadonlyArray<string>): Promise<GenerationRecord[]>;
   /**
    * Takes an account's ended ones that are due to be told of, the longest due first, each by one caller only until
@@ -96,8 +121,11 @@ export interface GenerationStore {
   outcomeOf(jobId: string): Promise<JobOutcome | null>;
   /** Across every account: how many the engine has finished that aren't copied yet, the first to be dropped, and how many have been lost since a moment. */
   tally(lostSince: Date): Promise<{ to_collect: number; collect_by: string | null; lost: number }>;
-  /** Across every account: how many asked for since then haven't ended. One whose end was never seen stays open. */
-  underWay(since: Date): Promise<number>;
+  /**
+   * Across every account: how many sent since then haven't ended, or how many of those hold a session. One whose end was
+   * never seen stays open. Those in line aren't counted.
+   */
+  underWay(since: Date, only?: "sessions"): Promise<number>;
 }
 
 /** How many recent jobs "usually takes" is read from. */
@@ -129,7 +157,7 @@ export function memoryGenerations(): GenerationStore {
     async change(id, change) {
       const row = rows.get(id);
       if (!row) return null;
-      if (open(row)) Object.assign(row, change);
+      if (open(row)) Object.assign(row, change, change.job_id ? { held_at: null } : {});
       return structuredClone(row);
     },
     async claim(id, now, until) {
@@ -138,9 +166,32 @@ export function memoryGenerations(): GenerationStore {
       row.collecting_until = until.toISOString();
       return true;
     },
+    async takeFromLine(now, which) {
+      const [next] = [...rows.values()]
+        .filter((row) => inLine(row) && (!which || ("id" in which ? row.id === which.id : !which.exceptUsers.includes(row.user_id))))
+        .sort((a, b) => (a.held_at ?? "").localeCompare(b.held_at ?? ""));
+      if (!next) return null;
+      Object.assign(next, { held_at: null, sent_at: now.toISOString(), checked_at: now.toISOString() });
+      return structuredClone(next);
+    },
+    async putBackInLine(id) {
+      const row = rows.get(id);
+      if (row && open(row) && row.job_id === null) Object.assign(row, { held_at: row.created_at, sent_at: null });
+    },
+    async hasLine() {
+      return [...rows.values()].some(inLine);
+    },
+    async unaskedSessions(now, since, limit) {
+      const asked = (row: GenerationRecord): number => Date.parse(row.checked_at ?? sentAt(row));
+      const runs = ({ submission, ...row }: GenerationRecord): boolean => opensSession(submission) && Date.parse(row.sent_at ?? row.created_at) + submission.max_duration_s * 1000 > now.getTime();
+      return structuredClone([...rows.values()].filter((row) => open(row) && row.job_id !== null && runs(row) && asked(row) < since.getTime()).sort((a, b) => asked(a) - asked(b)).slice(0, limit));
+    },
+    async letGoOfAll() {
+      for (const row of rows.values()) if (open(row)) row.collecting_until = null;
+    },
     async unattended(since, limit, userIds) {
       const asked = (row: GenerationRecord): number => (row.checked_at === null ? 0 : Date.parse(row.checked_at));
-      return structuredClone([...rows.values()].filter((row) => open(row) && asked(row) < since.getTime() && (!userIds || (row.workspace_id === null && userIds.includes(row.user_id)))).sort((a, b) => asked(a) - asked(b)).slice(0, limit));
+      return structuredClone([...rows.values()].filter((row) => open(row) && !inLine(row) && asked(row) < since.getTime() && (!userIds || (row.workspace_id === null && userIds.includes(row.user_id)))).sort((a, b) => asked(a) - asked(b)).slice(0, limit));
     },
     async takeNotices(userId, { now, until, endedSince, limit }) {
       const due = (row: GenerationRecord): number => (row.notice_at === null ? Infinity : Date.parse(row.notice_at));
@@ -196,8 +247,8 @@ export function memoryGenerations(): GenerationStore {
       const lost = [...rows.values()].filter((row) => row.state === "failed" && row.failure_code === "result_lost" && row.ended_at !== null && Date.parse(row.ended_at) >= lostSince.getTime());
       return { to_collect: waiting.length, collect_by: waiting.sort()[0] ?? null, lost: lost.length };
     },
-    async underWay(since) {
-      return [...rows.values()].filter((record) => open(record) && Date.parse(record.created_at) >= since.getTime()).length;
+    async underWay(since, only) {
+      return [...rows.values()].filter((row) => open(row) && !inLine(row) && Date.parse(sentAt(row)) >= since.getTime() && (!only || opensSession(row.submission))).length;
     },
   };
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * livepeer setup | doctor | upgrade | clearinghouse | cards | invite-operator | connect-engine | grant-names | backup | move | restore
+ * livepeer setup | doctor | update | updates | upgrade | clearinghouse | cards | invite-operator | connect-engine | grant-names | backup | move | restore
  *
  * Non-interactive, safe to run twice, JSON on request. Exit codes:
  *   0 ok · 1 doctor found problems · 2 bad usage · 3 invalid config · 4 Docker unavailable
@@ -8,7 +8,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createPrivateKey, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
@@ -20,9 +20,12 @@ import { grantNames, keycloakIssuer, namesReadable } from "../lib/identity-names
 import { MOVED, alreadyHere, pack, unlock, unpack } from "../lib/move.mjs";
 import { networkFiles, networkUser } from "../lib/network-files.mjs";
 import { LINK_HOURS, operatorLink } from "../lib/operator-link.mjs";
+import { UpdateStopped, cutOff, listen, updater } from "../lib/update.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CONFIG_PKG = path.join(ROOT, "packages/config");
+/** Whether this runs in the helper that updates the bundle, on its network and not on the server's own. */
+const INSIDE = process.env.LIVEPEER_INSIDE === "1";
 const EXIT = { ok: 0, problems: 1, usage: 2, config: 3, docker: 4, start: 5, health: 6, engine: 7 };
 const PRESETS = ["full", "headless"];
 /** Who may make an account: anyone, people an operator invites, or only the team. */
@@ -37,6 +40,8 @@ const USAGE = `livepeer <command> [options]
 Commands
   setup             Set the instance up and start it. In a terminal, a new one gets everything it needs to run real jobs, a wallet included; with --json or --mock-only it runs on sample data
   doctor            Check config, keys, engine and provider; say what to fix
+  update            Move to the newest published version: waits until no video is being made, backs up, and goes back by itself if the new version doesn't start
+  updates on        Let an owner update from the console. Starts a helper that controls Docker, so it can change anything on this server. "updates off" stops it
   upgrade           Move the app and its pinned engine to this checkout's release, then restart
   clearinghouse     Say what the wallet that pays for jobs has, and start payments again after taking ETH back. On an instance that runs on sample data, make that wallet and move to real jobs
   clearinghouse withdraw  Take unspent ETH back to its wallet
@@ -70,6 +75,10 @@ Options
   --engine-url <address>     Where this machine reaches the engine (connect-engine; default: the bundle's own)
   --admin-token-stdin        Read a clearinghouse admin token from stdin, instead of asking the bundle's engine for one (connect-engine)
   --host-top-up              Keep the clearinghouse admin token in a file beside .env, where the app can't read it: the grant is then topped up on the host, not in the console (connect-engine)
+  --to <version>             The version to move to (update; default: the newest)
+  --now                      Don't wait for videos being made, which are then lost (update)
+  --build-only               Build this checkout's release and start nothing (upgrade)
+  --built                    Start what --build-only made, without building again (upgrade)
   --out <file>               Where to write the file (backup, move; default: a dated name in the instance directory)
   --password-stdin           Read the file's password from stdin, instead of asking (backup, move, restore)
   --undo                     Let a copy that was moved start again (move). Only when the new one is off for good
@@ -182,6 +191,7 @@ function composeArgs(dir, args, { network = false, identity = false } = {}) {
   if (network) base.push("--profile", "network");
   if (identity) base.push("--profile", "identity");
   if (takesCards(dir)) base.push("--profile", "cards");
+  if (updatesFromConsole(dir)) base.push("--profile", "updates");
   return [...base, ...args];
 }
 
@@ -230,7 +240,13 @@ function needDocker(json) {
   if (problem) fail(EXIT.docker, problem, json);
 }
 
-async function waitForHealth(url, seconds) {
+/** Whether the app has fallen over so often since it was started that it won't come up. */
+function appKeepsFalling(dir, services) {
+  const id = compose(dir, ["ps", "--all", "--quiet", "app"], { ...services, capture: true }).stdout?.trim();
+  return Boolean(id) && Number(spawnSync("docker", ["inspect", "--format", "{{.RestartCount}}", id], { encoding: "utf8" }).stdout) >= 3;
+}
+
+async function waitForHealth(url, seconds, hopeless = () => false) {
   const deadline = Date.now() + seconds * 1000;
   let last = "no response";
   while (Date.now() < deadline) {
@@ -241,6 +257,7 @@ async function waitForHealth(url, seconds) {
     } catch (error) {
       last = error.cause?.code ?? error.message;
     }
+    if (hopeless()) return { ok: false, detail: "it stopped each time it was started" };
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }
   return { ok: false, detail: last };
@@ -341,6 +358,9 @@ const BUNDLE_CARDS = "http://card-payments:8095";
 const takesCards = (dir) => existsSync(path.join(dir, CARDS_FILE));
 const TAKE_CARDS = "To take their cards, run in a terminal: ./livepeer cards";
 
+/** Whether the helper that lets an owner update from the console was turned on. */
+const updatesFromConsole = (dir) => parseEnv(existsSync(path.join(dir, ".env")) ? readFileSync(path.join(dir, ".env"), "utf8") : "").UPDATES_HELPER === "1";
+
 const sells = (config) => modeOf(config) === "merchant";
 
 /** Asks until the answer is one that `read` makes something of. */
@@ -384,7 +404,9 @@ function developerConsoleLine(surfaces, signUp) {
 }
 
 /** Where the bundle's own sign-in is reached from this machine, whatever address it gives the public. */
-const identityHere = (port) => `http://127.0.0.1:${port}/identity`;
+const identityHere = (port) => `http://${INSIDE ? "identity" : "127.0.0.1"}:${port}/identity`;
+/** Where the app is reached from here. */
+const appHere = (env) => (INSIDE ? "http://app:3000" : `http://localhost:${env.APP_PORT || 3000}`);
 
 /**
  * Makes sure the bundle's own sign-in lets the console read names and emails. A new realm already does; one made
@@ -406,7 +428,7 @@ async function ensureNames(env, say) {
 
 /** Waits for the bundle's own sign-in to answer for its realm, on this machine's side of its port. */
 async function waitForIdentity(port, seconds) {
-  const url = `http://127.0.0.1:${port}/identity/realms/${IDENTITY_REALM}/.well-known/openid-configuration`;
+  const url = `${identityHere(port)}/realms/${IDENTITY_REALM}/.well-known/openid-configuration`;
   const deadline = Date.now() + seconds * 1000;
   while (Date.now() < deadline) {
     try {
@@ -547,10 +569,16 @@ async function setup(given) {
       : {}),
   };
   if (options.network && !haveEngine) updates.ENGINE_URL = BUNDLE_ENGINE;
+  // A person setting up a new instance can update it from the console. A script asks for that with `updates on`.
+  const turnedOn = isNew && atTerminal(json) && !options["no-start"];
+  // One that has it is told again where everything is, since it may have been moved to another machine.
+  const helper = turnedOn ? helperSettings(dir) : updatesFromConsole(dir) ? (helperSettings(dir) ?? { UPDATES_HELPER: "0" }) : null;
+  if (helper) Object.assign(updates, helper);
+  if (helper && turnedOn) process.stdout.write("Updates: an owner can install them from the console. The helper that does it controls Docker on this server. To turn it off: ./livepeer updates off\n");
   const pins = Object.keys(release());
   // How the sign-in pages look follows the config every time, unlike what the realm is made with.
   const look = identity ? Object.keys(identityLook(config, "")) : [];
-  const merged = mergeEnv(template, updates, { overwrite: [...pins, ...look, "MOCK_ONLY", "CARD_PAYMENTS_WEBHOOK_URL", ...(options.port ? ["APP_PORT"] : [])] });
+  const merged = mergeEnv(template, updates, { overwrite: [...pins, ...look, ...(helper ? HELPER_FOLLOWS : []), "MOCK_ONLY", "CARD_PAYMENTS_WEBHOOK_URL", ...(options.port ? ["APP_PORT"] : [])] });
   writeFileSync(envFile, merged.text, { mode: 0o600 });
   say(`.env ${merged.changed.length > 0 ? `updated (${merged.changed.join(", ")})` : "unchanged"}`);
   if (mockOnly) say(`data: samples. To run real jobs, run in a terminal: ./livepeer clearinghouse.`);
@@ -1203,17 +1231,147 @@ async function upgrade(options) {
     if (missing.length > 0) fail(EXIT.config, stillNeeded(missing), json);
   }
   needDocker(json);
-  const up = compose(dir, ["up", "-d", "--build"], { network: options.network, identity: hasIdentity(parseEnv(merged.text)), capture: json });
+  const services = { network: options.network, identity: hasIdentity(parseEnv(merged.text)), capture: json };
+  if (options["build-only"]) {
+    const built = compose(dir, ["build"], { ...services, network: options.network || parseEnv(merged.text).ENGINE_URL === BUNDLE_ENGINE });
+    if (built.status !== 0) fail(EXIT.start, `the images couldn't be built${built.stderr ? `: ${built.stderr.trim().split("\n").pop()}` : ""}`, json);
+    if (json) process.stdout.write(`${JSON.stringify({ ok: true, built: pins.APP_VERSION })}\n`);
+    return;
+  }
+  // An update has built it already, and building again could replace a part that is to keep running.
+  const up = compose(dir, ["up", "-d", options.built ? "--no-build" : "--build"], services);
   if (up.status !== 0) fail(EXIT.start, startFailure(dir, up), json);
   const migrated = migrations(dir);
   const url = `http://localhost:${parseEnv(merged.text).APP_PORT || 3000}`;
-  const health = await waitForHealth(`${url}/api/health`, 120);
+  // Videos may be going on without it, so an update finds out as soon as it can.
+  const health = await waitForHealth(`${appHere(parseEnv(merged.text))}/api/health`, 120, () => options.built && appKeepsFalling(dir, services));
   if (!health.ok) fail(EXIT.health, `the app did not become healthy (${health.detail}). Run: livepeer doctor`, json);
   // A realm is made once, so one from an earlier release is given what this one's console needs of it.
   const after = parseEnv(merged.text);
   const names = hasIdentity(after) && (await waitForIdentity(after.IDENTITY_PORT || 8180, 180)) ? await ensureNames(after, (message) => json || process.stdout.write(`${message}\n`)) : null;
   if (json) process.stdout.write(`${JSON.stringify({ ok: true, version: pins.APP_VERSION, engine: pins.ENGINE_REF, changed: merged.changed, migrations: migrated, ...(names ? { names } : {}) })}\n`);
   else process.stdout.write(`upgraded to ${pins.APP_VERSION} (engine ${pins.ENGINE_REF.slice(0, 7)}); migrations applied: ${migrated?.applied ?? "unknown"}; ready at ${url}\n`);
+}
+
+/** Calls Docker for the bundle with every part this instance has. */
+function bundle(dir) {
+  const env = () => parseEnv(readFileSync(path.join(dir, ".env"), "utf8"));
+  const within = { cwd: ROOT, env: { INSTANCE_DIR: dir } };
+  return {
+    env,
+    compose: (args) => {
+      const now = env();
+      const profiles = [now.ENGINE_URL === BUNDLE_ENGINE && "network", hasIdentity(now) && "identity", takesCards(dir) && "cards", now.UPDATES_HELPER === "1" && "updates"].filter(Boolean);
+      return run("docker", ["compose", "-f", path.join(ROOT, "deploy/compose.yaml"), "--env-file", path.join(dir, ".env"), ...profiles.flatMap((name) => ["--profile", name]), ...args], within);
+    },
+    docker: (args) => run("docker", args, within),
+    git: (args) => run("git", ["-C", ROOT, ...args], within),
+    // A process of its own, so that it is the new version's once that is in place.
+    async livepeer(args) {
+      const { ok, stdout, stderr } = await run(process.execPath, [fileURLToPath(import.meta.url), ...args, "--json", "--dir", dir], within);
+      if (ok) return { ok, stdout, stderr };
+      let error = stderr;
+      try {
+        ({ error } = JSON.parse(stdout.trim().split("\n").at(-1)));
+      } catch {
+        // It stopped before it could say.
+      }
+      return { ok, stdout: "", stderr: error };
+    },
+  };
+}
+
+/** What the console is told of an update, and answers. Null when it doesn't. Only something that can read .env may ask. */
+async function tellConsole(env, body) {
+  try {
+    const response = await fetch(`${appHere(env)}/api/updates/helper`, { method: "POST", redirect: "error", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.UPDATES_TOKEN ?? ""}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+const OUTCOMES = {
+  current: () => "This is the newest version already.",
+  done: ({ version }) => `Updated to ${version}.`,
+  cancelled: () => "The update was cancelled in the console. Nothing changed.",
+  went_back: ({ version, why }) => `${version ?? "The new version"} didn't work${why ? ` (${why})` : ""}, so the old version is back.`,
+  failed: ({ why }) => `Nothing changed. ${why ?? "The update was cut off before it was installed."}`,
+  stuck: ({ why }) => why,
+};
+
+async function updateCommand(options) {
+  const { json } = options;
+  const dir = path.resolve(options.dir ?? ROOT);
+  if (!existsSync(path.join(dir, ".env"))) fail(EXIT.usage, "no .env here. Run: livepeer setup", json);
+  needDocker(json);
+  const { env, ...tools } = bundle(dir);
+  const say = (message) => json || process.stdout.write(`${message}\n`);
+  const report = async (step, about) => {
+    // The console may only just be up again, and it has to hear how it ended.
+    for (let tries = ["done", "went_back", "failed"].includes(step) ? 10 : 1; tries > 0; tries--) {
+      if (await tellConsole(env(), { step, ...about })) return;
+      if (tries > 1) await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  };
+  const made = updater({ root: ROOT, dir, ...tools, readEnv: env, report, say, askQuiet: (version, videosCarryOn) => tellConsole(env(), { step: "ready", version, videosCarryOn }), healthy: async (seconds) => (await waitForHealth(`${appHere(env())}/api/health`, seconds)).ok });
+  let result;
+  try {
+    result = await made.update({ to: options.to, now: options.now });
+  } catch (error) {
+    fail(EXIT.problems, error.message, json);
+  }
+  if (["failed", "went_back", "stuck"].includes(result.outcome)) fail(EXIT.problems, OUTCOMES[result.outcome](result), json);
+  if (json) process.stdout.write(`${JSON.stringify({ ok: true, ...result })}\n`);
+  else say(OUTCOMES[result.outcome](result));
+}
+
+/** Where Docker answers on this computer, and who may ask it. On a Mac both are inside Docker Desktop's own Linux. */
+function dockerSocket() {
+  const inspected = spawnSync("docker", ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], { encoding: "utf8" }).stdout?.trim() ?? "";
+  const socket = process.platform === "linux" && inspected.startsWith("unix://") ? inspected.slice("unix://".length) : "/var/run/docker.sock";
+  return { socket, group: process.platform === "linux" && existsSync(socket) ? String(statSync(socket).gid) : "0" };
+}
+
+/** What .env needs for the helper, or null where it can't run: it moves a git checkout, so there has to be one. */
+function helperSettings(dir) {
+  // It is given the checkout's folder and no other, so everything it reads has to be in there.
+  const outside = [dir, networkFolder()].some((folder) => path.relative(ROOT, folder).startsWith(".."));
+  if (process.platform === "win32" || outside || !existsSync(path.join(ROOT, ".git"))) return null;
+  const { socket, group } = dockerSocket();
+  const { uid, gid } = statSync(ROOT);
+  return { UPDATES_HELPER: "1", UPDATES_TOKEN: randomBytes(32).toString("base64url"), UPDATES_ROOT: ROOT, UPDATES_DIR: dir, UPDATES_USER: `${uid}:${gid}`, UPDATES_DOCKER_SOCKET: socket, UPDATES_DOCKER_GROUP: group };
+}
+const HELPER_FOLLOWS = ["UPDATES_HELPER", "UPDATES_ROOT", "UPDATES_DIR", "UPDATES_USER", "UPDATES_DOCKER_SOCKET", "UPDATES_DOCKER_GROUP"];
+
+async function updatesCommand(options, action) {
+  const { json } = options;
+  const dir = path.resolve(options.dir ?? ROOT);
+  const envFile = path.join(dir, ".env");
+  if (!["on", "off", "listen"].includes(action)) fail(EXIT.usage, "say which: livepeer updates on, or livepeer updates off", json);
+  if (!existsSync(envFile)) fail(EXIT.usage, "no .env here. Run: livepeer setup", json);
+  needDocker(json);
+  const { env, compose: call } = bundle(dir);
+  if (action === "listen") {
+    const say = (message) => process.stdout.write(`${new Date().toISOString()} ${message}\n`);
+    // A container of its own does the work, since this one is replaced by it.
+    const start = (version) => call(["run", "--rm", "-d", "--no-deps", "updater", "update", "--dir", dir, ...(version ? ["--to", version] : [])]);
+    return listen({ ask: () => tellConsole(env(), { step: "waiting" }), start, failed: (version, why) => tellConsole(env(), { step: "failed", version, why }), unfinished: () => cutOff(dir), say });
+  }
+  const save = (values) => writeFileSync(envFile, mergeEnv(readFileSync(envFile, "utf8"), values, { overwrite: HELPER_FOLLOWS }).text, { mode: 0o600 });
+  if (action === "off") {
+    await call(["rm", "--stop", "--force", "updater"]);
+    save({ UPDATES_HELPER: "0" });
+  } else {
+    const settings = helperSettings(dir);
+    if (!settings) fail(EXIT.usage, "updating from the console needs a git checkout of Livepeer on Linux or a Mac, with the instance's files inside it", json);
+    save(settings);
+    // The app is started again to be given the word the helper knows it by.
+    const up = await call(["up", "-d", "--build", "--no-deps", "updater", "app"]);
+    if (!up.ok) fail(EXIT.start, `the helper didn't start: ${up.stderr.trim().split("\n").at(-1)}`, json);
+  }
+  if (json) process.stdout.write(`${JSON.stringify({ ok: true, updates: action })}\n`);
+  else process.stdout.write(action === "on" ? "On. An owner can now update from the console, under System.\n" : "Off. To update, run: ./livepeer update\n");
 }
 
 /** The instance as its commands to back up, move and restore see it: every part of the bundle, whichever it runs. */
@@ -1364,7 +1522,7 @@ async function restore(options, source) {
 }
 
 /** Commands that would start a copy that was moved. */
-const STARTS = ["setup", "upgrade", "clearinghouse", "cards", "connect-engine", "backup", "move", "restore"];
+const STARTS = ["setup", "upgrade", "update", "updates", "clearinghouse", "cards", "connect-engine", "backup", "move", "restore"];
 
 let parsed;
 try {
@@ -1395,6 +1553,10 @@ try {
       undo: { type: "boolean", default: false },
       yes: { type: "boolean", default: false },
       "no-start": { type: "boolean", default: false },
+      to: { type: "string" },
+      now: { type: "boolean", default: false },
+      "build-only": { type: "boolean", default: false },
+      built: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -1404,7 +1566,7 @@ try {
 }
 
 const [command, action] = parsed.positionals;
-const commands = { setup, doctor, upgrade, clearinghouse: clearinghouseCommand, cards: cardsCommand, "invite-operator": inviteOperator, "connect-engine": connectEngine, "grant-names": grantNamesCommand, backup, move, restore };
+const commands = { setup, doctor, upgrade, update: updateCommand, updates: updatesCommand, clearinghouse: clearinghouseCommand, cards: cardsCommand, "invite-operator": inviteOperator, "connect-engine": connectEngine, "grant-names": grantNamesCommand, backup, move, restore };
 if (parsed.values.help || !command) {
   process.stdout.write(`${USAGE}\n`);
   process.exit(command || parsed.values.help ? EXIT.ok : EXIT.usage);

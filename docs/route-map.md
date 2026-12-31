@@ -129,6 +129,8 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 | `/api/cron/alerts` | Runs one round of the checks behind operators' alerts, for a scheduler on a host with no server between requests. 404 unless the request carries `Authorization: Bearer $CRON_SECRET` |
 | `/api/wallet` | What the program that has the paying wallet is to do with its ETH: `on`, `back` or `again`, and how much of it was the reserve. Readable by anyone and changes nothing (`docs/clearinghouse-setup.md`) |
 | `/api/server-logs/ticket` | Whether a ticket is one this instance signed for a program's helper, to read its log or to restart it: 204 or 403 (`docs/server-logs.md`). Anyone may ask, and it says nothing else |
+| `/api/updates/helper` | What the helper that installs updates asks and reports (`docs/updates.md`). 403 unless the request carries `Authorization: Bearer $UPDATES_TOKEN` |
+| `/api/updates/progress` | How far an update has got, for the console page that follows it through the minute the app is away. Team members only |
 | `/api/generations/{id}` | Something the signed-in person asked for in the Playground, as JSON, so that it is followed from whichever page they go on to. Served with the API off too. 401 without a session; null for one that isn't in the account they are working in |
 | `/api/v1` | Index of every operation, readable without a key |
 | `/api/v1/*` | The instance's REST API: 139 operations (89 for users, 50 for operators), each calling one API client function. Authenticated by an API key, a browser session, or `OPERATOR_API_TOKEN` for operator operations. The key of an agent on the team opens eleven of those: ten reads, and posting what it found. |

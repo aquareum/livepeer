@@ -16,6 +16,7 @@ import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
 import type { Sourced } from "../index";
 import { EngineError } from "../live/engine";
+import { SESSION_FOR_S } from "../generation/session";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
 import type { MarkupRule, Money, PaymentProvider, Workspace } from "../provider/types";
@@ -46,6 +47,7 @@ import {
   mockUpdateBilling,
 } from "./mock";
 import type {
+  UnderWay,
   AccessKey,
   BillingSettings,
   CapabilitySetting,
@@ -68,6 +70,8 @@ import type {
   Payment,
   Runner,
   InstanceUpdates,
+  UpdateDesk,
+  UpdateProgress,
   RestartOutcome,
   RestartableProgram,
   ServerLog,
@@ -104,6 +108,9 @@ export const OPERATOR_DATA_SOURCES = {
   listRestartable: "live",
   restartProgram: "live",
   getUpdates: "live",
+  installUpdate: "live",
+  cancelUpdate: "live",
+  countUpdateStops: "live",
   listActors: "live",
   listAccessKeys: "live",
   getCostSummary: "live",
@@ -152,6 +159,8 @@ export const OPERATOR_DATA_SOURCES = {
 const UNDER_WAY_OF = 500;
 /** Longer than any job that isn't a session takes. */
 const JOB_LASTS_MS = 2 * 3_600_000;
+/** One that holds a session ends with it, and this leaves a minute to copy what it made. */
+export const SESSION_LASTS_MS = (SESSION_FOR_S + 60) * 1000;
 
 export interface ServerTroubles {
   troubles: Trouble[];
@@ -185,16 +194,25 @@ export interface OperatorClient {
    */
   getServerTroubles(programs?: ReadonlyArray<ServerProgram>): Promise<Sourced<ServerTroubles>>;
   /**
-   * How many jobs a restart of the engine would end: those a GPU operator is making now, everyone's. With an engine that
+   * What a restart of the engine would end: what a GPU operator is making now, everyone's. With an engine that
    * doesn't answer, how many the instance itself started and hasn't seen the end of.
    */
-  countUnderWay(): Promise<Sourced<number>>;
+  countUnderWay(): Promise<Sourced<UnderWay>>;
   /** The programs that can be started again from here. */
   listRestartable(): Promise<Sourced<ReadonlyArray<RestartableProgram>>>;
-  /** Starts one again. The engine is refused while `countUnderWay` isn't 0, by whoever asks: this doesn't look. */
+  /** Starts one again. The engine is refused while `countUnderWay` finds anything, by whoever asks: this doesn't look. */
   restartProgram(program: RestartableProgram): Promise<Sourced<RestartOutcome>>;
   /** Whether a newer version of the instance is ready, and where it is started. It starts nothing. */
   getUpdates(): Promise<Sourced<InstanceUpdates>>;
+  /**
+   * Asks the helper on the server to install the version `getUpdates` named. Refused for any other. It waits for what is being
+   * made, unless told not to: then that is lost.
+   */
+  installUpdate(version: string, options?: { wait: boolean }): Promise<Sourced<UpdateProgress>>;
+  /** How many videos and pictures are being made right now, which an update that doesn't wait would lose. */
+  countUpdateStops(): Promise<Sourced<number>>;
+  /** Calls off an update that nothing was changed for yet. Null when it is too late to. */
+  cancelUpdate(): Promise<Sourced<UpdateProgress | null>>;
   listActors(): Promise<Sourced<KnownActor[]>>;
   setActorStatus(actorId: string, status: "active" | "paused"): Promise<Sourced<boolean>>;
   listAccessKeys(): Promise<Sourced<AccessKey[]>>;
@@ -333,7 +351,7 @@ export interface OperatorClientOptions {
   /** Starts the instance's own programs again. Left out, none can be. */
   restarts?: ServerRestarts | undefined;
   /** Compares what the instance runs with what is newest. Left out, it doesn't know. */
-  updates?: (() => Promise<InstanceUpdates>) | undefined;
+  updates?: UpdateDesk | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared" | "changeShared" | "replaceShared" | "setRules"> | undefined;
   /** Where the instance keeps who shared keys' jobs were for. */
@@ -637,16 +655,20 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     async countUnderWay() {
       if (!live || !engine) {
         await latency(80, 160);
-        return mock(0);
+        return mock({ all: 0, sessions: 0, runs: 0 });
       }
       const recent = Date.now() - JOB_LASTS_MS;
       try {
         const [jobs, sessions] = await Promise.all([read.jobs(engine, UNDER_WAY_OF), read.sessions(engine, UNDER_WAY_OF)]);
         // One the engine lost the end of stays "running" until it is restarted, so an old one that isn't a session doesn't count.
-        const ids = [...jobs.filter(({ state, created_at }) => state === "running" && Date.parse(created_at) > recent), ...sessions.filter(({ state }) => state === "opening" || state === "open")].map(({ id }) => id);
-        return { data: new Set(ids).size, source: "live" };
+        const running = jobs.filter(({ state, created_at }) => state === "running" && Date.parse(created_at) > recent);
+        const held = sessions.filter(({ state }) => state === "opening" || state === "open");
+        const holding = running.filter(({ mode, created_at }) => mode === "session" && Date.parse(created_at) > Date.now() - SESSION_LASTS_MS);
+        const different = (...lists: ReadonlyArray<ReadonlyArray<{ id: string }>>) => new Set(lists.flat().map(({ id }) => id)).size;
+        return { data: { all: different(running, held), sessions: different(holding, held), runs: running.filter(({ mode }) => mode === "immediate").length }, source: "live" };
       } catch {
-        return { data: (await options.generations?.underWay(new Date(recent))) ?? 0, source: "live" };
+        const [all = 0, sessions = 0] = await Promise.all([options.generations?.underWay(new Date(recent)), options.generations?.underWay(new Date(Date.now() - SESSION_LASTS_MS), "sessions")]);
+        return { data: { all, sessions, runs: 0 }, source: "live" };
       }
     },
     async listRestartable() {
@@ -662,11 +684,20 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       return { data: await options.restarts.restart(program), source: "live" };
     },
     async getUpdates() {
-      if (isMockOnly(options.env ?? process.env)) {
-        await latency(200, 400);
-        return mock<InstanceUpdates>({ by: "github", state: "ready", parts: ["engine"], follows: true, href: "https://github.com/" });
-      }
-      return { data: (await options.updates?.()) ?? { by: "host", state: "unknown", parts: [], follows: false }, source: "live" };
+      const sample = isMockOnly(options.env ?? process.env);
+      if (sample) await latency(200, 400);
+      return { data: (await options.updates?.read()) ?? { by: "host", state: "unknown", parts: [], follows: false }, source: sample ? "mock" : "live" };
+    },
+    async installUpdate(version, { wait } = { wait: true }) {
+      if (!options.updates?.install) throw new Error("This client can't install an update.");
+      return { data: await options.updates.install(version, wait), source: isMockOnly(options.env ?? process.env) ? "mock" : "live" };
+    },
+    async countUpdateStops() {
+      return { data: (await options.updates?.making?.()) ?? 0, source: isMockOnly(options.env ?? process.env) ? "mock" : "live" };
+    },
+    async cancelUpdate() {
+      if (!options.updates?.cancel) throw new Error("This client can't cancel an update.");
+      return { data: await options.updates.cancel(), source: isMockOnly(options.env ?? process.env) ? "mock" : "live" };
     },
     listActors: () => fromEngine(read.actors, mockActors),
     async setActorStatus(actorId, status) {

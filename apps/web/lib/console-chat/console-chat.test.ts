@@ -1,4 +1,4 @@
-import { NotAvailable, createMockProvider, createOperatorClient, type Allocation, type ServerLog } from "@livepeer/api-client";
+import { NotAvailable, createMockProvider, createOperatorClient, type Allocation, type InstanceUpdates, type ServerLog } from "@livepeer/api-client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -66,8 +66,16 @@ describe("what the console's chat looks up", () => {
     expect(await said("Which jobs crashed?")).toBe(await said("Which jobs failed?"));
   });
 
-  it("leads to where an update is started, and says so in words of its own", async () => {
-    const { said, update } = await look("updates");
+  it("leads to where an update is started, or offers to install it, in words of its own", async () => {
+    const told = async (updates: InstanceUpdates) => {
+      const lookup = consoleLookups(createOperatorClient({ env: { MOCK_ONLY: "1" }, provider: createMockProvider(), pricing: { creditsPerUsd: 100, default: 1 }, updates: { read: async () => updates } }), "UTC").find(({ name }) => name === "updates");
+      return lookup!.run("Is there an update?");
+    };
+    const here = await told({ by: "helper", state: "ready", parts: [], follows: false, version: "0.1.0", next: "0.2.0", install: null });
+    expect(here.said).toBe("Yes, 0.2.0 is ready. You have 0.1.0.");
+    expect(here.update).toMatchObject({ title: "Livepeer 0.2.0 is ready", version: "0.2.0" });
+    expect(here.update).not.toHaveProperty("command");
+    const { said, update } = await told({ by: "github", state: "ready", parts: ["engine"], follows: true, href: "https://github.com/" });
     expect(said).toBe("Yes, for the engine. The console and Studio update themselves.");
     expect(update).toEqual({ title: "An engine update is ready", effect: "Start it on GitHub and approve it there. Everything is backed up first. Videos being made are lost.", href: "https://github.com/" });
     const chosen = (words: string) => lookups.find(({ asked }) => asked.test(words))?.name;
