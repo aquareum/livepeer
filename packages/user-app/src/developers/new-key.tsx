@@ -8,7 +8,7 @@ import { KeyCutting, useCutting } from "./key-cutting";
 import { KeyMark } from "./key-mark";
 import { BLANK, CUT_MS } from "./key-shape";
 import { EndsMenu, ModelsMenu, NO_TERMS, type KeyModel, type KeyTerms } from "./key-terms";
-import { dollarsOf } from "./shared-keys";
+import { dollarsOf } from "./dollars";
 import { UseAKey, type UseAKeyProps } from "./use-a-key";
 
 /** Who a new key belongs to: the instance, for an app with a budget of its own, or the person or workspace making it. */

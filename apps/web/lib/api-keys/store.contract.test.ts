@@ -124,6 +124,8 @@ describe.each(implementations)("the API key store over %s", (_name, open) => {
     await opened.store.insert(shared);
     expect((await opened.store.listAll(10)).map((row) => row.id)).toEqual(["key_1"]);
     expect(await opened.store.listShared(10)).toEqual([shared]);
+    expect(await opened.store.findShared("key_2")).toEqual(shared);
+    expect(await opened.store.findShared("key_1")).toBeNull();
     expect(await opened.store.deleteUser("usr_adam")).toBe(1);
     expect(await opened.store.listShared(10)).toEqual([{ ...shared, madeBy: null }]);
   });

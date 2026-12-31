@@ -503,7 +503,9 @@ const FLOWS = [
       await page.getByRole("button", { name: /^In 7 days/ }).click();
       await surface.getByRole("combobox", { name: /^Find a model/ }).click();
       // The first is every model.
+      const chosen = (await page.getByRole("option").nth(2).innerText()).split("\n")[0].trim();
       await page.getByRole("option").nth(1).click();
+      await page.getByRole("option").nth(2).click();
       await page.keyboard.press("Escape");
       await surface.getByRole("button", { name: "Make key" }).click();
       await surface.getByRole("button", { name: "Copy key" }).click();
@@ -516,10 +518,16 @@ const FLOWS = [
       await row.getByRole("button", { name: `More for ${name}` }).click();
       await page.getByRole("button", { name: "Edit", exact: true }).click();
       const sheet = page.getByRole("dialog", { name: `Edit “${name}”` });
+      await sheet.getByText(chosen).waitFor();
+      await sheet.getByRole("textbox", { name: "Add to its budget" }).fill("5");
+      // Notices are a step inside, and what was typed waits for the way back.
+      await sheet.getByRole("button", { name: /^Notices/ }).click();
+      await page.getByRole("dialog", { name: "Notices" }).getByRole("button", { name: "Back" }).click();
       await sheet.getByRole("button", { name: /^When it ends/ }).click();
       await page.getByRole("button", { name: "No end date" }).last().click();
-      await sheet.getByRole("button", { name: "Save" }).click();
+      await sheet.getByRole("button", { name: "Save and add $5.00" }).click();
       await sheet.waitFor({ state: "detached" });
+      await row.getByRole("cell").nth(1).getByText("of $55.00").waitFor();
       await access.getByText(/^(until |\d days left)/).waitFor({ state: "detached" });
 
       await row.getByRole("button", { name: `More for ${name}` }).click();

@@ -414,7 +414,7 @@ optional: a new key has no end date and may use every model unless its maker say
   `key_model_refused` (403) before it is priced or paid for, and isn't listed for the key: `GET /offerings`, `GET /models` and MCP show
   only what it may use. OpenAI's and fal's formats answer 404, as they do for a model a key has no access to. The gate is
   `offers` in `createApiClient`, so it holds for generations, quotes, `/run`, the agent and live sessions alike. Calls that
-  choose their own model (`start_call`, `understand_video`) are refused to a key whose list has none that can do them. An empty list is refused: it would
+  choose their own model (`start_call`, `understand_video`) are refused to any key with a list, since it couldn't be shown to be kept to. An empty list is refused: it would
   read as every model.
 - **Replacing it.** The key gets a new secret and keeps its name, limits, list, budget and history, so nothing is set up
   again. The old secret stops at once, or works for another 24 hours when it is asked to. Revoking or holding the key stops both, and

@@ -5,7 +5,7 @@ import type { ApiKey } from "@livepeer/api-client/types";
 import { Badge, cn, DURATION, EASE_OUT_EXPO, FilterButton, Input, MakesIcon, MultiSelect, Popover, PopoverContent, PopoverTrigger, Button } from "@livepeer/ui";
 import { Check } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { useId, useState, useSyncExternalStore } from "react";
+import { Fragment, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { DAY_MS, dayValue, endOfDay, endOfDayValue, endsWords, shortDay } from "./key-ends";
 
@@ -101,6 +101,9 @@ export function ModelsMenu({ options, value, onChange }: { options: ReadonlyArra
   );
 }
 
+/** What a model is called. One that isn't offered now has only its id. */
+export const nameOf = (model: string, options: ReadonlyArray<KeyModel>): string => options.find((option) => option.model === model)?.name ?? model;
+
 const never = () => () => {};
 
 /** Whether a key is held to anything besides money. */
@@ -112,7 +115,7 @@ export function KeyAccess({ of: key, models: options, className }: { of: Pick<Ap
   const here = useSyncExternalStore(never, () => true, () => false);
   const [only, ...more] = key.models ?? [];
   const ends = key.expires_at && endsWords(key.expires_at, here ? Date.now() : null);
-  const what = only ? (more.length > 0 ? `${more.length + 1} models` : (options.find(({ model }) => model === only)?.name ?? only)) : "Every model";
+  const what = only ? (more.length > 0 ? `${more.length + 1} models` : nameOf(only, options)) : "Every model";
   return (
     <span className={cn("flex min-w-0 gap-[0.3em]", className)}>
       <span className="truncate">{what}{ends && !ends.words.startsWith("until") ? "," : ""}</span>
@@ -121,13 +124,32 @@ export function KeyAccess({ of: key, models: options, className }: { of: Pick<Ap
   );
 }
 
-/** Beside the name of a key whose last one still works. Until when is where the key is edited, and on a narrow list in its menu. */
+/** Beside the name of a key whose last one still works. Until when is where the key is edited. */
 export function OldKeyBadge({ of: key }: { of: Pick<ApiKey, "replaced_until"> }) {
   return key.replaced_until ? <Badge className="hidden shrink-0 whitespace-nowrap @lg:inline-flex">Old key still works</Badge> : null;
 }
 
-/** Until when the key this one replaced goes on working. Only for what opens in the browser: the time is the reader's own. */
-export const oldKeyWords = (until: string): string => `The key it replaced works until ${new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(until))}.`;
+const minute = (at: string): string => new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));
+
+/** What there is to know of a key and not to change. Only for what opens in the browser: the time an old key stops is the reader's own. */
+export function KeyFacts({ of: key }: { of: Pick<ApiKey, "prefix" | "created_by" | "last_used_at" | "replaced_until"> }) {
+  const facts: ReadonlyArray<readonly [string, ReactNode]> = [
+    ["Key", <span key="prefix" className="font-mono text-[13px]">{key.prefix}…</span>],
+    ...(key.created_by ? [["Made by", key.created_by] as const] : []),
+    ["Last used", key.last_used_at ? shortDay(key.last_used_at) : "Never"],
+    ...(key.replaced_until ? [["Old key stops", minute(key.replaced_until)] as const] : []),
+  ];
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body">
+      {facts.map(([name, value]) => (
+        <Fragment key={name}>
+          <dt className="text-muted-foreground">{name}</dt>
+          <dd className="truncate text-right">{value}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
 
 /** The line under a key's name, where there is room for one: how it starts, then who made it, or what it may use where that has no column of its own. */
 export function KeyDetails({ of: key, models }: { of: Pick<ApiKey, "prefix" | "created_by" | "expires_at" | "models">; models: ReadonlyArray<KeyModel> }) {

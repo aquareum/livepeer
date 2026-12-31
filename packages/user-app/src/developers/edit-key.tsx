@@ -1,28 +1,35 @@
 "use client";
 
 import type { ApiKey } from "@livepeer/api-client/types";
-import { Button } from "@livepeer/ui";
+import { Button, cn, Field, Input } from "@livepeer/ui";
+import { ChevronRight } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { AgentLimitFields, typedLimits, typedOf, type TypedLimits } from "../connect/limit-fields";
 import { useMoney } from "../shell/money";
-import { EndsMenu, ModelsMenu, oldKeyWords, type KeyModel, type KeyTerms } from "./key-terms";
+import { dollars, dollarsOf } from "./dollars";
+import { EndsMenu, KeyFacts, ModelsMenu, nameOf, type KeyModel, type KeyTerms } from "./key-terms";
 
 export interface EditKeyProps<Changed> {
   of: ApiKey;
   models: ReadonlyArray<KeyModel>;
   /** Only what was changed of its end date and models. `typed` is null for a shared key, which has a budget and no limits. */
-  save: (typed: TypedLimits | null, terms: Partial<KeyTerms>) => Promise<Changed | { refused: string }>;
+  save: (typed: TypedLimits | null, terms: Partial<KeyTerms>, addUsd: number | null) => Promise<Changed | { refused: string }>;
   onSaved: (changed: Changed) => void;
+  /** What only a shared key has: a budget that can be added to, and somewhere its app is told what has ended. */
+  shared?: { budget: { spent: number; granted: number } | null; notices: { words: string; failing: boolean; open: () => void } };
 }
 
 const same = (a: string[] | null, b: string[] | null): boolean => JSON.stringify(a && [...a].sort()) === JSON.stringify(b && [...b].sort());
 
-/** What a key is held to: what it may spend, when it ends and which models it may use. */
-export function EditKey<Changed extends object>({ of: key, models: options, save, onSaved }: EditKeyProps<Changed>) {
+/** Everything about a key in one place: what it may spend, when it ends, which models it may use, and what there is to know of it. */
+export function EditKey<Changed extends object>({ of: key, models: options, save, onSaved, shared }: EditKeyProps<Changed>) {
   const money = useMoney();
   const [expiresAt, setEnds] = useState(key.expires_at);
   const [models, setModels] = useState(key.models);
+  const [amount, setAmount] = useState("");
+  const addUsd = dollarsOf(amount);
+  const mistyped = amount.trim() !== "" && addUsd === null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -30,7 +37,7 @@ export function EditKey<Changed extends object>({ of: key, models: options, save
     const typed = key.spending ? typedLimits(new FormData(event.currentTarget)) : null;
     setBusy(true);
     setError(null);
-    const changed = await save(typed, { ...(expiresAt === key.expires_at ? {} : { expiresAt }), ...(same(models, key.models) ? {} : { models }) }).catch(() => ({ refused: "The key wasn’t changed. Try again." }));
+    const changed = await save(typed, { ...(expiresAt === key.expires_at ? {} : { expiresAt }), ...(same(models, key.models) ? {} : { models }) }, addUsd).catch(() => ({ refused: "The key wasn’t changed. Try again." }));
     setBusy(false);
     if ("refused" in changed) setError(changed.refused as string);
     else onSaved(changed);
@@ -38,17 +45,34 @@ export function EditKey<Changed extends object>({ of: key, models: options, save
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       {key.spending ? <AgentLimitFields month={typedOf(key.spending.limit_credits, money)} day={typedOf(key.spending.daily_limit_credits, money)} ownerPays={money.ownerPays} creditsPerUsd={money.creditsPerUsd} /> : null}
+      {shared ? (
+        <Field label="Add to its budget" hint={shared.budget ? `${dollars(shared.budget.spent)} of ${dollars(shared.budget.granted)} is spent. What you add comes out of your funding.` : "It comes out of your funding."}>
+          <Input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="Amount in dollars" />
+        </Field>
+      ) : null}
       <div className="divide-y divide-hairline border-y border-hairline">
         <Rule name="End date"><EndsMenu value={expiresAt} onChange={setEnds} /></Rule>
-        <Rule name="Models"><ModelsMenu options={options} value={models} onChange={setModels} /></Rule>
+        <Rule name="Models" more={models?.map((model) => nameOf(model, options)).join(", ")}><ModelsMenu options={options} value={models} onChange={setModels} /></Rule>
+        {shared ? (
+          <button type="button" onClick={shared.notices.open} className="flex min-h-14 w-full items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span className="flex-1 text-body font-medium">Notices</span>
+            <span className={cn("min-w-0 truncate text-body", shared.notices.failing ? "text-destructive" : "text-muted-foreground")}>{shared.notices.words}</span>
+            <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          </button>
+        ) : null}
       </div>
-      {key.replaced_until ? <p className="text-caption text-muted-foreground">{oldKeyWords(key.replaced_until)}</p> : null}
+      <KeyFacts of={key} />
       {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-      <Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+      <Button type="submit" variant="primary" disabled={busy || mistyped}>{busy ? "Saving…" : addUsd === null ? "Save" : `Save and add ${dollars(addUsd)}`}</Button>
     </form>
   );
 }
 
-function Rule({ name, children }: { name: string; children: ReactNode }) {
-  return <div className="flex items-center justify-between gap-4 py-2.5"><span className="text-caption font-medium">{name}</span>{children}</div>;
+function Rule({ name, more, children }: { name: string; more?: string | undefined; children: ReactNode }) {
+  return (
+    <div className="py-2.5">
+      <div className="flex items-center justify-between gap-4"><span className="text-body font-medium">{name}</span>{children}</div>
+      {more ? <p className="pb-1 pt-1.5 text-body text-muted-foreground">{more}</p> : null}
+    </div>
+  );
 }

@@ -241,7 +241,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console · API, Operator · User | Revoke an API key someone made, confirmed in a sheet | `revokePersonApiKey` (`revokePersonApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | See the instance's shared keys, who made each, what it spent of its budget, and open its jobs | `listSharedApiKeys`, `provider.budgets.getAllocation`; names from `provider.identity.listUsers` or `peopleDirectory().get(id)` | Not on mobile |
 | Console · API | Make a shared key: name it, say what it is for and choose a budget, then copy it once, alone or inside a call that is ready to run | `createSharedApiKey` (`createSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
-| Console · API | Choose when a shared key ends and which models it may use, as it is made or later | `createSharedApiKey`, `changeSharedApiKey` (`changeSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
+| Console · API | Choose when a shared key ends and which models it may use, as it is made or later; see which in Edit | `createSharedApiKey`, `changeSharedApiKey` (`changeSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | Replace a shared key with a new one on the same budget. The old one stops right away or in 24 hours | `replaceSharedApiKey` (`replaceSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | Add to a shared key's budget | `provider.budgets.topUpAllocation` (`addToSharedApiKeyAction`; needs `manage_keys`) | Not on mobile |
 | Console · API | See where a shared key's app is told that something has ended, and whether the last notice arrived | `listKeyNotices` | Not on mobile |

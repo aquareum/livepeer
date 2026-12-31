@@ -3,15 +3,17 @@
 import type { KeyNoticesState } from "@livepeer/api-client";
 import type { ApiKey } from "@livepeer/api-client/types";
 import { Badge, Button, Card, Field, Input, pressed, Sheet, SortHeading, sortRows, useOperationRefs, type Sorting, type SortValue } from "@livepeer/ui";
-import { Ban, Bell, Pencil, Plus, RefreshCw } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { Ban, Pencil, RefreshCw } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { useLink } from "../shell/link";
+import { dollars } from "./dollars";
 import { EditKey } from "./edit-key";
 import { KeyCell } from "./key-cell";
 import { KeyMenu } from "./key-menu";
-import { KeyNoticesSheet, type NoticeChanges } from "./key-notices";
-import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, oldKeyWords, type KeyModel, type KeyTerms } from "./key-terms";
+import { KeyNotices, type NoticeChanges } from "./key-notices";
+import { lastUsedWords } from "./key-ends";
+import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, type KeyModel, type KeyTerms } from "./key-terms";
 
 /** A key that belongs to the instance, with what it has spent of a budget of its own. */
 export interface SharedKeyRow extends ApiKey {
@@ -23,7 +25,7 @@ export interface SharedKeyRow extends ApiKey {
   jobs: string;
 }
 
-type Ask = "revoke" | "add" | "notices" | "edit";
+type Ask = "revoke" | "edit";
 type Change = { row: SharedKeyRow } | { refused: string };
 
 export interface SharedKeysProps {
@@ -50,16 +52,8 @@ const SORTS: Readonly<Record<string, (key: SharedKeyRow) => SortValue>> = {
   used: (key) => (key.last_used_at ? Date.parse(key.last_used_at) : null),
 };
 
-const dollars = (value: number) => new Intl.NumberFormat("en", { style: "currency", currency: "USD" }).format(value);
 const day = (value: string) => new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value));
 const FAILED = "That didn’t go through. Reload the page to see how the key stands before trying again.";
-
-/** An amount of dollars as it is typed. Null until it is one. */
-export function dollarsOf(typed: string): number | null {
-  if (!/^\d{1,6}(\.\d{1,2})?$/.test(typed.trim())) return null;
-  const amount = Number(typed);
-  return amount > 0 ? amount : null;
-}
 
 export function BudgetField({ label, hint, value, onChange }: { label: string; hint: string; value: string; onChange: (value: string) => void }) {
   return (
@@ -74,7 +68,8 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
   const Link = useLink();
   const refs = useOperationRefs();
   const [asked, setAsked] = useState<{ about: SharedKeyRow; what: Ask } | null>(null);
-  const [amount, setAmount] = useState("");
+  /** Where its app is told, in the place of the rest of Edit. What was typed there waits. */
+  const [atNotices, setAtNotices] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,7 +83,7 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
 
   const ask = (about: SharedKeyRow, what: Ask) => {
     setError(null);
-    setAmount("");
+    setAtNotices(false);
     setAsked({ about, what });
   };
   const carryOut = async (act: () => Promise<Change>): Promise<boolean> => {
@@ -104,12 +99,23 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
     setAsked(null);
     return true;
   };
-  const add = async (event: FormEvent) => {
-    event.preventDefault();
-    const usd = dollarsOf(amount);
-    if (!asked || !change || usd === null) return;
-    const addition = `${asked.about.id} ${usd}`;
-    if (await carryOut(() => change.addBudget(asked.about.id, usd, refs.of(addition)))) refs.done(addition);
+  const changed = (row: SharedKeyRow) => {
+    onChange(row);
+    setAsked((current) => current && { ...current, about: row });
+  };
+  /** The rules first, then the money. If the money doesn't go through, the rules are kept, and saving again only adds it. */
+  const save = async (about: SharedKeyRow, terms: Partial<KeyTerms>, usd: number | null): Promise<Change> => {
+    let row = about;
+    if (change && Object.keys(terms).length > 0) {
+      const edited = await change.edit(about.id, terms);
+      if ("refused" in edited) return edited;
+      changed((row = edited.row));
+    }
+    if (!change || usd === null) return { row };
+    const addition = `${about.id} ${usd}`;
+    const added = await change.addBudget(about.id, usd, refs.of(addition)).catch((): Change => ({ refused: FAILED }));
+    if (!("refused" in added)) refs.done(addition);
+    return added;
   };
 
   return (
@@ -162,11 +168,8 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
                       {change && key.status !== "revoked" ? (
                         <KeyMenu
                           name={key.label}
-                          about={[`${key.prefix}…`, ...(key.created_by ? [`Made by ${key.created_by}`] : []), key.last_used_at ? `Last used ${used}` : "Never used", ...(key.replaced_until ? [oldKeyWords(key.replaced_until)] : [])]}
                           actions={[
                             { label: "Edit", icon: Pencil, run: () => ask(key, "edit") },
-                            { label: "Add budget", icon: Plus, run: () => ask(key, "add") },
-                            { label: "Notices", icon: Bell, run: () => ask(key, "notices") },
                             ...(key.status === "expired" ? [] : [{ label: "Replace", icon: RefreshCw, run: () => onReplace(key) }]),
                             { label: "Revoke", icon: Ban, run: () => ask(key, "revoke"), ends: true },
                           ]}
@@ -181,32 +184,33 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
         </Card>
       )}
 
-      {change ? <KeyNoticesSheet about={asked?.what === "notices" ? asked.about : null} change={change} onChange={onChange} onClose={() => setAsked(null)} /> : null}
-
-      <Sheet open={asked?.what === "edit"} onOpenChange={(open) => !open && setAsked(null)} title={`Edit “${asked?.about.label ?? ""}”`}>
+      <Sheet
+        open={asked?.what === "edit"}
+        onOpenChange={(open) => !open && setAsked(null)}
+        title={atNotices ? "Notices" : `Edit “${asked?.about.label ?? ""}”`}
+        description={atNotices ? `When something ${asked?.about.label ?? ""} started is done, or fails, your server is told. It doesn’t have to keep asking.` : undefined}
+      >
         {asked && change ? (
-          <EditKey
-            key={asked.about.id}
-            of={asked.about}
-            models={models}
-            save={(_typed, terms) => change.edit(asked.about.id, terms)}
-            onSaved={({ row }) => {
-              onChange(row);
-              setAsked(null);
-            }}
-          />
+          <>
+            <div hidden={atNotices}>
+              <EditKey
+                key={asked.about.id}
+                of={asked.about}
+                models={models}
+                save={(_typed, terms, usd) => save(asked.about, terms, usd)}
+                onSaved={({ row }) => {
+                  onChange(row);
+                  setAsked(null);
+                }}
+                shared={{ budget: asked.about.budget, notices: { words: !asked.about.notices ? "Off" : asked.about.notices.problem ? "The last one didn’t arrive" : asked.about.notices.host, failing: Boolean(asked.about.notices?.problem), open: () => setAtNotices(true) } }}
+              />
+            </div>
+            {atNotices ? <KeyNotices about={asked.about} change={change} onChange={changed} onBack={() => setAtNotices(false)} /> : null}
+          </>
         ) : null}
       </Sheet>
 
-      <Sheet open={asked?.what === "add"} onOpenChange={(open) => !open && setAsked(null)} title={`Add to ${asked?.about.label ?? ""}’s budget`} description="It comes out of your funding and can be spent straight away.">
-        <form onSubmit={add} className="flex flex-col gap-4">
-          <BudgetField label="Amount in dollars" hint={asked?.about.budget ? `${dollars(Math.max(0, asked.about.budget.granted - asked.about.budget.spent))} is left now.` : ""} value={amount} onChange={setAmount} />
-          {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-          <Button type="submit" variant="primary" disabled={busy || dollarsOf(amount) === null}>{busy ? "Adding…" : "Add budget"}</Button>
-        </form>
-      </Sheet>
-
-      <Sheet open={asked?.what === "revoke"} onOpenChange={(open) => !open && setAsked(null)} title={`Revoke “${asked?.about.label ?? ""}”?`} description="Anything using this key stops working straight away, and what’s left of its budget goes back to your funding. This can’t be undone.">
+      <Sheet open={asked?.what === "revoke"} onOpenChange={(open) => !open && setAsked(null)} title={`Revoke “${asked?.about.label ?? ""}”?`} description={`${lastUsedWords(asked?.about.last_used_at ?? null)} Anything using this key stops working straight away, and what’s left of its budget goes back to your funding. This can’t be undone.`}>
         {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setAsked(null)}>Keep it</Button>

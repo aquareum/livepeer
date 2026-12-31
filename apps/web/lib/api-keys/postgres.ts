@@ -84,6 +84,10 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
     async listShared(limit) {
       return (await db.select().from(apiKeys).where(like(apiKeys.userId, SHARED)).orderBy(desc(apiKeys.createdAt)).limit(limit)).map(record);
     },
+    async findShared(id) {
+      const [row] = await db.select().from(apiKeys).where(and(eq(apiKeys.id, id), like(apiKeys.userId, SHARED)));
+      return row ? record(row) : null;
+    },
     async countActive(userId) {
       const [row] = await db.select({ value: count() }).from(apiKeys).where(and(eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt)));
       return row?.value ?? 0;

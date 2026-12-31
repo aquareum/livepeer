@@ -25,6 +25,9 @@ export function shortDay(at: string, now: number | null = Date.now()): string {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", ...(near ? {} : { year: "numeric" }), ...(now === null ? { timeZone: "UTC" } : {}) }).format(new Date(at));
 }
 
+/** Said before a key is revoked, since it is what tells whether anything still depends on it. */
+export const lastUsedWords = (at: string | null): string => (at ? `It was last used ${shortDay(at)}.` : "It has never been used.");
+
 /** When a key ends, in words that go on from what it may use, and whether that is less than a week away. With no `now` it is only the day. */
 export function endsWords(at: string, now: number | null): { words: string; soon: boolean } {
   if (now === null) return { words: `until ${shortDay(at, null)}`, soon: false };

@@ -15,8 +15,9 @@ import { CopyButton } from "./code-block";
 import type { DeveloperSurfaces } from "./describe";
 import { EditKey } from "./edit-key";
 import { KeyCell } from "./key-cell";
+import { lastUsedWords } from "./key-ends";
 import { KeyMenu } from "./key-menu";
-import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, oldKeyWords, type KeyModel, type KeyTerms } from "./key-terms";
+import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, type KeyModel, type KeyTerms } from "./key-terms";
 import { NewKey, type NewKeyProps } from "./new-key";
 import { ReplaceKey, type ReplaceKeyProps } from "./replace-key";
 import { SharedKeys, type SharedKeyRow, type SharedKeysProps } from "./shared-keys";
@@ -298,7 +299,6 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                         {key.status !== "revoked" ? (
                           <KeyMenu
                             name={key.label}
-                            about={[`${key.prefix}…`, ...(key.created_by ? [`Made by ${key.created_by}`] : []), key.last_used_at ? `Last used ${date(key.last_used_at)}` : "Never used", ...(key.replaced_until ? [oldKeyWords(key.replaced_until)] : [])]}
                             actions={[
                               ...(key.own ? [{ label: "Edit", icon: Pencil, run: () => setEditing(key) }] : []),
                               ...(key.own && key.status !== "expired" ? [{ label: "Replace", icon: RefreshCw, run: () => setReplacing({ kind: "own", row: key }) }] : []),
@@ -335,7 +335,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
         open={revoking !== null}
         onOpenChange={(open) => !open && close()}
         title={`Revoke “${revoking?.label ?? ""}”?`}
-        description={`Anything using this key stops working straight away${revoking?.owner && !revoking.own ? `, and ${revoking.owner.name} sees that the service revoked it` : ""}. This can't be undone.`}
+        description={`${lastUsedWords(revoking?.last_used_at ?? null)} Anything using this key stops working straight away${revoking?.owner && !revoking.own ? `, and ${revoking.owner.name} sees that the service revoked it` : ""}. This can't be undone.`}
       >
         {error ? <p role="alert" className="mb-3 text-caption text-destructive">{error}</p> : null}
         <div className="flex gap-2">

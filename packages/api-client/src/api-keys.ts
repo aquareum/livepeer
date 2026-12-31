@@ -79,6 +79,8 @@ export interface ApiKeyStore extends SpendingStore {
   listAll(limit: number): Promise<ApiKeyRecord[]>;
   /** The instance's shared keys, newest first. */
   listShared(limit: number): Promise<ApiKeyRecord[]>;
+  /** One shared key, however many were made since. A person's own key is not one. */
+  findShared(id: string): Promise<ApiKeyRecord | null>;
   /** How many of a person's keys are not revoked. */
   countActive(userId: string): Promise<number>;
   /** Writes when a key was used, unless it already says a time after `unlessSince`. */
@@ -249,7 +251,7 @@ export function createApiKeys({ store, hash, now = Date.now }: ApiKeysOptions): 
     return record && { record, secret };
   };
   /** The account of a shared key, which is how the store knows whose it is. */
-  const sharedAccount = async (id: string): Promise<string | null> => (await store.listShared(500)).find((record) => record.id === id)?.userId ?? null;
+  const sharedAccount = async (id: string): Promise<string | null> => (await store.findShared(id))?.userId ?? null;
   /** Makes a key and keeps what it is found by. The key itself is in the answer and nowhere else. */
   const keep = async (of: Pick<ApiKeyRecord, "userId" | "label" | "madeBy"> & LimitChange & Partial<KeyBounds>, held: boolean): Promise<{ record: ApiKeyRecord; secret: string }> => {
     const { secret, ...kept } = await cut();
@@ -311,7 +313,7 @@ export function createApiKeys({ store, hash, now = Date.now }: ApiKeysOptions): 
     },
 
     async revokeShared(id) {
-      const found = (await store.listShared(500)).find((record) => record.id === id);
+      const found = await store.findShared(id);
       if (!found || found.revokedAt) return { key: found ? ofInstance(found) : null, now: false };
       const record = await store.revoke(id, { at: iso(now()), by: "operator", userId: found.userId });
       return { key: record ? ofInstance(record) : null, now: record !== null };
@@ -410,6 +412,10 @@ export function memoryApiKeyStore(kept: ReadonlyArray<ApiKeyRecord> = []): ApiKe
     },
     async listShared(limit) {
       return [...rows.values()].filter((row) => isSharedAccount(row.userId)).sort(newestFirst).slice(0, limit).map((row) => ({ ...row }));
+    },
+    async findShared(id) {
+      const row = rows.get(id);
+      return row && isSharedAccount(row.userId) ? { ...row } : null;
     },
     async countActive(userId) {
       return [...rows.values()].filter((row) => row.userId === userId && !row.revokedAt).length;
