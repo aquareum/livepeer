@@ -16,7 +16,7 @@ import type { DeveloperSurfaces } from "./describe";
 import { EditKey } from "./edit-key";
 import { KeyCell } from "./key-cell";
 import { KeyMenu } from "./key-menu";
-import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, type KeyModel, type KeyTerms } from "./key-terms";
+import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, oldKeyWords, type KeyModel, type KeyTerms } from "./key-terms";
 import { NewKey, type NewKeyProps } from "./new-key";
 import { ReplaceKey, type ReplaceKeyProps } from "./replace-key";
 import { SharedKeys, type SharedKeyRow, type SharedKeysProps } from "./shared-keys";
@@ -258,8 +258,9 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
           <Card className="@container overflow-hidden">
             <table className="w-full table-fixed border-collapse text-left text-[13px]">
               <caption className="sr-only">API keys</caption>
-              <thead>
-                <tr className="border-b border-hairline text-[11px] uppercase tracking-[0.04em] text-subtle-foreground">
+              {/* A narrow list has no headings. The row stays, with no height, because it is what gives the columns their widths. */}
+              <thead className="@max-lg:[&_th]:h-0 @max-lg:[&_th]:p-0 @max-lg:[&_th>*]:hidden">
+                <tr className="border-hairline text-[11px] @lg:border-b uppercase tracking-[0.04em] text-subtle-foreground">
                   <SortHeading {...heading("key")} className="h-9 px-4 font-medium">Key</SortHeading>
                   {everyone ? <SortHeading {...heading("owner")} className="hidden h-9 w-[140px] px-4 font-medium @3xl:table-cell">Belongs to</SortHeading> : null}
                   <SortHeading {...heading("spent")} className="hidden h-9 w-[190px] px-4 font-medium @4xl:table-cell">Spent</SortHeading>
@@ -275,7 +276,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                   const owner = key.owner ? <Link href={key.owner.href} className="underline-offset-2 hover:underline">{key.owner.name}</Link> : "You";
                   return (
                     <tr key={key.id}>
-                      <td className="px-4 py-2.5"><KeyCell of={key}>
+                      <td className="py-3.5 pl-4 pr-1 @lg:py-2.5 @lg:pr-4"><KeyCell of={key}>
                         <span className="flex flex-wrap items-center gap-x-2 font-medium">
                           <span className="truncate">{key.label}</span>
                           {key.status === "revoked" ? <Badge tone="warn">{key.revoked_by === "operator" ? "Revoked by the service" : "Revoked"}</Badge> : null}
@@ -283,9 +284,10 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                           {key.status === "suspended" ? <Badge tone="warn">Suspended</Badge> : null}
                         </span>
                         <KeyDetails of={key} models={models} />
-                        <span className="block text-caption tabular-nums text-muted-foreground @lg:hidden">{spent}</span>
-                        {/* A narrow screen has no room for the other columns, so what matters of them goes under the name. */}
-                        <span className="block truncate text-caption text-muted-foreground @3xl:hidden">{everyone ? <>{owner} · </> : null}<span>{key.last_used_at ? `${everyone ? "used" : "Used"} ${date(key.last_used_at)}` : everyone ? "never used" : "Never used"}</span></span>
+                        {/* A narrow list says whose it is, what it spent and what it is held to. The rest is in the key's menu. */}
+                        {key.owner ? <span className="mt-1 block truncate text-muted-foreground @3xl:hidden">{owner}</span> : null}
+                        <span className="mt-1 block tabular-nums text-muted-foreground @lg:hidden">{spent}</span>
+                        {hasTerms(key) ? <KeyAccess of={key} models={models} className="mt-0.5 text-muted-foreground @lg:hidden" /> : null}
                       </KeyCell></td>
                       {everyone ? <td className="hidden truncate px-4 @3xl:table-cell">{owner}</td> : null}
                       <td className="hidden px-4 tabular-nums text-muted-foreground @4xl:table-cell">{spent}</td>
@@ -296,6 +298,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                         {key.status !== "revoked" ? (
                           <KeyMenu
                             name={key.label}
+                            about={[`${key.prefix}…`, ...(key.created_by ? [`Made by ${key.created_by}`] : []), key.last_used_at ? `Last used ${date(key.last_used_at)}` : "Never used", ...(key.replaced_until ? [oldKeyWords(key.replaced_until)] : [])]}
                             actions={[
                               ...(key.own ? [{ label: "Edit", icon: Pencil, run: () => setEditing(key) }] : []),
                               ...(key.own && key.status !== "expired" ? [{ label: "Replace", icon: RefreshCw, run: () => setReplacing({ kind: "own", row: key }) }] : []),

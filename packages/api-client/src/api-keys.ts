@@ -241,6 +241,9 @@ export function createApiKeys({ store, hash, now = Date.now }: ApiKeysOptions): 
     return { secret, prefix: secret.slice(0, SHOWN), tokenHash: await hash(secret) };
   };
   const replaced = async (id: string, userId: string, keepOld: boolean): Promise<{ record: ApiKeyRecord; secret: string } | null> => {
+    // A new secret for it would be refused the first time it is used.
+    const ended = (await store.listForUser(userId)).some((record) => record.id === id && !record.revokedAt && past(record.expiresAt, now()));
+    if (ended) throw new ApiKeyRefused("ends", "That key has ended. Give it a later end date first, then replace it.");
     const { secret, ...kept } = await cut();
     const record = await store.replace({ id, userId, ...kept, until: keepOld ? iso(now() + KEY_OVERLAP_MS) : null });
     return record && { record, secret };

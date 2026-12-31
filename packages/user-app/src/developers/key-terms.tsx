@@ -121,19 +121,19 @@ export function KeyAccess({ of: key, models: options, className }: { of: Pick<Ap
   );
 }
 
-/** Beside the name of a key whose last one still works. Until when is where the key is edited. */
+/** Beside the name of a key whose last one still works. Until when is where the key is edited, and on a narrow list in its menu. */
 export function OldKeyBadge({ of: key }: { of: Pick<ApiKey, "replaced_until"> }) {
-  return key.replaced_until ? <Badge className="shrink-0 whitespace-nowrap">Old key still works</Badge> : null;
+  return key.replaced_until ? <Badge className="hidden shrink-0 whitespace-nowrap @lg:inline-flex">Old key still works</Badge> : null;
 }
 
 /** Until when the key this one replaced goes on working. Only for what opens in the browser: the time is the reader's own. */
 export const oldKeyWords = (until: string): string => `The key it replaced works until ${new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(until))}.`;
 
-/** The line under a key's name: how it starts, then who made it, or what it may use where that has no column of its own. */
+/** The line under a key's name, where there is room for one: how it starts, then who made it, or what it may use where that has no column of its own. */
 export function KeyDetails({ of: key, models }: { of: Pick<ApiKey, "prefix" | "created_by" | "expires_at" | "models">; models: ReadonlyArray<KeyModel> }) {
   const terms = hasTerms(key);
   return (
-    <span className="flex min-w-0 text-caption text-muted-foreground">
+    <span className="hidden min-w-0 text-caption text-muted-foreground @lg:flex">
       <span className="shrink-0 font-mono text-[11px] text-subtle-foreground">{key.prefix}…</span>
       {terms ? <span className="flex min-w-0 @4xl:hidden"><span aria-hidden className="mx-1.5">·</span><KeyAccess of={key} models={models} /></span> : null}
       {key.created_by ? <span className={cn("truncate font-mono text-[11px] text-subtle-foreground", terms && "hidden @4xl:block")}>&nbsp;· made by {key.created_by}</span> : null}

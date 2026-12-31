@@ -11,7 +11,7 @@ import { EditKey } from "./edit-key";
 import { KeyCell } from "./key-cell";
 import { KeyMenu } from "./key-menu";
 import { KeyNoticesSheet, type NoticeChanges } from "./key-notices";
-import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, type KeyModel, type KeyTerms } from "./key-terms";
+import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, oldKeyWords, type KeyModel, type KeyTerms } from "./key-terms";
 
 /** A key that belongs to the instance, with what it has spent of a budget of its own. */
 export interface SharedKeyRow extends ApiKey {
@@ -127,8 +127,9 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
         <Card className="@container overflow-hidden">
           <table className="w-full table-fixed border-collapse text-left text-[13px]">
             <caption className="sr-only">Shared keys</caption>
-            <thead>
-              <tr className="border-b border-hairline text-[11px] uppercase tracking-[0.04em] text-subtle-foreground">
+            {/* A narrow list has no headings. The row stays, with no height, because it is what gives the columns their widths. */}
+            <thead className="@max-lg:[&_th]:h-0 @max-lg:[&_th]:p-0 @max-lg:[&_th>*]:hidden">
+              <tr className="border-hairline text-[11px] @lg:border-b uppercase tracking-[0.04em] text-subtle-foreground">
                 <SortHeading {...heading("key")} className="h-9 px-4 font-medium">Key</SortHeading>
                 <SortHeading {...heading("spent")} className="hidden h-9 w-[160px] px-4 font-medium @lg:table-cell">Spent</SortHeading>
                 {terms ? <th scope="col" className="hidden h-9 w-[220px] px-4 font-medium @4xl:table-cell">Access</th> : null}
@@ -143,7 +144,7 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
                 const used = key.last_used_at ? day(key.last_used_at) : "Never";
                 return (
                   <tr key={key.id}>
-                    <td className="px-4 py-2.5"><KeyCell of={key}>
+                    <td className="py-3.5 pl-4 pr-1 @lg:py-2.5 @lg:pr-4"><KeyCell of={key}>
                       <span className="flex flex-wrap items-center gap-x-2 font-medium">
                         <span className="truncate">{key.label}</span>
                         {key.status === "revoked" ? <Badge tone="warn">Revoked</Badge> : null}
@@ -151,7 +152,8 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
                       </span>
                       <KeyDetails of={key} models={models} />
                       {key.notices?.problem ? <span className="block text-caption text-destructive">The last notice didn’t arrive</span> : null}
-                      <span className="block truncate text-caption text-muted-foreground @lg:hidden">{jobs}</span>
+                      <span className="mt-1 block truncate text-muted-foreground @lg:hidden">{jobs}</span>
+                      {hasTerms(key) ? <KeyAccess of={key} models={models} className="mt-0.5 text-muted-foreground @lg:hidden" /> : null}
                     </KeyCell></td>
                     <td className="hidden truncate px-4 tabular-nums @lg:table-cell">{jobs}</td>
                     {terms ? <td className="hidden px-4 @4xl:table-cell"><KeyAccess of={key} models={models} className={hasTerms(key) ? undefined : "text-muted-foreground"} /></td> : null}
@@ -160,6 +162,7 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
                       {change && key.status !== "revoked" ? (
                         <KeyMenu
                           name={key.label}
+                          about={[`${key.prefix}…`, ...(key.created_by ? [`Made by ${key.created_by}`] : []), key.last_used_at ? `Last used ${used}` : "Never used", ...(key.replaced_until ? [oldKeyWords(key.replaced_until)] : [])]}
                           actions={[
                             { label: "Edit", icon: Pencil, run: () => ask(key, "edit") },
                             { label: "Add budget", icon: Plus, run: () => ask(key, "add") },

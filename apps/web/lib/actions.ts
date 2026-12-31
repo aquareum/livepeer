@@ -179,7 +179,7 @@ export async function replaceApiKeyAction(id: string, keepOld: boolean): Promise
     const key = (await (await client()).replaceApiKey(id, keepOld === true)).data;
     return key ? { key } : { refused: "That key isn’t here any more." };
   } catch (cause) {
-    if (cause instanceof NotAllowed) return { refused: cause.message };
+    if (cause instanceof ApiKeyRefused || cause instanceof NotAllowed) return { refused: cause.message };
     throw cause;
   }
 }

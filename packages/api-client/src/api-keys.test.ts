@@ -50,6 +50,7 @@ describe("API keys people make", () => {
     pass(DAY);
     expect(await service.verify(made.secret)).toMatchObject({ status: "expired", last_used_at: null });
     expect((await service.list("usr_adam"))[0]?.status).toBe("expired");
+    await expect(service.replace("usr_adam", made.id, true)).rejects.toMatchObject({ code: "ends" });
     // Its other rules can be changed without touching the date that has passed.
     expect(await service.change("usr_adam", made.id, { models: ["veo-3"] })).toMatchObject({ status: "expired", models: ["veo-3"] });
     await expect(service.change("usr_adam", made.id, { expiresAt: new Date(T0).toISOString() })).rejects.toMatchObject({ code: "ends" });

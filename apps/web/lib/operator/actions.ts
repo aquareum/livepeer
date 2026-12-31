@@ -417,12 +417,17 @@ export const changeSharedApiKeyAction = change("changeSharedApiKey", { doing: "C
 /** Puts a new key in the place of a shared one, on the same budget. The full key is in the answer and nowhere else afterwards. */
 export const replaceSharedApiKeyAction = change("replaceSharedApiKey", { doing: "Replacing the key", done: "Key replaced.", record: (_id, keepOld) => (keepOld ? "Key replaced. The old one works for another day." : "Key replaced. The old one stopped."), shown: (result) => ("secret" in result ? { title: "Copy the new key now", description: "It's shown once. Store it somewhere safe.", value: result.secret, kind: "secret" } : null) }, async (id: string, keepOld: boolean): Promise<{ row: SharedKeyRow; secret: string } | { refused: string }> => {
   const client = await operatorApi("manage_keys");
-  const replaced = (await client.replaceSharedApiKey(id, keepOld === true)).data;
-  if (!replaced) return { refused: "That key isn't here any more." };
-  const { secret, ...key } = replaced;
-  revalidatePath("/console", "layout");
-  const [row] = await sharedKeyRows(client, [key]);
-  return { row: row as SharedKeyRow, secret };
+  try {
+    const replaced = (await client.replaceSharedApiKey(id, keepOld === true)).data;
+    if (!replaced) return { refused: "That key isn't here any more." };
+    const { secret, ...key } = replaced;
+    revalidatePath("/console", "layout");
+    const [row] = await sharedKeyRows(client, [key]);
+    return { row: row as SharedKeyRow, secret };
+  } catch (error) {
+    if (error instanceof ApiKeyRefused) return { refused: error.message };
+    throw error;
+  }
 });
 
 /** Revokes a shared key and gives what is left of its budget back to the funding. */

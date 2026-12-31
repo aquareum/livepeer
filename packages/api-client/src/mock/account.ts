@@ -1,5 +1,5 @@
 import type { ApiKey, CapabilityRun, CreatedApiKey, VerifiedApiKey } from "../types";
-import { API_KEY_PREFIX, KEY_OVERLAP_MS, checkedBounds, type KeyChange, type PersonApiKey } from "../api-keys";
+import { API_KEY_PREFIX, ApiKeyRefused, KEY_OVERLAP_MS, checkedBounds, type KeyChange, type PersonApiKey } from "../api-keys";
 import { createPreferences, memoryPreferenceStore } from "../preferences";
 import { memorySpendingStore, spendingOver, type Spending, type SpendingLimits } from "../spending";
 import { shared, type Owner } from "./shared";
@@ -52,6 +52,7 @@ export async function createStoredKey(label: string, owner: Owner | null, person
 export async function replaceStoredKey(id: string, scope: string | null, person: string, keepOld: boolean): Promise<CreatedApiKey | null> {
   const key = ownKey(id, scope, person);
   if (!key || key.status === "revoked") return null;
+  if (key.expires_at && Date.parse(key.expires_at) <= Date.now()) throw new ApiKeyRefused("ends", "That key has ended. Give it a later end date first, then replace it.");
   const until = keepOld ? new Date(Date.now() + KEY_OVERLAP_MS).toISOString() : null;
   for (const [secret, held] of secrets) {
     if (held !== id) continue;
