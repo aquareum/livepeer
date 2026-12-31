@@ -50,10 +50,10 @@ export async function chatAvailability(client: ApiClient): Promise<ChatAvailabil
   return { available, memory: { extract: available, embeddings: vectors.data.model !== null } };
 }
 
-/** The studio's mediums and modes, as the web's studio has them: what the instance offers there, against what the network offers now. */
-export async function studioMediums(): Promise<StudioMedium[]> {
+/** The studio's mediums and modes, as the web's studio has them: what the caller may use there, against what the network offers now. */
+export async function studioMediums(client: ApiClient): Promise<StudioMedium[]> {
   const network = (await (await apiFor(null, "network")).listOfferings()).data;
-  return describeStudio(network, await studioOfferings(network));
+  return describeStudio(network, await studioOfferings((await client.listOfferings()).data));
 }
 
 /** Who can see a job on this instance, as Settings ▸ Privacy says it. */
@@ -73,7 +73,7 @@ export async function offeredIn(client: ApiClient, place: CapabilityPlace): Prom
       // Each runs from its model's page, which is there only with the developer pages.
       return developerTabs((await instance()).surfaces).includes("/developers/models") ? mediaActions((await client.listOfferings()).data) : [];
     case "create":
-      return studioOfferings((await (await apiFor(null, "network")).listOfferings()).data);
+      return studioOfferings((await client.listOfferings()).data);
   }
 }
 

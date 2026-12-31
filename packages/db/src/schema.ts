@@ -777,8 +777,15 @@ export const apiKeys = pgTable(
     /** The most it may spend in a calendar month and in a day (UTC), in credits. Null: no limit. A shared key has a budget instead. */
     limitCredits: integer("limit_credits"),
     dailyLimitCredits: integer("daily_limit_credits"),
+    /** When it stops by itself. Null: it doesn't. */
+    expiresAt: time("expires_at"),
+    /** The only models it may run, by their names before any size. Null: every model on offer. */
+    models: jsonb("models").$type<string[]>(),
+    /** The hash of the key it replaced, and until when that one still works. Null once there is none. */
+    previousHash: text("previous_hash"),
+    previousUntil: time("previous_until"),
   },
-  (table) => [uniqueIndex("api_keys_token_hash").on(table.tokenHash), index("api_keys_user_created").on(table.userId, table.createdAt), index("api_keys_created").on(table.createdAt)],
+  (table) => [uniqueIndex("api_keys_token_hash").on(table.tokenHash), index("api_keys_previous_hash").on(table.previousHash), index("api_keys_user_created").on(table.userId, table.createdAt), index("api_keys_created").on(table.createdAt)],
 );
 
 /** What each thing a person's key started counts for against its limits, as `agentSpending` does for an agent. */
