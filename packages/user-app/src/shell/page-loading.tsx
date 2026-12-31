@@ -1,12 +1,10 @@
 "use client";
 
-import { Page, cn } from "@livepeer/ui";
+import { BoxCreature, cn, FrameDots, Page, useHouseBrand } from "@livepeer/ui";
 import type { ReactNode } from "react";
 
 import { Composer } from "../home/composer";
 import { COMPOSER_DEFAULTS, emptyComposer } from "../home/composer-defaults";
-import { BoxCreature, useHouseBrand } from "../creature/creature";
-import { FrameDots } from "../home/frame-dots";
 import { OpeningBackdrop } from "../home/home-backdrop";
 import { HomeWords } from "../home/home-words";
 import { BOX, FRAME, Frame, SET } from "../studio/frame";
@@ -63,7 +61,7 @@ export function CreateLoading() {
           <div className="h-[60px]" />
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <div className="flex flex-1 gap-1.5 max-md:basis-full">{[120, 76, 60].map((width) => <span key={width} style={{ width }}><Place className="h-10 rounded-tool md:h-9" /></span>)}</div>
-            <Place className="h-11 w-[124px] rounded-tool max-md:w-full md:h-9" />
+            <Place className="h-11 w-[124px] rounded-control max-md:w-full md:h-9" />
           </div>
         </div>
         <div className="mt-3.5 flex gap-2 overflow-hidden md:justify-center">{[96, 128, 84].map((width) => <span key={width} style={{ width }} className="shrink-0"><Place className="h-[38px] rounded-full" /></span>)}</div>
@@ -99,7 +97,7 @@ export function LibraryLoading() {
     <Outline of={LIBRARY_HEAD.title}>
       <Page {...LIBRARY_HEAD}>
         <div className="mb-5 flex flex-wrap items-center gap-2">
-          <div className="min-w-[240px] flex-1 sm:max-w-[420px]"><Place className="h-10 rounded-control" /></div>
+          <div className="min-w-[240px] flex-1 sm:max-w-[420px]"><Place className="h-10 rounded-field" /></div>
           <Place className="h-8 w-[232px] rounded-full" />
         </div>
         <ul className="columns-2 gap-3 md:columns-3 xl:columns-4 [&>li]:mb-3">

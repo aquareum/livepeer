@@ -1,11 +1,10 @@
 "use client";
 
-import { BrandBadge, BrandSymbol, BrandWordmark, SIDEBAR, cn, useUnderway, type Brand } from "@livepeer/ui";
+import { type Brand, BrandBadge, BrandSymbol, BrandWordmark, cn, SIDEBAR, useHouseBrand, useUnderway } from "@livepeer/ui";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useState, type ComponentType, type ReactNode } from "react";
 
-import { useHouseBrand } from "../creature/creature";
 import { AccountMenu, type Account, type AccountGateway, type AccountSwitching } from "./account-menu";
 import type { LinkProps } from "./link";
 import type { MoneyShown } from "./money";
@@ -113,7 +112,7 @@ export function AppShell({ brand, badge, pathname, Link, availableRoutes, featur
   return (
     <AppProviders brand={brand} Link={Link} account={current} app={features.app} phones={features.phones} money={money}>
     {/* Fades in once when the page loads; the layout persists across navigation, so it doesn't repeat. */}
-    <div data-studio={house ? "house" : ""} className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
+    <div data-house={house || undefined} className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
       {/* Sidebar (tablet and up): a rail of icons, or open with the wordmark and labels */}
       <nav
         aria-label="Primary"

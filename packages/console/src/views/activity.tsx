@@ -7,6 +7,7 @@ import { useState, type ComponentType, type ReactNode } from "react";
 import { ACTIVITY_KINDS, folded, isFiltered, type ActivityFilter, type ActivityKind, type Named, type Story, type Told } from "../components/activity";
 import { DayHeading, byDay } from "../components/days";
 import { Filters, ShowMore } from "../components/list-parts";
+import { Nothing } from "../components/nothing";
 import { ConsolePage } from "../components/parts";
 import { TimeMenu } from "../components/time-menu";
 import { Unfold } from "../components/unfold";
@@ -72,14 +73,14 @@ export function ActivityView({ stories, people, filter, onFilter, waiting, onMor
         </Filters></div>
       ) : null}
       {stories.length === 0 ? (
-        <div className="rounded-card border border-dashed border-input px-6 py-12 text-center text-[13px] text-muted-foreground">
+        <Nothing ahead={!narrowed}>
           {narrowed ? (
             <>
               <p>No changes match.</p>
               <button type="button" onClick={() => onFilter(NOTHING_CHOSEN)} className="mt-2 text-[13px] font-medium text-foreground underline underline-offset-4">Show all changes</button>
             </>
           ) : "Nothing has been changed yet. Each change to keys, funding, models, settings and the team appears here."}
-        </div>
+        </Nothing>
       ) : (
         <div aria-busy={waiting} className={cn("space-y-4 text-[13px] leading-[18px] transition-opacity duration-200", waiting && "opacity-60")}>
           {days.map(([day, told]) => (

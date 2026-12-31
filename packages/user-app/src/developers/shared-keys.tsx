@@ -135,7 +135,7 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
             <caption className="sr-only">Shared keys</caption>
             {/* A narrow list has no headings. The row stays, with no height, because it is what gives the columns their widths. */}
             <thead className="@max-lg:[&_th]:h-0 @max-lg:[&_th]:p-0 @max-lg:[&_th>*]:hidden">
-              <tr className="border-hairline text-[11px] @lg:border-b uppercase tracking-[0.04em] text-subtle-foreground">
+              <tr className="border-hairline text-[12px] @lg:border-b text-subtle-foreground">
                 <SortHeading {...heading("key")} className="h-9 px-4 font-medium">Key</SortHeading>
                 <SortHeading {...heading("spent")} className="hidden h-9 w-[160px] px-4 font-medium @lg:table-cell">Spent</SortHeading>
                 {terms ? <th scope="col" className="hidden h-9 w-[220px] px-4 font-medium @4xl:table-cell">Access</th> : null}

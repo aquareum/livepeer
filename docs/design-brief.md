@@ -50,11 +50,15 @@ kept for multi-step, transient tasks. (d) Agents are designed for explicitly, wh
 
 ## 3. Our system (decisions beyond the anchors; logged in `design-proposals.md`)
 
-- **Radii**: controls are pills; fields and chips 12; cards 20; sheets 28; media 16. Studio steps
-  inwards as the website's corners do: 16 outside, 8 of space, 8 for what is in it. There, what is filled in or pressed
-  is squared, and what is a place or a choice is round. Its pages carry `data-studio`, which is what `studio:` answers to.
+- **Radii**: as the website's corners do, they step inwards: cards and the message box 16 outside, 8 of space, 8 for what
+  is in them. Sheets are 20, media 16. What holds something is squared: a card, a field, a small tool inside the message box,
+  its send arrow. Buttons are pills, and so is a place to go or a choice. A chosen one is gray, with no track behind it, so
+  the one white thing on a page is what to do next. The phone apps still have the corners before this (12, 20, 28), which
+  is what the first block of `tokens.css` holds.
 - **Livepeer's own**: the pixel heading, the creature and the floor of dots are Livepeer's. The heading and the
-  creature show only under Livepeer's name and marks; the dots are what any instance has without a background. In Studio dots always mean something that isn't there yet.
+  creature show only under Livepeer's name and marks, on a page with `data-house`; the dots are what any instance has without
+  a background. Dots always mean something that isn't there yet, so where nothing is good news (no alerts) or nothing
+  matched a search, the card is plain. A page that is loading shows soft gray bars and no dots.
 - **Depth**: layers by lightness plus a hairline ring; shadows only on things that float.
 - **Density**: user app 44px controls, 16/24 body; console 32px controls, 13/18 body, same tokens.
 - **Motion tokens**: `ease-out-expo` (0.19, 1, 0.22, 1); enter 240ms, exit 150ms; press scale 0.97 (text
@@ -95,7 +99,8 @@ stay quick. What a moment follows:
    button, a press beside the picture or a pull up or down leave.
 8. *Asked for less motion, every step is simply there.* Nothing is only said by movement or colour.
 
-**Operator console.** Same tokens, denser. *Simplicity*: each view answers one question (what did it cost,
+**Operator console.** Same tokens, denser: its titles are 28 where Studio's are 34, and figures and tables stay in Inter. The
+creature is only in its Chat. *Simplicity*: each view answers one question (what did it cost,
 who is over budget); one primary action per view; writes are fill in → review → result in a tray whose tint
 carries the stakes. *Fluidity*: rows expand in place into detail; totals ease to new values with the chart;
 filters morph the table rather than reload it. *Delight*: almost none, and kept for the moments above.

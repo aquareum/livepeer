@@ -75,7 +75,7 @@ export function AllowStudio({ brand, studio, allowed: before, mayAllow, home, al
               className="mt-7"
               aria-live="polite"
             >
-              <h1 className="text-balance text-title font-semibold tracking-[-0.01em]">{words.title}</h1>
+              <h1 className="page-title text-balance">{words.title}</h1>
               <p className="mt-2 text-balance text-body text-muted-foreground">{words.body}</p>
             </motion.div>
           </AnimatePresence>

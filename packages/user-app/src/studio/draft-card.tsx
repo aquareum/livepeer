@@ -3,11 +3,10 @@
 import type { AppModel, GenerationRequest, Offering } from "@livepeer/api-client/types";
 import { inputsOf } from "@livepeer/api-client/generation-inputs";
 import { clipRulesFor, lengthsFor, resolutionsFor, shapesFor } from "@livepeer/config/session-apps";
-import { Button, Chip, Popover, PopoverContent, PopoverTrigger, RollingNumber, cn } from "@livepeer/ui";
+import { Button, Chip, cn, FrameDots, Popover, PopoverContent, PopoverTrigger, RollingNumber } from "@livepeer/ui";
 import { Clapperboard, GalleryHorizontalEnd, ImagePlus, Images, Mic, Music, SlidersHorizontal, UserRound, Wand2, X, type LucideIcon } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
-import { FrameDots } from "../home/frame-dots";
 import { OfferingPicker } from "../home/offering-picker";
 import { useLink } from "../shell/link";
 import { land } from "./flight";

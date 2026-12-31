@@ -1,6 +1,5 @@
 import type { AgentMessage, AgentStep, Generation } from "@livepeer/api-client/types";
-
-import type { Mood } from "./drawing";
+import type { Mood } from "@livepeer/ui";
 
 export interface Doing {
   mood: Mood;

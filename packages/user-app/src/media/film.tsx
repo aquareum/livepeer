@@ -15,11 +15,6 @@ export interface Footage {
   artwork: Artwork;
 }
 
-/** Before there is anything to show: light passes over the frame now and then. */
-export function Waiting() {
-  return <div aria-hidden className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-foreground/6 to-transparent motion-safe:animate-sweep [animation-duration:2.4s] motion-reduce:hidden" />;
-}
-
 /** What was made, coming into focus in its frame. A video plays by itself, without sound, unless less motion was asked for. */
 export function Film({ footage: { image, video, artwork }, says, settled = false }: { footage: Footage; /** What a picture shows, in words. */ says: string; /** It has been seen before, so it is simply there. */ settled?: boolean }) {
   const still = useReducedMotion() ?? false;

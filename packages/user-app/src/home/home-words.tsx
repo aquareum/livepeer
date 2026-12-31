@@ -1,10 +1,9 @@
 "use client";
 
-import { EASE_OUT_EXPO, cn } from "@livepeer/ui";
+import { cn, EASE_OUT_EXPO, useHouseBrand } from "@livepeer/ui";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import type { ReactNode } from "react";
 
-import { useHouseBrand } from "../creature/creature";
 import { useOverFootage } from "./home-backdrop";
 
 const LINES = { title: "Direct anything.", under: "Describe a scene and watch it play out. Then edit it, restyle it, or take it live." };

@@ -1,11 +1,12 @@
 import { monthWindow, type DataSource, type Statement, type StatementLine, type StatementMonth } from "@livepeer/api-client";
-import { Button, EmptyState } from "@livepeer/ui";
-import { Download, FileText } from "lucide-react";
+import { Button } from "@livepeer/ui";
+import { Download } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
 import { DownloadButton } from "../components/download-button";
 import { EthMark } from "../components/eth-mark";
 import { count } from "../components/format";
+import { Nothing } from "../components/nothing";
 import { ConsolePage, GapNote, ModelName, Panel } from "../components/parts";
 import { dayName, lastDay, money, monthName, statementNotes } from "../components/statement-words";
 import { Table } from "../components/table";
@@ -35,7 +36,7 @@ export function StatementsView({ months, earlier, next, hrefOf, pdfOf, Link, sou
   return (
     <ConsolePage title="Statements" description="What you added, spent and had left each month, to keep or send to your accountant." sources={sources}>
       {months.length === 0 ? (
-        <EmptyState icon={FileText} title={`Your first statement comes on ${next}`} body="Each month gets one once it has ended. Until then, Costs shows what you are spending." />
+        <Nothing ahead title={`Your first statement comes on ${next}`}>Each month gets one once it has ended. Until then, Costs shows what you are spending.</Nothing>
       ) : (
         <>
           <Table
