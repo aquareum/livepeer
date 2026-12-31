@@ -31,11 +31,11 @@ const UPRIGHT = [ONE, 0, 0, 0, ONE, 0, 0, 0, 0x40000000];
 const ON_ITS_SIDE = [0, ONE, 0, -ONE, 0, 0, 0, 0, 0x40000000];
 
 /** The least a video says of itself: one track, its size, how it is turned, and its frames. */
-function moov({ turned = false, frames = 150, seconds = 5, movie = seconds, handler = 0x76696465 }: { turned?: boolean; frames?: number; seconds?: number; movie?: number; handler?: number } = {}): Uint8Array {
+function moov({ turned = false, frames = 150, seconds = 5, movie = seconds, plays = seconds, handler = 0x76696465 }: { turned?: boolean; frames?: number; seconds?: number; movie?: number; plays?: number; handler?: number } = {}): Uint8Array {
   const track = box(
     "trak",
     box("tkhd", words(0, 0, 0, 1, 0, seconds * 1000, 0, 0, 0, 0, ...(turned ? ON_ITS_SIDE : UPRIGHT), 1920 * ONE, 1080 * ONE)),
-    box("mdia", box("mdhd", words(0, 0, 0, 1000, seconds * 1000, 0)), box("hdlr", words(0, 0, handler, 0, 0, 0)), box("minf", box("stbl", box("stts", words(0, 1, frames, 33))))),
+    box("mdia", box("mdhd", words(0, 0, 0, 3000, seconds * 3000, 0)), box("hdlr", words(0, 0, handler, 0, 0, 0)), box("minf", box("stbl", box("stts", words(0, 1, frames, frames && (plays * 3000) / frames))))),
   );
   return box("moov", box("mvhd", words(0, 0, 0, 1000, movie * 1000)), track);
 }
@@ -66,6 +66,12 @@ describe("measuring a video from its own file", () => {
 
   it("is as long as its longest track, so sound that runs on is counted", async () => {
     expect(await measure(moov({ movie: 6 }))).toMatchObject({ seconds: 6, fps: 30 });
+  });
+
+  it("goes by its frames when its headers have been edited to say it is shorter", async () => {
+    const clip = await measure(moov({ seconds: 5, plays: 15, frames: 300 }));
+    expect(clip).toMatchObject({ seconds: 15, fps: 20 });
+    expect(clipProblem(RECAST, await measure(moov({ seconds: 5, plays: 20, frames: 500 })))).toContain("20 seconds long");
   });
 
   it("answers null for a file that doesn't say, and never throws on a broken one", async () => {

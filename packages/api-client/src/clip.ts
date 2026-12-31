@@ -51,11 +51,14 @@ function boxesIn(view: DataView, { from, to }: Pick<Box, "from" | "to">): Box[] 
 
 const inside = (view: DataView, box: Box | undefined, ...path: string[]): Box | undefined => path.reduce<Box | undefined>((held, type) => held && boxesIn(view, held).find((entry) => entry.type === type), box);
 
-/** A length and what it is counted in, from a header that has a longer form for long files. */
+/** How many units a header counts to a second. Headers have a longer form for long files. */
+const scaleOf = (view: DataView, box: Box): number => view.getUint32(box.from + (view.getUint8(box.from) === 1 ? 20 : 12));
+
+/** The length a header gives, in seconds. */
 function lengthOf(view: DataView, box: Box | undefined): number {
   if (!box) return 0;
   const long = view.getUint8(box.from) === 1;
-  const scale = view.getUint32(box.from + (long ? 20 : 12));
+  const scale = scaleOf(view, box);
   const length = long ? Number(view.getBigUint64(box.from + 24)) : view.getUint32(box.from + 16);
   return scale > 0 ? length / scale : 0;
 }
@@ -69,17 +72,25 @@ function describe(moov: Uint8Array): Clip | null {
   });
   const header = inside(view, track, "tkhd");
   const times = inside(view, track, "mdia", "minf", "stbl", "stts");
-  if (!header || !times) return null;
-  const own = lengthOf(view, inside(view, track, "mdia", "mdhd"));
-  // The longest of its tracks, since that is how long a player and a model's host say it is.
-  const seconds = Math.max(own, lengthOf(view, inside(view, all, "mvhd")));
+  const media = inside(view, track, "mdia", "mdhd");
+  if (!header || !times || !media) return null;
   let frames = 0;
-  for (let entry = 0; entry < view.getUint32(times.from + 4); entry += 1) frames += view.getUint32(times.from + 8 + entry * 8);
+  let units = 0;
+  for (let entry = 0; entry < view.getUint32(times.from + 4); entry += 1) {
+    const count = view.getUint32(times.from + 8 + entry * 8);
+    frames += count;
+    units += count * view.getUint32(times.from + 12 + entry * 8);
+  }
+  const scale = scaleOf(view, media);
+  const played = scale > 0 ? units / scale : 0;
+  // The longest of what its headers say, sound included, and what its frames add up to: a header can be edited
+  // to say less without changing how the video plays, and the price goes by this.
+  const seconds = Math.max(played, lengthOf(view, media), lengthOf(view, inside(view, all, "mvhd")));
   const matrix = header.from + (view.getUint8(header.from) === 1 ? 52 : 40);
   const [wide, high] = [view.getUint32(matrix + 36) / 65536, view.getUint32(matrix + 40) / 65536];
   const turned = view.getInt32(matrix) === 0 && view.getInt32(matrix + 4) !== 0;
-  if (!(own > 0 && frames > 0 && wide > 0 && high > 0)) return null;
-  return { seconds: Math.round(seconds * 1000) / 1000, width: Math.round(turned ? high : wide), height: Math.round(turned ? wide : high), fps: Math.round((frames / own) * 100) / 100 };
+  if (!(played > 0 && frames > 0 && wide > 0 && high > 0)) return null;
+  return { seconds: Math.round(seconds * 1000) / 1000, width: Math.round(turned ? high : wide), height: Math.round(turned ? wide : high), fps: Math.round((frames / played) * 100) / 100 };
 }
 
 /**
