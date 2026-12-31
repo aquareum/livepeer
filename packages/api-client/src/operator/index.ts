@@ -8,8 +8,9 @@ import { createBuilderAccess, type BuilderKeyStore } from "../builder-access";
 import { createSharedKeys, type SharedKeys } from "../shared-keys";
 import type { CustomerCosts, CustomerJobStore } from "../customer-jobs";
 import type { NewPersonInvitationInput, PersonInvitations } from "../person-invitations";
-import { listPeopleStoredKeys, revokePersonStoredKey } from "../mock/account";
+import { listPeopleStoredKeys, revokePersonStoredKey, setStoredKeyRules } from "../mock/account";
 import type { KeyNotices, KeyNoticesState, NoticeResult } from "../key-notices";
+import type { KeyRules } from "../key-rules";
 import { mockCustomerJobs, mockKeyNotices, mockSharedKeys } from "../mock/shared-keys";
 import { MOCK_OFFERINGS } from "../mock/offerings";
 import { latency } from "../mock/store";
@@ -122,6 +123,7 @@ export const OPERATOR_DATA_SOURCES = {
   revokeAccessKey: "live",
   listPeopleApiKeys: "live",
   revokePersonApiKey: "live",
+  setKeyRules: "live",
   listSharedApiKeys: "live",
   createSharedApiKey: "live",
   changeSharedApiKey: "live",
@@ -224,6 +226,8 @@ export interface OperatorClient {
   listPeopleApiKeys(): Promise<Sourced<PersonApiKey[]>>;
   /** Revokes a key someone made. Null when there is no such key. */
   revokePersonApiKey(id: string): Promise<Sourced<PersonApiKey | null>>;
+  /** What everyone's own keys are held to, those there are and those to come. Shared keys aren't. Refuses with `ApiKeyRefused`. */
+  setKeyRules(rules: KeyRules): Promise<Sourced<KeyRules>>;
   /**
    * The keys that belong to the instance and to no person, newest first, each with an account and a budget of
    * its own. Null where it can't make any: it has no engine account to give one, or no provider to give a budget.
@@ -349,7 +353,7 @@ export interface OperatorClientOptions {
   /** Compares what the instance runs with what is newest. Left out, it doesn't know. */
   updates?: UpdateDesk | undefined;
   /** Where the instance keeps the API keys people make. Without it, and in mock-only mode, the mock's keys are listed. */
-  apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared" | "changeShared" | "replaceShared"> | undefined;
+  apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared" | "changeShared" | "replaceShared" | "setRules"> | undefined;
   /** Where the instance keeps who shared keys' jobs were for. */
   customerJobs?: Pick<CustomerJobStore, "costs" | "customersOf"> | undefined;
   /** Where the instance keeps the addresses shared keys' apps are told at. */
@@ -732,6 +736,11 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       if (peopleKeys) return { data: await peopleKeys.revokeAsOperator(id), source: "live" };
       await latency(200, 350);
       return mock(await revokePersonStoredKey(id));
+    },
+    async setKeyRules(rules) {
+      if (peopleKeys) return { data: await peopleKeys.setRules(rules), source: "live" };
+      await latency(200, 350);
+      return mock(await setStoredKeyRules(rules));
     },
     async listSharedApiKeys() {
       return { data: (await sharedKeys?.list()) ?? null, source: sharedKeysFrom };

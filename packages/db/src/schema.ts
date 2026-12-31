@@ -784,6 +784,8 @@ export const apiKeys = pgTable(
     /** The hash of the key it replaced, and until when that one still works. Null once there is none. */
     previousHash: text("previous_hash"),
     previousUntil: time("previous_until"),
+    /** When it was last replaced, which is when the days a rule gives a key start again. */
+    replacedAt: time("replaced_at"),
   },
   (table) => [uniqueIndex("api_keys_token_hash").on(table.tokenHash), index("api_keys_previous_hash").on(table.previousHash), index("api_keys_user_created").on(table.userId, table.createdAt), index("api_keys_created").on(table.createdAt)],
 );

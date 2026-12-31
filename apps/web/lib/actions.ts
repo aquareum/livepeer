@@ -161,11 +161,12 @@ export async function createApiKeyAction(label: string, typed: TypedLimits, term
 }
 
 /** Changes what one of the person's keys is held to (`changeApiKey`): what it may spend, as typed, when it ends and what it may run. */
-export async function changeApiKeyAction(id: string, typed: TypedLimits | null, terms: Partial<KeyTerms>): Promise<{ key: ApiKey } | { refused: string }> {
+export async function changeApiKeyAction(id: string, typed: Partial<TypedLimits> | null, terms: Partial<KeyTerms>): Promise<{ key: ApiKey } | { refused: string }> {
   try {
     // Limits nobody touched aren't sent, so they stay exactly as they are.
-    const limits = typed ? await limitsFrom(typed) : {};
-    if (!limits) return { refused: "That spending limit isn’t an amount." };
+    const read = await limitsFrom({ month: typed?.month ?? "", day: typed?.day ?? "" });
+    if (!read) return { refused: "That spending limit isn’t an amount." };
+    const limits = { ...(typed?.month === undefined ? {} : { limitCredits: read.limitCredits }), ...(typed?.day === undefined ? {} : { dailyLimitCredits: read.dailyLimitCredits }) };
     const key = (await (await client()).changeApiKey(id, { ...limits, expiresAt: terms.expiresAt, models: terms.models })).data;
     return key ? { key } : { refused: "That key isn’t here any more." };
   } catch (cause) {

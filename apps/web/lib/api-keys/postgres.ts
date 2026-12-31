@@ -26,6 +26,7 @@ const record = (row: typeof apiKeys.$inferSelect): ApiKeyRecord => ({
   models: row.models,
   previousHash: row.previousHash,
   previousUntil: row.previousUntil?.toISOString() ?? null,
+  replacedAt: row.replacedAt?.toISOString() ?? null,
 });
 
 /** The account of a shared key. The prefix holds no character that LIKE reads as anything but itself. */
@@ -44,9 +45,9 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
       const [row] = Object.values(set).some((value) => value !== undefined) ? await db.update(apiKeys).set(set).where(mine).returning() : await db.select().from(apiKeys).where(mine);
       return row ? record(row) : null;
     },
-    async replace({ id, userId, prefix, tokenHash, until }) {
+    async replace({ id, userId, prefix, tokenHash, until, at }) {
       // One statement, which reads the hash it puts aside, so two at once leave only the last of them and the one before it.
-      const [row] = await db.update(apiKeys).set({ prefix, tokenHash, previousHash: until ? sql`${apiKeys.tokenHash}` : null, previousUntil: until ? new Date(until) : null }).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt))).returning();
+      const [row] = await db.update(apiKeys).set({ prefix, tokenHash, previousHash: until ? sql`${apiKeys.tokenHash}` : null, previousUntil: until ? new Date(until) : null, replacedAt: new Date(at) }).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt))).returning();
       return row ? record(row) : null;
     },
     async insert(key) {
@@ -69,6 +70,7 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
         models: key.models,
         previousHash: key.previousHash,
         previousUntil: key.previousUntil ? new Date(key.previousUntil) : null,
+        replacedAt: key.replacedAt ? new Date(key.replacedAt) : null,
       });
     },
     async findByHash(tokenHash) {

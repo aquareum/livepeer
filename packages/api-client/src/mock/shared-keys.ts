@@ -83,6 +83,7 @@ export const mockSharedKeys = (): ApiKeys =>
       models: null,
       previousHash: null,
       previousUntil: null,
+      replacedAt: null,
     });
     return createApiKeys({ store: memoryApiKeyStore(SEED.map(record)), hash: (token) => token });
   });

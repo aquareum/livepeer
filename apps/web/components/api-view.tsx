@@ -13,7 +13,7 @@ import { catalogue } from "@/lib/catalogue";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
 import { appModels } from "@/lib/models";
-import { addToSharedApiKeyAction, changeSharedApiKeyAction, createSharedApiKeyAction, replaceSharedApiKeyAction, revokePersonApiKeyAction, revokeSharedApiKeyAction, removeKeyNoticesAction, setKeyNoticesAction, testKeyNoticesAction } from "@/lib/operator/actions";
+import { addToSharedApiKeyAction, changeSharedApiKeyAction, createSharedApiKeyAction, replaceSharedApiKeyAction, revokePersonApiKeyAction, revokeSharedApiKeyAction, removeKeyNoticesAction, setKeyNoticesAction, setKeyRulesAction, testKeyNoticesAction } from "@/lib/operator/actions";
 import { operatorApi, operatorRoleOf, pricing } from "@/lib/operator/client";
 import { sharedKeyRows } from "@/lib/operator/shared-keys";
 import { teamKeys } from "@/lib/operator/team-keys";
@@ -38,15 +38,15 @@ const keyModels = (offerings: Offering[]): KeyModel[] => {
 async function keyList(everyone: boolean, models: KeyModel[]): Promise<{ list: KeyList | null; sources: Parameters<typeof DataSourceBadge>[0]["sources"] }> {
   const session = await getSession();
   if (!session) return { list: null, sources: [] };
-  const [using, role, config] = await Promise.all([currentAccount(), everyone ? operatorRoleOf(session) : null, instance()]);
+  const [using, role, config, rules] = await Promise.all([currentAccount(), everyone ? operatorRoleOf(session) : null, instance(), (await api()).getKeyRules()]);
   const current = using?.kind === "workspace" ? using : null;
   const keptBy = current && !can(current.role, "manage_keys") ? current.name : null;
   const account = current && role ? { name: current.name, href: `${ADMIN_PATHS.workspaces}/${encodeURIComponent(current.id)}` } : null;
-  const actions = { keptBy, account, create: createApiKeyAction, revoke: revokeApiKeyAction, edit: changeApiKeyAction, replace: replaceApiKeyAction, models };
+  const actions = { keptBy, account, create: createApiKeyAction, revoke: revokeApiKeyAction, edit: changeApiKeyAction, replace: replaceApiKeyAction, models, rules: rules.data };
   // The keys of the account in use: the reader's own, or a workspace's, which are on no one person's list.
   const own = (!role || current) && keptBy === null ? await (await api()).listApiKeys() : null;
   if (!role) {
-    return { list: { ...actions, everyone: false, keys: own?.data.map((key) => ({ ...key, owner: null, own: true })) ?? [], revokeOthers: null, shared: null }, sources: own ? [{ name: "listApiKeys", source: own.source }] : [] };
+    return { list: { ...actions, everyone: false, keys: own?.data.map((key) => ({ ...key, owner: null, own: true })) ?? [], revokeOthers: null, setRules: null, shared: null }, sources: [...(own ? [{ name: "listApiKeys", source: own.source }] : []), { name: "getKeyRules", source: rules.source }] };
   }
   const client = await operatorApi();
   const [all, shared] = await Promise.all([client.listPeopleApiKeys(), client.listSharedApiKeys()]);
@@ -60,13 +60,14 @@ async function keyList(everyone: boolean, models: KeyModel[]): Promise<{ list: K
       everyone: true,
       keys: [...(own?.data.map((key) => ({ ...key, owner: account, own: true })) ?? []), ...listed.map(({ user_id: id, ...key }) => ({ ...key, own: !current && id === session.userId, owner: id === session.userId ? null : { name: names.get(id) ?? id, href: `${ADMIN_PATHS.team}/${encodeURIComponent(id)}` } }))],
       revokeOthers: mayChange ? revokePersonApiKeyAction : null,
+      setRules: mayChange ? setKeyRulesAction : null,
       shared: shared.data && {
         instance: config.name,
         keys: await sharedKeyRows(client, shared.data),
         change: mayChange ? { create: createSharedApiKeyAction, edit: changeSharedApiKeyAction, replace: replaceSharedApiKeyAction, revoke: revokeSharedApiKeyAction, addBudget: addToSharedApiKeyAction, setNotices: setKeyNoticesAction, removeNotices: removeKeyNoticesAction, testNotices: testKeyNoticesAction } : null,
       },
     },
-    sources: [{ name: "listPeopleApiKeys", source: all.source }, { name: "listSharedApiKeys", source: shared.source }, { name: "listKeyNotices", source: shared.source }, { name: "budgets.getAllocation", source: shared.source }],
+    sources: [{ name: "listPeopleApiKeys", source: all.source }, { name: "getKeyRules", source: rules.source }, { name: "listSharedApiKeys", source: shared.source }, { name: "listKeyNotices", source: shared.source }, { name: "budgets.getAllocation", source: shared.source }],
   };
 }
 

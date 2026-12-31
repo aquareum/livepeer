@@ -12,7 +12,7 @@ import { mockCustomerJobs, mockSharedKeys } from "./mock/shared-keys";
 import { sampleCost } from "./mock/offerings";
 import { isSharedAccount } from "./shared-account";
 import { startedFor, type CustomerCosts, type CustomerJobStore } from "./customer-jobs";
-import { changeStoredKey, createStoredKey, listStoredKeys, replaceStoredKey, revokeStoredKey, runStoredCapability, storedPreferences, verifyStoredKey } from "./mock/account";
+import { changeStoredKey, createStoredKey, listStoredKeys, replaceStoredKey, revokeStoredKey, runStoredCapability, storedKeyRules, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -58,6 +58,7 @@ import { mustBeSameRequest, referencedId } from "./generation/reference";
 import type { AppProfile } from "./generation/profiles";
 import { GenerationRefused, NO_BUDGET, NO_CHAT, NotAvailable, OPEN_GENERATIONS_LIMIT, updatingNow, type NewWork } from "./generation/refusals";
 import { keyMayRun, type ApiKeys, type KeyChange } from "./api-keys";
+import type { KeyRules } from "./key-rules";
 import type { KeptPreferences } from "./preferences";
 import type { GenerationStore } from "./generation/store";
 import { createMockProvider } from "./provider/mock";
@@ -174,6 +175,7 @@ export {
   type Redeemed,
 } from "./person-invitations";
 export * from "./spending";
+export { NO_KEY_RULES, readKeyRules, type KeyRules, type KeyRulesStore, type SavedKeyRules } from "./key-rules";
 export { storedKeySpending } from "./mock/account";
 export { API_KEY_PREFIX, ApiKeyRefused, KEY_OVERLAP_MS, keyMayRun, type BoundsChange, type KeyBounds, type KeyChange, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, CONSOLE_CHAT_ACCOUNT, type SharedApiKey } from "./api-keys";
 export { CUSTOMER_ID, SHARED_ACCOUNT_PREFIX, isSharedAccount } from "./shared-account";
@@ -385,6 +387,8 @@ export interface ApiClient {
   listJobs(limit?: number, before?: string): Promise<Sourced<OwnJob[]>>;
 
   listApiKeys(): Promise<Sourced<ApiKey[]>>;
+  /** What the owners of the instance hold everyone's own keys to. A key is always answered as those leave it. */
+  getKeyRules(): Promise<Sourced<KeyRules>>;
   /** With no limits given, it may spend as much as its account has. */
   createApiKey(label: string, limits?: KeyChange): Promise<Sourced<CreatedApiKey>>;
   /** The most one of the account's own keys may spend in a month and in a day. */
@@ -1575,6 +1579,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await latency(100, 200);
       return mock(await listStoredKeys(workspaceId, user.id));
     },
+    async getKeyRules() {
+      if (keys) return { data: await keys.rules(), source: "live" };
+      await latency(60, 120);
+      return mock(await storedKeyRules());
+    },
     async createApiKey(label, limits = {}) {
       await allow("manage_keys");
       if (keys) {
@@ -1607,7 +1616,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // Mock-only instances accept one documented key, so tests, CI and development builds of the native
       // apps can call the API without a sign-in. It is refused whenever the instance isn't mock-only.
       if (isMockOnly(env) && secret === MOCK_ONLY_DEMO_KEY) {
-        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null, user_id: null, spending: null, expires_at: null, models: null, replaced_until: null });
+        return mock({ id: "key_mock_only_demo", label: "Mock-only demo key", prefix: MOCK_ONLY_DEMO_KEY.slice(0, 8), created_at: "2026-11-19T00:00:00Z", last_used_at: null, status: "active", revoked_by: null, created_by: null, workspace_id: null, user_id: null, spending: null, expires_at: null, models: null, replaced_until: null, ends_by: null });
       }
       if (keys) {
         const key = await keys.verify(secret);

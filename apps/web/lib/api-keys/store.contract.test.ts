@@ -11,7 +11,7 @@ const T0 = Date.parse("2026-12-04T09:00:00Z");
 const at = (ms: number) => new Date(T0 + ms).toISOString();
 const HOUR = 60 * 60 * 1000;
 
-const key = (extra: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({ id: "key_1", userId: "usr_adam", workspaceId: null, label: "CLI", prefix: "lpi_AbCd", tokenHash: "hash-1", createdAt: at(0), lastUsedAt: null, revokedAt: null, revokedBy: null, heldAt: null, madeBy: null, limitCredits: null, dailyLimitCredits: null, expiresAt: null, models: null, previousHash: null, previousUntil: null, ...extra });
+const key = (extra: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({ id: "key_1", userId: "usr_adam", workspaceId: null, label: "CLI", prefix: "lpi_AbCd", tokenHash: "hash-1", createdAt: at(0), lastUsedAt: null, revokedAt: null, revokedBy: null, heldAt: null, madeBy: null, limitCredits: null, dailyLimitCredits: null, expiresAt: null, models: null, previousHash: null, previousUntil: null, replacedAt: null, ...extra });
 
 /** Both implementations, opened the same way, so one set of tests holds them to one contract. */
 interface Opened {
@@ -62,6 +62,9 @@ describe.each(implementations)("the API key store over %s", (_name, open) => {
     expect(await reserve("yesterday", 45, -3 * HOUR)).toEqual({ room: true, added: true });
     expect(await reserve("one", 40)).toEqual({ room: true, added: true });
     expect(await reserve("two", 11)).toEqual({ room: false, period: "day", limit: 50, left: 10 });
+    // A limit from outside holds where it is the lower, and never raises the key's own.
+    expect(await store.reserve({ id: "key_1", ref: "ruled", credits: 1, month, day, at: at(0), most: 85 })).toEqual({ room: false, period: "month", limit: 85, left: 0 });
+    expect(await store.reserve({ id: "key_1", ref: "ruled", credits: 60, month, day, at: at(0), most: 500 })).toMatchObject({ room: false, period: "month", limit: 100 });
     expect(await reserve("three", 60)).toEqual({ room: false, period: "month", limit: 100, left: 15 });
     await store.count({ id: "key_1", ref: "one", generationId: "gen_1", credits: 40, at: at(0) });
     expect([await reserve("one", 40), await store.counted("key_1", "one"), await store.counted("key_1", "yesterday")]).toEqual([{ room: true, added: false }, true, false]);
@@ -92,9 +95,9 @@ describe.each(implementations)("the API key store over %s", (_name, open) => {
   it("puts a new hash in a key's place, and finds it by the old one only while that is kept", async () => {
     const { store } = opened;
     await store.insert(key());
-    const replace = (tokenHash: string, until: string | null, userId = "usr_adam") => store.replace({ id: "key_1", userId, prefix: "lpi_New1", tokenHash, until });
+    const replace = (tokenHash: string, until: string | null, userId = "usr_adam") => store.replace({ id: "key_1", userId, prefix: "lpi_New1", tokenHash, until, at: at(5) });
     expect(await replace("hash-2", null, "usr_sam")).toBeNull();
-    expect(await replace("hash-2", at(HOUR))).toMatchObject({ prefix: "lpi_New1", tokenHash: "hash-2", previousHash: "hash-1", previousUntil: at(HOUR) });
+    expect(await replace("hash-2", at(HOUR))).toMatchObject({ prefix: "lpi_New1", tokenHash: "hash-2", previousHash: "hash-1", previousUntil: at(HOUR), replacedAt: at(5) });
     expect((await store.findByHash("hash-1"))?.id).toBe("key_1");
     expect((await store.findByHash("hash-2"))?.id).toBe("key_1");
     expect(await replace("hash-3", null)).toMatchObject({ previousHash: null, previousUntil: null });

@@ -423,6 +423,26 @@ optional: a new key has no end date and may use every model unless its maker say
 - A key can't do any of this to itself or to another: none of it is in `/api/v1` or over MCP.
 - Kept in `api_keys` (`expires_at`, `models`, `previous_hash`, `previous_until`, migration `0052_key_bounds`).
 
+## 16. Rules for everyone's own keys
+
+Added on 31 December 2026, at the owner's request. An owner can hold every personal key to a limit for the month, a
+longest life and a list of models. Each is optional, and with none set nothing is different.
+
+- **Stricter only.** A key is held to the stricter of the rule and what its person chose. Asking for more is refused, with
+  why. Shared keys are the owners' own, each with its own budget, and aren't held to the rules. Neither are connected
+  agents, which have limits of their own.
+- **Laid over, not written in.** No key is changed when a rule is. `heldTo` (`packages/api-client/src/key-rules.ts`) is
+  applied each time a key is read, so a rule holds for keys made before it from their next request, and what a person
+  chose comes back when it goes. If the rules can't be read, no key works: going on without them would let keys do more.
+- **Days.** A key's days start when it is made, when it is replaced, or when the rule was last changed, whichever is
+  latest. So a rule never stops a key the moment it is saved, but shortening one also gives older keys that many days from then.
+  A key that ran out of days works again once it is replaced. One past a date its own person chose needs a later date first, as before.
+- **Models.** A key whose list has nothing in common with the rule's runs nothing.
+- **The month's limit** is checked where the key's own is, in the same statement. A key with any limit can only make things
+  that have a price before they start, so this rule stops `/run` for personal keys, and the sheet says so.
+- Only an owner sets them (`manage_keys`), with a recent sign-in, and the change is on the Activity page.
+- Kept in a row of `instance_settings` (`key-rules`). `api_keys.replaced_at` came with it (migration `0055_key_replaced_at`).
+
 ## Built so far
 
 **Slice 1, 4 December 2026.** The `api_keys` table (migration `0014_api_keys`), the key service and its

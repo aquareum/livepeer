@@ -168,6 +168,7 @@ export const ACTIVITY_WORDS: Readonly<Record<string, Words>> = {
   changeSharedApiKey: key("keys", "changed", "change", "keys"), replaceSharedApiKey: key("keys", "replaced", "replace", "keys"),
   revokeSharedApiKey: key("keys", "revoked", "revoke", "keys"), revokePersonApiKey: key("keys", "revoked", "revoke", "keys"), revokeKey: key("keys", "revoked", "revoke", "keys"),
   issueKey: simple("keys", "made", "make", "an engine key"),
+  setKeyRules: { kind: "keys", say: ({ detail }) => { const rules = after(detail, /^Rules saved: /); return { did: ["changed", "change"], rest: ["the rules for personal keys"], ...(rules ? { more: [["Rules", rules]] } : {}) }; } },
   setKeyNotices: key("keys", "turned on notices for", "turn on notices for", "keys"), removeKeyNotices: key("keys", "turned off notices for", "turn off notices for", "keys"), testKeyNotices: key("keys", "sent a test notice for", "send a test notice for", "keys"),
   createCustomerKey: { kind: "keys", say: ({ it }) => ({ did: ["made", "make"], rest: ["a key for ", it("a customer")] }) },
   revokeCustomerKey: { kind: "keys", say: ({ it }) => ({ did: ["revoked", "revoke"], rest: ["a key of ", it("a customer")] }) },

@@ -30,7 +30,7 @@ export function usualDaily(month: string, { ownerPays, creditsPerUsd }: Pick<Mon
  * The day's takes the place of the button that adds it, already filled in. Both are plain fields, `limit` and
  * `daily_limit`, so the approval page can send them in a form.
  */
-export function AgentLimitFields({ month, day = "", ownerPays, creditsPerUsd }: { month: string; day?: string } & Pick<MoneyShown, "ownerPays" | "creditsPerUsd">) {
+export function AgentLimitFields({ month, day = "", most = null, ownerPays, creditsPerUsd }: { month: string; day?: string; /** The most it may be let spend in a month, in credits. */ most?: number | null } & Pick<MoneyShown, "ownerPays" | "creditsPerUsd">) {
   const monthly = useRef<HTMLInputElement>(null);
   const [daily, setDaily] = useState(day === "" ? null : { start: day, added: false });
   const still = useReducedMotion();
@@ -38,8 +38,8 @@ export function AgentLimitFields({ month, day = "", ownerPays, creditsPerUsd }: 
   const amount = { type: "number", inputMode: "decimal", min: ownerPays ? "0.01" : "1", step: ownerPays ? "0.01" : "1", className: "font-mono" } as const;
   return (
     <div className="flex flex-col gap-4">
-      <Field label={`Most it can spend a month (${unit})`} hint={AGENT_LIMIT_HINT}>
-        <Input ref={monthly} name="limit" defaultValue={month} {...amount} />
+      <Field label={`Most it can spend a month (${unit})`} hint={most === null ? AGENT_LIMIT_HINT : `At most ${ownerPays ? `$${typedOf(most, { ownerPays, creditsPerUsd })}` : `${most.toLocaleString("en")} credits`} here.`}>
+        <Input ref={monthly} name="limit" defaultValue={month} {...amount} {...(most === null ? {} : { max: typedOf(most, { ownerPays, creditsPerUsd }) })} />
       </Field>
       {daily ? (
         <motion.div

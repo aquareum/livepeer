@@ -1,11 +1,13 @@
 import type { ApiKey, CapabilityRun, CreatedApiKey, VerifiedApiKey } from "../types";
 import { API_KEY_PREFIX, ApiKeyRefused, KEY_OVERLAP_MS, checkedBounds, type KeyChange, type PersonApiKey } from "../api-keys";
+import { checkedRules, heldTo, latestEnd, memoryKeyRulesStore, refuseLooser, type KeyRules } from "../key-rules";
 import { createPreferences, memoryPreferenceStore } from "../preferences";
 import { memorySpendingStore, spendingOver, type Spending, type SpendingLimits } from "../spending";
 import { shared, type Owner } from "./shared";
 
 /** A key, whose it is, and the workspace whose credit it spends; null is the personal account. */
-interface StoredKey extends Omit<ApiKey, "spending" | "status">, SpendingLimits {
+interface StoredKey extends Omit<ApiKey, "spending" | "status" | "ends_by">, SpendingLimits {
+  replaced_at?: string;
   person: string;
   scope: string | null;
   status: "active" | "revoked";
@@ -26,10 +28,27 @@ const secrets = shared("account.key-secrets", () => new Map<string, string>());
 const endings = shared("account.key-endings", () => new Map<string, string>());
 
 /** What each has spent, counted as an instance counts it. */
-export const storedKeySpending = (): Spending => spendingOver(shared("account.key-spending", () => memorySpendingStore((id) => keys.find((key) => key.id === id) ?? null)));
+export const storedKeySpending = (): Spending => spendingOver(shared("account.key-spending", () => memorySpendingStore((id) => keys.find((key) => key.id === id) ?? null)), Date.now, async () => (await rules().read()).limitCredits);
+
+/** What everyone's keys are held to here. */
+const rules = () => shared("account.key-rules", () => memoryKeyRulesStore());
+export const storedKeyRules = async (): Promise<KeyRules> => {
+  const { maxDays, limitCredits, models } = await rules().read();
+  return { maxDays, limitCredits, models };
+};
+export async function setStoredKeyRules(asked: KeyRules): Promise<KeyRules> {
+  await rules().write(checkedRules(asked, await rules().read(), Date.now()));
+  return storedKeyRules();
+}
+const made = (key: StoredKey) => ({ createdAt: key.created_at, replacedAt: key.replaced_at ?? null });
 
 const passed = (at: string | null): boolean => at !== null && Date.parse(at) <= Date.now();
-const listed = async ({ scope: _scope, person: _person, limitCredits, dailyLimitCredits, ...key }: StoredKey): Promise<ApiKey> => ({ ...key, status: key.status === "active" && passed(key.expires_at) ? "expired" : key.status, replaced_until: passed(key.replaced_until) ? null : key.replaced_until, spending: { limit_credits: limitCredits, daily_limit_credits: dailyLimitCredits, ...(await storedKeySpending().of([key.id]))(key.id) } });
+const listed = async (kept: StoredKey): Promise<ApiKey> => {
+  const all = await rules().read();
+  const { expiresAt, limitCredits, models } = heldTo({ ...made(kept), expiresAt: kept.expires_at, models: kept.models, limitCredits: kept.limitCredits }, all);
+  const { scope: _scope, person: _person, replaced_at: _replaced, limitCredits: _limit, dailyLimitCredits, ...key } = kept;
+  return { ...key, expires_at: expiresAt, models, ends_by: latestEnd(made(kept), all), status: key.status === "active" && passed(expiresAt) ? "expired" : key.status, replaced_until: passed(key.replaced_until) ? null : key.replaced_until, spending: { limit_credits: limitCredits, daily_limit_credits: dailyLimitCredits, ...(await storedKeySpending().of([key.id]))(key.id) } };
+};
 
 const newest = (some: StoredKey[]): StoredKey[] => [...some].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
@@ -40,6 +59,8 @@ export function listStoredKeys(scope: string | null, person: string): Promise<Ap
 
 export async function createStoredKey(label: string, owner: Owner | null, person: string, { expiresAt, models, ...limits }: KeyChange = {}): Promise<CreatedApiKey> {
   const bounds = checkedBounds({ expiresAt, models });
+  const all = await rules().read();
+  refuseLooser({ ...limits, ...bounds }, all, latestEnd({ createdAt: new Date().toISOString(), replacedAt: null }, all));
   const sequence = secrets.size + 1;
   const body = crypto.randomUUID().replaceAll("-", "");
   const key: StoredKey = { id: `key_${Date.now().toString(36)}${sequence}`, label, prefix: `${API_KEY_PREFIX}${body.slice(0, 4)}`, created_at: new Date().toISOString(), last_used_at: null, status: "active", revoked_by: null, created_by: owner?.by ?? null, scope: owner?.scope ?? null, person, limitCredits: null, dailyLimitCredits: null, expires_at: bounds.expiresAt ?? null, models: bounds.models ?? null, replaced_until: null, ...limits };
@@ -53,7 +74,9 @@ export async function replaceStoredKey(id: string, scope: string | null, person:
   const key = ownKey(id, scope, person);
   if (!key || key.status === "revoked") return null;
   if (key.expires_at && Date.parse(key.expires_at) <= Date.now()) throw new ApiKeyRefused("ends", "That key has ended. Give it a later end date first, then replace it.");
-  const until = keepOld ? new Date(Date.now() + KEY_OVERLAP_MS).toISOString() : null;
+  const latest = latestEnd(made(key), await rules().read());
+  const last = Math.min(Date.now() + KEY_OVERLAP_MS, latest ? Date.parse(latest) : Infinity);
+  const until = keepOld && last > Date.now() ? new Date(last).toISOString() : null;
   for (const [secret, held] of secrets) {
     if (held !== id) continue;
     // Only the last one is given the time: one replaced before that is gone.
@@ -61,7 +84,7 @@ export async function replaceStoredKey(id: string, scope: string | null, person:
     else secrets.delete(secret);
   }
   const body = crypto.randomUUID().replaceAll("-", "");
-  Object.assign(key, { prefix: `${API_KEY_PREFIX}${body.slice(0, 4)}`, replaced_until: until });
+  Object.assign(key, { prefix: `${API_KEY_PREFIX}${body.slice(0, 4)}`, replaced_until: until, replaced_at: new Date().toISOString() });
   secrets.set(`${API_KEY_PREFIX}${body}`, id);
   return { ...(await listed(key)), secret: `${API_KEY_PREFIX}${body}` };
 }
@@ -78,6 +101,8 @@ export async function changeStoredKey(id: string, scope: string | null, person: 
   const bounds = checkedBounds({ expiresAt, models });
   const key = ownKey(id, scope, person);
   if (!key || key.status === "revoked") return null;
+  const all = await rules().read();
+  refuseLooser({ ...limits, ...bounds }, all, latestEnd(made(key), all));
   return listed(Object.assign(key, limits, bounds.expiresAt === undefined ? {} : { expires_at: bounds.expiresAt }, bounds.models === undefined ? {} : { models: bounds.models }));
 }
 

@@ -12,6 +12,9 @@ export interface SpendingLimits {
 /** The most a limit can be, in credits. */
 export const MAX_SPENDING_LIMIT = 1_000_000_000;
 
+/** The least of some limits, where null is none. */
+export const least = (...limits: ReadonlyArray<number | null>): number | null => limits.reduce((a, b) => (a === null ? b : b === null ? a : Math.min(a, b)), null);
+
 /** What a person changes of them. One left out stays as it is, and null takes it away. */
 export type LimitChange = Partial<SpendingLimits>;
 
@@ -27,7 +30,8 @@ export type Reserved = { room: true; added: boolean } | { room: false; period: "
 /** Where the count is kept, by the id of what spends. Each is one statement, or one that others wait for. */
 export interface SpendingStore {
   /** Counts something about to start, if both limits have room for it. Two at once never both take the last of it. */
-  reserve(input: { id: string; ref: string; credits: number; month: string; day: string; at: string }): Promise<Reserved>;
+  /** `most` is a limit for the month from outside, beside the one the store has. The lower holds. */
+  reserve(input: { id: string; ref: string; credits: number; month: string; day: string; at: string; most?: number | null }): Promise<Reserved>;
   /** What was started under a reference, and what it counts for now. */
   count(input: { id: string; ref: string; generationId: string; credits: number; at: string }): Promise<void>;
   /** Whether something was already started under a reference. */
@@ -54,14 +58,14 @@ export interface Spending {
 
 const DAY_MS = 86_400_000;
 
-/** The count over a store, by this moment's month and day. */
-export function spendingOver(store: SpendingStore, now: () => number = Date.now): Spending {
+/** The count over a store, by this moment's month and day. `most` is what all it counts for may spend in a month, whatever limit each has. */
+export function spendingOver(store: SpendingStore, now: () => number = Date.now, most: () => Promise<number | null> = async () => null): Spending {
   const at = () => new Date(now()).toISOString();
   const month = () => `${at().slice(0, 7)}-01T00:00:00.000Z`;
   const day = () => new Date(Math.floor(now() / DAY_MS) * DAY_MS).toISOString();
   const since = async (id: string, start: string) => (await store.spentSince([id], start)).get(id) ?? 0;
   return {
-    reserve: (id, ref, credits) => store.reserve({ id, ref, credits, month: month(), day: day(), at: at() }),
+    reserve: async (id, ref, credits) => store.reserve({ id, ref, credits, month: month(), day: day(), at: at(), most: await most() }),
     count: (id, ref, generationId, credits) => store.count({ id, ref, generationId, credits, at: at() }),
     counted: (id, ref) => store.counted(id, ref),
     release: (id, ref) => store.release(id, ref),
@@ -81,12 +85,12 @@ export function memorySpendingStore(limitsOf: (id: string) => SpendingLimits | n
   const find = (id: string, ref: string) => rows.find((row) => row.id === id && row.ref === ref);
   const total = (id: string, since: string, except?: string) => rows.filter((row) => row.id === id && row.at >= since && row.ref !== except).reduce((sum, row) => sum + row.credits, 0);
   return {
-    async reserve({ id, ref, credits, month, day, at }) {
+    async reserve({ id, ref, credits, month, day, at, most = null }) {
       const limits = limitsOf(id);
       if (!limits) return { room: false, period: "month", limit: 0, left: 0 };
       const already = find(id, ref);
       if (already?.generationId) return { room: true, added: false };
-      for (const [period, limit, since] of [["month", limits.limitCredits, month], ["day", limits.dailyLimitCredits, day]] as const) {
+      for (const [period, limit, since] of [["month", least(limits.limitCredits, most), month], ["day", limits.dailyLimitCredits, day]] as const) {
         if (limit === null) continue;
         const spent = total(id, since, ref);
         if (spent + credits > limit) return { room: false, period, limit, left: Math.max(0, limit - spent) };

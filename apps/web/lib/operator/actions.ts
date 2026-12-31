@@ -2,8 +2,8 @@
 
 import { OPERATOR_ROLES, PROPOSALS, buyerContact, madeInPublic, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
 import type { KeyNoticesState, UpdateProgress, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, BuyerChecks, BuyerContact, EthQuote, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
-import type { Customer, CustomerKey } from "@livepeer/api-client";
-import type { KeyTerms, SharedKeyRow } from "@livepeer/user-app";
+import type { Customer, CustomerKey, KeyRules } from "@livepeer/api-client";
+import type { KeyTerms, SharedKeyRow, TypedKeyRules } from "@livepeer/user-app";
 import { ApiKeyRefused, PersonInvitationRefused, type NewPersonInvitation } from "@livepeer/api-client";
 import { type AddMoneyResult, type ChangeOutcome, type CapabilityRow, type CustomerChanged, type InstanceSettings, type CancelJobResult, type EmailAlertsChanged, type PersonInvitationRow, type ReportQueue, type DestinationAdded, type DestinationsChanged } from "@livepeer/console";
 import { browserLabel } from "@livepeer/ui/browser-label";
@@ -16,7 +16,10 @@ import type { Session } from "../auth/types";
 import { alertEmails, alertWebhooks } from "../alerts";
 import { consoleChat } from "../console-chat";
 import { CHANGE_ANSWERED, changeIn } from "../console-chat/offered";
+import { limitFrom } from "../agents/limit";
+import { api } from "../api";
 import { instance } from "../instance";
+import { moneyShown } from "../money";
 import { afterLeavingTeam } from "../surfaces";
 import { moderation, resultReports } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
@@ -50,6 +53,17 @@ import { sharedKeyRows } from "./shared-keys";
 const usd = (amount: number) => ({ amount: amount.toFixed(2), currency: "USD" });
 /** An amount as an operator reads it. */
 const dollars = (amount: number) => `$${amount.toFixed(2)}`;
+
+/** What the rules for everyone's keys were set to, for the console's record. */
+function keyRulesSaid({ month, inDollars, maxDays, models }: TypedKeyRules): string {
+  const amount = month?.trim();
+  const said = [
+    month === null ? null : amount ? `up to ${inDollars ? `$${amount}` : `${amount} credits`} a month` : "no monthly limit",
+    maxDays === null ? "any length" : `${maxDays} days at most`,
+    models === null ? "every model" : `only ${models.join(", ")}`,
+  ];
+  return `Rules saved: ${said.filter((part) => part !== null).join("; ")}.`;
+}
 
 /** What changed about a model, for the console's record. */
 function capabilityChange({ enabled, markup, ...rest }: Partial<Omit<CapabilitySetting, "app">>): string {
@@ -400,6 +414,24 @@ export const revokePersonApiKeyAction = change("revokePersonApiKey", { doing: "R
   const revoked = (await (await operatorApi("manage_keys")).revokePersonApiKey(id)).data;
   revalidatePath("/console/customers", "layout");
   return revoked;
+});
+
+/** What everyone's own keys are held to (`docs/api-keys.md`, section 16). Every key a person has or makes is held to it from the next time it is used. */
+export const setKeyRulesAction = change("setKeyRules", { doing: "Saving the rules", done: "Rules saved.", record: keyRulesSaid }, async ({ month, inDollars, maxDays, models }: TypedKeyRules): Promise<{ rules: KeyRules } | { refused: string }> => {
+  const client = await operatorApi("manage_keys");
+  const money = moneyShown(await instance());
+  // The amount was typed in what the page showed. Read as the other, it would be another limit.
+  if (inDollars !== money.ownerPays) return { refused: "This page is out of date. Reload it, then try again." };
+  const limitCredits = month === null ? (await (await api()).getKeyRules()).data.limitCredits : limitFrom(month, money);
+  if (limitCredits === undefined) return { refused: "That spending limit isn’t an amount." };
+  try {
+    const rules = (await client.setKeyRules({ limitCredits, maxDays, models })).data;
+    revalidatePath("/console", "layout");
+    return { rules };
+  } catch (error) {
+    if (error instanceof ApiKeyRefused) return { refused: error.message };
+    throw error;
+  }
 });
 
 /**

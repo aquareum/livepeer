@@ -197,6 +197,7 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
                 key={asked.about.id}
                 of={asked.about}
                 models={models}
+                rules={null}
                 save={(_typed, terms, usd) => save(asked.about, terms, usd)}
                 onSaved={({ row }) => {
                   onChange(row);
