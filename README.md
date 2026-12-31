@@ -92,6 +92,7 @@ Any other OpenID Connect provider works too. Both are in [deploy/README.md](depl
 
 ```bash
 ./livepeer doctor      # checks config, keys, engine and provider, and says what to fix
+./livepeer update      # installs the newest release, and goes back by itself if it doesn't work (docs/updates.md)
 ./livepeer upgrade     # moves the app and its pinned engine to this checkout's release
 ./livepeer clearinghouse     # says what the wallet that pays for jobs has; with `withdraw`, takes unspent ETH back
 ./livepeer invite-operator   # prints a link that makes whoever opens it an owner of the instance
@@ -151,7 +152,7 @@ packages/identity         The bundle's own sign-in (Keycloak): its realm, and it
 packages/user-app         User-app screens
 packages/console          The console's screens
 packages/network          The engine, discovery, clearinghouse and signer on one machine without Docker
-packages/cli              livepeer setup | doctor | upgrade | invite-operator | connect-engine | clearinghouse | grant-names
+packages/cli              livepeer setup | doctor | update | updates | upgrade | invite-operator | connect-engine | clearinghouse | grant-names
 deploy/                   Compose bundle and deploy templates
 brand/                    Livepeer's logo and its animations, how to use them, and the code that makes them
 docs/                     Brief, research, design brief, route map, architecture, data sources

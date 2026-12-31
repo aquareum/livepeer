@@ -161,10 +161,10 @@ at your own address. An agent can do most of it with you: point it at [agent-run
 
 ```bash
 ./livepeer setup                      # start it again, with everything still there (not what you made on sample data)
-git pull && ./livepeer upgrade        # move to a newer version
+./livepeer update                     # move to the newest version; or press Update in the console, on System
 ./livepeer clearinghouse              # what the wallet has
 docker compose -f deploy/compose.yaml --env-file .env --profile network --profile identity --profile cards stop    # stop it
 ```
 
 Back up the folder's `.env` and `deploy/secrets/`, and the database, as [deploy/README.md](../deploy/README.md#database)
-says. Read [AGENTS.md](../AGENTS.md#upgrade) before an upgrade: now and then one needs a step of its own.
+says. An update makes its own copy first and goes back by itself if it doesn't work ([updates](updates.md)).

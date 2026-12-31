@@ -13,6 +13,8 @@ const STEPS: ReadonlyArray<{ until: number; state: UpdateProgress["state"]; maki
   { until: 18, state: "installing" },
 ];
 const NEXT = "0.2.0";
+/** Seconds after which it can be tried again. */
+const FORGOTTEN = 60;
 
 const held = globalThis as typeof globalThis & { livepeerSampleUpdate?: { version: string; asked: number } | null };
 
@@ -20,6 +22,7 @@ const progress = (): UpdateProgress | null => {
   const asked = held.livepeerSampleUpdate;
   if (!asked) return null;
   const since = (Date.now() - asked.asked) / 1000;
+  if (since > FORGOTTEN) return null;
   const step = STEPS.find(({ until }) => since < until);
   return { version: asked.version, state: step?.state ?? "done", making: step?.making ?? 0, why: null, at: new Date(asked.asked).toISOString() };
 };

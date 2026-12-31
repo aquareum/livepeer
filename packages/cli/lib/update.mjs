@@ -127,6 +127,7 @@ export function updater({ root, dir, git, docker, compose, livepeer, readEnv, re
     for (const name of databases) {
       await must(`the database ${name} couldn't be copied`, compose(["exec", "-T", "db", "pg_dump", "-U", "livepeer", "-Fc", "-f", `/tmp/${name}.dump`, name]));
       await must(`the database ${name} couldn't be copied`, compose(["cp", `db:/tmp/${name}.dump`, path.join(state.copy, `${name}.dump`)]));
+      chmodSync(path.join(state.copy, `${name}.dump`), 0o600);
       await compose(["exec", "-T", "db", "rm", "-f", `/tmp/${name}.dump`]);
     }
     const volumes = [];
@@ -169,6 +170,8 @@ export function updater({ root, dir, git, docker, compose, livepeer, readEnv, re
     if (!(await healthy(180))) throw new Error("the old version didn't answer");
     const down = await settled(state.services);
     if (down) throw new Error(`${down} didn't start`);
+    // The helper too, where there is one. This runs beside it, not in it.
+    if ((await services()).some(({ service }) => service === "updater")) await compose(["up", "-d", "--no-build", "--no-deps", "updater"]);
   }
 
   function clearOldCopies() {
@@ -230,9 +233,15 @@ export function updater({ root, dir, git, docker, compose, livepeer, readEnv, re
       state = { phase: "building", from, to: target, services: running.map(({ service }) => service), images: [], env: path.join(dir, ".env.before-update") };
       copyFileSync(envFile, state.env);
       chmodSync(state.env, 0o600);
-      for (const { service, image, id } of running) {
-        const imageId = await must(`the ${service} image couldn't be kept`, docker(["inspect", "--format", "{{.Image}}", id]));
-        await must(`the ${service} image couldn't be kept`, docker(["tag", imageId, `${HELD_IMAGE}:${service}`]));
+      // One that ran once and stopped, as the migrations do, may be from an image that has been replaced since. What runs decides.
+      const up = ({ state: is }) => is === "running";
+      for (const each of [...running.filter(up), ...running.filter((one) => !up(one))]) {
+        const { service, id } = each;
+        const [imageId, image] = (await must(`the ${service} image couldn't be kept`, docker(["inspect", "--format", "{{.Image}} {{.Config.Image}}", id]))).split(" ");
+        if (state.images.some((kept) => kept.image === image)) continue;
+        const held = docker(["tag", imageId, `${HELD_IMAGE}:${service}`]);
+        if (!up(each) && !(await held).ok) continue;
+        await must(`the ${service} image couldn't be kept`, held);
         state.images.push({ service, image });
       }
       keep(state);
@@ -295,7 +304,8 @@ export function updater({ root, dir, git, docker, compose, livepeer, readEnv, re
         await report("failed", { version: state.to.version, why });
         return { outcome: "stuck", version: state.to.version, why };
       }
-      return await end("went_back", error.message);
+      // What to run about it was advice for the version that is gone.
+      return await end("went_back", error.message.replace(/\. Run: .*$/s, ""));
     }
     clearOldCopies();
     return await end("done");

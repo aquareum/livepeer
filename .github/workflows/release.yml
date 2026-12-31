@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2 # to see whether the version is what changed
       - name: Publish the version, once its checks have passed
         env:
           GH_TOKEN: ${{ github.token }}

@@ -147,7 +147,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Chat | Say yes to a video or a picture at the price shown, or change it first | `sendMessage`, then `getGeneration` | Not on mobile |
 | Operator · Chat | Make a change the chat offers, by its button or by typing yes, or turn it down | `settleChange`, then `updateCapabilitySetting`, `setActorStatus`, `topUpAllocation`, `cancelGeneration` or, for an owner, `restartProgram` as the change needs (`makeChatChangeAction`, `declineChatChangeAction`) | Not on mobile |
 | Operator · Chat | Press Restart the engine under what went wrong | `sendMessage` (`askChatAction`), then `listRestartable` and `countUnderWay`; the card's yes is the row above | Not on mobile |
-| Operator · Chat | Ask whether there is an update, then open GitHub or copy the command | `getUpdates`, by `sendMessage` (`askChatAction`). The link and the copying need no operation | Not on mobile |
+| Operator · Chat | Ask whether there is an update, then install it, open GitHub or copy the command | `getUpdates`, by `sendMessage` (`askChatAction`), then `installUpdate` (`installUpdateAction`). The link and the copying need no operation | Not on mobile |
+| Operator · System | See the version and whether there is a newer one, install it, follow it, or cancel it before it goes in | `getUpdates`, `installUpdate`, `cancelUpdate` (`installUpdateAction`, `cancelUpdateAction`). Following it reads `/api/updates/progress` | Not on mobile |
 | Operator · Chat | Press one of the models or people a question is about | `sendMessage`, with the change asked for by its whole name (`askChatAction`) | Not on mobile |
 | Operator · Chat | Send a change to the owners where the person's role doesn't allow it | `agentFindings().request`, `settleChange` (`sendChatChangeAction`) | Not on mobile |
 | Operator · Chat | Download a video or picture it made, where Studio is off | Client only: the file's own address | Not on mobile |

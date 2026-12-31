@@ -22,11 +22,15 @@ export function standing(runs, required = ["check"]) {
   return states.every((run) => run?.conclusion === "success") ? "passed" : "waiting";
 }
 
+/** Whether a commit is the one that names a new version. The same file holds the engine's pin, which changes on its own. */
+export const names = (now, before) => JSON.parse(now).version !== JSON.parse(before).version;
+
 async function main() {
   const { REPO: repo, GITHUB_SHA: sha } = process.env;
   const { version } = JSON.parse(readFileSync("release.config.json", "utf8"));
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`release.config.json's version isn't a version: ${version}`);
   const tag = `v${version}`;
+  if (!names(readFileSync("release.config.json", "utf8"), execFileSync("git", ["show", "HEAD^:release.config.json"], { encoding: "utf8" }))) return console.log(`The version is still ${version}. Nothing to publish.`);
   if (has(`repos/${repo}/releases/tags/${tag}`)) return console.log(`${tag} is already published. Nothing to do.`);
   for (let left = 80; ; left--) {
     const state = standing(JSON.parse(gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`)).check_runs);

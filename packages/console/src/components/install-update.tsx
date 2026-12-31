@@ -73,6 +73,8 @@ export function useUpdating(initial: UpdateProgress | null): Updating {
     const answer = await fetch("/api/updates/progress", { cache: "no-store" }).then((response) => (response.ok ? (response.json() as Promise<{ install: UpdateProgress | null }>) : null), () => null);
     if (!answer) {
       away.current ??= Date.now();
+      // It went before it could say so.
+      setProgress((last) => (last?.state === "waiting" && last.making === 0 ? { ...last, state: "installing" } : last));
       if (Date.now() - away.current > AWAY_LONG_MS) setError("The console hasn’t come back yet. On the server, run ./livepeer doctor to see why.");
       return;
     }

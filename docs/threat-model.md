@@ -226,8 +226,12 @@ extra defence.
   for reading can't be used for it. The helper stops and starts the one program it was started with, at most once in
   three minutes, and takes no command, argument or setting from the request. A restart ends videos being made, so the
   console refuses while there are any. Agents can't propose it, and payments and the wallet can't be restarted.
-- Chat says when an update is ready and leads to where a person starts it (`docs/updates.md`). It holds no key to the host and
-  starts none. The Compose bundle asks GitHub, only when someone asks Chat, and sends it the commit it runs.
+- On the Compose bundle an Owner with a recent sign-in can install an update (`docs/updates.md`, section 3). The app has no key to
+  the host. A helper with Docker's socket, which listens on nothing, asks the app every five seconds what was pressed and
+  takes only a version's number from it. It checks for itself that the number is a published release on `main` that follows what
+  runs here, so whoever takes over the app can install a real release early and nothing of their own. Agents can't.
+  On Railway the console leads to GitHub and starts nothing.
+- The bundle asks GitHub for the newest release when System is opened or Chat is asked, and sends it the commit it runs.
 - Answers are paid by an account of their own, given $5 out of Funding at a time and at most once a day.
   Every role may use it, viewers included, so this is the one thing a viewer can spend.
 
@@ -237,6 +241,10 @@ extra defence.
   them, and are not hidden from the host. We say so; we don't pretend otherwise.
 - **Whoever can act as an approver of `live` on GitHub can change the live instance.** That includes a computer where
   their GitHub account is signed in. Approving is a person's to do, never an agent's.
+- **Whoever can publish a release of Livepeer can change every instance whose owner presses Update.** It is the same trust as
+  running `git pull` there. Nothing installs by itself.
+- **The helper that installs updates has the whole server.** It is on for new instances a person sets up, and
+  `./livepeer updates off` takes it away.
 - **A GPU operator sees the job it runs,** and isn't bound to forget it. Compute that can't see content is planned,
   not available.
 - **Whoever gets into a server that runs its own clearinghouse can take its wallet's money,** what is set aside and the
