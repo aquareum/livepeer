@@ -36,7 +36,7 @@ export function GatewayGone({ gateway, onBack }: { gateway: KeptGateway; onBack:
   }, []);
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
-      <header className="absolute left-4 top-4 z-10 flex h-8 items-center gap-2 md:left-5">
+      <header className="absolute left-4 top-4 z-10 flex h-8 items-center gap-[7px] md:left-5">
         <BrandWordmark brand={STUDIO_BRAND} className="h-3 w-auto shrink-0" />
         <BrandBadge label="Studio" />
       </header>
