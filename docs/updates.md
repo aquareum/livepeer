@@ -106,7 +106,8 @@ It isn't offered where the database is somewhere else (`DATABASE_URL`), since it
 
 Change `version` in `release.config.json` in a pull request. Once it is on `main` and its checks pass,
 `.github/workflows/release.yml` tags that commit and publishes the notes, which GitHub writes from the pull requests' titles. Merging
-that change is releasing: every instance sees it within minutes.
+that change is releasing: every instance sees it within minutes. When several versions land close together, GitHub can cancel a run
+that was still waiting for the one before it: re-run that one from the repository's Actions page.
 
 Set `updatesFrom` to the new version when an instance can't get there by itself, for example when the engine's database must be
 reset. The console then says to follow `AGENTS.md`, "Upgrade".
