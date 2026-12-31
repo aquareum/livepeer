@@ -23,8 +23,8 @@ export interface CostFigures {
 export interface CostRow extends CostFigures {
   id: string;
   name: string;
-  /** Set for an app's customer: the app's own id for it, or null for what it named nobody for, and the shared key's name. */
-  through?: { customer: string | null; app: string };
+  /** Set for an app's customer: the app's own id for it, or null for what it named nobody for, and the shared key's name and account. */
+  through?: { customer: string | null; app: string; account: string };
 }
 
 type Apps = CostSummary["by_app"];
@@ -103,7 +103,7 @@ export function costsByCustomer(customers: ReadonlyArray<CustomerCost>, apps: Re
     .map((row) => ({
       id: JSON.stringify([row.account_id, row.customer]),
       name: row.customer ?? "No customer named",
-      through: { customer: row.customer, app: apps[row.account_id] ?? "Shared key" },
+      through: { customer: row.customer, app: apps[row.account_id] ?? "Shared key", account: row.account_id },
       jobs: row.jobs,
       spent: row.cost_usd,
       failed: row.failed_usd,
