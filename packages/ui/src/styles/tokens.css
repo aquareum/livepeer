@@ -400,7 +400,7 @@ textarea {
 
 /* ── Brand product (Studio or Console, beside the wordmark) ───────────────── */
 .brand-product {
-  --letters: #b0b4b2;
+  --letters: #d2d4d3;
   --glow: 0.55;
   --edge-from: #a5f2d2;
   --edge: #0abd7d;
@@ -413,7 +413,7 @@ textarea {
 }
 
 html[data-theme="light"] .brand-product {
-  --letters: #55585b;
+  --letters: #3d3f42;
   --edge-from: #0abd7d;
   --edge: #089b66;
   --edge-to: #06794f;
