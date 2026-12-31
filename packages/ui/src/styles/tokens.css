@@ -50,24 +50,14 @@
   }
 }
 
-/* ── Corners ────────────────────────────────────────────────────────────── */
+/* ── Dark theme (default) ──────────────────────────────────────────────── */
 :root {
+  /* Corners, the same in both themes. */
   --shape-control: 9999px;
   --shape-field: 12px;
   --shape-card: 20px;
   --shape-sheet: 28px;
-}
 
-/* Studio's are its message box's: 16 outside and 8 inside. What is filled in or pressed is squared; where someone goes, or what they pick, stays round. */
-:root:has([data-studio]) {
-  --shape-control: 8px;
-  --shape-field: 8px;
-  --shape-card: 16px;
-  --shape-sheet: 20px;
-}
-
-/* ── Dark theme (default) ──────────────────────────────────────────────── */
-:root {
   --background: oklch(0.13 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.21 0 0);
@@ -127,6 +117,15 @@
   --glass-menu-fill: oklch(0.24 0.005 260 / 58%);
 
   color-scheme: dark;
+}
+
+/* ── Studio's corners ──────────────────────────────────────────────────── */
+/* Studio's are its message box's: 16 outside and 8 inside. What is filled in or pressed is squared; where someone goes, or what they pick, stays round. */
+:root:has([data-studio]) {
+  --shape-control: 8px;
+  --shape-field: 8px;
+  --shape-card: 16px;
+  --shape-sheet: 20px;
 }
 
 /* ── Light theme ───────────────────────────────────────────────────────── */
@@ -390,6 +389,7 @@ textarea {
 /* ── Brand badge (the product's name beside the wordmark) ─────────────────── */
 .brand-badge {
   --badge: #0abd7d;
+  --badge-lit: #3df0ab;
   --badge-glow: 0.6;
   display: block;
   flex: none;
@@ -397,30 +397,23 @@ textarea {
   color: var(--badge);
 }
 
-/* A neon tube: almost white along its middle, its colour at the edges, and light that is tight round the letters and thins
-   out into the dark. The outline is lit by it, and stays dimmer. */
+/* A lit tube: letters brighter than the green they give off, and light that is tight round them and thins out into the
+   dark. The outline is lit by it, and stays dimmer. */
 .brand-badge-line {
   opacity: 0.6;
   filter: drop-shadow(0 0 2px rgb(from var(--badge) r g b / var(--badge-glow))) drop-shadow(0 0 11px rgb(from var(--badge) r g b / calc(var(--badge-glow) * 0.9)));
 }
 
 .brand-badge-name {
+  fill: var(--badge-lit);
   filter: drop-shadow(0 0 1px rgb(from var(--badge) r g b / var(--badge-glow))) drop-shadow(0 0 3px rgb(from var(--badge) r g b / var(--badge-glow))) drop-shadow(0 0 10px rgb(from var(--badge) r g b / calc(var(--badge-glow) * 0.8)));
-}
-
-.brand-badge-core {
-  fill: color-mix(in oklab, var(--badge) 22%, white);
-  opacity: 0.75;
 }
 
 /* On a light page a glow is a smudge, so it keeps only its colour. */
 html[data-theme="light"] .brand-badge {
   --badge: #06794f;
+  --badge-lit: var(--badge);
   --badge-glow: 0;
-}
-
-html[data-theme="light"] .brand-badge-core {
-  display: none;
 }
 
 html:not([data-theme="light"]) :where(a, button):is(:hover, :focus-visible) .brand-badge {
