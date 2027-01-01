@@ -30,7 +30,7 @@ export function setMenu({ current, where, use, open }: MenuChoices): void {
         ...(where === "here"
           ? ([
               { label: "Studio", accelerator: "CmdOrCtrl+1", click: () => open("studio") },
-              { label: "Console", accelerator: "CmdOrCtrl+2", click: () => open("console") },
+              { label: "Gateway console", accelerator: "CmdOrCtrl+2", click: () => open("console") },
               { type: "separator" },
             ] as const)
           : []),

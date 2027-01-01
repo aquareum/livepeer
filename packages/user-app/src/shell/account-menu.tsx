@@ -275,7 +275,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             {workspace ? <Item href={`${settings}/workspace`} icon={Users}>Members</Item> : null}
             <Item href={settings} icon={Settings2}>Settings</Item>
             {/* While its gateway is offline there is no console to open. */}
-            {consoleAvailable && !gateway?.offline ? <Item href="/console" icon={Wrench}>Console</Item> : null}
+            {consoleAvailable && !gateway?.offline ? <Item href="/console" icon={Wrench}>Gateway console</Item> : null}
           </>
         ) : null}
 

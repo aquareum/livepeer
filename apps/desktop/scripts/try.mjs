@@ -122,7 +122,7 @@ try {
   await page.getByRole("button", { name: /^Account: / }).first().click();
   await settled(page);
   await picture(page, "own-menu");
-  await page.getByRole("link", { name: "Console", exact: true }).click();
+  await page.getByRole("link", { name: "Gateway console", exact: true }).click();
   await page.waitForURL("http://localhost:47100/console");
   await page.getByRole("link", { name: "Back to Studio" }).waitFor();
   await settled(page);
@@ -134,7 +134,7 @@ try {
   await page.getByRole("link", { name: "Back to Studio" }).click();
   await page.waitForURL("http://localhost:47100/studio/library");
   passed("goes back to where they were in Studio");
-  await press(app, "View", "Console");
+  await press(app, "View", "Gateway console");
   await page.waitForURL("http://localhost:47100/console/funding");
   await press(app, "View", "Studio");
   await page.waitForURL("http://localhost:47100/studio/library");
