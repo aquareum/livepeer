@@ -11,7 +11,7 @@ import { useConversations } from "./conversations";
 import { noteCopy, useCopy } from "./page-copies";
 import { resultReporting } from "./reporting";
 
-export function Library({ items, openOn, actions, reportTo, instanceUrl }: { items: MediaItem[]; openOn: string | null; actions: Offering[]; reportTo: string | null; instanceUrl: string }) {
+export function Library({ items, openOn, actions, reportTo }: { items: MediaItem[]; openOn: string | null; actions: Offering[]; reportTo: string | null }) {
   const router = useRouter();
   const { start } = useConversations();
   const { latest, again } = useCopy(items);
@@ -48,7 +48,7 @@ export function Library({ items, openOn, actions, reportTo, instanceUrl }: { ite
         router.push(`/studio/chat/${conversation.id}`);
       }}
       {...(reportTo === null ? {} : { reporting: resultReporting(reportTo) })}
-      onRunAction={(_item, app) => window.location.assign(`${instanceUrl}/developers/playground?model=${encodeURIComponent(app)}`)}
+      onRunAction={(_item, app) => router.push(`/studio/api/playground?model=${encodeURIComponent(app)}`)}
     />
   );
 }

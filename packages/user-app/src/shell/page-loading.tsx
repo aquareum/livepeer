@@ -3,6 +3,7 @@
 import { BoxCreature, cn, FrameDots, Page, useHouseBrand } from "@livepeer/ui";
 import type { ReactNode } from "react";
 
+import { DevelopersLayout, type ApiViewPage } from "../developers/developers-layout";
 import { Composer } from "../home/composer";
 import { COMPOSER_DEFAULTS, emptyComposer } from "../home/composer-defaults";
 import { OpeningBackdrop } from "../home/home-backdrop";
@@ -88,6 +89,23 @@ export function CharactersLoading() {
           </section>
         ))}
       </Page>
+    </Outline>
+  );
+}
+
+export function ApiPageLoading({ current }: { current: ApiViewPage }) {
+  return (
+    <Outline of="API">
+      <DevelopersLayout current={current} surfaces={{ api: true, mcp: true }}>
+        <Place className="h-5 w-64 max-w-full rounded-[4px]" />
+        {current === "/playground" ? (
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">{[0, 1].map((half) => <Place key={half} className="h-[420px] rounded-card" />)}</div>
+        ) : (
+          <div className="mt-4 divide-y divide-hairline rounded-card border border-hairline bg-card">
+            {[0, 1, 2, 3].map((row) => <div key={row} className="flex items-center gap-4 px-4 py-4"><Place className="size-8 rounded-[9px]" /><Place className="h-3.5 w-1/3 rounded-[4px]" /></div>)}
+          </div>
+        )}
+      </DevelopersLayout>
     </Outline>
   );
 }

@@ -21,9 +21,8 @@ import type {
 } from "@livepeer/api-client";
 import { modeOf } from "@livepeer/config";
 import { ApiKeyRefused, GenerationRefused, InputRefused, NotAllowed, NotAvailable, isOperationRef } from "@livepeer/api-client";
-import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { MemoryLimited, MemoryRefused, textsToEmbed } from "@livepeer/api-client/memory";
-import type { KeyTerms, Outcome, TypedLimits } from "@livepeer/user-app";
+import { askedFor, type KeyTerms, type Outcome, type TypedLimits } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -207,11 +206,11 @@ export async function getRunCostAction(jobId: string): Promise<RunCost | null> {
 
 /** The same for a picture or a video, which is started here and followed until it is made. */
 export async function makeInPlaygroundAction(app: string, kind: "image" | "video", request: Record<string, unknown>): Promise<GenerationOutcome> {
-  return createGenerationAction(generationRequestFrom(kind === "image" ? "image" : "video", app, request));
+  return createGenerationAction(askedFor(app, kind, request));
 }
 
 export async function quoteInPlaygroundAction(app: string, kind: "image" | "video", request: Record<string, unknown>): Promise<Quote | null> {
-  return quoteGenerationAction(generationRequestFrom(kind === "image" ? "image" : "video", app, request));
+  return quoteGenerationAction(askedFor(app, kind, request));
 }
 
 export async function updatePreferencesAction(patch: Partial<Preferences>): Promise<Preferences> {

@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "API" };
 
 export default async function DevelopersPage() {
   const { name, surfaces } = await instance();
-  // Where there is a Studio, keys are made in it, and only there are its people asked to confirm it is them first.
+  // Where there is a Studio these are pages of it, and only there are its people asked to confirm it is them before making a key.
   if (surfaces.app) redirect("/studio/api");
   // With no user app this page is the front door: a visitor is told what the service does and how to start.
   const greeting = (await getSession()) === null;

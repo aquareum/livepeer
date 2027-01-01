@@ -460,8 +460,9 @@ person's own keys, or their workspace's. Shared keys, everyone's keys and the ru
   as someone else is refused. Who is signed in to Studio and which account they work in stay as they were.
 - **On a computer** the page also asks "Let Livepeer Studio make API keys?", since any program there could have opened it.
 - A code can be handed in twice, and says the same both times: the 15 minutes run from the sign-in, not from the code.
-- `/developers` leads to `/studio/api` where there is a Studio. The Playground and Models are still the instance's pages. They are tabs
-  beside Keys at the instance's own address, and a link elsewhere, where they open the browser.
+- `/developers` leads to `/studio/api` where there is a Studio. So do its Playground and Models, which are
+  tabs beside Keys wherever Studio runs, the desktop app included. A run there spends the person's own balance, as Create does,
+  and needs no confirming.
 - A gateway from before this answers 404, and Studio then links to that gateway's own page.
 
 ## Built so far

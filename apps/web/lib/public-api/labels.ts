@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { AgentModelEntry, ApiClient, AppModel, CapabilityLabel, ChatAvailability, Offering, PrivacyDescription, StudioMedium } from "@livepeer/api-client";
+import type { AgentModelEntry, ApiClient, AppModel, CapabilityLabel, CatalogueModel, ChatAvailability, Offering, PrivacyDescription, StudioMedium } from "@livepeer/api-client";
 import { agentModelEntries, appName, modelLabel, workLabel } from "@livepeer/user-app/capability-menu";
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
@@ -12,6 +12,7 @@ import { developerTabs } from "../developers";
 import release from "../../../../release.config.json";
 import { instance } from "../instance";
 import { appModels } from "../models";
+import { pricedCatalogue } from "../playground";
 import type { Account, CapabilityPlace } from "./operations";
 
 /**
@@ -76,6 +77,9 @@ export async function offeredIn(client: ApiClient, place: CapabilityPlace): Prom
       return studioOfferings((await client.listOfferings()).data);
   }
 }
+
+/** Everything on offer, with its price and how it is run, as the web's own pages have it. */
+export const offeredCatalogue = async (client: ApiClient): Promise<CatalogueModel[]> => pricedCatalogue((await client.listOfferings()).data);
 
 /** The model behind each capability on offer, for the pickers and the agent's steps. */
 export async function offeredModels(client: ApiClient): Promise<AppModel[]> {

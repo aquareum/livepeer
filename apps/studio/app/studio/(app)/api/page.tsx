@@ -1,12 +1,11 @@
-import { Button, EmptyState, Page } from "@livepeer/ui";
-import { DevelopersLayout, describeService, exampleCall, keyModels } from "@livepeer/user-app";
+import { DevelopersLayout, exampleCall, keyModels, playable } from "@livepeer/user-app";
 import { KeyRound } from "lucide-react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 
 import { Api } from "@/components/api";
+import { OlderGateway } from "@/components/older-gateway";
 import { addresses } from "@/lib/addresses";
-import { apiKeys, instance, mediums, offerings } from "@/lib/api";
+import { apiKeys, catalogue, instance, offerings } from "@/lib/api";
 import { person, reading } from "@/lib/page";
 import { errandIn, signInOnHomeHref } from "@/lib/paths";
 
@@ -20,19 +19,16 @@ const NOTICES: Readonly<Record<string, string>> = {
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function ApiPage({ searchParams }: Props) {
-  const { surfaces, console_for_everyone: inConsole = false } = await instance();
-  if (!surfaces.api && !surfaces.mcp) notFound();
-  const [{ key, notice }, { instance: origin, app }, who] = await Promise.all([searchParams, addresses(), person()]);
+  const [{ surfaces }, { key, notice }, { instance: origin }, who] = await Promise.all([instance(), searchParams, addresses(), person()]);
   const workspace = who?.account.kind === "workspace" ? who.account : null;
   const keptBy = workspace?.role === "member" ? workspace.name : null;
-  const [own, offered, studio] = await reading(Promise.all([who && keptBy === null ? apiKeys() : null, offerings(), mediums()]));
+  const [own, offered, [first]] = await reading(Promise.all([who && keptBy === null ? apiKeys() : null, offerings(), catalogue().then((found) => playable(found ?? []))]));
   const said = typeof notice === "string" ? NOTICES[notice] : undefined;
-  const content = (
-    <>
+  return (
+    <DevelopersLayout current="" surfaces={surfaces}>
       {said ? <p role="status" className="mb-6 rounded-md border border-hairline px-4 py-3 text-caption text-subtle-foreground">{said}</p> : null}
       {who && keptBy === null && own === null ? (
-        // An instance from before Studio could have them.
-        <EmptyState icon={KeyRound} title="Keys are made on the gateway’s own page" body="This gateway is an older version, which doesn’t let Studio make keys yet." action={<Button asChild variant="primary"><a href={`${origin}/developers`}>Open its API page</a></Button>} />
+        <OlderGateway icon={KeyRound} title="Keys are made on the gateway’s own page" href={`${origin}/developers`} />
       ) : (
         <Api
           own={own ?? (keptBy === null ? null : { keys: [], rules: { max_days: null, limit_credits: null, models: null }, confirmed_until: null })}
@@ -42,15 +38,9 @@ export default async function ApiPage({ searchParams }: Props) {
           resume={own?.confirmed_until ? errandIn(key) : null}
           signInHref={signInOnHomeHref("/studio/api")}
           surfaces={surfaces}
-          use={{ origin, ...exampleCall(studio) }}
+          use={{ origin, ...exampleCall(first) }}
         />
       )}
-    </>
-  );
-  // At the gateway's own address its other API pages are the next tab. Where they would open a browser, or the console, this page stands alone.
-  return app === origin && !inConsole ? (
-    <DevelopersLayout current="" surfaces={surfaces}>{content}</DevelopersLayout>
-  ) : (
-    <Page title="API" description={describeService(surfaces)} width="wide">{content}</Page>
+    </DevelopersLayout>
   );
 }

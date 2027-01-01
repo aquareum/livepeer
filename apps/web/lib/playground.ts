@@ -1,22 +1,14 @@
 import "server-only";
 
-import type { Offering } from "@livepeer/api-client";
-import { offeringLabel, type PlaygroundModel } from "@livepeer/user-app";
+import type { CatalogueModel, Offering } from "@livepeer/api-client";
 
 import { catalogue, studioOfferings } from "./catalogue";
 import { pricing } from "./operator/client";
-import { inOrder, playgroundModel } from "./playground-models";
+import { runOf, runPrice } from "./playground-models";
 
-/** What the instance offers that the playground can run, the one to start on first. */
-export async function playgroundModels(offerings: Offering[]): Promise<PlaygroundModel[]> {
+/** What the instance offers, each with what it costs the person and how the playground runs it. */
+export async function pricedCatalogue(offerings: Offering[]): Promise<CatalogueModel[]> {
   const [entries, made, rule] = await Promise.all([catalogue(offerings), studioOfferings(offerings), pricing()]);
   const known = new Set(made.map(({ app }) => app));
-  const seen = new Set<string>();
-  return inOrder(
-    entries.flatMap(({ offering, session }) => {
-      if (seen.has(offering.app)) return [];
-      seen.add(offering.app);
-      return playgroundModel(offering, { name: offeringLabel(offering.app), session, known: known.has(offering.app) }, rule) ?? [];
-    }),
-  );
+  return entries.map(({ offering, kind, placement, session }) => ({ offering, kind, placement, price: runPrice(offering, rule), run: runOf(offering, { session, known: known.has(offering.app) }) }));
 }

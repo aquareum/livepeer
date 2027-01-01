@@ -1747,6 +1747,38 @@
         }
       }
     },
+    "/offerings/catalogue": {
+      "get": {
+        "operationId": "list_catalogue",
+        "summary": "List everything on offer as the interface's Models and Playground pages do: where each is used, what it costs the caller in credits, and a request to start from for one that a single request runs.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogueModel"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/run": {
       "post": {
         "operationId": "run_capability",
@@ -7276,6 +7308,214 @@
         ],
         "additionalProperties": false
       },
+      "CatalogueModel": {
+        "type": "object",
+        "properties": {
+          "offering": {
+            "$ref": "#/components/schemas/Offering"
+          },
+          "kind": {
+            "type": "string",
+            "description": "What sort of work it does, in a few words."
+          },
+          "placement": {
+            "type": "string",
+            "description": "Where the instance presents it: \"Chat, Create\", or \"Catalogue, API and MCP only\"."
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "makes": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "image",
+                      "video",
+                      null
+                    ],
+                    "description": "What it makes, for one asked through create_generation. Null for one that is sent the request as written, by run_capability."
+                  },
+                  "request": {
+                    "type": "object",
+                    "additionalProperties": {},
+                    "description": "A request to start from."
+                  }
+                },
+                "required": [
+                  "makes",
+                  "request"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How a single request runs it. Null for one that only opens a session."
+          }
+        },
+        "required": [
+          "offering",
+          "kind",
+          "placement",
+          "price",
+          "run"
+        ],
+        "additionalProperties": false,
+        "description": "Something on offer as the interface lists it: where it is used, what it costs the person, and how it is run."
+      },
+      "Offering": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InteractionMode"
+            }
+          },
+          "rate_low": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RatePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rate_high": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RatePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rate_status": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "runner_count": {
+            "type": "number"
+          },
+          "ready_count": {
+            "type": "number"
+          },
+          "observed_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "modes",
+          "rate_low",
+          "rate_high",
+          "rate_status",
+          "stale",
+          "runner_count",
+          "ready_count",
+          "observed_at"
+        ],
+        "additionalProperties": false,
+        "description": "One row of `GET /v1/offerings`. Identity is (app, currency, unit)."
+      },
+      "InteractionMode": {
+        "type": "string",
+        "enum": [
+          "single-shot",
+          "persistent"
+        ],
+        "description": "Types shaped on the engine's real responses (livepeer-builder `GET /v1/offerings`, `GET /v1/allowance`). See docs/research/engine.md. Amounts are decimal strings."
+      },
+      "RatePoint": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "price_usd": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "observed_by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "unit",
+          "price_usd",
+          "source",
+          "observed_at",
+          "observed_by"
+        ],
+        "additionalProperties": false
+      },
+      "RunPrice": {
+        "type": "object",
+        "properties": {
+          "credits": {
+            "type": "number"
+          },
+          "most": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "per": {
+            "type": "string",
+            "enum": [
+              "run",
+              "hour"
+            ],
+            "description": "One price for each run, or by the time it takes."
+          }
+        },
+        "required": [
+          "credits",
+          "most",
+          "per"
+        ],
+        "additionalProperties": false,
+        "description": "What a run costs the person, in credits: the least and, where compute operators differ, the most."
+      },
       "Character": {
         "type": "object",
         "properties": {
@@ -10430,115 +10670,6 @@
         ],
         "additionalProperties": false,
         "description": "A capability on the network as the operator sees it: what it's called, whether this instance offers it, and who can run it now."
-      },
-      "Offering": {
-        "type": "object",
-        "properties": {
-          "app": {
-            "type": "string"
-          },
-          "modes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/InteractionMode"
-            }
-          },
-          "rate_low": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RatePoint"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "rate_high": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RatePoint"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "rate_status": {
-            "type": "string"
-          },
-          "stale": {
-            "type": "boolean"
-          },
-          "runner_count": {
-            "type": "number"
-          },
-          "ready_count": {
-            "type": "number"
-          },
-          "observed_at": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "app",
-          "modes",
-          "rate_low",
-          "rate_high",
-          "rate_status",
-          "stale",
-          "runner_count",
-          "ready_count",
-          "observed_at"
-        ],
-        "additionalProperties": false,
-        "description": "One row of `GET /v1/offerings`. Identity is (app, currency, unit)."
-      },
-      "InteractionMode": {
-        "type": "string",
-        "enum": [
-          "single-shot",
-          "persistent"
-        ],
-        "description": "Types shaped on the engine's real responses (livepeer-builder `GET /v1/offerings`, `GET /v1/allowance`). See docs/research/engine.md. Amounts are decimal strings."
-      },
-      "RatePoint": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "string"
-          },
-          "currency": {
-            "type": "string"
-          },
-          "unit": {
-            "type": "string"
-          },
-          "price_usd": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
-            "type": "string"
-          },
-          "observed_at": {
-            "type": "string"
-          },
-          "observed_by": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "amount",
-          "currency",
-          "unit",
-          "price_usd",
-          "source",
-          "observed_at",
-          "observed_by"
-        ],
-        "additionalProperties": false
       },
       "OperatorAlerts": {
         "type": "object",

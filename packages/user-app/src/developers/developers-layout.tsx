@@ -3,7 +3,6 @@
 import { Page, TabNav } from "@livepeer/ui";
 import type { ReactNode } from "react";
 
-import { useAppAvailable } from "../shell/app-available";
 import { useLink } from "../shell/link";
 import { useApiViewBase } from "./api-view";
 import { describeService, type DeveloperSurfaces } from "./describe";
@@ -30,12 +29,9 @@ export interface DevelopersLayoutProps {
 export function DevelopersLayout({ current, surfaces, title = "API", actions, children }: DevelopersLayoutProps) {
   const Link = useLink();
   const base = useApiViewBase();
-  const app = useAppAvailable();
-  // Where there is a Studio, keys are made in it.
-  const at = (page: ApiViewPage) => (page === "" && app && base === "/developers" ? "/studio/api" : `${base}${page}`);
-  const tabs = TABS.map((tab) => ({ href: at(tab.page), label: tab.label }));
+  const tabs = TABS.map(({ page, label }) => ({ href: `${base}${page}`, label }));
   return (
-    <Page title={title} description={describeService(surfaces)} actions={actions} width="wide" tabs={<TabNav label="API" tabs={tabs} current={at(current)} Link={Link} />}>
+    <Page title={title} description={describeService(surfaces)} actions={actions} width="wide" tabs={<TabNav label="API" tabs={tabs} current={`${base}${current}`} Link={Link} />}>
       {children}
     </Page>
   );

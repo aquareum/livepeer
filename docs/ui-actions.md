@@ -78,7 +78,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Chat | Report one of the agent's replies, with a reason | `report_reply` (instance-owned, `apps/web/lib/moderation`); on the web `reportReplyAction` | iOS and Android: a flag under a finished reply |
 | Library | Open in Create | Navigation with the item's prompt | Built (slice 4) |
 | Library | Ask about it | `createConversation` with the item in `attachment_ids` | Built (slice 4) |
-| Library | Convert or export | Opens the playground on it → `runCapability`. An app asks which capabilities with `list_capabilities` (`place=library`) | Not on phones: it opens the API pages, which stay on the web |
+| Library | Convert or export | Opens Studio's Playground on it → `runCapability`. An app asks which capabilities with `list_capabilities` (`place=library`) | Not on phones: it opens the API pages, which they don't have |
 | Characters | List mine and shared, search | `listCharacters` (shared ones open to guests; nothing for adults only, taken down or blocked) | Built (slice 5) |
 | Characters | Open one | `getCharacter` | Built (slice 5) |
 | Characters | Create | `createCharacter` | Built (slice 5); always private-or-shared, never for adults only, on phones |
@@ -89,8 +89,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Characters | Start chatting | `createConversation` | Not on phones: conversations have no in-character mode yet, so the web's button starts an ordinary conversation (plan, slice 5) |
 | Characters | Report a shared character, with a reason | `report_character` (instance-owned, `apps/web/lib/moderation`); on the web `reportCharacterAction` | Built (slice 5) |
 | Characters | Block a shared character and its author | `block_character` (instance-owned); on the web `blockCharacterAction` | Built (slice 5) |
-| Developers | List capabilities, each model once with its sizes under it; search, and narrow by type | `listOfferings` | Not on mobile |
-| API · Models, Operator · Models | Open one model: what it does, its price, a call to copy, and a way to the Playground (navigation) | `listOfferings`, `listRunners` for the model behind it | Not on mobile |
+| Studio · API · Models, Developers | List capabilities, each model once with its sizes under it; search, and narrow by type | `listOfferings`; Studio reads `list_catalogue`, which adds each price and how it is run | Not on mobile |
+| API · Models, Operator · Models | Open one model: what it does, its price, a call to copy, and a way to the Playground (navigation) | `listOfferings` (`list_catalogue` in Studio), `listRunners` for the model behind it | Not on mobile |
 | Operator · Models | See how often a model worked here, how long it took and who ran it | `getModelRecord` | Not on mobile |
 | API · Playground | Run any other model (a paid job with the person's own key; not offered for apps that only open a session) | `runCapability` | Not on mobile |
 | Studio · API, Developers | List, create, revoke keys. A new key is shown once, and hidden as soon as it is copied. A revoked one stays listed for 30 days, and a suspended person's keys are marked | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
@@ -142,7 +142,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Characters | Call, end call | `startCall`, `endCall` | Planned, after live sessions |
 | API · Playground | See what a picture or a video costs before it is run | `quoteGeneration` (`quoteInPlaygroundAction`) | Not on mobile |
 | API · Playground | Know whether this is someone's first picture or video | `listGenerations` | Not on mobile |
-| API · Playground | Make a picture or a video, and follow it until it is made, on other pages too | `createGeneration` (`makeInPlaygroundAction`), `getGeneration` (`/api/generations/{id}`) | Not on mobile |
+| API · Playground | Make a picture or a video, and follow it until it is made, on other pages too | `createGeneration` (`makeInPlaygroundAction`), `getGeneration` (`/api/generations/{id}`, and `/studio/generations/{id}` in Studio) | Not on mobile |
 | API · Playground | See what a run cost, once the engine has worked it out (asked by itself, for up to two minutes) | `getRunCost` (`getRunCostAction`) | Not on mobile |
 | API | See your keys, or the team's with a role, and copy a call that works | `listApiKeys`, `listPeopleApiKeys`, `listOfferings` | Not on mobile |
 | API, Playground | Copy the instance's API address. In the console it is in the page's bar | Client only: the address the page is served from, with `/api/v1` | Not on mobile |

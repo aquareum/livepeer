@@ -41,6 +41,31 @@ export interface AppModel {
   context_tokens: number | null;
 }
 
+/** What a run costs the person, in credits: the least and, where compute operators differ, the most. */
+export interface RunPrice {
+  credits: number;
+  most: number | null;
+  /** One price for each run, or by the time it takes. */
+  per: "run" | "hour";
+}
+
+/** Something on offer as the interface lists it: where it is used, what it costs the person, and how it is run. */
+export interface CatalogueModel {
+  offering: Offering;
+  /** What sort of work it does, in a few words. */
+  kind: string;
+  /** Where the instance presents it: "Chat, Create", or "Catalogue, API and MCP only". */
+  placement: string;
+  price: RunPrice | null;
+  /** How a single request runs it. Null for one that only opens a session. */
+  run: {
+    /** What it makes, for one asked through create_generation. Null for one that is sent the request as written, by run_capability. */
+    makes: "image" | "video" | null;
+    /** A request to start from. */
+    request: Record<string, unknown>;
+  } | null;
+}
+
 /** A language model the agent can run on: one app serving it, with what the menu needs to show. */
 export interface AgentModel {
   app: string;

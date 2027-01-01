@@ -1,4 +1,4 @@
-import type { Statement, StatementMonth, KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, HeldSignInMethods, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits } from "@livepeer/api-client";
+import type { Statement, StatementMonth, KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, HeldSignInMethods, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, CatalogueModel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { VIDEO_RESOLUTIONS, takenBy } from "@livepeer/config/session-apps";
@@ -272,6 +272,8 @@ export interface Context {
   instance: InstanceDescription;
   /** The capabilities the instance offers in one part of the interface. */
   offeredIn: (place: CapabilityPlace) => Promise<Offering[]>;
+  /** Everything on offer, as the Models page lists it. */
+  catalogue: () => Promise<CatalogueModel[]>;
   /** The model behind each capability on offer, where its runners say. */
   models: () => Promise<AppModel[]>;
   /** Whether the caller is shown what is for adults only: on the web, where the instance offers it and they confirmed their age and asked for it. */
@@ -1072,6 +1074,18 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "list_models", description: "List the model behind each capability on offer, with the most context it takes, where its runners say.", method: "GET", path: "/offerings/models", output: ["AppModel"], public: true, input: object({}), run: async ({ models }) => models() },
+  {
+    name: "list_catalogue",
+    description: "List everything on offer as the interface's Models and Playground pages do: where each is used, what it costs the caller in credits, and a request to start from for one that a single request runs.",
+    method: "GET",
+    path: "/offerings/catalogue",
+    output: ["CatalogueModel"],
+    public: true,
+    // An agent has list_capabilities, which is shorter.
+    mcp: false,
+    input: object({}),
+    run: async ({ catalogue }) => catalogue(),
+  },
   { name: "run_capability", unpriced: true, description: "Run any discovered capability with a request body of your own.", method: "POST", path: "/run", output: "CapabilityRun", input: object({ app: text("Capability name from list_capabilities"), request: { type: "object", description: "The request body for the capability" }, customer: CUSTOMER }, ["app"]), run: async (context, input) => (await context.client.runCapability(str(input, "app"), input.request ?? {}, customerIn(context, input))).data },
   { name: "get_run_cost", description: "What a run made with run_capability cost, by its job_id. `credits_final` is false until it has settled, which can take a minute: ask again.", method: "GET", path: "/run/{id}/cost", output: "RunCost", input: object({ id: text("job_id from run_capability") }, ["id"]), run: async ({ client }, input) => found((await client.getRunCost(str(input, "id"))).data, "Run") },
   { name: "list_studio_mediums", description: "List the studio's mediums (video, image, audio) as the interface shows them: each one's modes, with the capability each mode runs and whether it is on offer, and its shapes, lengths and resolutions.", method: "GET", path: "/studio", output: ["StudioMedium"], public: true, input: object({}), run: async ({ studioMediums }) => studioMediums() },

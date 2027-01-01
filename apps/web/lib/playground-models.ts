@@ -1,6 +1,5 @@
-import { creditsFor, type MarkupRule, type Offering } from "@livepeer/api-client";
+import { creditsFor, type CatalogueModel, type MarkupRule, type Offering, type RunPrice } from "@livepeer/api-client";
 import { capabilityOf, usualResolution } from "@livepeer/config/session-apps";
-import type { PlaygroundModel, RunPrice } from "@livepeer/user-app";
 
 const PROMPT = "A harbour at first light, boats still at anchor";
 
@@ -27,16 +26,9 @@ export function runPrice(offering: Pick<Offering, "app" | "rate_low" | "rate_hig
  * this instance knows how its runners are asked for a picture or a video. Those go through the generation call,
  * which waits and keeps what was made; the rest are sent the request as it is written.
  */
-export function playgroundModel(offering: Offering, { name, session, known }: { name: string; session: boolean; known: boolean }, rule: MarkupRule): PlaygroundModel | null {
-  const { app, modes } = offering;
+export function runOf({ app, modes }: Offering, { session, known }: { session: boolean; known: boolean }): CatalogueModel["run"] {
   const makes = known ? (MAKES[capabilityOf(app)] ?? null) : null;
   if (!makes && (session || !modes.includes("single-shot"))) return null;
   const request = makes ? { ...GENERATION[makes], ...(makes === "video" ? { resolution: usualResolution(app) } : {}) } : /(^|\/)chat(\/|$)/.test(app) ? { messages: [{ role: "user", content: "Describe a harbour at first light in one line." }] } : { prompt: PROMPT };
-  return { app, name, makes, request, price: runPrice(offering, rule) };
+  return { makes, request };
 }
-
-/** Videos first, then pictures, then the rest as they came: the first is the one to start on, with its price on the button. */
-export const inOrder = (models: ReadonlyArray<PlaygroundModel>): PlaygroundModel[] => {
-  const rank = ({ makes }: PlaygroundModel) => (makes === "video" ? 0 : makes === "image" ? 1 : 2);
-  return [...models].sort((a, b) => rank(a) - rank(b));
-};

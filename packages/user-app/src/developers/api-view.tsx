@@ -2,12 +2,12 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 
-/** The address Keys and Models are under: the API view in the app, or the admin, where each is a page. */
-export type ApiViewBase = "/developers" | "/console";
+/** The address Keys and Models are under: Studio's own pages, the instance's where there is no Studio, or the admin. */
+export type ApiViewBase = "/studio/api" | "/developers" | "/console";
 
 const ApiViewContext = createContext<ApiViewBase>("/developers");
 
-/** Says which of the two a page is in, so its links stay there. */
+/** Says which of them a page is in, so its links stay there. */
 export function ApiViewProvider({ base, children }: { base: ApiViewBase; children: ReactNode }) {
   return <ApiViewContext.Provider value={base}>{children}</ApiViewContext.Provider>;
 }

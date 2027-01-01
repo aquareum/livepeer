@@ -17,8 +17,8 @@ describe("Studio's addresses", () => {
   });
 
   it("lets a guest look around, and asks for a person where there is something of theirs", () => {
-    for (const open of ["/studio", "/studio/create", "/studio/create/live", "/studio/characters", "/studio/characters/lumen", "/studio/library", "/studio/connect", "/studio/api", "/studio/sign-in", "/studio/callback", "/studio/signed-out", "/studio/ended"]) expect(needsPerson(open), open).toBe(false);
-    for (const theirs of ["/studio/chat/c1", "/studio/settings", "/studio/settings/plan", "/studio/characters/new", "/studio/characters/lumen/edit", "/studio/characters/lumen/call", "/studio/join/inv_1", "/studio/confirm", "/studio/confirm/done"]) expect(needsPerson(theirs), theirs).toBe(true);
+    for (const open of ["/studio", "/studio/create", "/studio/create/live", "/studio/characters", "/studio/characters/lumen", "/studio/library", "/studio/connect", "/studio/api", "/studio/api/playground", "/studio/api/models", "/studio/api/models/blueclaw/chat/qwen3.8-27b", "/studio/sign-in", "/studio/callback", "/studio/signed-out", "/studio/ended"]) expect(needsPerson(open), open).toBe(false);
+    for (const theirs of ["/studio/chat/c1", "/studio/settings", "/studio/settings/plan", "/studio/characters/new", "/studio/characters/lumen/edit", "/studio/characters/lumen/call", "/studio/join/inv_1", "/studio/confirm", "/studio/confirm/done", "/studio/api/elsewhere"]) expect(needsPerson(theirs), theirs).toBe(true);
   });
 });
 
