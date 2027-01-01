@@ -14,6 +14,7 @@ this one up (`packages/network/README.md`).
 - **Signing in happens in the person's usual browser**, where they are signed in to Google already and can see whose page
   it is. The gateway sends them back to `http://127.0.0.1:<port>/studio/signed-in`, where the app waits, and the app carries on.
 - Any link that isn't Studio's (the console, a card payment, livepeer.org) opens in the browser too.
+- The pointer stays an arrow over buttons, menus and Studio's own links, as in other apps on a computer. Links that open the browser show the hand.
 - Files are at the gateway, which is another address, so the app saves them itself and asks where.
 
 ## What a gateway does with it

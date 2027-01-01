@@ -225,7 +225,7 @@ export function GatewayDoor({ used, current, start, typed, adding, back }: Gatew
               adding && on ? <Link href="/studio" className={QUIET}>Back to {on.name}</Link>
               : used.length > 0 ? <button type="button" className={QUIET} onClick={() => { setProblem(null); setView({ at: "used" }); }}>Back</button>
               : start ? <Link href="/studio?sign-in=%2Fstudio" className={QUIET}>I don’t have a gateway</Link>
-              : <a href="https://livepeer.org" className={QUIET}>I don’t have a gateway</a>
+              : <a href="https://livepeer.org" className={`${QUIET} cursor-pointer!`}>I don’t have a gateway</a>
             ) : view.at === "found" ? null
             : view.at === "used" ? (
               <button type="button" className={QUIET} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</button>
