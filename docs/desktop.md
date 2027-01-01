@@ -12,7 +12,7 @@ shows them, and nothing more.
 - The app starts the same two servers as the instance's image, built the same way: the gateway's (`apps/web`) and Studio (`apps/studio`), each in a process
   of its own. There is no Docker. The database is the one the gateway runs inside itself, and it and every file are kept in the app's own folder.
 - **One person, so nobody is asked to sign in.** On sample data the app uses the test sign-in, as the owner.
-- **Studio and the console share one window.** Console is in the menu under the person's name, as on the web. Back to Studio is at the top of the
+- **Studio and the console share one window.** Gateway console is in the menu under the person's name, as on the web. Back to Studio is at the top of the
   console's sidebar and goes to where they were. Command-1 and Command-2 do the same. Holding Command on a link opens a second window.
 - **Other programs on the computer can use its API** at `http://localhost:47100`, with a key made in it. If another program has that port
   when the app starts, the app works and its API can't be reached.

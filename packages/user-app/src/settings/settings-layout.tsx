@@ -4,7 +4,7 @@ import { Page, TabNav } from "@livepeer/ui";
 import type { ReactNode } from "react";
 
 import { useAccount } from "../shell/account";
-import { useAppAvailable } from "../shell/app-available";
+import { useAppAvailable, useGatewayChosen } from "../shell/app-available";
 import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
 import { accountHref, useAccountBase } from "./account-base";
@@ -16,7 +16,7 @@ export function SettingsLayout({ current, children }: { current: string; childre
   const app = useAppAvailable();
   const { ownerPays, usageInAdmin } = useMoney();
   const base = useAccountBase();
-  const tabs = settingsTabs({ workspace: useAccount()?.kind === "workspace", app, ownerPays, usage: !usageInAdmin, security: base !== "/studio/settings" }).map((tab) => ({ ...tab, href: accountHref(tab.href, base) }));
+  const tabs = settingsTabs({ workspace: useAccount()?.kind === "workspace", app, ownerPays, usage: !usageInAdmin, security: base !== "/studio/settings", gateway: useGatewayChosen() }).map((tab) => ({ ...tab, href: accountHref(tab.href, base) }));
   return (
     <Page title={base === "/studio/settings" ? "Settings" : "Your account"} tabs={<TabNav label="Settings" tabs={tabs} current={accountHref(current, base)} Link={Link} />}>
       {children}

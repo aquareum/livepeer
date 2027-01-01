@@ -27,3 +27,14 @@ export function PhonesAvailableProvider({ available, children }: { available: bo
 export function usePhonesAvailable(): boolean {
   return useContext(PhonesAvailableContext);
 }
+
+const GatewayChosenContext = createContext(false);
+
+/** Whether people choose the gateway they use, which gives Settings a tab for it (`docs/any-gateway.md`). */
+export function GatewayChosenProvider({ chosen, children }: { chosen: boolean; children: ReactNode }) {
+  return <GatewayChosenContext.Provider value={chosen}>{children}</GatewayChosenContext.Provider>;
+}
+
+export function useGatewayChosen(): boolean {
+  return useContext(GatewayChosenContext);
+}

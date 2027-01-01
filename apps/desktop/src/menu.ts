@@ -35,7 +35,7 @@ export function setMenu({ current, where, real, saveWallet, use, open }: MenuCho
         ...(where !== "elsewhere"
           ? ([
               { label: "Studio", accelerator: "CmdOrCtrl+1", click: () => open("studio") },
-              { label: "Console", accelerator: "CmdOrCtrl+2", click: () => open("console") },
+              { label: "Gateway console", accelerator: "CmdOrCtrl+2", click: () => open("console") },
               { type: "separator" },
             ] as const)
           : []),

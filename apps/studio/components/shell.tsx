@@ -15,8 +15,7 @@ import { isOurs, signInOnHomeHref } from "@/lib/paths";
 
 import { ConversationsProvider, useStarted } from "./conversations";
 import { ArrivingMark } from "./gateway/arriving-mark";
-import { GatewayProvider } from "./gateway/context";
-import { GatewayPanel, type Ahead } from "./gateway/panel";
+import { GatewayProvider, type Ahead } from "./gateway/context";
 import { useTrouble } from "./gateway/trouble";
 import { LiveChangesProvider } from "./live-changes";
 
@@ -77,7 +76,7 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
   const [ahead, setAhead] = useState<Ahead | null>(null);
   const { trouble, suspect } = useTrouble(room !== null);
   const on = ahead?.gateway ?? room?.current ?? null;
-  const gateway = useMemo(() => (on ? { name: on.name, color: on.color, trouble, suspect } : null), [on, trouble, suspect]);
+  const gateway = useMemo(() => (on ? { name: on.name, color: on.color, trouble, suspect, setAhead } : null), [on, trouble, suspect]);
   const backdrop = useMemo(
     () => (on ? { ...STUDIO_STAGE, tint: on.color } : backdropOf(home)),
     [home, on],
@@ -118,7 +117,6 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
               offline: trouble === "gone",
               arrived: landed,
               ahead: ahead && { credits: ahead.credits, money: { ownerPays: ahead.ownerPays, creditsPerUsd: ahead.creditsPerUsd, usageInAdmin: false } },
-              panel: (menu) => <GatewayPanel room={room} offline={trouble === "gone"} consoleUrl={mayOpenConsole && signedIn ? new URL("/console", instanceUrl).toString() : null} onAhead={setAhead} {...menu} />,
             }
           : null
       }

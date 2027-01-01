@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { settingsTabs } from "./settings-tabs";
 
-const labels = (options: { workspace: boolean; app?: boolean; ownerPays?: boolean; usage?: boolean; security?: boolean }) => settingsTabs({ app: true, ownerPays: false, usage: true, security: false, ...options }).map((tab) => tab.label);
+const labels = (options: { workspace: boolean; app?: boolean; ownerPays?: boolean; usage?: boolean; security?: boolean; gateway?: boolean }) => settingsTabs({ app: true, ownerPays: false, usage: true, security: false, gateway: false, ...options }).map((tab) => tab.label);
 
 describe("settingsTabs", () => {
   it("ends with where the account is signed in", () => {
@@ -19,6 +19,10 @@ describe("settingsTabs", () => {
 
   it("has Security in place of Devices outside Studio", () => {
     expect(labels({ workspace: false, security: true }).at(-1)).toBe("Security");
+  });
+
+  it("ends with the gateway where people choose theirs", () => {
+    expect(labels({ workspace: false, gateway: true }).slice(-2)).toEqual(["Devices", "Gateway"]);
   });
 
   it("has no Memory tab where there is no app, and so no agent to remember", () => {
