@@ -146,11 +146,17 @@ try {
   passed("is signed in, back in the app");
   await settled(page);
   await picture(page, "home");
+  const pointer = (link) => link.evaluate((element) => getComputedStyle(element).cursor);
+  check((await pointer(page.getByRole("link", { name: "Library", exact: true }).first())) === "default", "keeps the arrow over its own links");
   for (const [name, at] of [["create", "create/video"], ["library", "library"], ["devices", "settings/devices"]]) {
     await page.goto(`http://localhost:47100/studio/${at}`);
     await settled(page);
     await picture(page, name);
   }
+  await page.goto("http://localhost:47100/studio/settings/privacy");
+  check((await pointer(page.locator('a[target="_blank"]').first())) === "pointer", "shows the hand over a link to the browser");
+  await page.goto("http://localhost:47100/studio/settings/devices");
+  await settled(page);
   check((await page.getByText(/^Livepeer Studio on /).count()) > 0, "is listed with the places they are signed in");
 
   await app.evaluate(({ session }) => {

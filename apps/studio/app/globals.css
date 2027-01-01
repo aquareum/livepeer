@@ -15,3 +15,8 @@ html[data-window="mac"] {
   z-index: 60;
   -webkit-app-region: drag;
 }
+
+/* In the desktop app the arrow stays an arrow, as in any app. The hand is for links that leave for the browser. */
+html[data-window] :is(a:not([target="_blank"]), .cursor-pointer) {
+  cursor: default;
+}
