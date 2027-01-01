@@ -36,6 +36,13 @@ describe("signing in with an instance", () => {
     expect(asked.code_challenge).toBe(createHash("sha256").update(flow.verifier).digest("base64url"));
   });
 
+  it("asks only for a confirmation when that is all it is after", async () => {
+    const { begin } = await import("./oauth");
+    expect(new URL((await begin(AT, "/studio")).url).searchParams.has("purpose")).toBe(false);
+    const { url, flow } = await begin(AT, "/studio/api?key=new", { confirming: true });
+    expect([new URL(url).searchParams.get("purpose"), flow.confirming]).toEqual(["confirm", true]);
+  });
+
   it("is sent back to where the desktop app waits, when that is where it runs", async () => {
     vi.stubEnv("SIGN_IN_RETURN", "http://127.0.0.1:53117/studio/signed-in");
     const { begin, finish } = await import("./oauth");

@@ -12,6 +12,8 @@ export interface AgentRequest {
   state: string | null;
   codeChallenge: string;
   audience: Audience;
+  /** It only asks that its person confirms it is them (`confirmation.ts`), and gets no sign-in. */
+  confirming: boolean;
 }
 
 /** `refused` is for the person, since the answer has nowhere safe to go. `answer` goes back to the agent. */
@@ -40,7 +42,7 @@ export function readRequest(params: URLSearchParams, origin: string, secret: str
   const audience = resource === null ? "mcp" : audienceOf(resource, origin);
   const served = (["mcp", "api"] as const).filter((which) => on[which]).map((which) => audienceAddress(which, origin));
   if (audience === null || !on[audience]) return no("invalid_target", `Tokens are only given for ${served.join(" or ")}.`);
-  return { request: { clientId, client, redirectUri, state, codeChallenge, audience } };
+  return { request: { clientId, client, redirectUri, state, codeChallenge, audience, confirming: audience === "api" && params.get("purpose") === "confirm" } };
 }
 
 interface Ticket {
@@ -48,15 +50,15 @@ interface Ticket {
   /** The person it was shown to. */
   u: string;
   e: number;
-  q: Pick<AgentRequest, "clientId" | "redirectUri" | "state" | "codeChallenge" | "audience">;
+  q: Pick<AgentRequest, "clientId" | "redirectUri" | "state" | "codeChallenge" | "audience" | "confirming">;
 }
 
 const TICKET_MS = 10 * 60_000;
 
 /** What the approval page's form carries: an agent's request exactly as it was shown, for the person it was shown to. */
 export function ticketFor(request: AgentRequest, userId: string, secret: string, now: number = Date.now()): string {
-  const { clientId, redirectUri, state, codeChallenge, audience } = request;
-  const ticket: Ticket = { t: "agent-ticket", u: userId, e: now + TICKET_MS, q: { clientId, redirectUri, state, codeChallenge, audience } };
+  const { clientId, redirectUri, state, codeChallenge, audience, confirming } = request;
+  const ticket: Ticket = { t: "agent-ticket", u: userId, e: now + TICKET_MS, q: { clientId, redirectUri, state, codeChallenge, audience, confirming } };
   return seal(ticket, secret);
 }
 
@@ -65,5 +67,5 @@ export function requestIn(ticket: string, userId: string, secret: string, now: n
   if (opened?.t !== "agent-ticket" || opened.u !== userId || opened.e <= now) return null;
   const client = clientOf(opened.q.clientId, secret);
   // One from before tickets said what they were for was for the MCP server.
-  return client ? { ...opened.q, audience: opened.q.audience ?? "mcp", client } : null;
+  return client ? { ...opened.q, audience: opened.q.audience ?? "mcp", confirming: opened.q.confirming === true, client } : null;
 }

@@ -87,6 +87,30 @@ class Api(private val transport: ApiTransport) {
     suspend fun disconnectAgent(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/agents/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 
+    /** From Livepeer Studio: the API keys of the account in use, what every personal key here is held to, and until when a key can be made without confirming who it is again. */
+    suspend fun listApiKeys(): OwnApiKeys =
+        transport.send(OwnApiKeys.serializer(), "GET", "/keys", query = emptyMap(), body = null)
+
+    /** From Livepeer Studio: make an API key for the account in use. Its person has to have confirmed it is them just before (`confirm_first`). The key itself is in this answer and never again. */
+    suspend fun createApiKey(label: String, limitCredits: JsonElement? = null, dailyLimitCredits: JsonElement? = null, expiresAt: String? = null, models: List<String>? = null): CreatedApiKey =
+        transport.send(CreatedApiKey.serializer(), "POST", "/keys", query = emptyMap(), body = mapOf("label" to JsonPrimitive(label), "limit_credits" to limitCredits?.let { it }, "daily_limit_credits" to dailyLimitCredits?.let { it }, "expires_at" to expiresAt?.let { JsonPrimitive(it) }, "models" to models?.let { JsonArray(it.map(::JsonPrimitive)) }))
+
+    /** From Livepeer Studio: hand in the code from this instance's confirmation page (`/connect/approve` with `purpose=confirm`), which its person gets by signing in again. Keys can be made for a few minutes after it. */
+    suspend fun confirmPerson(code: String, verifier: String): PersonConfirmed =
+        transport.send(PersonConfirmed.serializer(), "POST", "/keys/confirm", query = emptyMap(), body = mapOf("code" to JsonPrimitive(code), "verifier" to JsonPrimitive(verifier)))
+
+    /** From Livepeer Studio: change what one of the person's keys may spend, when it ends and which models it may run. What is left out stays as it is. */
+    suspend fun changeApiKey(id: String, limitCredits: JsonElement? = null, dailyLimitCredits: JsonElement? = null, expiresAt: String? = null, models: List<String>? = null): ApiKey =
+        transport.send(ApiKey.serializer(), "PATCH", "/keys/${ApiTransport.escape(id)}", query = emptyMap(), body = mapOf("limit_credits" to limitCredits?.let { it }, "daily_limit_credits" to dailyLimitCredits?.let { it }, "expires_at" to expiresAt?.let { JsonPrimitive(it) }, "models" to models?.let { JsonArray(it.map(::JsonPrimitive)) }))
+
+    /** From Livepeer Studio: give one of the person's keys a new secret, which is in this answer and never again. Asks for the same confirmation as create_api_key. */
+    suspend fun replaceApiKey(id: String, keepOld: Boolean? = null): CreatedApiKey =
+        transport.send(CreatedApiKey.serializer(), "POST", "/keys/${ApiTransport.escape(id)}/replace", query = emptyMap(), body = mapOf("keep_old" to keepOld?.let { JsonPrimitive(it) }))
+
+    /** From Livepeer Studio: stop one of the person's keys for good. */
+    suspend fun revokeApiKey(id: String): ApiKey =
+        transport.send(ApiKey.serializer(), "POST", "/keys/${ApiTransport.escape(id)}/revoke", query = emptyMap(), body = null)
+
     /** List the starting points shown on Home, each with example requests. Open to guests. */
     suspend fun listPromptStarters(): List<PromptStarter> =
         transport.send(ListSerializer(PromptStarter.serializer()), "GET", "/starters", query = emptyMap(), body = null)

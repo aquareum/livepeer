@@ -56,7 +56,7 @@ export interface AgentConnections {
   redeem(input: { code: string; verifier: string; clientId: string; redirectUri: string; audience: Audience | null }): Promise<AgentTokens>;
   refresh(input: { refreshToken: string; clientId: string | null; audience: Audience | null }): Promise<AgentTokens>;
   /** Whose agent an access token belongs to, while it is still connected. Marks it used. */
-  find(accessToken: string): Promise<Pick<AgentRecord, "id" | "userId" | "limitCredits" | "dailyLimitCredits" | "audience" | "person" | "browserSessionId" | "workspaceId"> & { held: boolean } | null>;
+  find(accessToken: string): Promise<Pick<AgentRecord, "id" | "userId" | "limitCredits" | "dailyLimitCredits" | "audience" | "person" | "browserSessionId" | "workspaceId" | "trustedAppId" | "redirectUri"> & { held: boolean } | null>;
   /**
    * An agent disconnects itself, by either of its tokens. Any other token does nothing. Answers with the browser session
    * its person signed in from, when it was an owner's own app: signing out of that is signing out of the instance too.
@@ -164,7 +164,7 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
       // From when any app could ask a person for their account. Only one the owner trusts can now.
       if (record.audience === "api" && record.trustedAppId === null) return null;
       if (now() - Date.parse(record.lastUsedAt) >= TOUCH_MS) await store.touch(record.id, iso(now()));
-      return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits, dailyLimitCredits: record.dailyLimitCredits, audience: record.audience, person: record.person, browserSessionId: record.browserSessionId, workspaceId: record.workspaceId };
+      return { id: record.id, userId: record.userId, held: record.heldAt !== null, limitCredits: record.limitCredits, dailyLimitCredits: record.dailyLimitCredits, audience: record.audience, person: record.person, browserSessionId: record.browserSessionId, workspaceId: record.workspaceId, trustedAppId: record.trustedAppId, redirectUri: record.redirectUri };
     },
 
     async end(value) {

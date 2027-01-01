@@ -837,6 +837,413 @@
         }
       }
     },
+    "/keys": {
+      "get": {
+        "operationId": "list_api_keys",
+        "summary": "From Livepeer Studio: the API keys of the account in use, what every personal key here is held to, and until when a key can be made without confirming who it is again.",
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnApiKeys"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_api_key",
+        "summary": "From Livepeer Studio: make an API key for the account in use. Its person has to have confirmed it is them just before (`confirm_first`). The key itself is in this answer and never again.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "A name for it"
+                  },
+                  "limit_credits": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000000,
+                    "description": "The most it may spend in a calendar month (UTC), in credits, or null for no limit"
+                  },
+                  "daily_limit_credits": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000000,
+                    "description": "The most it may spend in a day (UTC), in credits, or null for no limit"
+                  },
+                  "expires_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "When it stops working, as an ISO date and time, or null for never"
+                  },
+                  "models": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The only models it may run, by their names before any size, or null for every model"
+                  }
+                },
+                "required": [
+                  "label"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/keys/confirm": {
+      "post": {
+        "operationId": "confirm_person",
+        "summary": "From Livepeer Studio: hand in the code from this instance's confirmation page (`/connect/approve` with `purpose=confirm`), which its person gets by signing in again. Keys can be made for a few minutes after it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "The code the page sent back"
+                  },
+                  "verifier": {
+                    "type": "string",
+                    "description": "The PKCE verifier behind the challenge it was asked with"
+                  }
+                },
+                "required": [
+                  "code",
+                  "verifier"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonConfirmed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/keys/{id}": {
+      "patch": {
+        "operationId": "change_api_key",
+        "summary": "From Livepeer Studio: change what one of the person's keys may spend, when it ends and which models it may run. What is left out stays as it is.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Key id, from list_api_keys"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "limit_credits": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000000,
+                    "description": "The most it may spend in a calendar month (UTC), in credits, or null for no limit"
+                  },
+                  "daily_limit_credits": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000000,
+                    "description": "The most it may spend in a day (UTC), in credits, or null for no limit"
+                  },
+                  "expires_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "When it stops working, as an ISO date and time, or null for never"
+                  },
+                  "models": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The only models it may run, by their names before any size, or null for every model"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/keys/{id}/replace": {
+      "post": {
+        "operationId": "replace_api_key",
+        "summary": "From Livepeer Studio: give one of the person's keys a new secret, which is in this answer and never again. Asks for the same confirmation as create_api_key.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Key id, from list_api_keys"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "keep_old": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Whether the old one works for another 24 hours. Otherwise it stops at once"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/keys/{id}/revoke": {
+      "post": {
+        "operationId": "revoke_api_key",
+        "summary": "From Livepeer Studio: stop one of the person's keys for good.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Key id, from list_api_keys"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/operator-device": {
       "post": {
         "operationId": "create_operator_device_session",
@@ -6602,6 +7009,152 @@
         "additionalProperties": false,
         "description": "One row of the agent's model menu: a language model, however many apps serve it. Named by the same rules as the web's menu, so every client lists models the same way."
       },
+      "ApiKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "First characters only; the full key is shown once, when created."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked",
+              "suspended",
+              "expired"
+            ],
+            "description": "`suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its end date has passed. It works again if it is given a later one."
+          },
+          "revoked_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "owner",
+              "operator",
+              null
+            ],
+            "description": "Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked."
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "In a workspace, the name of the member who made the key. Null for a personal key."
+          },
+          "spending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiKeySpending"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it may spend and has. Null for a shared key, which has a budget of its own."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it stops working by itself. Null: it doesn't."
+          },
+          "models": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The only models it may run, each by its name before any size (`modelOf`). Null: every model on offer."
+          },
+          "replaced_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "It was replaced, and the key before it still works until then. Null once that has stopped."
+          },
+          "ends_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes."
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "prefix",
+          "created_at",
+          "last_used_at",
+          "status",
+          "revoked_by",
+          "created_by",
+          "spending",
+          "expires_at",
+          "models",
+          "replaced_until",
+          "ends_by"
+        ],
+        "additionalProperties": false
+      },
+      "ApiKeySpending": {
+        "type": "object",
+        "properties": {
+          "limit_credits": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "daily_limit_credits": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "spent_credits": {
+            "type": "number"
+          },
+          "spent_today_credits": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "limit_credits",
+          "daily_limit_credits",
+          "spent_credits",
+          "spent_today_credits"
+        ],
+        "additionalProperties": false,
+        "description": "The most a key may spend in a calendar month and in a day (UTC), and what it has. A limit that is null isn't there."
+      },
       "AppModel": {
         "type": "object",
         "properties": {
@@ -7802,6 +8355,126 @@
           "fee_eth",
           "fee_usd",
           "row_count"
+        ],
+        "additionalProperties": false
+      },
+      "CreatedApiKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "First characters only; the full key is shown once, when created."
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked",
+              "suspended",
+              "expired"
+            ],
+            "description": "`suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its end date has passed. It works again if it is given a later one."
+          },
+          "revoked_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "owner",
+              "operator",
+              null
+            ],
+            "description": "Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked."
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "In a workspace, the name of the member who made the key. Null for a personal key."
+          },
+          "spending": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiKeySpending"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it may spend and has. Null for a shared key, which has a budget of its own."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it stops working by itself. Null: it doesn't."
+          },
+          "models": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The only models it may run, each by its name before any size (`modelOf`). Null: every model on offer."
+          },
+          "replaced_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "It was replaced, and the key before it still works until then. Null once that has stopped."
+          },
+          "ends_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes."
+          },
+          "secret": {
+            "type": "string",
+            "description": "The full key. Returned once."
+          }
+        },
+        "required": [
+          "created_at",
+          "created_by",
+          "ends_by",
+          "expires_at",
+          "id",
+          "label",
+          "last_used_at",
+          "models",
+          "prefix",
+          "replaced_until",
+          "revoked_by",
+          "secret",
+          "spending",
+          "status"
         ],
         "additionalProperties": false
       },
@@ -10317,6 +10990,68 @@
         ],
         "additionalProperties": false
       },
+      "OwnApiKeys": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKey"
+            }
+          },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "max_days": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "limit_credits": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "models": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "max_days",
+              "limit_credits",
+              "models"
+            ],
+            "additionalProperties": false,
+            "description": "What every personal key here is held to. Null for each is no such rule."
+          },
+          "confirmed_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Until when a key can be made or replaced without confirming who it is again. Null when they have to first."
+          }
+        },
+        "required": [
+          "keys",
+          "rules",
+          "confirmed_until"
+        ],
+        "additionalProperties": false,
+        "description": "A person's keys as Studio shows them, with what it takes to change them."
+      },
       "OwnJob": {
         "type": "object",
         "properties": {
@@ -10372,6 +11107,19 @@
         ],
         "additionalProperties": false,
         "description": "One of a person's own jobs."
+      },
+      "PersonConfirmed": {
+        "type": "object",
+        "properties": {
+          "confirmed_until": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmed_until"
+        ],
+        "additionalProperties": false,
+        "description": "Someone has just confirmed that it is them."
       },
       "Plan": {
         "type": "object",

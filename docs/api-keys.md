@@ -44,7 +44,7 @@ Read from `docs/contracts/access.md` and `docs/generated/openapi.json` at that c
   client it acts as the demo user and anything paid is refused. `account` is null for it, so the nine
   operations that need a signed-in person refuse it with `account_required`.
 - `/api/mcp` authenticates the same way and offers the same operations as tools.
-- Keys are made and revoked only on the web, through server actions (`createApiKeyAction`,
+- Keys were made and revoked only on the web until 1 January 2027 (section 17), through server actions (`createApiKeyAction`,
   `revokeApiKeyAction`). There is no key operation in `/api/v1`, so a key cannot make or revoke keys.
 - The mock mints keys that start `lpk_`, the engine's own prefix. `MOCK_ONLY_DEMO_KEY` is
   `lpk_mock_only_demo_key` and is accepted only when `MOCK_ONLY=1`.
@@ -278,8 +278,7 @@ the owner's go-ahead before it is opened and again before it is merged.
 - Scopes, read-only keys or an expiry date.
 - A usage page by key. The instance records the key on each generation it starts (A11) and nothing shows it
   yet. The engine sees one key a person, and R10 already asks for a member or key reference on a job.
-- Key operations in `/api/v1`, on phones or over MCP. Keys are made and revoked on the web by a signed-in
-  person.
+- Key operations on phones or over MCP. Studio alone has them in `/api/v1` (section 17).
 - Anything for the engine maintainer. Nothing in this plan waits on the engine, so
   `docs/engine-requests.md` is unchanged.
 
@@ -442,6 +441,28 @@ longest life and a list of models. Each is optional, and with none set nothing i
   that have a price before they start, so this rule stops `/run` for personal keys, and the sheet says so.
 - Only an owner sets them (`manage_keys`), with a recent sign-in, and the change is on the Activity page.
 - Kept in a row of `instance_settings` (`key-rules`). `api_keys.replaced_at` came with it (migration `0055_key_replaced_at`).
+
+## 17. Making keys in Studio
+
+Added on 1 January 2027. The owner pressed API in the desktop app and was thrown into the browser, and asked that customers can
+make a key in Studio. So the API page is one of Studio's own, `/studio/api`, for everyone who uses it, owners included. It has the
+person's own keys, or their workspace's. Shared keys, everyone's keys and the rules stay in the console.
+
+- **Only Studio.** Six operations in `/api/v1` list, make, change, replace and revoke keys and take a confirmation. They answer
+  Livepeer's own Studio (the instance's, the desktop app, and the hosted one an owner allows) and refuse everything else with
+  `studio_only`: another app an owner trusts, an agent, a phone, a key, and a browser's own session. They aren't tools over MCP.
+- **Confirm it's you.** A new secret, made or replaced, needs someone who signed in or confirmed in the last 15 minutes
+  (`KEY_MINUTES`), or it is refused with `confirm_first`. Listing, changing and revoking need nothing more. So a Studio session that is
+  stolen or left open can't be turned into a key that outlives it.
+- **How they confirm.** Studio sends them to `/connect/approve` with `purpose=confirm`, which has them sign in again unless they did in
+  the last 5 minutes, and sends back a sealed code. The code says who signed in and when, works only for the Studio that asked
+  (PKCE), signs nobody in, and is handed in at `POST /api/v1/keys/confirm` with the sign-in Studio already has. Confirming
+  as someone else is refused. Who is signed in to Studio and which account they work in stay as they were.
+- **On a computer** the page also asks "Let Livepeer Studio make API keys?", since any program there could have opened it.
+- A code can be handed in twice, and says the same both times: the 15 minutes run from the sign-in, not from the code.
+- `/developers` leads to `/studio/api` where there is a Studio. The Playground and Models are still the instance's pages. They are tabs
+  beside Keys at the instance's own address, and a link elsewhere, where they open the browser.
+- A gateway from before this answers 404, and Studio then links to that gateway's own page.
 
 ## Built so far
 

@@ -137,6 +137,88 @@ struct AgentModelEntry: Codable, Sendable, Hashable {
     var busy: Bool
 }
 
+/// `suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its end date has passed. It works again if it is given a later one.
+enum ApiKeyStatus: String, Codable, Sendable, Hashable, CaseIterable {
+    case active = "active"
+    case revoked = "revoked"
+    case suspended = "suspended"
+    case expired = "expired"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked.
+enum ApiKeyRevokedBy: String, Codable, Sendable, Hashable, CaseIterable {
+    case owner = "owner"
+    case `operator` = "operator"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+struct ApiKey: Codable, Sendable, Hashable {
+    var id: String
+    var label: String
+    /// First characters only; the full key is shown once, when created.
+    var prefix: String
+    var createdAt: String
+    var lastUsedAt: String?
+    /// `suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its end date has passed. It works again if it is given a later one.
+    var status: ApiKeyStatus
+    /// Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked.
+    var revokedBy: ApiKeyRevokedBy?
+    /// In a workspace, the name of the member who made the key. Null for a personal key.
+    var createdBy: String?
+    /// What it may spend and has. Null for a shared key, which has a budget of its own.
+    var spending: ApiKeySpending?
+    /// When it stops working by itself. Null: it doesn't.
+    var expiresAt: String?
+    /// The only models it may run, each by its name before any size (`modelOf`). Null: every model on offer.
+    var models: [String]?
+    /// It was replaced, and the key before it still works until then. Null once that has stopped.
+    var replacedUntil: String?
+    /// The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes.
+    var endsBy: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case label
+        case prefix
+        case createdAt = "created_at"
+        case lastUsedAt = "last_used_at"
+        case status
+        case revokedBy = "revoked_by"
+        case createdBy = "created_by"
+        case spending
+        case expiresAt = "expires_at"
+        case models
+        case replacedUntil = "replaced_until"
+        case endsBy = "ends_by"
+    }
+}
+
+/// The most a key may spend in a calendar month and in a day (UTC), and what it has. A limit that is null isn't there.
+struct ApiKeySpending: Codable, Sendable, Hashable {
+    var limitCredits: Double?
+    var dailyLimitCredits: Double?
+    var spentCredits: Double
+    var spentTodayCredits: Double
+
+    enum CodingKeys: String, CodingKey {
+        case limitCredits = "limit_credits"
+        case dailyLimitCredits = "daily_limit_credits"
+        case spentCredits = "spent_credits"
+        case spentTodayCredits = "spent_today_credits"
+    }
+}
+
 /// The model behind an app, read from its runners' descriptions. Media tools and other apps without a model have none.
 struct AppModel: Codable, Sendable, Hashable {
     var app: String
@@ -833,6 +915,76 @@ struct Fees: Codable, Sendable, Hashable {
         case feeEth = "fee_eth"
         case feeUsd = "fee_usd"
         case rowCount = "row_count"
+    }
+}
+
+/// `suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its end date has passed. It works again if it is given a later one.
+enum CreatedApiKeyStatus: String, Codable, Sendable, Hashable, CaseIterable {
+    case active = "active"
+    case revoked = "revoked"
+    case suspended = "suspended"
+    case expired = "expired"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked.
+enum CreatedApiKeyRevokedBy: String, Codable, Sendable, Hashable, CaseIterable {
+    case owner = "owner"
+    case `operator` = "operator"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+struct CreatedApiKey: Codable, Sendable, Hashable {
+    var id: String
+    var label: String
+    /// First characters only; the full key is shown once, when created.
+    var prefix: String
+    var createdAt: String
+    var lastUsedAt: String?
+    /// `suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its end date has passed. It works again if it is given a later one.
+    var status: CreatedApiKeyStatus
+    /// Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked.
+    var revokedBy: CreatedApiKeyRevokedBy?
+    /// In a workspace, the name of the member who made the key. Null for a personal key.
+    var createdBy: String?
+    /// What it may spend and has. Null for a shared key, which has a budget of its own.
+    var spending: ApiKeySpending?
+    /// When it stops working by itself. Null: it doesn't.
+    var expiresAt: String?
+    /// The only models it may run, each by its name before any size (`modelOf`). Null: every model on offer.
+    var models: [String]?
+    /// It was replaced, and the key before it still works until then. Null once that has stopped.
+    var replacedUntil: String?
+    /// The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes.
+    var endsBy: String?
+    /// The full key. Returned once.
+    var secret: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case label
+        case prefix
+        case createdAt = "created_at"
+        case lastUsedAt = "last_used_at"
+        case status
+        case revokedBy = "revoked_by"
+        case createdBy = "created_by"
+        case spending
+        case expiresAt = "expires_at"
+        case models
+        case replacedUntil = "replaced_until"
+        case endsBy = "ends_by"
+        case secret
     }
 }
 
@@ -2322,6 +2474,34 @@ struct OverviewStats: Codable, Sendable, Hashable {
     }
 }
 
+/// What every personal key here is held to. Null for each is no such rule.
+struct OwnApiKeysRules: Codable, Sendable, Hashable {
+    var maxDays: Double?
+    var limitCredits: Double?
+    var models: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case maxDays = "max_days"
+        case limitCredits = "limit_credits"
+        case models
+    }
+}
+
+/// A person's keys as Studio shows them, with what it takes to change them.
+struct OwnApiKeys: Codable, Sendable, Hashable {
+    var keys: [ApiKey]
+    /// What every personal key here is held to. Null for each is no such rule.
+    var rules: OwnApiKeysRules
+    /// Until when a key can be made or replaced without confirming who it is again. Null when they have to first.
+    var confirmedUntil: String?
+
+    enum CodingKeys: String, CodingKey {
+        case keys
+        case rules
+        case confirmedUntil = "confirmed_until"
+    }
+}
+
 /// `cancelled` is one ended while it waited, which cost nothing. `uncertain` is one the engine can't say the end of.
 enum OwnJobState: String, Codable, Sendable, Hashable, CaseIterable {
     case queued = "queued"
@@ -2358,6 +2538,15 @@ struct OwnJob: Codable, Sendable, Hashable {
         case createdAt = "created_at"
         case startedAt = "started_at"
         case completedAt = "completed_at"
+    }
+}
+
+/// Someone has just confirmed that it is them.
+struct PersonConfirmed: Codable, Sendable, Hashable {
+    var confirmedUntil: String
+
+    enum CodingKeys: String, CodingKey {
+        case confirmedUntil = "confirmed_until"
     }
 }
 

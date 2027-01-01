@@ -93,7 +93,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | API · Models, Operator · Models | Open one model: what it does, its price, a call to copy, and a way to the Playground (navigation) | `listOfferings`, `listRunners` for the model behind it | Not on mobile |
 | Operator · Models | See how often a model worked here, how long it took and who ran it | `getModelRecord` | Not on mobile |
 | API · Playground | Run any other model (a paid job with the person's own key; not offered for apps that only open a session) | `runCapability` | Not on mobile |
-| Developers | List, create, revoke keys. A new key is shown once, and hidden as soon as it is copied. A revoked one stays listed for 30 days, and a suspended person's keys are marked | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
+| Studio · API, Developers | List, create, revoke keys. A new key is shown once, and hidden as soon as it is copied. A revoked one stays listed for 30 days, and a suspended person's keys are marked | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
 | Settings | Change a preference, confirm age, switch adult content | `updatePreferences` | Built (slice 6): shape, length and asking before spending. A setting that doesn't exist or a value one can't take is refused (`invalid_preference`, `docs/preferences.md`). Adult content is shown, never switched: the API refuses it from a device session (`web_only`) |
 | Settings | See plan, packs and balance | `getAccount`, `getCreditBalance` | Built (slice 6): balance and plan only; packs aren't shown, since nothing is bought on phones (plan §11, option A) |
 | Settings | Add credits (a pack) | `buyCreditPack` | Not yet: purchasing is undecided |
@@ -117,9 +117,10 @@ in `apps/web/lib/public-api/operations.ts`.
 | Join | Join, or decline | `acceptInvitation`, `declineInvitation` | iOS and Android: an invitation row in the account tray opens a tray with what joining means, Join and Decline (`accept_invitation`, `decline_invitation`, by the invitation's id). Joining starts working in the workspace |
 | Settings · Usage | In a workspace: see usage by member and API key (owner, admin) | `getMemberUsage`; `getUsage` answers a member with their own entries only | iOS and Android: Usage shows the workspace's totals or the member's own (`get_usage`) and says which. By member stays on the web |
 | Settings · Plan | In a workspace: see the plan and balance; only the owner buys credit or changes the plan | `getAccount`, `getCreditBalance`; `buyCreditPack`, `buyCredits`, `changePlan` refuse anyone else | iOS and Android: the workspace's balance and plan under its name (`get_account`, `get_me`), with whose they are to change. Nothing is bought on phones |
-| Developers | Choose the most a new key may spend in a month, when it ends and which models it may use, and change those or add a daily limit later | `createApiKey`, `changeApiKey`, within `getKeyRules` | Not on mobile |
-| Developers | Replace a key with a new one that keeps its name, limits and history. The old one stops right away or in 24 hours | `replaceApiKey` | Not on mobile |
-| Developers | In a workspace: keys are listed, made and revoked by its owner and admins | `listApiKeys`, `createApiKey`, `revokeApiKey` refuse a member | Not on mobile |
+| Studio · API, Developers | Choose the most a new key may spend in a month, when it ends and which models it may use, and change those or add a daily limit later | `createApiKey`, `changeApiKey`, within `getKeyRules` | Not on mobile |
+| Studio · API, Developers | Replace a key with a new one that keeps its name, limits and history. The old one stops right away or in 24 hours | `replaceApiKey` | Not on mobile |
+| Studio · API | Confirm it is you, before a key is made or replaced | `confirm_person`, after `/connect/approve` with `purpose=confirm` | Not on mobile |
+| Studio · API, Developers | In a workspace: keys are listed, made and revoked by its owner and admins | `listApiKeys`, `createApiKey`, `revokeApiKey` refuse a member | Not on mobile |
 | Settings | Read who can see a job | `get_privacy` (`describePrivacy`); the web page draws it as a table from `privacyAccount`, in the same file | Built (slice 6) |
 | Settings | Delete the account | `deleteAccount` (`delete_account`: also signs out every device and forgets the person's blocks); on the web `deleteAccountAction` | Built (slice 6) |
 | Settings | Sign out | `POST /auth/sign-out`; on phones `end_device_session` from the account tray | Built (slice 1) |

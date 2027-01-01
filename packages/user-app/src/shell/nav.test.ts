@@ -5,17 +5,22 @@ import { isActive, navItems } from "./nav";
 const labels = (features: Parameters<typeof navItems>[0]) => navItems(features).map((item) => item.label);
 
 describe("the app's sidebar", () => {
-  it("ends with the API view where customers sign in, and leaves it to the console where the owner pays", () => {
-    expect(labels({ app: true, characters: true, connect: true, developers: true, admin: false })).toEqual(["Chat", "Create", "Characters", "Library", "Connect", "API"]);
-    expect(labels({ app: true, characters: true, connect: true, developers: true, admin: true })).toEqual(["Chat", "Create", "Characters", "Library", "Connect"]);
+  it("ends with the API page, for customers and owners alike", () => {
+    expect(labels({ app: true, characters: true, connect: true, developers: true })).toEqual(["Chat", "Create", "Characters", "Library", "Connect", "API"]);
   });
 
   it("leaves out what the instance has switched off", () => {
-    expect(labels({ app: true, characters: false, connect: false, developers: false, admin: false })).toEqual(["Chat", "Create", "Library"]);
+    expect(labels({ app: true, characters: false, connect: false, developers: false })).toEqual(["Chat", "Create", "Library"]);
   });
 
-  it("is the API view and Usage where there is no app and the admin isn't theirs", () => {
-    expect(labels({ app: false, characters: true, connect: true, developers: true, admin: false })).toEqual(["Connect", "API", "Usage"]);
+  it("opens the API page in Studio, and the instance's own where there is no Studio", () => {
+    const at = (app: boolean) => navItems({ app, characters: true, connect: true, developers: true }).find(({ label }) => label === "API")?.href;
+    expect([at(true), at(false)]).toEqual(["/studio/api", "/developers"]);
+    expect(isActive("/developers/playground", "/studio/api")).toBe(true);
+  });
+
+  it("is the API view and Usage where there is no app", () => {
+    expect(labels({ app: false, characters: true, connect: true, developers: true })).toEqual(["Connect", "API", "Usage"]);
   });
 });
 

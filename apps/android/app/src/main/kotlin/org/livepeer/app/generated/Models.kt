@@ -141,6 +141,75 @@ data class AgentModelEntry(
     @SerialName("busy") val busy: Boolean,
 )
 
+/** `suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its end date has passed. It works again if it is given a later one. */
+@Serializable(with = ApiKeyStatus.Serializer::class)
+enum class ApiKeyStatus(val value: String) {
+    Active("active"),
+    Revoked("revoked"),
+    Suspended("suspended"),
+    Expired("expired"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<ApiKeyStatus> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ApiKeyStatus", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): ApiKeyStatus = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: ApiKeyStatus) = encoder.encodeString(value.value)
+    }
+}
+
+/** Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked. */
+@Serializable(with = ApiKeyRevokedBy.Serializer::class)
+enum class ApiKeyRevokedBy(val value: String) {
+    Owner("owner"),
+    Operator("operator"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<ApiKeyRevokedBy> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("ApiKeyRevokedBy", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): ApiKeyRevokedBy = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: ApiKeyRevokedBy) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable
+data class ApiKey(
+    @SerialName("id") val id: String,
+    @SerialName("label") val label: String,
+    /** First characters only; the full key is shown once, when created. */
+    @SerialName("prefix") val prefix: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("last_used_at") val lastUsedAt: String? = null,
+    /** `suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its end date has passed. It works again if it is given a later one. */
+    @SerialName("status") val status: ApiKeyStatus,
+    /** Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked. */
+    @SerialName("revoked_by") val revokedBy: ApiKeyRevokedBy? = null,
+    /** In a workspace, the name of the member who made the key. Null for a personal key. */
+    @SerialName("created_by") val createdBy: String? = null,
+    /** What it may spend and has. Null for a shared key, which has a budget of its own. */
+    @SerialName("spending") val spending: ApiKeySpending? = null,
+    /** When it stops working by itself. Null: it doesn't. */
+    @SerialName("expires_at") val expiresAt: String? = null,
+    /** The only models it may run, each by its name before any size (`modelOf`). Null: every model on offer. */
+    @SerialName("models") val models: List<String>? = null,
+    /** It was replaced, and the key before it still works until then. Null once that has stopped. */
+    @SerialName("replaced_until") val replacedUntil: String? = null,
+    /** The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes. */
+    @SerialName("ends_by") val endsBy: String? = null,
+)
+
+/** The most a key may spend in a calendar month and in a day (UTC), and what it has. A limit that is null isn't there. */
+@Serializable
+data class ApiKeySpending(
+    @SerialName("limit_credits") val limitCredits: Double? = null,
+    @SerialName("daily_limit_credits") val dailyLimitCredits: Double? = null,
+    @SerialName("spent_credits") val spentCredits: Double,
+    @SerialName("spent_today_credits") val spentTodayCredits: Double,
+)
+
 /** The model behind an app, read from its runners' descriptions. Media tools and other apps without a model have none. */
 @Serializable
 data class AppModel(
@@ -792,6 +861,68 @@ data class Fees(
     @SerialName("fee_eth") val feeEth: String,
     @SerialName("fee_usd") val feeUsd: String? = null,
     @SerialName("row_count") val rowCount: Double,
+)
+
+/** `suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its end date has passed. It works again if it is given a later one. */
+@Serializable(with = CreatedApiKeyStatus.Serializer::class)
+enum class CreatedApiKeyStatus(val value: String) {
+    Active("active"),
+    Revoked("revoked"),
+    Suspended("suspended"),
+    Expired("expired"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<CreatedApiKeyStatus> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("CreatedApiKeyStatus", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): CreatedApiKeyStatus = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: CreatedApiKeyStatus) = encoder.encodeString(value.value)
+    }
+}
+
+/** Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked. */
+@Serializable(with = CreatedApiKeyRevokedBy.Serializer::class)
+enum class CreatedApiKeyRevokedBy(val value: String) {
+    Owner("owner"),
+    Operator("operator"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<CreatedApiKeyRevokedBy> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("CreatedApiKeyRevokedBy", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): CreatedApiKeyRevokedBy = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: CreatedApiKeyRevokedBy) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable
+data class CreatedApiKey(
+    @SerialName("id") val id: String,
+    @SerialName("label") val label: String,
+    /** First characters only; the full key is shown once, when created. */
+    @SerialName("prefix") val prefix: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("last_used_at") val lastUsedAt: String? = null,
+    /** `suspended`: held while its person's account is suspended. It works again when they are resumed. `expired`: its end date has passed. It works again if it is given a later one. */
+    @SerialName("status") val status: CreatedApiKeyStatus,
+    /** Who revoked it: the person whose key it is, or an operator of the instance. Null while it isn't revoked. */
+    @SerialName("revoked_by") val revokedBy: CreatedApiKeyRevokedBy? = null,
+    /** In a workspace, the name of the member who made the key. Null for a personal key. */
+    @SerialName("created_by") val createdBy: String? = null,
+    /** What it may spend and has. Null for a shared key, which has a budget of its own. */
+    @SerialName("spending") val spending: ApiKeySpending? = null,
+    /** When it stops working by itself. Null: it doesn't. */
+    @SerialName("expires_at") val expiresAt: String? = null,
+    /** The only models it may run, each by its name before any size (`modelOf`). Null: every model on offer. */
+    @SerialName("models") val models: List<String>? = null,
+    /** It was replaced, and the key before it still works until then. Null once that has stopped. */
+    @SerialName("replaced_until") val replacedUntil: String? = null,
+    /** The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes. */
+    @SerialName("ends_by") val endsBy: String? = null,
+    /** The full key. Returned once. */
+    @SerialName("secret") val secret: String,
 )
 
 /** A user's balance in credits: their allocation's available amount after the instance's markup rule. */
@@ -2049,6 +2180,24 @@ data class OverviewStats(
     @SerialName("series") val series: List<OverviewStatsSeries>,
 )
 
+/** What every personal key here is held to. Null for each is no such rule. */
+@Serializable
+data class OwnApiKeysRules(
+    @SerialName("max_days") val maxDays: Double? = null,
+    @SerialName("limit_credits") val limitCredits: Double? = null,
+    @SerialName("models") val models: List<String>? = null,
+)
+
+/** A person's keys as Studio shows them, with what it takes to change them. */
+@Serializable
+data class OwnApiKeys(
+    @SerialName("keys") val keys: List<ApiKey>,
+    /** What every personal key here is held to. Null for each is no such rule. */
+    @SerialName("rules") val rules: OwnApiKeysRules,
+    /** Until when a key can be made or replaced without confirming who it is again. Null when they have to first. */
+    @SerialName("confirmed_until") val confirmedUntil: String? = null,
+)
+
 /** `cancelled` is one ended while it waited, which cost nothing. `uncertain` is one the engine can't say the end of. */
 @Serializable(with = OwnJobState.Serializer::class)
 enum class OwnJobState(val value: String) {
@@ -2081,6 +2230,12 @@ data class OwnJob(
     @SerialName("created_at") val createdAt: String,
     @SerialName("started_at") val startedAt: String? = null,
     @SerialName("completed_at") val completedAt: String? = null,
+)
+
+/** Someone has just confirmed that it is them. */
+@Serializable
+data class PersonConfirmed(
+    @SerialName("confirmed_until") val confirmedUntil: String,
 )
 
 @Serializable(with = PlanInterval.Serializer::class)

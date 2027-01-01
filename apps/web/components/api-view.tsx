@@ -1,7 +1,7 @@
-import { can, operatorCan, type Generation, type Offering, type OperatorClient } from "@livepeer/api-client";
-import { byModel, makes, modelOf, modelWords } from "@livepeer/api-client/makes";
+import { can, operatorCan, type Generation, type OperatorClient } from "@livepeer/api-client";
+import { modelOf } from "@livepeer/api-client/makes";
 import { ModelRecordView, networkPrice } from "@livepeer/console";
-import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, callFor, offeringDescription, offeringLabel, type KeyList, type KeyModel } from "@livepeer/user-app";
+import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, callFor, keyModels, offeringDescription, offeringLabel, type KeyList, type KeyModel } from "@livepeer/user-app";
 import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { notFound } from "next/navigation";
 
@@ -27,12 +27,6 @@ import { runPrice } from "@/lib/playground-models";
  * What is on each page of the API view, which is in the admin for the people who run the instance and in the
  * app for its customers. The frame around it, and where its links go, are the page's.
  */
-
-/** What a key can be held to: each model on offer once, whatever sizes it is sold in. */
-const keyModels = (offerings: Offering[]): KeyModel[] => {
-  const seen = new Set<string>();
-  return byModel(offerings, (offering) => offering).flatMap(({ model, group }) => (seen.has(model) ? [] : (seen.add(model), [{ model, group, name: modelWords(model), makes: makes(model) }])));
-};
 
 /** The keys the reader may see: the team's in the admin for those who run the instance, and otherwise their own. */
 async function keyList(everyone: boolean, models: KeyModel[]): Promise<{ list: KeyList | null; sources: Parameters<typeof DataSourceBadge>[0]["sources"] }> {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { limitFrom } from "./limit";
-import { isOurs, needsPerson, returnTo, signInHref } from "./paths";
+import { confirmedHref, errandIn, isOurs, needsPerson, returnTo, signInHref } from "./paths";
 
 describe("Studio's addresses", () => {
   it("tells its own pages from the instance's", () => {
@@ -17,8 +17,16 @@ describe("Studio's addresses", () => {
   });
 
   it("lets a guest look around, and asks for a person where there is something of theirs", () => {
-    for (const open of ["/studio", "/studio/create", "/studio/create/live", "/studio/characters", "/studio/characters/lumen", "/studio/library", "/studio/connect", "/studio/sign-in", "/studio/callback", "/studio/signed-out", "/studio/ended"]) expect(needsPerson(open), open).toBe(false);
-    for (const theirs of ["/studio/chat/c1", "/studio/settings", "/studio/settings/plan", "/studio/characters/new", "/studio/characters/lumen/edit", "/studio/characters/lumen/call", "/studio/join/inv_1"]) expect(needsPerson(theirs), theirs).toBe(true);
+    for (const open of ["/studio", "/studio/create", "/studio/create/live", "/studio/characters", "/studio/characters/lumen", "/studio/library", "/studio/connect", "/studio/api", "/studio/sign-in", "/studio/callback", "/studio/signed-out", "/studio/ended"]) expect(needsPerson(open), open).toBe(false);
+    for (const theirs of ["/studio/chat/c1", "/studio/settings", "/studio/settings/plan", "/studio/characters/new", "/studio/characters/lumen/edit", "/studio/characters/lumen/call", "/studio/join/inv_1", "/studio/confirm", "/studio/confirm/done"]) expect(needsPerson(theirs), theirs).toBe(true);
+  });
+});
+
+describe("coming back from confirming it is you", () => {
+  it("opens the key they were after, and takes nothing else from the address", () => {
+    expect(confirmedHref({ for: "new" })).toBe("/studio/api?key=new");
+    expect(confirmedHref({ notice: "failed" })).toBe("/studio/api?notice=failed");
+    expect([errandIn("new"), errandIn("key_a-1"), errandIn("a b"), errandIn("../x"), errandIn(["new"]), errandIn(null)]).toEqual(["new", "key_a-1", null, null, null, null]);
   });
 });
 

@@ -99,6 +99,36 @@ struct API: Sendable {
         try await transport.send("DELETE", "/agents/\(APITransport.escape(id))", query: [:], body: nil)
     }
 
+    /// From Livepeer Studio: the API keys of the account in use, what every personal key here is held to, and until when a key can be made without confirming who it is again.
+    func listApiKeys() async throws -> OwnApiKeys {
+        try await transport.send("GET", "/keys", query: [:], body: nil)
+    }
+
+    /// From Livepeer Studio: make an API key for the account in use. Its person has to have confirmed it is them just before (`confirm_first`). The key itself is in this answer and never again.
+    func createApiKey(label: String, limitCredits: JSONValue? = nil, dailyLimitCredits: JSONValue? = nil, expiresAt: String? = nil, models: [String]? = nil) async throws -> CreatedApiKey {
+        try await transport.send("POST", "/keys", query: [:], body: ["label": .string(label), "limit_credits": limitCredits.map { $0 }, "daily_limit_credits": dailyLimitCredits.map { $0 }, "expires_at": expiresAt.map { .string($0) }, "models": models.map { .array($0.map { .string($0) }) }])
+    }
+
+    /// From Livepeer Studio: hand in the code from this instance's confirmation page (`/connect/approve` with `purpose=confirm`), which its person gets by signing in again. Keys can be made for a few minutes after it.
+    func confirmPerson(code: String, verifier: String) async throws -> PersonConfirmed {
+        try await transport.send("POST", "/keys/confirm", query: [:], body: ["code": .string(code), "verifier": .string(verifier)])
+    }
+
+    /// From Livepeer Studio: change what one of the person's keys may spend, when it ends and which models it may run. What is left out stays as it is.
+    func changeApiKey(id: String, limitCredits: JSONValue? = nil, dailyLimitCredits: JSONValue? = nil, expiresAt: String? = nil, models: [String]? = nil) async throws -> ApiKey {
+        try await transport.send("PATCH", "/keys/\(APITransport.escape(id))", query: [:], body: ["limit_credits": limitCredits.map { $0 }, "daily_limit_credits": dailyLimitCredits.map { $0 }, "expires_at": expiresAt.map { .string($0) }, "models": models.map { .array($0.map { .string($0) }) }])
+    }
+
+    /// From Livepeer Studio: give one of the person's keys a new secret, which is in this answer and never again. Asks for the same confirmation as create_api_key.
+    func replaceApiKey(id: String, keepOld: Bool? = nil) async throws -> CreatedApiKey {
+        try await transport.send("POST", "/keys/\(APITransport.escape(id))/replace", query: [:], body: ["keep_old": keepOld.map { .bool($0) }])
+    }
+
+    /// From Livepeer Studio: stop one of the person's keys for good.
+    func revokeApiKey(id: String) async throws -> ApiKey {
+        try await transport.send("POST", "/keys/\(APITransport.escape(id))/revoke", query: [:], body: nil)
+    }
+
     /// List the starting points shown on Home, each with example requests.
     /// Open to guests.
     func listPromptStarters() async throws -> [PromptStarter] {

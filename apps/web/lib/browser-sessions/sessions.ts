@@ -30,8 +30,10 @@ export interface BrowserSessions {
   find(token: string): Promise<Session | null>;
   /** Keeps a change to the person's standing or the account they work in. False when the session has ended. */
   save(session: Session): Promise<boolean>;
-  /** Notes that the session's person has just confirmed it was them, with a passkey. */
-  confirm(id: string): Promise<void>;
+  /** Notes that the session's person confirmed it was them: with a passkey just now, or by signing in again `at` a moment, in seconds. */
+  confirm(id: string, at?: number): Promise<void>;
+  /** When the session's person last signed in or confirmed it was them, in seconds. 0 when the provider never said, and for a session that has ended. */
+  confirmed(id: string): Promise<number>;
   /** Ends the session a token opens. Any other token does nothing. */
   end(token: string): Promise<void>;
   /** The browsers a person is signed in on, most recently used first. `currentId` marks the one asking. */
@@ -113,7 +115,13 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
 
     save: (changed) => store.change(changed.id, { role: changed.role, operatorSource: changed.role === "operator" ? (changed.operatorSource ?? null) : null, workspaceId: changed.workspaceId ?? null }),
 
-    confirm: (id) => store.confirm(id, new Date(now()).toISOString()),
+    confirm: (id, at) => store.confirm(id, new Date(at === undefined ? now() : at * 1000).toISOString()),
+
+    async confirmed(id) {
+      const record = await store.find(id);
+      if (!record || endOf(record) <= now()) return 0;
+      return Math.max(0, ...[record.authenticatedAt, record.confirmedAt].map((at) => (at ? Math.floor(Date.parse(at) / 1000) : 0)));
+    },
 
     async end(token) {
       if (!token.startsWith(BROWSER_TOKEN_PREFIX)) return;

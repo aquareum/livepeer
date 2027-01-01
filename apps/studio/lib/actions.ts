@@ -1,12 +1,14 @@
 "use server";
 
-import type { CreditPurchase, PlanAndCredits } from "@livepeer/api-client";
+import type { CreditPurchase, KeyChange, PlanAndCredits } from "@livepeer/api-client";
 import type {
+  ApiKey,
   Character,
   CharacterCall,
   CharacterInput,
   ConnectedAgent,
   Conversation,
+  CreatedApiKey,
   CreditBalance,
   Embeddings,
   Generation,
@@ -29,7 +31,7 @@ import type {
   UploadTicket,
 } from "@livepeer/api-client/types";
 import type { Money, WorkspaceInvitation, WorkspaceRole } from "@livepeer/api-client/provider";
-import type { Outcome, ReplyToReport, TypedLimits } from "@livepeer/user-app";
+import type { KeyTerms, Outcome, ReplyToReport, TypedLimits } from "@livepeer/user-app";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -291,6 +293,38 @@ export async function setAgentLimitAction(id: string, typed: TypedLimits): Promi
   const [month, day] = [limitFrom(typed.month, instance), limitFrom(typed.day, instance)];
   if (month === undefined || day === undefined) return null;
   return forPerson(api.limitAgent(id, month, day)).catch(unlessRefused);
+}
+
+const NOT_AN_AMOUNT = { refused: "That spending limit isn’t an amount." };
+
+/** Makes an API key (`create_api_key`). `typed` is the most it may spend, as typed: empty for no limit. */
+export async function createApiKeyAction(label: string, typed: TypedLimits, { expiresAt, models }: KeyTerms): Promise<{ key: CreatedApiKey } | Refusal> {
+  const instance = await api.instance();
+  const [limitCredits, dailyLimitCredits] = [limitFrom(typed.month, instance), limitFrom(typed.day, instance)];
+  if (limitCredits === undefined || dailyLimitCredits === undefined) return NOT_AN_AMOUNT;
+  return orRefusal(api.createApiKey(label, { limitCredits, dailyLimitCredits, expiresAt, models }).then((key) => ({ key })));
+}
+
+/** Changes what one of the person's keys is held to (`change_api_key`). What nobody touched isn't sent, so it stays exactly as it is. */
+export async function changeApiKeyAction(id: string, typed: Partial<TypedLimits> | null, terms: Partial<KeyTerms>): Promise<{ key: ApiKey } | Refusal> {
+  const instance = await api.instance();
+  const change: KeyChange = { ...terms };
+  for (const [given, name] of [[typed?.month, "limitCredits"], [typed?.day, "dailyLimitCredits"]] as const) {
+    if (given === undefined) continue;
+    const credits = limitFrom(given, instance);
+    if (credits === undefined) return NOT_AN_AMOUNT;
+    change[name] = credits;
+  }
+  return orRefusal(api.changeApiKey(id, change).then((key) => ({ key })));
+}
+
+/** Puts a new key in the place of one of the person's (`replace_api_key`). With `keepOld` the old one works for another day. */
+export async function replaceApiKeyAction(id: string, keepOld: boolean): Promise<{ key: CreatedApiKey } | Refusal> {
+  return orRefusal(api.replaceApiKey(id, keepOld === true).then((key) => ({ key })));
+}
+
+export async function revokeApiKeyAction(id: string): Promise<ApiKey | null> {
+  return forPerson(api.revokeApiKey(id));
 }
 
 /** Deletes the person's account and everything the instance holds for it, and signs them out here. */
