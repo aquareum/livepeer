@@ -52,7 +52,7 @@ async function open() {
     shell.openExternal = async (address) => void globalThis.outside.push(address);
   });
   const page = await app.firstWindow();
-  page.setDefaultTimeout(12_000);
+  page.setDefaultTimeout(20_000);
   page.on("pageerror", (error) => console.error("page:", error.message));
   return { app, page };
 }
