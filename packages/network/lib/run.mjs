@@ -84,7 +84,8 @@ const holders = (file) => (existsSync(file) ? readFileSync(file, "utf8").split("
 
 /**
  * Stops what an app that was killed outright left running on `dir`. Only a program from `folder` is stopped: a number in the
- * list may be another program's by now. For a caller that knows it is the only one on `dir`.
+ * list may be another program's by now. A script of ours that the app ran (`runScript`) isn't among them, since it ends with the
+ * app. For a caller that knows it is the only one on `dir`.
  */
 export async function stopLeftovers(dir, folder) {
   const ours = holders(path.join(dir, "run", "pids")).filter((pid) => spawnSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }).stdout?.startsWith(folder));

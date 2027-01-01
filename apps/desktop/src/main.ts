@@ -242,7 +242,13 @@ async function giveUp(cause: unknown): Promise<void> {
     }
     return run().catch(giveUp);
   }
+  cannotOpen();
+}
+
+function cannotOpen(): void {
   dialog.showErrorBox("Livepeer Studio couldn’t start", "Quit it and open it again. If that doesn’t help, install it again. What you made is kept.");
+  // Told first, so that nothing more is opened while it quits.
+  quit.abort();
   app.quit();
 }
 
@@ -258,6 +264,7 @@ async function start(): Promise<void> {
     app.on("activate", () => window ?? openWindow());
   } catch (cause) {
     console.error(cause);
+    cannotOpen();
   }
 }
 
