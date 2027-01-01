@@ -4,7 +4,7 @@ import { namedActors, namesOf } from "../operator/users";
 import { listStatements, readStatement } from "../operator/statements";
 import { timingSafeEqual } from "node:crypto";
 
-import { OPERATOR_ROLE_COPY, isSharedAccount, operatorCan, type AgentPermission, type ApiClient, type OperatorClient, type OperatorRole, type VerifiedApiKey } from "@livepeer/api-client";
+import { OPERATOR_ROLE_COPY, isNew, isSharedAccount, operatorCan, type AgentPermission, type ApiClient, type OperatorClient, type OperatorRole, type VerifiedApiKey } from "@livepeer/api-client";
 import { sharedKeyLimits } from "@livepeer/config";
 import { NextRequest } from "next/server";
 
@@ -45,7 +45,7 @@ import { OPERATOR_DEVICE_TOKEN_PREFIX } from "../operator-devices/sessions";
 import type { OperatorDeviceRecord } from "../operator-devices/store";
 import { describeInstance, publicOrigin, requestOrigin } from "./instance";
 import { adultShown, agentModelMenu, capabilityLabels, chatAvailability, offeredCatalogue, offeredIn, offeredModels, privacyDescription, studioMediums } from "./labels";
-import { ApiError, type Account, type CallingAgent, type CallingKey, type Context, type Via } from "./operations";
+import { ApiError, type Account, type CallingAgent, type CallingKey, type Context, type NewKey, type Via } from "./operations";
 
 /** A page of an app is several requests, and following what is being made is more. A person can't use this up by hand. */
 const OWN_APP_REQUESTS_PER_MINUTE = 600;
@@ -67,6 +67,8 @@ export interface Caller {
   agent?: CallingAgent;
   /** The API key that is calling, unless it is a shared one. */
   key?: CallingKey | null;
+  /** The API key that is calling, shared or not, while it is new. */
+  newKey?: NewKey | null;
   /** The agent on the team, when that is what is calling. */
   teamAgent?: { id: string; name: string; permissions: AgentPermission[] };
 }
@@ -82,6 +84,8 @@ const clientFor = (role: OperatorRole): Promise<OperatorClient> => (role === "vi
 
 /** A key as something with limits. Null for a shared key, which has a budget of its own. */
 const spends = ({ id, spending }: VerifiedApiKey): CallingKey | null => spending && { id, limitCredits: spending.limit_credits, dailyLimitCredits: spending.daily_limit_credits };
+
+const ifNew = (key: VerifiedApiKey): NewKey | null => (isNew(key) ? { id: key.id, firstCall: key.first_call } : null);
 
 /** Answers for a guest: the instance's default account, with no one signed in. */
 export async function guest(): Promise<Caller> {
@@ -174,10 +178,10 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       // The key acts as the person who made it, in their own account, and what it runs is paid for with the
       // engine key the instance keeps for them. `account` stays null: a key manages nothing about the account.
       const user = { id: key.user_id, name: await nameBehindKey(key.user_id) };
-      return { via: "api_key", key: spends(key), client: await apiFor(user, "offered", null, false, await lateBuilderKey(key.user_id), key.id, null, key.models), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: key.label }, operatorDevice: null };
+      return { via: "api_key", key: spends(key), newKey: ifNew(key), client: await apiFor(user, "offered", null, false, await lateBuilderKey(key.user_id), key.id, null, key.models), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId: null, key: key.label }, operatorDevice: null };
     }
     // Mock-only: no person stands behind a key. A workspace's key works in that workspace: its credit, its library.
-    return { via: "api_key", key: spends(key), client: await apiFor(null, "offered", key.workspace_id, key.workspace_id !== null, null, null, null, key.models), operator: null, operatorRole: null, account: null, sender: { id: key.id, workspaceId: key.workspace_id, key: key.label }, operatorDevice: null };
+    return { via: "api_key", key: spends(key), newKey: ifNew(key), client: await apiFor(null, "offered", key.workspace_id, key.workspace_id !== null, null, null, null, key.models), operator: null, operatorRole: null, account: null, sender: { id: key.id, workspaceId: key.workspace_id, key: key.label }, operatorDevice: null };
   }
 
   const session = await current(await readSessionValue(request.cookies.get(SESSION_COOKIE)?.value));

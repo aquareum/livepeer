@@ -50,7 +50,7 @@ export function ReplaceKey<Replaced>({ of: key, replace, close }: ReplaceKeyProp
           once={once}
           title={key.label}
           says="Copy it now. This is the only time it’s shown."
-          after="Hidden for good. Keep your copy somewhere safe."
+          after="Your key is ready. Keep your copy somewhere safe."
           loses="Not copied yet. Close anyway, and you’d have to replace it again."
           copyLabel="Copy key"
           onDone={done}

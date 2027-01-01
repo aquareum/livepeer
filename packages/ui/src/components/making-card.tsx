@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
+import { cn } from "../lib/cn";
 import { Button } from "./button";
 import { Card } from "./layout";
 
@@ -11,6 +12,8 @@ export interface MakingCardProps {
   label: string;
   /** It, drawn. It stays while the words beside it change. */
   picture: ReactNode;
+  /** What is happening to it, said under it. Left out, it has its half to itself. */
+  under?: ReactNode;
   /** It is being made right now. Closing would lose what can only be shown once, so it stays open until it is there. */
   busy: boolean;
   /** `picture` is where it is on the screen, for `lift`. */
@@ -23,7 +26,7 @@ export interface MakingCardProps {
 const first = (card: HTMLElement) => (window.matchMedia("(hover: hover)").matches ? card.querySelector<HTMLElement>("[data-first]") : null) ?? card.querySelector<HTMLElement>("h2");
 
 /** A card for making one thing, where the list of them is: the thing on one half, and the words about it on the other. */
-export function MakingCard({ label, picture, busy, onClose, children }: MakingCardProps) {
+export function MakingCard({ label, picture, under, busy, onClose, children }: MakingCardProps) {
   const card = useRef<HTMLDivElement>(null);
   const drawn = useRef<HTMLSpanElement>(null);
   const close = () => {
@@ -38,8 +41,9 @@ export function MakingCard({ label, picture, busy, onClose, children }: MakingCa
     // A menu opened from the card is outside it on the page and inside it here, so Escape in one closes the menu alone.
     <div ref={card} role="group" aria-label={label} onKeyDown={(event) => event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node) && close()} className="scroll-my-4 text-[14px] leading-5">
       <Card className="relative grid gap-3.5 p-3.5 sm:p-[18px] md:grid-cols-2 md:gap-[18px]">
-        <div className="flex h-40 items-center justify-center rounded-media border border-hairline bg-muted md:h-auto md:min-h-[332px]">
+        <div className={cn("relative flex items-center justify-center rounded-media border border-hairline bg-muted md:h-auto md:min-h-[332px]", under === undefined ? "h-40" : "h-56 pb-20 md:pb-12")}>
           <span ref={drawn} className="block drop-shadow-[0_8px_9px_rgb(20_20_24/0.26)] dark:drop-shadow-[0_8px_9px_rgb(0_0_0/0.55)]">{picture}</span>
+          {under ? <div className="absolute inset-x-3 bottom-3 flex justify-center md:bottom-5">{under}</div> : null}
         </div>
         <div className="flex min-w-0 flex-col justify-center md:px-3">
           <Button size="icon-sm" variant="ghost" aria-label="Close" disabled={busy} onClick={close} className="absolute right-5 top-5 z-10"><X /></Button>

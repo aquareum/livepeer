@@ -581,7 +581,7 @@ const FLOWS = [
       await surface.getByRole("textbox", { name: "Name" }).fill(name);
       await surface.getByRole("button", { name: "Make key" }).click();
       await surface.getByRole("button", { name: "Copy key" }).click();
-      await surface.getByText("Hidden for good.").waitFor();
+      await surface.getByText("Your key is ready.").waitFor();
       const secret = await page.evaluate(() => navigator.clipboard.readText());
       if (!secret.startsWith("lpi_")) throw new Error("The key wasn't copied");
       if ((await page.content()).includes(secret)) throw new Error("The key is still on the page after it was hidden");

@@ -186,6 +186,8 @@ struct ApiKey: Codable, Sendable, Hashable {
     var replacedUntil: String?
     /// The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes.
     var endsBy: String?
+    /// What it was first used for. Null until it is used, and for a key that was first used more than a day after it was made.
+    var firstCall: FirstCall?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -201,6 +203,7 @@ struct ApiKey: Codable, Sendable, Hashable {
         case models
         case replacedUntil = "replaced_until"
         case endsBy = "ends_by"
+        case firstCall = "first_call"
     }
 }
 
@@ -216,6 +219,24 @@ struct ApiKeySpending: Codable, Sendable, Hashable {
         case dailyLimitCredits = "daily_limit_credits"
         case spentCredits = "spent_credits"
         case spentTodayCredits = "spent_today_credits"
+    }
+}
+
+/// What a new key was first used for, noted for a day after it is made so that its maker can see that it works. Something it made takes the place of a call that was refused or made nothing, and is then what stays.
+struct FirstCall: Codable, Sendable, Hashable {
+    var at: String
+    /// What it ran, or asked to. Null for a call that only read something.
+    var app: String?
+    /// What it was charged, or the quote while it is being made. Null for a call that made nothing.
+    var creditsCharged: Double?
+    /// Why nothing ran, in the words the caller was given. Null for a call that worked.
+    var refused: String?
+
+    enum CodingKeys: String, CodingKey {
+        case at
+        case app
+        case creditsCharged = "credits_charged"
+        case refused
     }
 }
 
@@ -1075,6 +1096,8 @@ struct CreatedApiKey: Codable, Sendable, Hashable {
     var replacedUntil: String?
     /// The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes.
     var endsBy: String?
+    /// What it was first used for. Null until it is used, and for a key that was first used more than a day after it was made.
+    var firstCall: FirstCall?
     /// The full key. Returned once.
     var secret: String
 
@@ -1092,6 +1115,7 @@ struct CreatedApiKey: Codable, Sendable, Hashable {
         case models
         case replacedUntil = "replaced_until"
         case endsBy = "ends_by"
+        case firstCall = "first_call"
         case secret
     }
 }

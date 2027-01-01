@@ -1,10 +1,12 @@
 "use client";
 
 import type { KeyRules } from "@livepeer/api-client";
+import type { FirstCall } from "@livepeer/api-client/types";
 import { answered, Button, HandOver, Input, MAKING_TITLE, MakingCard, PillChoice, cn, useShownOnce } from "@livepeer/ui";
 import { useState, type FormEvent } from "react";
 
 import { useMoney } from "../shell/money";
+import { FirstCallPill } from "./first-call";
 import { KeyCutting, useCutting } from "./key-cutting";
 import { KeyMark } from "./key-mark";
 import { BLANK, CUT_MS } from "./key-shape";
@@ -36,8 +38,10 @@ export interface NewKeyProps {
   rules: KeyRules;
   /** A call that is ready to run. Null where the instance has no API. */
   use: Omit<UseAKeyProps, "secret" | "onCopied"> | null;
-  /** `key` is the picture of the key, where it is on the screen. */
-  close: (made: MadeKey | null, key: HTMLElement | null) => void;
+  /** What the key that was made has been used for, once it has. */
+  firstCall: FirstCall | null;
+  /** `key` is the picture of the key, where it is on the screen. `calling` is that it was copied in a call, which is about to be run. */
+  close: (made: MadeKey | null, key: HTMLElement | null, calling: boolean) => void;
 }
 
 const BUDGETS = [25, 50, 100, 250];
@@ -50,7 +54,7 @@ type Limit = (typeof LIMITS)[number] | "none";
  * Makes a key, where the list of them is. One half shows it, a blank until it is made and then cut. The other names it,
  * and then hands it over. After that it is on the list.
  */
-export function NewKey({ kinds, workspace, make, models, rules, use, close }: NewKeyProps) {
+export function NewKey({ kinds, workspace, make, models, rules, use, firstCall, close }: NewKeyProps) {
   const { ownerPays, creditsPerUsd, figure } = useMoney();
   const most = rules.limitCredits;
   const limits = LIMITS.filter((usd) => most === null || usd * creditsPerUsd < most);
@@ -90,7 +94,7 @@ export function NewKey({ kinds, workspace, make, models, rules, use, close }: Ne
     else setMade(outcome.made);
   };
   const leave = (key: HTMLElement | null) => {
-    if (once.mayClose()) close(made, key);
+    if (once.mayClose()) close(made, key, calling && once.settled);
   };
 
   // A call that has no price first is refused from a key with a limit, and one to a model it may not use from any, so neither is what someone copies with it.
@@ -103,14 +107,15 @@ export function NewKey({ kinds, workspace, make, models, rules, use, close }: Ne
       label="New key"
       busy={busy}
       onClose={leave}
-      picture={<span className="block w-[200px] md:w-[272px]">{made ? <KeyCutting prefix={made.prefix} name={name} ms={ms} /> : <KeyMark cuts={BLANK} name={name} className="w-full" />}</span>}
+      under={once.settled && (firstCall || calling) ? <FirstCallPill call={firstCall} shared={kind === "shared"} /> : null}
+      picture={<span className="block w-[200px] md:w-[272px]">{made ? <KeyCutting prefix={made.prefix} name={name} ms={ms} turned={once.settled && firstCall !== null && firstCall.refused === null} /> : <KeyMark cuts={BLANK} name={name} className="w-full" />}</span>}
     >
       {(done) => made ? (
         <HandOver
           once={once}
           title={name}
           says="Copy it now. This is the only time it’s shown."
-          after="Hidden for good. Keep your copy somewhere safe."
+          after="Your key is ready. Keep your copy somewhere safe."
           loses="Not copied yet. Close anyway, and you’d have to make another."
           copyLabel="Copy key"
           onDone={done}

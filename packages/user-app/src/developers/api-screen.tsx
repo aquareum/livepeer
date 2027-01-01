@@ -16,6 +16,7 @@ import { ConfirmFirst, type Confirming, type KeyErrand } from "./confirm-first";
 import { CopyButton } from "./code-block";
 import type { DeveloperSurfaces } from "./describe";
 import { EditKey } from "./edit-key";
+import { FirstCallLine, useFirstCall } from "./first-call";
 import { KeyCell } from "./key-cell";
 import { lastUsedWords } from "./key-ends";
 import { KeyMenu } from "./key-menu";
@@ -23,7 +24,7 @@ import { hasTerms, KeyAccess, KeyDetails, OldKeyBadge, type KeyModel, type KeyTe
 import { KeyRulesForm, hasPassed, hasRules, rulesWords, type KeyRulesSheetProps } from "./key-rules";
 import { NewKey, type NewKeyProps } from "./new-key";
 import { ReplaceKey, type ReplaceKeyProps } from "./replace-key";
-import { SharedKeys, type SharedKeyRow, type SharedKeysProps } from "./shared-keys";
+import { SharedKeys, type FreshKey, type SharedKeyRow, type SharedKeysProps } from "./shared-keys";
 import { UseAKey, type UseAKeyProps } from "./use-a-key";
 
 /** A key on the list, and whose it is. */
@@ -59,6 +60,8 @@ export interface KeyList {
   keptBy: string | null;
   /** A new key, or the words to show when it wasn't made. */
   create: (label: string, limits: TypedLimits, terms: KeyTerms) => Promise<{ key: CreatedApiKey } | { refused: string }>;
+  /** How one of the reader's own stands now. Asked while waiting to see a new one used. */
+  read: (id: string) => Promise<ApiKey | null>;
   /** The reader's own. */
   revoke: (id: string) => Promise<ApiKey | null>;
   /** What one of the reader's own is held to: what it may spend, as typed, and when it ends and what it may run. What is left out of `terms` stays as it is. */
@@ -87,7 +90,7 @@ export interface ApiScreenProps {
   use: Omit<UseAKeyProps, "secret">;
 }
 
-const date = (value: string | null) => (value ? new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value)) : "Never");
+const date = (value: string | null) => (value ? new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value)) : "Not used yet");
 
 /**
  * Everything it takes to call the instance: its address, a key, and a call that works with it. A key that was just made is
@@ -149,7 +152,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const app = useAppAvailable();
   const money = useMoney();
   const { ownerPays, creditsPerUsd } = money;
-  const { everyone, account, keptBy, create, revoke, edit, replace, models, revokeOthers, shared, setRules, confirming } = list;
+  const { everyone, account, keptBy, create, read, revoke, edit, replace, models, revokeOthers, shared, setRules, confirming } = list;
   const { rules } = list;
   const [keys, setKeys] = useState(list.keys);
   const [ruling, setRuling] = useState(false);
@@ -182,28 +185,46 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const listed = by ? sortRows(keys, by, sorting.descending) : keys;
   const heading = (name: string) => ({ name, sorting, onSort: () => setSorting(pressed(sorting, name, keys.map((key) => SORTS[name]?.(key)))) });
 
+  // The key made last, from when it is made: on its card first, and then on the list.
+  const [fresh, setFresh] = useState<(FreshKey & { kind: "own" | "shared" }) | null>(null);
+  const [used, setUsed] = useState<ApiKey | null>(null);
+  const ofFresh = (id: string) => (fresh?.kind === "shared" && mayShare ? mayShare.read(id) : read(id));
+  useFirstCall<ApiKey>(fresh?.id ?? null, ofFresh, (key) => {
+    setUsed(key);
+    setKeys((current) => current.map((row) => (row.id === key.id ? { ...row, ...key } : row)));
+    setSharedKeys((current) => current.map((row) => (row.id === key.id ? { ...row, ...key } : row)));
+  });
+  const firstCall = used?.id === fresh?.id ? (used?.first_call ?? null) : null;
+  // What is known of it by the time it goes on the list.
+  const known = <Key extends ApiKey>(key: Key): Key => (used?.id === key.id ? { ...key, ...used } : key);
+
   // A key that was just made is put on the list when its surface closes, which is when it goes there.
-  const add = useRef<() => void>(() => {});
+  const add = useRef<(known: <Key extends ApiKey>(key: Key) => Key) => void>(() => {});
   const landing = useRef<{ id: string; land: (to: HTMLElement | null) => void } | null>(null);
   const section = useRef<HTMLElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
 
+  /** A gateway from before this says nothing of a key's first call, so there is nothing to wait for. */
+  const watch = (kind: "own" | "shared", key: ApiKey) => setFresh(key.first_call === undefined ? null : { kind, id: key.id, calling: false });
   const make: NewKeyProps["make"] = async (kind, name, amountUsd, terms) => {
     if (kind === "shared" && mayShare) {
       const outcome = await mayShare.create(name, amountUsd ?? 0, terms);
       if ("refused" in outcome) return outcome;
-      add.current = () => setSharedKeys((current) => [outcome.row, ...current]);
+      add.current = (known) => setSharedKeys((current) => [known(outcome.row), ...current]);
+      watch("shared", outcome.row);
       return { made: { id: outcome.row.id, prefix: outcome.row.prefix, secret: outcome.secret } };
     }
     const outcome = await create(name, { month: amountUsd === null ? "" : String(ownerPays ? amountUsd : Math.round(amountUsd * creditsPerUsd)), day: "" }, terms);
     if ("refused" in outcome) return outcome;
     const { secret, ...listed } = outcome.key;
-    add.current = () => setKeys((current) => [{ ...listed, owner: account, own: true }, ...current]);
+    add.current = (known) => setKeys((current) => [{ ...known(listed), owner: account, own: true }, ...current]);
+    watch("own", listed);
     return { made: { id: listed.id, prefix: listed.prefix, secret } };
   };
-  const putAway: NewKeyProps["close"] = (made, key) => {
+  const putAway: NewKeyProps["close"] = (made, key, calling) => {
     if (made && key) landing.current = { id: made.id, land: lift(key) };
-    if (made) add.current();
+    if (made) add.current(known);
+    setFresh((current) => current && { ...current, calling });
     setCreating(false);
   };
   const changeShared = (row: SharedKeyRow) => setSharedKeys((current) => current.map((key) => (key.id === row.id ? row : key)));
@@ -256,7 +277,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const newKey = keptBy === null || mayShare ? <Button variant="primary" size="sm" ref={opener} disabled={making} onClick={() => go("new", () => setCreating(true))}><Plus />New key</Button> : null;
   return (
     <section ref={section}>
-      <MakesRoom surface={creating ? <NewKey kinds={[...(mayShare ? ["shared" as const] : []), ...(keptBy === null ? ["own" as const] : [])]} workspace={account?.name ?? null} make={make} models={models} rules={rules} use={use} close={putAway} /> : replacing ? <ReplaceKey key={replacing.row.id} of={replacing.row} replace={cut} close={putBack} /> : null}>
+      <MakesRoom surface={creating ? <NewKey kinds={[...(mayShare ? ["shared" as const] : []), ...(keptBy === null ? ["own" as const] : [])]} workspace={account?.name ?? null} make={make} models={models} rules={rules} use={use} firstCall={firstCall} close={putAway} /> : replacing ? <ReplaceKey key={replacing.row.id} of={replacing.row} replace={cut} close={putBack} /> : null}>
         {keys.some((key) => key.own && key.status === "suspended") ? (
           <p role="status" className="mb-4 rounded-md border border-hairline px-4 py-3 text-caption text-subtle-foreground">
             Your account is suspended, so your keys don’t work for now. They work again when it is resumed.
@@ -264,7 +285,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
         ) : null}
         {shared ? (
           <div className="mb-8">
-            <SharedKeys keys={sharedKeys} change={shared.change} newKey={newKey} models={models} onChange={changeShared} onReplace={(row) => setReplacing({ kind: "shared", row })} />
+            <SharedKeys keys={sharedKeys} change={shared.change} newKey={newKey} fresh={fresh} models={models} onChange={changeShared} onReplace={(row) => setReplacing({ kind: "shared", row })} />
           </div>
         ) : null}
         <div className="mb-3 flex items-end justify-between gap-4">
@@ -314,6 +335,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                           {key.status === "suspended" ? <Badge tone="warn">Suspended</Badge> : null}
                         </span>
                         <KeyDetails of={key} models={models} />
+                        {key.id === fresh?.id && (key.first_call || fresh.calling) ? <FirstCallLine call={key.first_call} /> : null}
                         {/* A narrow list says whose it is, what it spent and what it is held to. The rest is in the key's menu. */}
                         {key.owner ? <span className="mt-1 block truncate text-muted-foreground @3xl:hidden">{owner}</span> : null}
                         <span className="mt-1 block tabular-nums text-muted-foreground @lg:hidden">{spent}</span>
