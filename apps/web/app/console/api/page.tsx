@@ -1,4 +1,4 @@
-import { ConsolePage, TrustedApps } from "@livepeer/console";
+import { ApiAddress, ConsolePage, TrustedApps } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { ApiKeysAndCode } from "@/components/api-view";
@@ -7,6 +7,7 @@ import { getSession } from "@/lib/auth/session";
 import { instance } from "@/lib/instance";
 import { stopTrustingAppAction, trustAppAction } from "@/lib/operator/actions";
 import { operatorRoleOf } from "@/lib/operator/client";
+import { origin } from "@/lib/origin";
 
 export const metadata: Metadata = { title: "API" };
 
@@ -16,7 +17,11 @@ export default async function Page() {
   // Signing in to an app needs both: the API is what it calls, and the approval page comes with the MCP server.
   const apps = session && surfaces.api && surfaces.mcp && (await operatorRoleOf(session)) ? await trustedApps().list() : null;
   return (
-    <ConsolePage title="API">
+    <ConsolePage
+      title="API"
+      description={surfaces.api ? "Your app sends its requests to the API address, with a key. It also works as the base URL in apps made for OpenAI." : undefined}
+      actions={surfaces.api ? <ApiAddress address={`${await origin()}/api/v1`} /> : null}
+    >
       <ApiKeysAndCode everyone />
       {apps ? <TrustedApps apps={apps} add={trustAppAction} remove={stopTrustingAppAction} /> : null}
     </ConsolePage>

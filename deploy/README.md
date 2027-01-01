@@ -149,7 +149,9 @@ Back up a bucket of your own with your provider's tools, alongside the database.
 
 Tried on 31 December 2026 between two copies on one Linux machine, from `localhost` to a domain, with the bundle's sign-in and the
 network services on an empty wallet: the password, an API key, an upload, the funds and the wallet all came across. Not tried: ETH
-in the wallet, a Mac to a server, or a large library. Railway isn't covered: it keeps the same things in other places.
+in the wallet, a Mac to a server, or a large library. On 1 January 2027 the three commands the console shows on Home were run as they
+are, on sample data and one Linux machine: `install.sh` put Caddy on, opened the file and served the domain. Caddy made its own
+certificate there, so a public one wasn't tried. Railway isn't covered: it keeps the same things in other places.
 
 ## Running the network profile
 

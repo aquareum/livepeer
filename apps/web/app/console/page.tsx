@@ -1,7 +1,8 @@
 import { isSharedAccount, spendStanding, type Grant } from "@livepeer/api-client";
 import { adminOpenToAll } from "@livepeer/config";
-import { HomeView, rangeOf, TeammateHomeView } from "@livepeer/console";
+import { closedRunsHere, HomeView, rangeOf, RUNS_HERE_COOKIE, TeammateHomeView } from "@livepeer/console";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 
 import { ConsoleLink } from "@/components/console";
 import { ConsoleHomeMoney } from "@/components/home-money";
@@ -11,7 +12,7 @@ import { api } from "@/lib/api";
 import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { HOME_RANGE } from "@/lib/home-range";
 import { instance } from "@/lib/instance";
-import { backed, ownClearinghouse, payingWallet } from "@/lib/operator/clearinghouse";
+import { backed, mockOnly, ownClearinghouse, payingWallet } from "@/lib/operator/clearinghouse";
 import { buildReaderClient, operatorApi } from "@/lib/operator/client";
 import { setupSteps, todayOf } from "@/lib/operator/home";
 import { cardSales } from "@/lib/sales";
@@ -20,8 +21,10 @@ import { actorNames } from "@/lib/operator/names";
 import { knowsSales } from "@/lib/operator/sales";
 import { adminViewer } from "@/lib/operator/standing";
 import { operators } from "@/lib/operators";
+import { runsHere } from "@/lib/origin";
 import { previewAvailable } from "@/lib/preview";
 import { readerZone } from "@/lib/reader-zone";
+import { REPOSITORY } from "@/lib/setup-guide";
 
 // Home is the admin's own page, so the admin's title template, which is for the pages under it, doesn't reach it.
 export const generateMetadata = async (): Promise<Metadata> => ({ title: { absolute: `Home · ${(await instance()).name} Console` } });
@@ -64,6 +67,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   });
   const nothing = { active_users: 0, jobs_today: 0, jobs_failed_today: 0, revenue_usd: 0, wholesale_usd: 0, margin_usd: 0, pending_usd: 0 };
   const shown = asNew ? { ...stats.data, ...nothing, series: stats.data.series.map(({ day }) => ({ day, revenue_usd: 0, wholesale_usd: 0 })) } : stats.data;
+  // What is made on sample data is gone once it stops, so there is nothing to move.
+  const here = (!mockOnly() || previewAvailable()) && !closedRunsHere((await cookies()).get(RUNS_HERE_COOKIE)?.value) && (await runsHere());
   return (
     <>
       <ReaderZone counted={zone} />
@@ -77,6 +82,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         standing={asNew ? spendStanding([]) : grants && backed(spendStanding(grants, { perDay: stats.data.series.map((day) => day.wholesale_usd), lowUsd: config.payments?.lowBalanceUsd, walletUsd: wallet?.usd }), own)}
         steps={steps}
         selling={selling}
+        runsHere={here ? { name: config.name, repository: REPOSITORY } : null}
         links={{
           funding: ADMIN_PATHS.funding,
           usage: ADMIN_PATHS.costs,

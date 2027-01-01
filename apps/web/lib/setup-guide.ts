@@ -3,8 +3,11 @@ import path from "node:path";
 
 import release from "../../../release.config.json";
 
+/** Where the code is. */
+export const REPOSITORY = `https://github.com/${release.org}/${release.repo}`;
+
 /** The guide a person follows, as it is read in the repository. */
-export const SETUP_BY_HAND = `https://github.com/${release.org}/${release.repo}/blob/main/docs/getting-started.md`;
+export const SETUP_BY_HAND = `${REPOSITORY}/blob/main/docs/getting-started.md`;
 
 const FOLDER = "skills/set-up-livepeer";
 
@@ -17,5 +20,5 @@ export async function setupGuide(): Promise<string> {
   const files = `https://raw.githubusercontent.com/${release.org}/${release.repo}/main/`;
   return skill
     .replace(/\]\((\.\.?\/[^)]+)\)/g, (_, link: string) => `](${new URL(link, `${files}${FOLDER}/`)})`)
-    .replace(/^# .+$/m, (title) => `${title}\n\nThe repository is https://github.com/${release.org}/${release.repo}. Clone it from there in step 3.`);
+    .replace(/^# .+$/m, (title) => `${title}\n\nThe repository is ${REPOSITORY}. Clone it from there in step 3.`);
 }

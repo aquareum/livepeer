@@ -144,7 +144,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | API · Playground | Make a picture or a video, and follow it until it is made, on other pages too | `createGeneration` (`makeInPlaygroundAction`), `getGeneration` (`/api/generations/{id}`) | Not on mobile |
 | API · Playground | See what a run cost, once the engine has worked it out (asked by itself, for up to two minutes) | `getRunCost` (`getRunCostAction`) | Not on mobile |
 | API | See your keys, or the team's with a role, and copy a call that works | `listApiKeys`, `listPeopleApiKeys`, `listOfferings` | Not on mobile |
-| API | Copy the instance's API address | Client only: the address the page is served from, with `/api/v1` | Not on mobile |
+| API, Playground | Copy the instance's API address. In the console it is in the page's bar | Client only: the address the page is served from, with `/api/v1` | Not on mobile |
+| Operator · Home | On an instance used at localhost: read that it runs on this computer, open the commands that move it to a server and copy them, or close the notice | Client only: closing it is kept in the browser's `runs-here` cookie. The move itself is `./livepeer move` and `restore` in a terminal, since it turns the instance off | Not on mobile |
 | API | Copy the settings for an app made for OpenAI, with the key when it was just made | Client only: the same address and the model in the call shown, from `listOfferings` | Not on mobile |
 | Developers | With no user app: see the credit balance on the first page, with a link to Usage | `getCreditBalance` | Not on mobile |
 | Operator · Chat | Ask a question on the Chat page, or beside Jobs, Costs, Models, Compute or System from Ask | `createConversation` / `sendMessage` with a `desk` (`askChatAction`), then `getConversation`. What it looks up: `listJobs`, `listActors`, `getCostSummary`, `getAccountCosts`, `provider.budgets.getAllocation`, `getEngineHealth`, `listComputeOperators`, and the models list | Not on mobile |
