@@ -115,7 +115,6 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
           ? {
               name: on.name,
               offline: trouble === "gone",
-              others: room.others.length > 0,
               arrived: landed,
               ahead: ahead && { credits: ahead.credits, money: { ownerPays: ahead.ownerPays, creditsPerUsd: ahead.creditsPerUsd, usageInAdmin: false } },
             }

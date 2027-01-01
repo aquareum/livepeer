@@ -3,7 +3,7 @@
 import type { Accounts } from "@livepeer/api-client";
 import { can } from "@livepeer/api-client/workspaces";
 import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, Sheet, SIDEBAR, cn, useTheme } from "@livepeer/ui";
-import { Check, Coins, Globe, LogIn, LogOut, Moon, Plus, Settings2, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 
 import { useAccountBase } from "../settings/account-base";
@@ -29,12 +29,10 @@ export interface AccountSwitching {
   createWorkspace: (name: string) => Promise<Outcome>;
 }
 
-/** The gateway someone is on, where they chose it. Their corner names it. */
+/** The gateway someone is on, where they chose it. Their corner names it, and Settings changes it. */
 export interface AccountGateway {
   name: string;
   offline: boolean;
-  /** There is another to change to, which gives the menu a row for it. */
-  others: boolean;
   /** Someone has just come in, which their mark says once. */
   arrived: boolean;
   /** The one being switched to, once it has answered, so the corner changes with the menu. */
@@ -276,13 +274,6 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
             {workspace ? <Item href={`${settings}/workspace`} icon={Users}>Members</Item> : null}
             <Item href={settings} icon={Settings2}>Settings</Item>
-            {gateway?.others ? (
-              // Settings is read from the gateway. While it is offline, the page to choose another needs nothing from it.
-              <Item href={gateway.offline ? "/studio/gateway" : `${settings}/gateway`} icon={Globe}>
-                Gateway
-                <span className="ml-auto min-w-0 truncate pl-3 text-caption text-muted-foreground">{gateway.name}</span>
-              </Item>
-            ) : null}
             {/* While its gateway is offline there is no console to open. */}
             {consoleAvailable && !gateway?.offline ? <Item href="/console" icon={Wrench}>Console</Item> : null}
           </>
