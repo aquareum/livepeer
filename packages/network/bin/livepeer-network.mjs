@@ -4,7 +4,6 @@
  *
  * The engine, discovery, clearinghouse and signer on this machine, without Docker (packages/network/README.md).
  */
-import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -12,9 +11,8 @@ import { parseArgs } from "node:util";
 import { makeWallet, terminal } from "@livepeer/cli/lib/clearinghouse-setup.mjs";
 
 import { chainTool } from "../lib/chain.mjs";
-import { engineEnv, PORTS } from "../lib/plan.mjs";
 import { build, isBuilt, programsFolder, programsIn } from "../lib/programs.mjs";
-import { bareEnv, cannotRun, networkEnv, prepare, start, walletIn } from "../lib/run.mjs";
+import { adminKey, bareEnv, cannotRun, prepare, start, walletIn } from "../lib/run.mjs";
 
 const USAGE = `livepeer-network <command> [options]
 
@@ -75,19 +73,9 @@ const commands = {
     orStopped(await network.ended);
   },
   "admin-key"({ dir }) {
-    const { engine } = built();
+    const programs = built();
     prepare(dir);
-    // It writes to the engine's database and asks no other program, so their addresses only have to be well formed.
-    const ports = Object.fromEntries([...PORTS, "engine"].map((name) => [name, 1]));
-    const done = spawnSync(engine, ["bootstrap-admin", "--label", "livepeer-network"], { cwd: dir, encoding: "utf8", env: { ...bareEnv(), ...engineEnv({ dir, ports, networkEnv: networkEnv(dir) }) } });
-    let token = null;
-    try {
-      token = JSON.parse(done.stdout).token;
-    } catch {
-      // What it said is given below.
-    }
-    if (done.status !== 0 || !token) throw new Error((done.stderr || done.stdout || String(done.error)).trim().split("\n").at(-1));
-    say(token);
+    say(adminKey({ dir, programs }));
   },
 };
 

@@ -1,8 +1,8 @@
 # Livepeer Studio on a computer
 
 `apps/desktop` is Studio as an app of its own, in Electron. It runs a gateway of its own, console included,
-or opens one that runs somewhere else (`docs/any-gateway.md`). The owner asked for both on 29 December 2026. **Its own gateway is on
-sample data for now**: the programs that find GPUs and pay them (`packages/network`) aren't in the app yet.
+or opens one that runs somewhere else (`docs/any-gateway.md`). The owner asked for both on 29 December 2026. Its own gateway is on sample data
+until the person turns it on for real. **No paid video has been made on it yet.**
 
 The owner's rule, 1 January 2027: this is the Studio, console and gateway we have, in a desktop app. New code here starts them, stops them and
 shows them, and nothing more.
@@ -16,8 +16,19 @@ shows them, and nothing more.
   console's sidebar and goes to where they were. Command-1 and Command-2 do the same. Holding Command on a link opens a second window.
 - **Other programs on the computer can use its API** at `http://localhost:47100`, with a key made in it. If another program has that port
   when the app starts, the app works and its API can't be reached.
-- **Gateway** in the menu bar changes between this one and one somewhere else. Someone new starts on this one. Someone who had the app before it could run a gateway stays
-  with theirs until they choose.
+- **Gateway** in the menu bar changes between this computer, this computer on sample data, and somewhere else. Someone new starts on sample data. Someone who
+  had the app before it could run a gateway stays with theirs until they choose.
+
+### For real
+
+- **On This Mac** starts what finds GPUs and pays them as well: the engine, discovery, the clearinghouse and the signer, without Docker (`packages/network/lib/own.mjs`).
+  They stop when the app quits. Started after a crash, it first stops any that were left. It takes about ten seconds the first time. What was made on sample data stays there.
+- **It makes a wallet the first time, and asks to save a copy.** Without one, the money is lost if the computer is. It asks each time the app opens until there is a copy.
+  Save a Copy of the Wallet, in the same menu, makes another.
+- **Adding money is the console's own pages** (`docs/clearinghouse-setup.md`), and so are limits, costs and taking ETH back.
+- **All of it is the one person's to spend**, so nobody chooses a starting budget (`apps/web/lib/operator/own-budget.ts`). A shared key gets a budget out of the same money, so there is none
+  to give one. Personal keys need none.
+- **The person is the computer's.** The gateway signs them in as its owner, under the name they have on the computer (`apps/web/lib/auth/desktop.ts`).
 
 ## A gateway somewhere else
 
@@ -44,6 +55,10 @@ Making an API key asks the person to confirm it is them unless they signed in la
 
 ## How it is kept safe
 
+- **Only the app's own windows can sign in to its own gateway**, by the same key made for each run. A browser or another program is refused on the sign-in page, and a
+  key made in Studio is the one way in for it.
+- The wallet and the gateway's keys are in the app's own folder, in files only this person can read, and never reach a window. Any program that runs as them could still read
+  those files, as with the install without Docker, so the wallet is for a small balance.
 - With a gateway somewhere else, Studio's server takes requests from the app's window only, by a key made for each run (`DESKTOP_KEY`). Other programs and
   web pages on the computer are refused.
 - The address that waits for the browser takes one answer, to the sign-in that was last begun, and nothing at any other time.
@@ -60,19 +75,23 @@ The app gives these to Studio's server. Nobody sets them by hand.
 |---|---|
 | `SIGN_IN_RETURN` | Where a gateway sends people back to, in place of `/studio/callback` |
 | `DESKTOP_WINDOW` | `mac` leaves a 28px strip at the top for the window's buttons. Anything else says only that this is the app |
-| `DESKTOP_KEY` | What a request has to carry |
+| `DESKTOP_KEY` | What a request has to carry: every one with a gateway somewhere else, and signing in on its own |
+| `DESKTOP_PERSON` | The name of the one person on its own gateway |
 
 `LIVEPEER_URL` and `GATEWAYS` are passed on when they are set as the app starts. They are empty until it is decided which gateway a new person starts on.
 
 ## Working on it
 
 ```sh
+node packages/network/bin/livepeer-network.mjs build   # what real videos need (packages/network/README.md). Without it the app has sample data only
 corepack pnpm --filter @livepeer/desktop build     # both servers, then the app. `node scripts/build.ts --app` leaves the servers as they were
 corepack pnpm --filter @livepeer/desktop start
 corepack pnpm --filter @livepeer/desktop package   # into apps/desktop/release, for the computer it runs on
 MOCK_ONLY=1 PORT=3100 DATA_DIR=/tmp/gateway node apps/desktop/dist/gateway/apps/web/start.mjs   # another gateway, to connect to at localhost:3100
 corepack pnpm --filter @livepeer/desktop try       # goes through all of it and takes pictures
 ```
+
+`try` also turns on the real gateway, with a new and empty wallet. It pays for nothing and runs no job.
 
 The Desktop workflow does the same on Linux and on a Mac, and keeps the Mac app and the pictures for a week.
 
@@ -81,8 +100,9 @@ The Desktop workflow does the same on Linux and on a Mac, and keeps the Mac app 
 - **Signing.** It needs an Apple Developer account. Until then a Mac warns about the app the first time, and it has to be allowed under
   System Settings, Privacy & Security. A new version may also ask to use the keychain, since a Mac can't tell it is the same app.
 - **Updating itself.** That needs signing first.
-- **Real videos on its own gateway.** That needs the payment programs inside the app, a sign-in for one person that no other program can use, and the
-  console's own money screens (`docs/clearinghouse-setup.md`) started from the app. The clearinghouse needs a licence file before such an app is handed out.
+- **A first real video on its own gateway**, on a Mac. It costs money, so the owner is asked first.
+- **Going to other people.** The clearinghouse is the organisation's own, and its repository needs a licence file before the app is handed out (R18 in `docs/engine-requests.md`).
+- **Moving its gateway to a server.** The steps on Home are for the typed install, so Home doesn't offer them here.
 - **Connecting an agent to its own gateway by signing in.** An agent opens the person's browser, where they aren't signed in to it. A key works.
 - **Searching memories by meaning** on its own gateway. They are searched by their words, since the model isn't in the app.
 - **Windows.** Nothing in this half stops it; it hasn't been built or tried.

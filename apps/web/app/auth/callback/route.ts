@@ -18,6 +18,7 @@ import { appCallback, devices, mobileEnabled } from "@/lib/devices";
 import { returnToApp, type NativeFailure, type NativeFlow } from "@/lib/devices/flow";
 import { instance } from "@/lib/instance";
 import { mobileConsoleEnabled, operatorDevices } from "@/lib/operator-devices";
+import { giveAllToOwner } from "@/lib/operator/own-budget";
 import { pausedChanges } from "@/lib/operator/paused-changes";
 import { operators } from "@/lib/operators";
 import { publicOrigin } from "@/lib/public-api/instance";
@@ -141,6 +142,7 @@ export async function GET(request: NextRequest) {
   // Someone who came through a link for new people has used it: they go to the front door, not back to the link. An app that brought it is gone back to.
   const destination = flow.next.startsWith(INVITE_PATH) ? "/" : identity.role === "operator" || !flow.next.startsWith("/console") || mayOpenAdmin(flow.next.split(/[?#]/)[0] ?? "", await instance(), false) ? flow.next : "/";
   const response = NextResponse.redirect(new URL(flow.change ? signInChangePath(destination, flow.change, signInChangeEnd(params)) : destination, origin));
+  await giveAllToOwner();
   // Their own engine key, made for them the first time: what they run is paid for from their own budget.
   const builderKey = await builderKeyFor(identity);
   // Signing in again, as for a change in the console, replaces this browser's session instead of adding one.

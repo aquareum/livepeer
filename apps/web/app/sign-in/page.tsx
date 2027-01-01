@@ -3,12 +3,14 @@ import { AppleMark, BrandSymbol, Button, CoinbaseMark, DiscordMark, FrameDots, G
 import { KeyRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { invitationBeyond } from "@/lib/agents/sign-in-params";
 import { appBeyond } from "@/lib/agents/trusted";
 import { signInMethods } from "@/lib/auth/methods";
 import { returnPath } from "@/lib/auth/return-path";
+import { fromDesktopWindow } from "@/lib/auth/desktop";
 import { authProvider, getSession, signInAtProvider, signInConnected } from "@/lib/auth/session";
 import { brandOf, instance } from "@/lib/instance";
 import { developerConsole, guestsMayLook } from "@/lib/surfaces";
@@ -47,7 +49,9 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const invited = invitationIn(next) !== null || invitationBeyond(next) !== null;
 
   // Where the provider's own page is the sign-in page, this one is only for saying what went wrong.
-  const atProvider = await signInAtProvider();
+  // Opened in a browser, or by another program, while the desktop app runs the instance: only the app's own window signs in.
+  const elsewhere = !fromDesktopWindow(await headers());
+  const atProvider = !elsewhere && (await signInAtProvider());
   const direct = `/auth/start?next=${encodeURIComponent(next)}${again ? "&fresh=1" : ""}`;
   if (atProvider && !error) redirect(direct);
 
@@ -55,7 +59,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   // Someone on their way to an app the owner runs is signing in to that app, as far as they know.
   const app = await appBeyond(next, await origin());
   const name = app?.name ?? config.name;
-  const connected = await signInConnected();
+  const connected = !elsewhere && (await signInConnected());
   const offered: string[] = atProvider || !connected ? [] : await signInMethods();
   const providers = PROVIDERS.filter((provider) => offered.includes(provider.method));
   const email = offered.includes("email");
@@ -73,7 +77,11 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             <BrandSymbol brand={brandOf(config)} className="h-6 w-auto" />
           </div>
           <h1 className="mt-6 page-title text-balance text-center">{again ? `Sign in again to ${name}` : `Sign in to ${name}`}</h1>
-          {!connected ? (
+          {elsewhere ? (
+            <p role="alert" className="mt-3 text-pretty text-center text-body text-muted-foreground">
+              This belongs to the Livepeer Studio app on this computer, and only the app can sign in to it. Open the app instead.
+            </p>
+          ) : !connected ? (
             <p role="alert" className="mt-3 text-pretty text-center text-body text-muted-foreground">
               Nobody can sign in here yet, because no sign-in service is connected. If you run this instance, ./livepeer doctor on its server says how to connect one.
             </p>

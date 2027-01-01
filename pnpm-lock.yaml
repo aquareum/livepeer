@@ -72,6 +72,9 @@ importers:
 
   apps/desktop:
     devDependencies:
+      '@livepeer/network':
+        specifier: workspace:*
+        version: link:../../packages/network
       '@livepeer/studio':
         specifier: workspace:*
         version: link:../studio

@@ -1,5 +1,5 @@
 // Starts the programs, waits for each, and stops them all together.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
@@ -7,7 +7,8 @@ import path from "node:path";
 import { networkFiles } from "@livepeer/cli/lib/network-files.mjs";
 import { PUBLIC_RPC, addressOf } from "@livepeer/cli/lib/clearinghouse.mjs";
 
-import { PORTS, plan } from "./plan.mjs";
+import { PORTS, engineEnv, plan } from "./plan.mjs";
+import { ENGINE } from "./programs.mjs";
 
 /** Why this machine can't run them, or null. Checked before anything is built or made. */
 export const cannotRun = (platform = process.platform) =>
@@ -40,6 +41,21 @@ export function walletIn(dir) {
 
 export const networkEnv = (dir) => parseEnv(readFileSync(path.join(dir, "network.env"), "utf8"));
 
+/** The engine's first admin key. It gives one once, so whoever asks has to keep it. */
+export function adminKey({ dir, programs }) {
+  // It writes to the engine's database and asks no other program, so their addresses only have to be well formed.
+  const ports = Object.fromEntries([...PORTS, "engine"].map((name) => [name, 1]));
+  const done = spawnSync(programs.engine, [...ENGINE, "bootstrap-admin", "--label", "livepeer-network"], { cwd: dir, encoding: "utf8", env: { ...bareEnv(), ...engineEnv({ dir, ports, networkEnv: networkEnv(dir) }) } });
+  let token = null;
+  try {
+    token = JSON.parse(done.stdout).token;
+  } catch {
+    // What it said is given below.
+  }
+  if (done.status !== 0 || !token) throw new Error((done.stderr || done.stdout || String(done.error)).trim().split("\n").at(-1));
+  return token;
+}
+
 /** Holds every port at once before letting any go, so no two are the same. */
 async function freePorts() {
   const held = await Promise.all(PORTS.map(() => new Promise((resolve, reject) => {
@@ -66,14 +82,29 @@ const isRunning = (pid) => {
 /** The processes that hold `dir`. Two signers on one folder would each count the other's payments wrong. */
 const holders = (file) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").map(Number).filter((pid) => pid > 0 && isRunning(pid)) : []);
 
+/**
+ * Stops what an app that was killed outright left running on `dir`. Only a program from `folder` is stopped: a number in the
+ * list may be another program's by now. For a caller that knows it is the only one on `dir`.
+ */
+export async function stopLeftovers(dir, folder) {
+  const ours = holders(path.join(dir, "run", "pids")).filter((pid) => spawnSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }).stdout?.startsWith(folder));
+  for (const pid of ours) process.kill(pid, "SIGTERM");
+  for (let waited = 0; ours.some(isRunning); waited += 100) {
+    if (waited === 20_000) for (const pid of ours.filter(isRunning)) process.kill(pid, "SIGKILL");
+    await wait(100);
+  }
+  rmSync(path.join(dir, "run", "pids"), { force: true });
+}
+
 const lastLine = (file, from) => readFileSync(file).subarray(from).toString("utf8").trim().split("\n").at(-1) ?? "";
 
 /**
  * Starts everything on `dir`. Answers once all of it is ready, with `stop()` and with `ended`, which settles when any
  * program stops by itself: the rest are stopped then, since half of them can't pay for a job. `signal` stops it at any
- * point, while it is starting too.
+ * point, while it is starting too. An app that is no Node itself gives `runScript`, which is called as `spawn` is, with a
+ * script of ours for the command, and with the file for what it says in `log`. `files` and `instance` are `plan`'s.
  */
-export async function start({ dir, port = 8090, programs, signal, say = () => {}, readyMs = 60_000 }) {
+export async function start({ dir, port = 8090, programs, files, instance, signal, say = () => {}, readyMs = 60_000, runScript = (script, args, options) => spawn(process.execPath, [script, ...args], options) }) {
   if (cannotRun()) throw new Error(cannotRun());
   const address = walletIn(dir);
   if (!address) throw new Error("there is no wallet to pay from yet");
@@ -112,9 +143,10 @@ export async function start({ dir, port = 8090, programs, signal, say = () => {}
   };
   signal?.addEventListener("abort", abort, { once: true });
 
-  const launch = ({ command, args, env, log }) => {
+  const launch = ({ command, script, args, env, log }) => {
     const output = openSync(log, "a", 0o600);
-    const child = spawn(command, args, { cwd: dir, env: { ...bareEnv(), ...env }, stdio: ["ignore", output, output], windowsHide: true });
+    const options = { cwd: dir, env: { ...bareEnv(), ...env }, stdio: ["ignore", output, output], windowsHide: true, log };
+    const child = script ? runScript(script, args, options) : spawn(command, args, options);
     closeSync(output);
     const program = { child, how: null };
     program.done = new Promise((resolve) => {
@@ -128,22 +160,22 @@ export async function start({ dir, port = 8090, programs, signal, say = () => {}
 
   try {
     if (signal?.aborted) throw new Error("it was stopped");
-    for (const { name, command, args, env, ready } of plan({ dir, programs, ports, networkEnv: networkEnv(dir), address })) {
+    for (const { name, ready, ...program } of plan({ dir, programs, ports, networkEnv: networkEnv(dir), address, files, instance })) {
       const log = path.join(logs, `${name}.log`);
       const from = existsSync(log) ? statSync(log).size : 0;
       const said = (how) => new Error(`${name} stopped (${how}): ${lastLine(log, from) || "it said nothing"}. Its log is ${log}`);
       for (let tries = 1; ; tries += 1) {
-        const program = launch({ command, args, env, log });
+        const launched = launch({ ...program, log });
         const by = Date.now() + readyMs;
-        while (ready && !failure && program.how === null) {
+        while (ready && !failure && launched.how === null) {
           const answer = await fetch(ready, { signal: AbortSignal.timeout(2000) }).catch(() => null);
           if (answer?.ok) break;
           if (Date.now() > by) throw new Error(`${name} wasn't ready after ${readyMs / 1000} s${answer ? ` (HTTP ${answer.status}: ${(await answer.text()).slice(0, 300)})` : ""}. Its log is ${log}`);
           await wait(200);
         }
         if (failure) throw failure;
-        if (program.how === null) {
-          void program.done.then(async (how) => {
+        if (launched.how === null) {
+          void launched.done.then(async (how) => {
             if (stopping) return;
             failure = said(how);
             await stop();
@@ -153,7 +185,7 @@ export async function start({ dir, port = 8090, programs, signal, say = () => {}
         }
         // Some stop at once if the RPC turns them away, which Arbitrum's public one now and then does. Docker starts them again too.
         running.pop();
-        if (tries === TRIES) throw said(program.how);
+        if (tries === TRIES) throw said(launched.how);
         await wait(3000 * tries);
         if (failure) throw failure;
       }

@@ -110,19 +110,33 @@ const WALLET = "/wallet";
 const wallet = (name, password) => walletFlags(WALLET, name, password);
 const addressIn = (file) => addressOf(readFileSync(file, "utf8"));
 
+const newWallet = (secrets) => [path.join(secrets, "new-wallet.json"), path.join(secrets, "new-wallet-password")];
+
 /**
- * Makes a wallet, and doesn't let it be used until its owner has a copy. One left from a run that stopped is shown again.
- * `chain.folder` is where `chain` finds `secrets` (packages/network runs it without Docker).
+ * Makes a wallet that isn't used yet, unless one is left from a run that stopped. `chain.folder` is where `chain` finds
+ * `secrets` (packages/network runs it without Docker).
  */
-export async function makeWallet({ chain, secrets, terminal: ask, own }) {
-  const file = path.join(secrets, "new-wallet.json");
-  const passwordFile = path.join(secrets, "new-wallet-password");
+export async function createWallet({ chain, secrets, own = () => {} }) {
+  const [file, passwordFile] = newWallet(secrets);
   if (!existsSync(file) || !existsSync(passwordFile)) {
     rmSync(file, { force: true });
     writeFileSync(passwordFile, randomBytes(24).toString("base64url"), { mode: 0o600 });
     own();
     await chain(["account", "create", ...walletFlags(chain.folder, "new-wallet.json", "new-wallet-password")], { write: true });
   }
+}
+
+/** Makes the new wallet the one that pays. */
+export function useNewWallet(secrets) {
+  const [file, passwordFile] = newWallet(secrets);
+  renameSync(passwordFile, path.join(secrets, "keystore-password"));
+  renameSync(file, path.join(secrets, "keystore.json"));
+}
+
+/** Makes a wallet, and doesn't let it be used until its owner has a copy. One left from a run that stopped is shown again. */
+export async function makeWallet({ chain, secrets, terminal: ask, own }) {
+  await createWallet({ chain, secrets, own });
+  const [file, passwordFile] = newWallet(secrets);
   const password = readFileSync(passwordFile, "utf8");
   say("\nSave these two in your password manager. Together they are your wallet:");
   say("without them the ETH is lost if this server is. Anyone who has both can take all of it, the reserve included.\n");
@@ -131,8 +145,7 @@ export async function makeWallet({ chain, secrets, terminal: ask, own }) {
   while ((await ask.secret("Paste the password back from where you saved it: ")) !== password) say("That isn't it. Copy it from where you saved it, not from here.");
   // Clears the screen and what is above it, so the wallet isn't left in the terminal.
   process.stdout.write("\u001b[2J\u001b[3J\u001b[H");
-  renameSync(passwordFile, path.join(secrets, "keystore-password"));
-  renameSync(file, path.join(secrets, "keystore.json"));
+  useNewWallet(secrets);
   tick("Wallet made and saved. Its key stays on this server.");
 }
 

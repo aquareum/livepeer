@@ -6,6 +6,7 @@ import { env, isDev } from "../env";
 import { browserSessions } from "../browser-sessions";
 import { instance } from "../instance";
 import { operators } from "../operators";
+import { desktopProvider, onePersons } from "./desktop";
 import { mockProvider } from "./mock-provider";
 import { oidcProvider } from "./oidc-provider";
 import { mockMode, sessionSecret } from "./secret";
@@ -29,11 +30,12 @@ export const FLOW_COOKIE = "aq_auth_flow";
  */
 export async function signInConnected(): Promise<boolean> {
   const auth = (await instance()).auth;
-  return isDev || mockMode() || (auth?.provider === "oidc" && !!auth.oidc);
+  return isDev || mockMode() || onePersons() || (auth?.provider === "oidc" && !!auth.oidc);
 }
 
 /** The mock provider is available in development and mock-only mode, never to real end users. */
 export async function authProvider(): Promise<AuthProvider> {
+  if (onePersons()) return desktopProvider;
   const auth = (await instance()).auth;
   if (auth?.provider === "oidc" && auth.oidc) {
     const secret = env("OIDC_CLIENT_SECRET");
@@ -47,9 +49,10 @@ export async function authProvider(): Promise<AuthProvider> {
 
 /**
  * Whether people pick how to sign in on the provider's own page, which the app then opens directly: the
- * bundle's own sign-in, whose page has every method and looks like the app's.
+ * bundle's own sign-in, whose page has every method and looks like the app's. In the desktop app there is nothing to pick.
  */
 export async function signInAtProvider(): Promise<boolean> {
+  if (onePersons()) return true;
   const auth = (await instance()).auth;
   return auth?.provider === "oidc" && auth.oidc?.signInPage === "provider";
 }

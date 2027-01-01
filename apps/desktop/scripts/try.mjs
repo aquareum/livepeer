@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Opens the built app and goes through it as a person would: uses its own gateway and console, then connects to another, signs in with a browser, comes back,
+// Opens the built app and goes through it as a person would: uses its own gateway and console, on sample data and then for real with an
+// empty wallet where the programs for that are in it (nothing is paid and no video is asked for), then connects to another, signs in with a browser, comes back,
 // quits and opens it again. A packaged app can't be driven that far, since it takes no orders from outside: with --app it is only
 // opened, to see that everything it needs is inside it. Needs a screen (or xvfb-run), Playwright, and an instance started with MOCK_ONLY=1.
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -21,6 +22,8 @@ const { values } = parseArgs({
 });
 const here = path.join(import.meta.dirname, "..");
 mkdirSync(values.out, { recursive: true });
+/** The programs of a real gateway that are running from a folder, whichever app started them. */
+const running = (folder) => execFileSync("ps", ["-A", "-o", "command"], { encoding: "utf8" }).split("\n").filter((line) => line.startsWith(path.join(folder, "network/programs")));
 if (values.app) {
   await openPackaged();
   process.exit(0);
@@ -57,11 +60,28 @@ async function open() {
   return { app, page };
 }
 
+/** Opened as the first time, and then on a real gateway, with everything that takes inside the app. */
 async function openPackaged() {
+  await openPackagedOn(null, "the packaged app opens in Studio, on its own gateway");
+  const inside = path.resolve(path.dirname(values.app), process.platform === "darwin" ? "../Resources" : "resources");
+  if (!existsSync(path.join(inside, "network/programs/built.json"))) return console.log("--  the programs that make real videos aren't in this app");
+  await openPackagedOn("real", "the packaged app opens on a real gateway", () => {
+    if (running(inside).length < 4) throw new Error(`Not everything it needs is running: ${running(inside).join(", ")}`);
+  });
+  if (running(inside).length) throw new Error(`Still running after it quit: ${running(inside).join(", ")}`);
+  console.log("ok  nothing is left running when it quits");
+}
+
+async function openPackagedOn(where, what, also = () => undefined) {
   const profile = mkdtempSync(path.join(tmpdir(), "livepeer-studio-"));
+  const first = path.join(profile, "first");
+  if (where) {
+    mkdirSync(first);
+    writeFileSync(path.join(first, "gateway-used"), where);
+  }
   const { ELECTRON_RUN_AS_NODE: _, NODE_OPTIONS: __, ...env } = process.env;
   // Not made yet, as the first time it is opened.
-  const program = spawn(values.app, [`--user-data-dir=${path.join(profile, "first")}`, "--remote-debugging-port=0", ...(process.platform === "linux" ? ["--no-sandbox"] : [])], { env, stdio: ["ignore", "inherit", "pipe"] });
+  const program = spawn(values.app, [`--user-data-dir=${first}`, "--remote-debugging-port=0", ...(process.platform === "linux" ? ["--no-sandbox"] : [])], { env, stdio: ["ignore", "inherit", "pipe"] });
   try {
     const at = await new Promise((done, fail) => {
       let said = "";
@@ -76,12 +96,13 @@ async function openPackaged() {
     const inside = await chromium.connectOverCDP(at);
     const [context] = inside.contexts();
     const page = context.pages()[0] ?? (await context.waitForEvent("page"));
-    await page.waitForURL("http://localhost:47100/studio", { timeout: 40_000 });
+    await page.waitForURL("http://localhost:47100/studio", { timeout: 90_000 });
     await page.getByRole("button", { name: /^Account: / }).first().waitFor();
-    console.log("ok  the packaged app opens in Studio, on its own gateway");
+    also();
+    console.log(`ok  ${what}`);
     await page.waitForTimeout(1_500);
-    await page.screenshot({ path: path.join(values.out, "packaged.png") });
-    if (process.platform === "darwin") execFileSync("screencapture", ["-x", path.join(values.out, "packaged-screen.png")]);
+    await page.screenshot({ path: path.join(values.out, `packaged${where ? `-${where}` : ""}.png`) });
+    if (process.platform === "darwin") execFileSync("screencapture", ["-x", path.join(values.out, `packaged${where ? `-${where}` : ""}-screen.png`)]);
   } finally {
     program.kill();
     await once(program, "exit");
@@ -106,6 +127,49 @@ const picture = async (page, name) => {
   }
 };
 const settled = (page) => page.waitForTimeout(1_500);
+
+/** Its own gateway on the real network, whose new wallet is empty. */
+async function tryReal() {
+  const copy = path.join(profile, "wallet.txt");
+  await app.evaluate(({ dialog }, copy) => {
+    globalThis.asked = [];
+    dialog.showMessageBox = async (...given) => (globalThis.asked.push(given.at(-1).message), { response: 0 });
+    dialog.showSaveDialog = async () => ({ filePath: copy });
+  }, copy);
+  await press(app, "Gateway", process.platform === "darwin" ? "On This Mac" : "On This Computer");
+  await page.waitForURL("http://localhost:47100/studio", { timeout: 120_000 });
+  await page.getByRole("button", { name: /^Account: / }).first().waitFor();
+  passed("makes a wallet and opens on a real gateway, with nothing asked but to save a copy");
+  check((await (await fetch("http://127.0.0.1:47100/api/health")).json()).mode !== "mock-only", "has left the sample data");
+  await settled(page);
+  check((await app.evaluate(() => globalThis.asked)).join() === "Save a copy of your wallet", "asks to save a copy of the wallet, once");
+  check(/^0x[0-9a-fA-F]{40}$/m.test(readFileSync(copy, "utf8")) && (statSync(copy).mode & 0o077) === 0, "saves it where only they can read it");
+  const stranger = await fetch("http://127.0.0.1:47100/auth/start?next=/studio", { redirect: "manual" });
+  check(/error=test_only/.test(stranger.headers.get("location")) && !stranger.headers.has("set-cookie"), "signs in no other program on the computer");
+  await picture(page, "real-studio");
+  await page.goto("http://localhost:47100/studio/create/video");
+  await settled(page);
+  await picture(page, "real-create");
+  await page.goto("http://localhost:47100/console");
+  await settled(page);
+  await picture(page, "real-console");
+  await page.goto("http://localhost:47100/console/funding");
+  await settled(page);
+  await picture(page, "real-funding");
+  await page.getByRole("link", { name: "Set up", exact: true }).click();
+  await page.getByText("How much for jobs?").waitFor();
+  await settled(page);
+  await picture(page, "real-amount");
+  passed("sets up payments on the console's own pages");
+  check(running(path.join(here, "dist")).length >= 4, "runs the programs itself");
+  await app.close();
+  check(running(path.join(here, "dist")).length === 0, "leaves nothing running when it quits");
+  ({ app, page } = await open());
+  await app.evaluate(({ dialog }) => void (dialog.showMessageBox = async (...given) => (globalThis.outside.push(given.at(-1).message), { response: 1 })));
+  await page.waitForURL("http://localhost:47100/studio", { timeout: 90_000 });
+  await page.getByRole("button", { name: /^Account: / }).first().waitFor();
+  check((await outside(app)).length === 0, "opens on it again, and asks nothing more");
+}
 
 const browser = await chromium.launch();
 let { app, page } = await open();
@@ -149,6 +213,9 @@ try {
   ({ app, page } = await open());
   await page.waitForURL("http://localhost:47100/studio", { timeout: 40_000 });
   passed("opens on its own gateway the second time too");
+
+  if (existsSync(path.join(here, "dist/network/programs/built.json"))) await tryReal();
+  else console.log("--  the programs that make real videos aren't built, so that isn't tried");
 
   await press(app, "Gateway", "Somewhere Else");
   await page.getByRole("textbox", { name: /Gateway address/ }).waitFor({ timeout: 40_000 });

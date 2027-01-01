@@ -1,10 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { build, type BuildOptions } from "esbuild";
 
-/** Puts the app together in `dist`: its own code, and the instance's two servers, its own and Studio's. `--app` leaves those as they were. */
+import { isBuilt, programsFolder } from "../../../packages/network/lib/programs.mjs";
+
+/** Puts the app together in `dist`: its own code, and the instance's two servers, its own and Studio's. `--app` leaves those as they were.
+ * What makes real videos is put in when it has been built (`livepeer-network build`, packages/network/README.md). */
 const here = path.join(import.meta.dirname, "..");
 const dist = path.join(here, "dist");
 
@@ -12,6 +15,18 @@ const common: BuildOptions = { bundle: true, platform: "node", target: "node24",
 await build({ ...common, entryPoints: [path.join(here, "src/main.ts")], format: "esm", outExtension: { ".js": ".mjs" } });
 // A sandboxed page's own script can't be a module.
 await build({ ...common, entryPoints: [path.join(here, "src/preload.ts")], format: "cjs", outExtension: { ".js": ".cjs" } });
+
+/** The programs that find GPUs and pay them, with the bundle's settings for them. Without them the app has sample data only. */
+const network = path.join(dist, "network");
+rmSync(network, { recursive: true, force: true });
+if (!isBuilt()) console.log("The programs that make real videos aren't built, so the app has sample data only.");
+else {
+  mkdirSync(network, { recursive: true });
+  cpSync(programsFolder(), path.join(network, "programs"), { recursive: true, verbatimSymlinks: true });
+  for (const name of ["clearinghouse.toml", "discovery.toml", "signer.toml"]) cpSync(path.join(here, "../../deploy/config", name), path.join(network, "config", name));
+  // Told that it isn't the file that was started, or the bundle's own program, which is part of it, would take itself for that.
+  await build({ ...common, entryPoints: [path.join(here, "../../packages/network/bin/set-aside.mjs")], outdir: network, format: "esm", outExtension: { ".js": ".mjs" }, define: { "import.meta.url": '"file:///in-the-app"' } });
+}
 
 /** Laid out as in the instance's image, with one set of packages for both servers. */
 const to = path.join(dist, "gateway");

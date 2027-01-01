@@ -37,7 +37,8 @@ export interface FundingViewProps {
   canFund: boolean;
   /** The grant new accounts start from and what each one gets, or null while nothing is chosen. */
   newAccounts: NewAccounts | null;
-  setNewAccounts: (input: { grantId: string; allowanceUsd: number }) => Promise<NewAccounts>;
+  /** Null where the only person there is may spend all of it. */
+  setNewAccounts: ((input: { grantId: string; allowanceUsd: number }) => Promise<NewAccounts>) | null;
   /** Whether a person who signs in is really given an allowance and a key: not on sample data. */
   newAccountsLive: boolean;
   /** A clearinghouse of the instance's own, on the same server. */
@@ -110,7 +111,7 @@ export function FundingView({ grants: initial, standing, selling, cover, unavail
     setError(null);
     try {
       if (sheet.mode === "start") {
-        if (!chosen) return;
+        if (!chosen || !setNewAccounts) return;
         setStart(await answered(setNewAccounts({ grantId: chosen.id, allowanceUsd: Number(amount) })));
       } else if (sheet.mode === "create") {
         const created = await answered(create({ label: label.trim(), amountUsd: Number(amount) }));
@@ -161,7 +162,7 @@ export function FundingView({ grants: initial, standing, selling, cover, unavail
     : cover.free_usd < LEAST_TO_SELL_USD ? `Customers can\u2019t buy more credits, because what is left only covers what they hold. ${act} to sell more.`
     : null;
   // One thing to do next at a time: put money in, then say how much each person gets, then nothing until it runs low.
-  const next = unavailable || back ? null : grants.length === 0 || needs || uncovered ? "money" : !startGrant ? "budget" : null;
+  const next = unavailable || back ? null : grants.length === 0 || needs || uncovered ? "money" : !startGrant && setNewAccounts ? "budget" : null;
   const raise = !mayManage || back || unavailable || card ? null : single && canFund && !wallet ? () => setSheet({ mode: "fund", grant: single }) : grants.length === 0 && canCreate ? () => setSheet({ mode: "create" }) : null;
   const startsFrom = startGrant && start ? null
     : grants.length === 0 ? "Once there\u2019s money here, choose how much each person can spend."
@@ -204,7 +205,7 @@ export function FundingView({ grants: initial, standing, selling, cover, unavail
 
       <div className="mb-6 divide-y divide-hairline rounded-card border border-hairline bg-card empty:hidden">
         {/* With the ETH on its way back there is nothing for a budget to come out of. */}
-        {back || unavailable ? null : (
+        {back || unavailable || !setNewAccounts ? null : (
           <SettingRow
             icon={Users}
             title="Starting budget"

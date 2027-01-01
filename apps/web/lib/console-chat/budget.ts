@@ -2,7 +2,8 @@ import "server-only";
 
 import { CONSOLE_CHAT_ACCOUNT, NotAvailable, dateIn, type Allocation, type Grant, type Money, type PaymentProvider } from "@livepeer/api-client";
 
-import { builderAccess } from "../builder-keys";
+import { OWNER_ID, onePersons } from "../auth/desktop";
+import { builderAccess, builderKeyFor } from "../builder-keys";
 import { paymentProvider } from "../operator/client";
 
 /** What the chat's account starts with out of Funding, and is given again when it runs low, once a day at most. */
@@ -33,6 +34,8 @@ export async function keepFunded(budgets: Pick<PaymentProvider["budgets"], "topU
 }
 
 async function open(): Promise<string> {
+  // All there is to spend is the one person's, so answers come out of it too.
+  if (onePersons()) return (await builderKeyFor({ userId: OWNER_ID })) ?? refuse("The chat couldn’t open its budget. System says what to check.");
   const { budgets } = await paymentProvider();
   const existing = await budgets.getAllocation(CONSOLE_CHAT_ACCOUNT);
   const grantId = existing ? null : grantFor(await budgets.listGrants());
