@@ -48,6 +48,7 @@ const runScript: RunScript = (script, args, { cwd, env, log }) => {
   const child = utilityProcess.fork(script, args, { ...(cwd ? { cwd: String(cwd) } : {}), ...(env ? { env } : {}), stdio: "pipe", serviceName: "Livepeer wallet" });
   const said = createWriteStream(log, { flags: "a", mode: 0o600 });
   for (const stream of [child.stdout, child.stderr]) stream?.pipe(said, { end: false });
+  child.once("exit", () => said.end());
   return child as unknown as ReturnType<RunScript>;
 };
 
