@@ -137,6 +137,8 @@ async function tryReal() {
     dialog.showSaveDialog = async () => ({ filePath: copy });
   }, copy);
   await press(app, "Gateway", process.platform === "darwin" ? "On This Mac" : "On This Computer");
+  // It was in Studio already, so that it has left is seen first. Starting takes a Mac up to half a minute the first time.
+  await page.waitForURL(/^data:/);
   await page.waitForURL("http://localhost:47100/studio", { timeout: 120_000 });
   await page.getByRole("button", { name: /^Account: / }).first().waitFor();
   passed("makes a wallet and opens on a real gateway, with nothing asked but to save a copy");

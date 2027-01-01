@@ -1,4 +1,4 @@
-import { createWriteStream, existsSync, writeFileSync } from "node:fs";
+import { chmodSync, createWriteStream, existsSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import path from "node:path";
 
@@ -109,6 +109,8 @@ export async function saveWallet(window: BrowserWindow, data: string): Promise<b
   const { filePath } = await dialog.showSaveDialog(window, { defaultPath: "Livepeer wallet.txt", message: "Anyone who has this file can take the ETH in your wallet." });
   if (!filePath) return false;
   writeFileSync(filePath, copy, { mode: 0o600 });
+  // One that was there already keeps who could read it.
+  chmodSync(filePath, 0o600);
   writeFileSync(path.join(data, "wallet-saved"), "");
   return true;
 }

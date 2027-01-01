@@ -22,7 +22,7 @@ shows them, and nothing more.
 ### For real
 
 - **On This Mac** starts what finds GPUs and pays them as well: the engine, discovery, the clearinghouse and the signer, without Docker (`packages/network/lib/own.mjs`).
-  They stop when the app quits. Started after a crash, it first stops any that were left. It takes about ten seconds the first time. What was made on sample data stays there.
+  They stop when the app quits. Started after a crash, it first stops any that were left. It takes ten to thirty seconds the first time. What was made on sample data stays there.
 - **It makes a wallet the first time, and asks to save a copy.** Without one, the money is lost if the computer is. It asks each time the app opens until there is a copy.
   Save a Copy of the Wallet, in the same menu, makes another.
 - **Adding money is the console's own pages** (`docs/clearinghouse-setup.md`), and so are limits, costs and taking ETH back.

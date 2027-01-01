@@ -196,8 +196,13 @@ async function restart(): Promise<void> {
 
 /** A server stopped by itself. It is started once more, and the pages asked for again. */
 async function again(): Promise<void> {
+  const before = where;
   await restart();
-  for (const one of BrowserWindow.getAllWindows()) one.webContents.reload();
+  // Someone may have gone on with sample data instead, where they aren't signed in yet.
+  for (const one of BrowserWindow.getAllWindows()) {
+    if (where === before) one.webContents.reload();
+    else void one.loadURL(startPage(where));
+  }
 }
 
 async function use(chosen: Where): Promise<void> {
