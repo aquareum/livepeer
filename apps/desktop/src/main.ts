@@ -6,7 +6,7 @@ import { BrowserWindow, app, dialog, ipcMain, nativeTheme, safeStorage, screen, 
 import { KEY_HEADER, OWN, fileName, isOwn, isWeb, productAt, signInState, type Product } from "./addresses.ts";
 import { CHANNEL } from "./channels.ts";
 import { openFrontDoor } from "./front-door.ts";
-import { startGateway, startPage } from "./gateway.ts";
+import { askToSaveWallet, canBeReal, saveWallet, startGateway, startPage } from "./gateway.ts";
 import { SMALLEST, keepBounds, keptBounds, keptSecret } from "./kept.ts";
 import { setMenu } from "./menu.ts";
 import { freePort, type Server } from "./servers.ts";
@@ -24,8 +24,10 @@ app.commandLine.appendSwitch("host-resolver-rules", `MAP ${new URL(OWN).host} 12
 let window: BrowserWindow | null = null;
 let server: Server | null = null;
 /** How long quitting waits for it. */
-const STOP_MS = 5_000;
-let quitting = false;
+const STOP_MS = 30_000;
+/** Given up when the app quits, so that what is starting stops too. */
+const quit = new AbortController();
+let opening: Promise<void> | null = null;
 /** The gateway's page someone was last sent to, to open again. */
 let away: string | null = null;
 
@@ -55,9 +57,16 @@ function openOutside(address: string): void {
 }
 
 const kept = (name: string) => path.join(app.getPath("userData"), name);
+/** Where the gateway's servers and programs are: beside the app's own code, or in the packaged app. */
+const built = (name: string) => path.join(app.isPackaged ? process.resourcesPath : import.meta.dirname, name);
+const real = canBeReal(built("network"));
+/** The two gateways share nothing, so that trying one never touches the other. */
+const dataOf = (one: Where) => kept(one === "real" ? "own-gateway" : "gateway");
 let where: Where = keptWhere(kept("gateway-used"), kept("secret"));
 // Kept at once: the secret is made in a moment, and next time would pass for one from before.
 keepWhere(kept("gateway-used"), where);
+// For this time only: what they chose is kept for when the programs can run again.
+if (where === "real" && !real) where = "sample";
 
 /** Where each window was last in Studio and in the console, to go back to. */
 const places = new WeakMap<WebContents, Partial<Record<Product, string>>>();
@@ -149,15 +158,22 @@ function setUpPages(): void {
   });
 }
 
-async function run(): Promise<void> {
+function run(): Promise<void> {
+  return (opening = open());
+}
+
+async function open(): Promise<void> {
   const { LIVEPEER_URL = "", GATEWAYS = "" } = process.env;
   server = await startGateway(where, {
-    folder: app.isPackaged ? path.join(process.resourcesPath, "gateway") : path.join(import.meta.dirname, "gateway"),
+    folder: built("gateway"),
+    programs: built("network"),
     port,
-    data: kept("gateway"),
+    key,
+    data: dataOf(where),
     secrets: { studio: await keptSecret(kept("secret"), safeStorage), gateway: await keptSecret(kept("gateway-secret"), safeStorage) },
-    elsewhere: { SIGN_IN_RETURN: front.address, DESKTOP_KEY: key, LIVEPEER_URL, GATEWAYS },
+    elsewhere: { SIGN_IN_RETURN: front.address, LIVEPEER_URL, GATEWAYS },
     window: mac ? "mac" : "plain",
+    signal: quit.signal,
     onEnd: () => void again(),
   });
 }
@@ -165,13 +181,15 @@ async function run(): Promise<void> {
 let starting = false;
 /** Stops what runs, and starts what should. */
 async function restart(): Promise<void> {
-  if (quitting || starting) return;
+  if (quit.signal.aborted || starting) return;
   starting = true;
   try {
-    await server?.stop();
+    const before = server;
+    server = null;
+    await before?.stop();
     await run();
   } catch (cause) {
-    giveUp(cause);
+    await giveUp(cause);
   } finally {
     starting = false;
   }
@@ -179,8 +197,13 @@ async function restart(): Promise<void> {
 
 /** A server stopped by itself. It is started once more, and the pages asked for again. */
 async function again(): Promise<void> {
+  const before = where;
   await restart();
-  for (const one of BrowserWindow.getAllWindows()) one.webContents.reload();
+  // Someone may have gone on with sample data instead, where they aren't signed in yet.
+  for (const one of BrowserWindow.getAllWindows()) {
+    if (where === before) one.webContents.reload();
+    else void one.loadURL(startPage(where));
+  }
 }
 
 async function use(chosen: Where): Promise<void> {
@@ -195,14 +218,43 @@ async function use(chosen: Where): Promise<void> {
   await restart();
   if (window) void window.loadURL(startPage(where));
   else openWindow();
+  askAboutWallet();
+}
+
+function askAboutWallet(): void {
+  if (where === "real" && window) void askToSaveWallet(window, dataOf(where));
 }
 
 const showMenu = (): void =>
-  setMenu({ current: () => window, where, use: (chosen) => void use(chosen), open: (product) => void window?.loadURL(placeOf(window.webContents, product)) });
+  setMenu({ current: () => window, where, real, saveWallet: () => window && void saveWallet(window, dataOf(where)), use: (chosen) => void use(chosen), open: (product) => void window?.loadURL(placeOf(window.webContents, product)) });
 
-function giveUp(cause: unknown): void {
+async function giveUp(cause: unknown): Promise<void> {
+  if (quit.signal.aborted) return;
   console.error(cause);
+  if (where === "real") {
+    const { response } = await dialog.showMessageBox({
+      type: "warning",
+      message: "Your gateway couldn’t start",
+      detail: "It needs the internet to find GPUs and read your wallet. What you made and the money in your wallet are kept.",
+      buttons: ["Try Again", "Use Sample Data", "Quit"],
+      defaultId: 0,
+      cancelId: 2,
+    });
+    if (response === 2) return app.quit();
+    if (response === 1) {
+      where = "sample";
+      keepWhere(kept("gateway-used"), where);
+      showMenu();
+    }
+    return run().catch(giveUp);
+  }
+  cannotOpen();
+}
+
+function cannotOpen(): void {
   dialog.showErrorBox("Livepeer Studio couldn’t start", "Quit it and open it again. If that doesn’t help, install it again. What you made is kept.");
+  // Told first, so that nothing more is opened while it quits.
+  quit.abort();
   app.quit();
 }
 
@@ -211,11 +263,14 @@ async function start(): Promise<void> {
   showMenu();
   try {
     openWindow();
-    await run();
+    await run().catch(giveUp);
+    if (quit.signal.aborted) return;
     void window?.loadURL(startPage(where));
+    askAboutWallet();
     app.on("activate", () => window ?? openWindow());
   } catch (cause) {
-    giveUp(cause);
+    console.error(cause);
+    cannotOpen();
   }
 }
 
@@ -226,15 +281,17 @@ else {
     if (!mac) app.quit();
   });
   app.on("before-quit", () => {
-    quitting = true;
+    quit.abort();
     front.close();
   });
   // The gateway is given time to finish writing to its database. One that hangs doesn't keep the app open.
+  let stopped: Promise<void> | null = null;
   app.on("will-quit", (event) => {
-    if (!server) return;
+    if (stopped) return;
     event.preventDefault();
-    const stopped = server.stop();
-    server = null;
+    stopped = Promise.resolve(opening)
+      .catch(() => undefined)
+      .then(() => server?.stop());
     void Promise.race([stopped, new Promise((done) => setTimeout(done, STOP_MS))]).finally(() => app.quit());
   });
   // Not awaited: Electron isn't ready until this file has run to its end.

@@ -165,6 +165,8 @@ extra defence.
   person and to owners, and kept nowhere. The app can't change it. Adding or removing a passkey and changing a password
   happen on the provider's own pages, which ask for a new sign-in first when the last isn't recent. If somebody else answers
   there, the browser's session stays as it was. The trip confirms no change waiting in the console.
+- On a gateway the desktop app runs, whoever is at the app's window is its owner, with nothing to type. Only a request with the key that
+  run of the app made can begin or finish a sign-in, so another program or a web page there can't (`testSignInRefused`, `docs/desktop.md`).
 - Livepeer's own Studio can make and replace its person's API keys, and no other app, agent, phone or key can. It needs a sign-in or
   a confirmation from the last 15 minutes (`docs/api-keys.md`, section 17), so a stolen or unlocked Studio can't be turned into a key
   that outlives it. The confirmation is a new sign-in on the instance's own page. The code it gives opens nothing by itself and counts only for

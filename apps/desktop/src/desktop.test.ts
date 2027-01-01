@@ -41,11 +41,11 @@ describe("where an address leads", () => {
 describe("which gateway it opens", () => {
   it("is its own for someone new, and the one they had for anyone who used the app before", () => {
     const [chosen, before] = [path.join(dir, "not-made-yet", "gateway-used"), path.join(dir, "used-before")];
-    expect(keptWhere(chosen, before)).toBe("here");
+    expect(keptWhere(chosen, before)).toBe("sample");
     writeFileSync(before, "x");
     expect(keptWhere(chosen, before)).toBe("elsewhere");
-    keepWhere(chosen, "here");
-    expect(keptWhere(chosen, before)).toBe("here");
+    keepWhere(chosen, "real");
+    expect(keptWhere(chosen, before)).toBe("real");
     keepWhere(chosen, "elsewhere");
     expect(keptWhere(chosen, before)).toBe("elsewhere");
   });

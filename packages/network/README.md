@@ -2,7 +2,7 @@
 
 One command that runs what an instance needs for real jobs, on your own machine: the engine, discovery, the clearinghouse and
 the signer. The Docker bundle runs the same four (`deploy/compose.yaml`, the `network` profile). This is for where Docker
-isn't, such as a desktop Studio. It runs on macOS and Linux. It can't run on Windows until the clearinghouse and
+isn't, such as Studio on a computer, which has the same programs inside it (`lib/own.mjs`, `docs/desktop.md`). It runs on macOS and Linux. It can't run on Windows until the clearinghouse and
 signer do (R17 in `docs/engine-requests.md`).
 
 ```sh
@@ -57,10 +57,11 @@ If the command is killed outright, its programs can be left running. The next `s
 ## Before this can be given to anyone
 
 **The clearinghouse has no licence.** Its repository publishes none at our pin or since, so what `build` makes stays on the
-machine that made it, and the check on GitHub keeps no copy. The engine and `livepeer/node` are MIT.
+machine that made it, and this package's check on GitHub keeps no copy. The Mac app made for trying has it inside, which the
+owner agreed to on 1 January 2027: the clearinghouse is the organisation's own. The engine and `livepeer/node` are MIT.
 
-After that: ready-made builds for each kind of machine, signed for macOS, with the engine's Python inside.
-`build` makes them for the machine it runs on, and what it makes can't be moved to another folder yet.
+After that: ready-made builds for each kind of machine, signed for macOS. `build` makes them for the machine it runs on. What it
+makes has the engine's own Python inside and can be moved to another folder.
 
 ## Checking it
 

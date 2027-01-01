@@ -3,6 +3,7 @@ import { FundingView } from "@livepeer/console";
 import type { Metadata } from "next";
 
 import { CLEARINGHOUSE_SETUP_PATH } from "@/lib/admin-paths";
+import { onePersons } from "@/lib/auth/desktop";
 import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { instance } from "@/lib/instance";
 import { chooseTopUpAction, createGrantAction, fundGrantAction, readClearinghouseFundsAction, readTakingBackAction, readCardPaymentAction, readTopUpAction, setNewAccountsAction, startCardPaymentAction, startPaymentsAction, takeEthBackAction } from "@/lib/operator/actions";
@@ -48,7 +49,7 @@ export default async function FundingPage({ searchParams }: { searchParams: Prom
       canCreate={provider.features.create_grants}
       canFund={provider.features.fund_grants}
       newAccounts={await newAccounts()}
-      setNewAccounts={setNewAccountsAction}
+      setNewAccounts={onePersons() ? null : setNewAccountsAction}
       // Keys are only given where the instance can open a budget on the engine.
       newAccountsLive={(await builderAccess()) !== null}
       clearinghouse={{ setUp: own.open ? { href: CLEARINGHOUSE_SETUP_PATH, begun: own.setup !== null, unpaid: own.unpaid, sample: own.sample } : null, address: operatorCan(role, "manage_grants") ? own.address : null, takingBack: own.taking_back, readFunds: readClearinghouseFundsAction, back: (await canTakeBack()) ? { take: takeEthBackAction, start: startPaymentsAction, read: readTakingBackAction } : null }}

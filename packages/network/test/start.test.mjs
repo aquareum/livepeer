@@ -12,6 +12,7 @@ import { walletFlags } from "@livepeer/cli/lib/clearinghouse.mjs";
 
 import { chainTool } from "../lib/chain.mjs";
 import { isBuilt, programsFolder, programsIn } from "../lib/programs.mjs";
+import { startOwn, walletCopy } from "../lib/own.mjs";
 import { bareEnv, prepare, start, walletIn } from "../lib/run.mjs";
 
 const bin = fileURLToPath(new URL("../bin/livepeer-network.mjs", import.meta.url));
@@ -81,4 +82,27 @@ test("everything starts, the engine takes a customer, and one stopping stops the
   process.kill(pids[2]);
   assert.match((await network.ended).message, /^signer stopped/);
   assert.deepEqual(pids.filter(alive), []);
+});
+
+test("an app's own gateway is made the first time, kept, and taken up again after the app was killed", { skip, timeout: 180_000 }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "livepeer own "));
+  const options = { dir, folder: programsFolder(), port: PORT, instance: "http://127.0.0.1:1", name: "Mine" };
+  const own = await startOwn(options);
+  const grantOf = async ({ ENGINE_URL, ENGINE_READER_TOKEN }) => (await fetch(`${ENGINE_URL}/v1/clearinghouse/grant`, { headers: { authorization: `Bearer ${ENGINE_READER_TOKEN}` } })).json();
+  const pids = pidsIn(dir);
+  try {
+    assert.equal(Number((await grantOf(own.env)).total.amount), 0.01);
+    assert.ok(walletCopy(dir).includes(own.env.PAYER_ADDRESS));
+  } finally {
+    // As if the app had died: what is left is another process's to find. This one is still here, so it isn't stopped itself.
+    writeFileSync(path.join(dir, "run", "pids"), pids.join("\n"));
+  }
+  const again = await startOwn(options);
+  try {
+    assert.deepEqual(pids.slice(0, 4).filter(alive), []);
+    assert.deepEqual(again.env, own.env);
+    assert.equal((await grantOf(again.env)).name, "Mine");
+  } finally {
+    await again.stop();
+  }
 });

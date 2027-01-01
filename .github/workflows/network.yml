@@ -3,7 +3,7 @@ name: Network
 # Builds the engine, discovery, clearinghouse and signer from their pins and starts them without Docker (packages/network),
 # on each kind of machine a desktop app would run them on. Not on Windows: the clearinghouse and signer don't run there
 # yet (R17 in docs/engine-requests.md). The wallet is made for the run and empty, and no job is run.
-# What is built is not kept or published: the clearinghouse has no licence that lets us hand it out (packages/network/README.md).
+# What is built is not kept here: the clearinghouse has no licence file yet (packages/network/README.md).
 on:
   pull_request:
     paths:

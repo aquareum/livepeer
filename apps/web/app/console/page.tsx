@@ -9,6 +9,7 @@ import { ConsoleHomeMoney } from "@/components/home-money";
 import { ReaderZone } from "@/components/reader-zone";
 import { ACCOUNT_PATH, ADMIN_PATHS, COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
 import { api } from "@/lib/api";
+import { onePersons } from "@/lib/auth/desktop";
 import { builderAccess, newAccounts } from "@/lib/builder-keys";
 import { HOME_RANGE } from "@/lib/home-range";
 import { instance } from "@/lib/instance";
@@ -62,13 +63,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     ranAnything: !asNew && jobs.data.length > 0,
     customers: sold && !asNew,
     takesCards: cardSales(config) !== null,
-    newPeople: asNew ? false : (await builderAccess()) ? (await newAccounts()) !== null : null,
+    newPeople: onePersons() ? null : asNew ? false : (await builderAccess()) ? (await newAccounts()) !== null : null,
     clearinghouse: own.unpaid ? { begun: own.setup !== null } : null,
   });
   const nothing = { active_users: 0, jobs_today: 0, jobs_failed_today: 0, revenue_usd: 0, wholesale_usd: 0, margin_usd: 0, pending_usd: 0 };
   const shown = asNew ? { ...stats.data, ...nothing, series: stats.data.series.map(({ day }) => ({ day, revenue_usd: 0, wholesale_usd: 0 })) } : stats.data;
   // What is made on sample data is gone once it stops, so there is nothing to move.
-  const here = (!mockOnly() || previewAvailable()) && !closedRunsHere((await cookies()).get(RUNS_HERE_COOKIE)?.value) && (await runsHere());
+  // The desktop app's own instance is moved another way, which there are no steps for yet.
+  const here = !onePersons() && (!mockOnly() || previewAvailable()) && !closedRunsHere((await cookies()).get(RUNS_HERE_COOKIE)?.value) && (await runsHere());
   return (
     <>
       <ReaderZone counted={zone} />

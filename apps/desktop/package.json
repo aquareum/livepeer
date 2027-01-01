@@ -17,6 +17,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@livepeer/network": "workspace:*",
     "@livepeer/studio": "workspace:*",
     "@types/node": "catalog:",
     "electron": "45.8.3",

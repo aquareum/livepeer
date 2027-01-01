@@ -18,6 +18,10 @@ extraResources:
   - from: dist/gateway/apps/web/node_modules
     to: gateway/apps/web/node_modules
     filter: ["**/*"]
+  # What makes real videos, which only some builds have (scripts/build.ts).
+  - from: dist/network
+    to: network
+    filter: ["**/*"]
 asar: true
 npmRebuild: false
 # It doesn't look for updates yet, and says nothing of where it came from.

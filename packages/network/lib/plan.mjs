@@ -2,9 +2,10 @@
 // paths and ports given on top, so the two can't drift apart.
 import path from "node:path";
 
-import { ROOT } from "./programs.mjs";
+import { ENGINE, ROOT } from "./programs.mjs";
 
-const CONFIG = path.join(ROOT, "deploy/config");
+/** Where the settings files and the program that sets ETH aside are, unless an app has them somewhere else. */
+export const FILES = { config: path.join(ROOT, "deploy/config"), setAside: path.join(ROOT, "packages/network/bin/set-aside.mjs") };
 const local = (port) => `127.0.0.1:${port}`;
 
 /** SQLAlchemy's address for a file: `sqlite+aiosqlite:////data/x.db`, or `sqlite+aiosqlite:///C:/data/x.db`. */
@@ -27,9 +28,10 @@ export const engineEnv = ({ dir, ports, networkEnv }) => ({
 
 /**
  * The programs in the order they start. Each says when it is ready at `ready`. The wallet's file and password are named to
- * the signer and to the program that sets ETH aside, and to no other.
+ * the signer and to the program that sets ETH aside, and to no other. `instance` is the address of the instance that uses
+ * them, which that program asks whether its owner wants the ETH back. A `script` is ours, and run by Node.
  */
-export function plan({ dir, programs, ports, networkEnv, address }) {
+export function plan({ dir, programs, ports, networkEnv, address, files = FILES, instance = "" }) {
   const secret = (name) => path.join(dir, "secrets", name);
   const wallet = ["--keystore-file", secret("keystore.json"), "--keystore-password-file", secret("keystore-password")];
   return [
@@ -37,7 +39,7 @@ export function plan({ dir, programs, ports, networkEnv, address }) {
       name: "clearinghouse",
       command: programs.clearinghouse,
       args: [
-        "serve", "--config-file", path.join(CONFIG, "clearinghouse.toml"),
+        "serve", "--config-file", path.join(files.config, "clearinghouse.toml"),
         "--db-path", path.join(dir, "clearinghouse.db"),
         "--creds-file", secret("clearinghouse.toml"),
         "--enable-auth-webhook", local(ports.webhook),
@@ -50,14 +52,14 @@ export function plan({ dir, programs, ports, networkEnv, address }) {
     {
       name: "discovery",
       command: programs.discovery,
-      args: ["--config", path.join(CONFIG, "discovery.toml"), "--data-dir", path.join(dir, "discovery"), "--listen", local(ports.discovery), "--metrics-listen", local(ports.discoveryMetrics)],
+      args: ["--config", path.join(files.config, "discovery.toml"), "--data-dir", path.join(dir, "discovery"), "--listen", local(ports.discovery), "--metrics-listen", local(ports.discoveryMetrics)],
       ready: `http://${local(ports.discoveryMetrics)}/readyz`,
     },
     {
       name: "signer",
       command: programs.signer,
       args: [
-        "--config", path.join(CONFIG, "signer.toml"),
+        "--config", path.join(files.config, "signer.toml"),
         "--data-dir", path.join(dir, "signer"),
         "--listen", local(ports.signer),
         "--metrics-listen", local(ports.signerMetrics),
@@ -76,14 +78,14 @@ export function plan({ dir, programs, ports, networkEnv, address }) {
     {
       name: "engine",
       command: programs.engine,
-      args: ["serve"],
+      args: [...ENGINE, "serve"],
       env: engineEnv({ dir, ports, networkEnv }),
       ready: `http://${local(ports.engine)}/readyz`,
     },
     {
       name: "wallet",
-      command: process.execPath,
-      args: [path.join(ROOT, "packages/network/bin/set-aside.mjs"), path.join(dir, "secrets"), programs.chain],
+      script: files.setAside,
+      args: [path.join(dir, "secrets"), programs.chain, ...(instance ? [instance] : [])],
     },
   ];
 }

@@ -103,6 +103,29 @@ describe("the test sign-in in a production build", () => {
   });
 });
 
+describe("an instance the desktop app runs", () => {
+  const own = (window?: string) => new NextRequest(`http://localhost/auth/start?next=/studio${process.env.MOCK_ONLY ? "&method=operator" : ""}`, { headers: { "x-forwarded-for": "127.0.0.1", ...(window ? { "x-studio-window": window } : {}) } });
+
+  it("signs in its owner at the app's window, and nothing else on the computer", async () => {
+    for (const mockOnly of ["", "1"]) {
+      vi.stubEnv("MOCK_ONLY", mockOnly);
+      vi.stubEnv("DESKTOP_KEY", "made-for-this-run");
+      try {
+        expect(await signInConnected()).toBe(true);
+        for (const stranger of [own(), own("made-for-this-ruN"), own("made-for-this-run-too")]) {
+          const response = await start(stranger);
+          expect(response.headers.get("location")).toMatch(/\/sign-in\?error=test_only$/);
+          expect(response.cookies.get("aq_auth_flow")).toBeUndefined();
+        }
+        expect(new URL((await start(own("made-for-this-run"))).headers.get("location")!).pathname).toBe("/auth/callback");
+      } finally {
+        vi.stubEnv("MOCK_ONLY", "1");
+        vi.stubEnv("DESKTOP_KEY", undefined);
+      }
+    }
+  });
+});
+
 describe("an instance on a live engine", () => {
   it("has no way in without an identity provider, and sends whoever tries to the page that says so", async () => {
     vi.stubEnv("MOCK_ONLY", "");

@@ -4,6 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "exports": { ".": { "types": "./lib/own.d.mts", "default": "./lib/own.mjs" } },
   "bin": { "livepeer-network": "./bin/livepeer-network.mjs" },
   "scripts": { "test": "node --test" },
   "dependencies": { "@livepeer/cli": "workspace:*" }

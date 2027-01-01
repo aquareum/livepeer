@@ -3,12 +3,14 @@ import "server-only";
 import { CLEARINGHOUSE_FEES_ETH, CLEARINGHOUSE_RESERVE_ETH, ethOf, largestJobUsd, readClearinghouseWallet, readEthPrice, spendStanding, type ArbitrumRpc, type BuyerChecks, type ClearinghouseSetup, type ClearinghouseTakingBack, type ClearinghouseWallet, type EthTopUp, type Grant, type PayingWallet, type PaymentProvider, type SpendStanding } from "@livepeer/api-client";
 import { and, eq, schema, sql, type Database } from "@livepeer/db";
 
+import { onePersons } from "../auth/desktop";
 import { storeOver } from "../data/database";
 import { env } from "../env";
 import { paysByCard } from "./cards";
 import { paymentProvider } from "./client";
 import { ethSeller, toBuy } from "./eth-seller";
 import { noteFunding } from "./funding-readings";
+import { giveAllToOwner } from "./own-budget";
 
 /** What an owner chose when they set up payments, and whether that is done. The rest is read from the wallet each time. */
 interface ClearinghouseRecord {
@@ -139,8 +141,8 @@ const store = storeOver((db: Database) => ({
   },
 }));
 
-/** Whether this is the bundle, where `./livepeer` runs on the same server. The command can't reach any other host. */
-const bundled = () => env("LIVEPEER_BUNDLE") === "1";
+/** Whether the wallet is on the same server: the bundle, where `./livepeer` made it, or a computer whose desktop app did. The command can't reach any other host. */
+const bundled = () => env("LIVEPEER_BUNDLE") === "1" || onePersons();
 /** The wallet `./livepeer` made or was given, which the bundle's signer pays from. */
 const payer = (): string | null => {
   const address = env("PAYER_ADDRESS") ?? "";
@@ -221,6 +223,7 @@ function finish(record: ClearinghouseRecord): Promise<boolean> {
       const more = record.limit_usd - Number(grant.funded.amount);
       if (more > 0 && !features.fund_grants) throw new Error("the payment provider doesn't let this instance raise its grant");
       if (more > 0) await noteFunding([await budgets.fundGrant(grant.id, { amount: more.toFixed(2), currency: "USD" }, "clearinghouse-setup-limit")], depositFor(record, more));
+      await giveAllToOwner();
       await store().save({ ...record, done: true });
       return true;
     } catch (error) {
@@ -414,6 +417,7 @@ const has = ({ balance, deposit, reserve }: ClearinghouseWallet) => ({ balance_w
 /** Asks the engine for a raise that was kept, then goes back to looking out for ETH. */
 async function raise(record: TopUpRecord, budgets: PaymentProvider["budgets"], grantId: string): Promise<void> {
   if (Number(record.raise_usd) > 0) await noteFunding([await budgets.fundGrant(grantId, { amount: record.raise_usd!, currency: "USD" }, record.ref)], record.raise_eth);
+  await giveAllToOwner();
   // What was there already isn't what someone waiting has sent.
   const waits = record.done_at === null && record.arrival === false;
   await store().replaceTopUp(record, { ...record, ref: newRef(), raise_usd: null, raise_eth: null, follows: true, done_at: waits ? null : Date.now() });
