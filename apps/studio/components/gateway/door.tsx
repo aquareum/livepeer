@@ -143,7 +143,7 @@ export function GatewayDoor({ used, current, start, typed, adding, back }: Gatew
   };
 
   const words =
-    view.at === "used" ? { title: "Choose a gateway", under: "The ones you’ve used in this browser." }
+    view.at === "used" ? { title: "Choose a gateway", under: "The ones you’ve used here." }
     : view.at === "address" ? (used.length > 0 ? { title: "Connect another gateway", under: on ? `You stay on ${on.name} until you’ve signed in.` : "A gateway is the service your account is with." } : { title: "Connect to a gateway", under: "A gateway is the service your account is with." })
     : view.at === "found" ? { title: "Sign in to Livepeer Studio", under: view.invitation ? "You’re invited." : null }
     : view.at === "invitation" ? { title: "You need an invite", under: `Ask whoever runs ${view.found.name} for an invite link.` }

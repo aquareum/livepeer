@@ -41,6 +41,7 @@ A check on every pull request (`.github/workflows/pr-title.yml`) fails a title t
 | `console` | The console (`packages/console`, `/console`) |
 | `api` | The API client, the public `/api/v1` and MCP |
 | `config` | The instance config, its schema and presets |
+| `desktop` | Studio as an app on a computer (`apps/desktop`) |
 | `ios` | The iOS app |
 | `android` | The Android app |
 | `mobile` | Both apps, or what they share (code generation, the mobile plan) |

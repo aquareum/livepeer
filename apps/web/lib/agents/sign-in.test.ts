@@ -322,6 +322,58 @@ describe("connecting an agent by signing in", () => {
       expect(() => registerClient({ redirect_uris: [lan] }, SECRET, null)).toThrow();
     });
 
+    describe("when it is Livepeer Studio on someone's computer", () => {
+      const back = "http://127.0.0.1:53117/studio/signed-in";
+      const mac = { origin: ORIGIN, "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15" };
+
+      async function shown(redirect = back) {
+        const { body } = await registered([redirect], "Safari");
+        const { verifier, challenge } = pkce();
+        const read = readRequest(asking(body.client_id, challenge, { resource: API, redirect_uri: redirect }), ORIGIN, SECRET, { api: true, mcp: true });
+        if (!("request" in read)) throw new Error("The request wasn't read.");
+        return { request: read.request, verifier, body: body as typeof body & { trusted: boolean } };
+      }
+      const press = (request: Parameters<typeof ticketFor>[0], decision = "approve") => approve(form("/api/oauth/approve", { ticket: ticketFor(request, "usr_ines", SECRET), decision }, mac));
+      const trade = async (location: string, verifier: string, clientId: string) => (await (await token(form("/api/oauth/token", { grant_type: "authorization_code", code: new URL(location).searchParams.get("code")!, code_verifier: verifier, client_id: clientId, redirect_uri: back }))).json()) as { access_token: string; refresh_token: string };
+
+      it("needs no owner, and is never let straight in", async () => {
+        const { request, body } = await shown();
+        expect(body.trusted).toBe(true);
+        expect(await straightIn(request, { id: "web_any", userId: "usr_ines", name: "Inés", email: null }, ORIGIN)).toBeNull();
+        expect(await appBeyond(`/connect/approve?${asking("any", "any", { resource: API, redirect_uri: back })}`, ORIGIN)).toMatchObject({ name: "Livepeer Studio" });
+        expect(await trustedApps().list()).toEqual([]);
+        expect(await trustedApps().remove(owner, "app_desktop")).toBe(false);
+      });
+
+      it("is signed in once its person says so, as an entry of its own that can be signed out alone", async () => {
+        const { request, verifier, body } = await shown();
+        const { access_token: access, refresh_token: refresh } = await trade((await press(request)).headers.get("location")!, verifier, body.client_id);
+        expect((await read("me", access)).body).toMatchObject({ name: "Inés" });
+        const browsers = (await read("browsers", access)).body as unknown as Array<{ name: string; current: boolean }>;
+        expect(browsers).toHaveLength(2);
+        // Named by the instance, not by what the program says of itself.
+        expect(browsers.find(({ current }) => current)).toMatchObject({ name: "Livepeer Studio on macOS" });
+        await revoke(form("/api/oauth/revoke", { token: refresh }));
+        expect((await read("me", access)).status).toBe(401);
+        expect(await browserSessions().find(jar.session!)).not.toBeNull();
+      });
+
+      it("is given nothing when its person says no", async () => {
+        const { request } = await shown();
+        const answer = new URL((await press(request, "deny")).headers.get("location")!);
+        expect([answer.origin, answer.searchParams.get("error"), answer.searchParams.get("code")]).toEqual(["http://127.0.0.1:53117", "access_denied", null]);
+        expect(await browserSessions().list("usr_ines", null)).toHaveLength(1);
+      });
+
+      it("is the only program that can be: no other address gets the API by asking", async () => {
+        for (const other of [CALLBACK, "http://localhost:53117/studio/signed-in", "http://127.0.0.1:53117/studio/signed-in?to=elsewhere", "http://127.0.0.1:53117/callback"]) {
+          const { request, body } = await shown(other);
+          expect(body.trusted, other).toBe(false);
+          expect((await press(request)).status, other).toBe(403);
+        }
+      });
+    });
+
     it("makes things as its person", async () => {
       await trust();
       // Someone with nothing being made, since the sample engine keeps what the tests above started.

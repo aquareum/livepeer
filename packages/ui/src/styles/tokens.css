@@ -150,6 +150,8 @@
 :root {
   /* The bar across the top of a page, with its line. The logo beside it is on its middle. */
   --page-bar: 53px;
+  /* Room at the top for a window's own buttons. Only the desktop app has any. */
+  --window-bar: 0px;
   --shape-field: 8px;
   --shape-card: 16px;
   --shape-sheet: 20px;

@@ -21,7 +21,7 @@ export function OnStage({ tint = null, brand = STUDIO_BRAND, house = true, child
   return (
     <div data-house={house || undefined} className="relative flex min-h-dvh flex-col overflow-hidden bg-panel text-foreground">
       <HomeBackdrop {...STUDIO_STAGE} tint={tint} />
-      <header className="relative z-10 flex h-16 items-center px-4 md:px-5">
+      <header className="relative z-10 mt-(--window-bar) flex h-16 items-center px-4 md:px-5">
         {brand ? (
           <Link href="/studio" aria-label={`${brand.name}${house ? " Studio" : ""} home`} className="inline-flex h-10 items-center gap-[7px] rounded-full">
             <BrandWordmark brand={brand} className="h-3 w-auto shrink-0" />

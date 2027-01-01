@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { destination } from "@/lib/agents/clients";
+import { isDesktopStudio } from "@/lib/agents/desktop-studio";
 import { usualLimit } from "@/lib/agents/limit";
 import { methodPressed } from "@/lib/agents/sign-in-params";
 import { answerTo, readRequest, ticketFor } from "@/lib/agents/request";
@@ -24,8 +25,9 @@ export const metadata: Metadata = { title: "Connect", referrer: "same-origin" };
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 /**
- * Where a person lets an agent in. It is asked every time: its name is only what it says of itself. An app the owner
- * runs is part of the instance to its people, so signing in to one shows nothing here. No other app can sign people in.
+ * Where a person lets an agent in. It is asked every time: its name is only what it says of itself. Livepeer Studio on a
+ * computer, which no owner lists, is asked about every time too, since any program there could pretend to be it. An app the owner runs is part of
+ * the instance to its people, so signing in to one shows nothing here. No other app can sign people in.
  */
 export default async function ApprovePage({ searchParams }: Props) {
   const params = new URLSearchParams();
@@ -51,6 +53,19 @@ export default async function ApprovePage({ searchParams }: Props) {
     );
   }
   if (read.request.audience === "api") {
+    if (isDesktopStudio(read.request.redirectUri) && config.surfaces.app) {
+      return (
+        <Frame symbol={symbol} title="Sign in to Livepeer Studio?">
+          <p className="mt-2 text-balance text-center text-body text-muted-foreground">The app on this computer will use your account, {session.email ?? session.name}.</p>
+          <form action="/api/oauth/approve" method="post" className="mt-7 flex gap-2">
+            <input type="hidden" name="ticket" value={ticketFor(read.request, session.userId, sessionSecret())} />
+            <Button type="submit" name="decision" value="deny" size="lg" className="flex-1">Cancel</Button>
+            <Button type="submit" name="decision" value="approve" variant="primary" size="lg" className="flex-1">Continue</Button>
+          </form>
+          <p className="mt-5 text-balance text-center text-caption text-muted-foreground">Only continue if you just pressed sign in, in the Livepeer Studio app.</p>
+        </Frame>
+      );
+    }
     const code = await straightIn(read.request, session, at);
     if (code) redirect(answerTo(read.request, at, { code }));
     // The Studio anyone can use is let in with one press by whoever runs this instance. Anyone else goes back to it to read that it isn't yet.

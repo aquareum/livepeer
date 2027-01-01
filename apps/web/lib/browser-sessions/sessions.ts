@@ -25,7 +25,7 @@ const DAY_MS = 86_400_000;
 
 export interface BrowserSessions {
   /** A new session for someone who has just signed in. Answers the token for their cookie, which is kept nowhere else. */
-  start(input: { identity: Identity; operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; builderKey: string | null; userAgent?: string | null }): Promise<{ token: string; session: Session }>;
+  start(input: { identity: Identity; operatorSource?: Session["operatorSource"]; authenticatedAt?: number | null; builderKey: string | null; userAgent?: string | null; /** What it is called among the person's browsers, when it isn't one. */ label?: string }): Promise<{ token: string; session: Session }>;
   /** The session a token opens, if it still stands. Marks it used. */
   find(token: string): Promise<Session | null>;
   /** Keeps a change to the person's standing or the account they work in. False when the session has ended. */
@@ -76,7 +76,7 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
   });
 
   return {
-    async start({ identity, operatorSource, authenticatedAt, builderKey, userAgent }) {
+    async start({ identity, operatorSource, authenticatedAt, builderKey, userAgent, label }) {
       // What has lapsed goes whenever someone signs in, so nothing has to run between requests for it.
       await sweep();
       const token = `${BROWSER_TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
@@ -85,7 +85,7 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
         id: `web_${randomBytes(9).toString("base64url")}`,
         tokenHash: hash(token),
         userId: identity.userId,
-        label: browserLabel(userAgent),
+        label: label ?? browserLabel(userAgent),
         name: identity.name,
         email: identity.email,
         role: identity.role,

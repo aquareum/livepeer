@@ -28,7 +28,7 @@ export function useSidebar(initialOpen: boolean): { open: boolean; toggle: () =>
  */
 export function Sidebar({ label, open, children }: { label: string; open: boolean; children: ReactNode }) {
   return (
-    <nav aria-label={label} data-open={open || undefined} className={cn("group/side hidden h-dvh shrink-0 flex-col overflow-hidden md:flex", SIDEBAR.width, SIDEBAR.inset)}>
+    <nav aria-label={label} data-open={open || undefined} className={cn("group/side hidden shrink-0 flex-col overflow-hidden md:flex", SIDEBAR.width, SIDEBAR.inset)}>
       {children}
     </nav>
   );

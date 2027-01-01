@@ -36,6 +36,15 @@ describe("signing in with an instance", () => {
     expect(asked.code_challenge).toBe(createHash("sha256").update(flow.verifier).digest("base64url"));
   });
 
+  it("is sent back to where the desktop app waits, when that is where it runs", async () => {
+    vi.stubEnv("SIGN_IN_RETURN", "http://127.0.0.1:53117/studio/signed-in");
+    const { begin, finish } = await import("./oauth");
+    const { url, flow } = await begin(AT, "/studio");
+    expect(new URL(url).searchParams.get("redirect_uri")).toBe("http://127.0.0.1:53117/studio/signed-in");
+    await finish(AT, new URLSearchParams({ state: flow.state, iss: INSTANCE, code: "c" }), flow);
+    expect(new URLSearchParams(sent.at(-1)!.body).get("redirect_uri")).toBe("http://127.0.0.1:53117/studio/signed-in");
+  });
+
   it("reaches the instance beside it at an address of its own, and still goes by the one people use", async () => {
     const beside = { ...AT, inside: "http://app:3000" };
     const asked: Array<{ url: string; host: string | null }> = [];
@@ -104,6 +113,15 @@ describe("where Studio and its instance are", () => {
   it("is at the instance's address when it runs beside it, and answers nothing that didn't come through it", async () => {
     expect(await from({ LIVEPEER_INTERNAL_URL: "http://127.0.0.1:3000" }, "https://video.example")).toEqual({ instance: "https://video.example", app: "https://video.example", inside: "http://127.0.0.1:3000", chosen: false });
     await expect(from({ LIVEPEER_INTERNAL_URL: "http://127.0.0.1:3000" })).rejects.toThrow("didn't come through it");
+  });
+});
+
+describe("in the desktop app", () => {
+  it("answers its own window alone, and anyone where there is no such window", async () => {
+    const { fromOwnWindow } = await import("./env");
+    expect(fromOwnWindow(new Headers())).toBe(true);
+    vi.stubEnv("DESKTOP_KEY", "k1");
+    expect([new Headers(), new Headers({ "x-studio-window": "k2" }), new Headers({ "x-studio-window": "k1" })].map(fromOwnWindow)).toEqual([false, false, true]);
   });
 });
 

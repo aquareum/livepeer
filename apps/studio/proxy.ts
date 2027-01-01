@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { NoGateway, addressesFrom, ownAddress, type Addresses } from "./lib/env";
+import { NoGateway, addressesFrom, fromOwnWindow, ownAddress, type Addresses } from "./lib/env";
 import { SignInRefused, renew } from "./lib/oauth";
 import { needsPerson, signInHref } from "./lib/paths";
 import { sealedTokens, sessionCookie, sessionOptions, tokensAt } from "./lib/session";
@@ -15,6 +15,7 @@ const EARLY_MS = 60_000;
  * a page needs it. An access token lasts an hour, and only here can its replacement be kept in the browser.
  */
 export async function proxy(request: NextRequest) {
+  if (!fromOwnWindow(request.headers)) return new NextResponse("Not allowed", { status: 403 });
   const { pathname, search } = request.nextUrl;
   let at: Addresses;
   try {

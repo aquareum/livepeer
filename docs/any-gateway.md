@@ -71,5 +71,5 @@ say you were signed out of it.
 
 ## Not here
 
-Pasting an API key into Studio, a gateway on someone's home network (they use its own Studio), a desktop app, and moving
-what a browser kept at an old address.
+Pasting an API key into Studio, a gateway on someone's home network (they use its own Studio, or the desktop
+app, `docs/desktop.md`), and moving what a browser kept at an old address.

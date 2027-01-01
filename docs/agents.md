@@ -115,7 +115,8 @@ people never hear of Livepeer. `apps/example` is one.
 
 An app the owner runs beside the instance, as Studio would be, is different: people use it with their account here. The
 owner lists it under "Your apps" on the console's API page, by a name and the app's return address, and is said to trust
-it. No other app can sign people in (the owner, 25 December 2026: nobody has a use for it).
+it. No other app can sign people in (the owner, 25 December 2026: nobody has a use for it), except Livepeer Studio on someone's
+own computer, which they are asked about each time (`docs/desktop.md`).
 
 It signs a person in the way an agent does, and calls the REST API as them. The person signs in to the app by its own
 name, "Sign in to Livepeer Studio", and is in it. They aren't asked anything, and someone already signed in to the

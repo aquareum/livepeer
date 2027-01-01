@@ -5,6 +5,7 @@
 ```
 apps/web                    Next.js host: routes, session, role guard, /api/v1, /api/fal, /api/mcp, /api/health
 apps/studio                 Studio as an app of its own, on the public API alone. Served at the instance's /studio (docs/studio-as-an-app.md)
+apps/desktop                Studio as an app on a computer: its server and a window on it (docs/desktop.md)
 apps/example                Postcard, an app built from outside on the public API alone (docs/studio-as-an-app.md)
 apps/card-payments          Takes card payments: an instance's customers', or owners' for a clearinghouse (docs/card-payments.md)
 packages/api-client         Types, one function per operation (live + mock), data-source map, provider interface
