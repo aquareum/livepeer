@@ -91,7 +91,10 @@ const fromPage = (event: IpcMainEvent): boolean => event.senderFrame !== null &&
 function setUpPages(): void {
   const { defaultSession: pages } = session;
   // A Mac checks spelling itself. Anywhere else a dictionary would be fetched from Google.
-  if (!mac) pages.setSpellCheckerEnabled(false);
+  if (!mac) {
+    pages.setSpellCheckerLanguages([]);
+    pages.setSpellCheckerEnabled(false);
+  }
   pages.webRequest.onBeforeSendHeaders({ urls: [`${OWN}/*`] }, ({ requestHeaders }, go) => go({ requestHeaders: { ...requestHeaders, [KEY_HEADER]: key } }));
   const allowed = new Set(["media", "clipboard-sanitized-write", "fullscreen"]);
   pages.setPermissionRequestHandler((_page, permission, answer, { requestingUrl }) => answer(allowed.has(permission) && isOwn(requestingUrl)));
