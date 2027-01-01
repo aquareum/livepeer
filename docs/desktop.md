@@ -1,16 +1,29 @@
 # Livepeer Studio on a computer
 
-`apps/desktop` is Studio as an app of its own, in Electron. This first version opens a gateway that runs somewhere else
-(`docs/any-gateway.md`). Running its own gateway comes later. The owner asked for both on 29 December 2026, and for work on
-the app to go on, on 1 January 2027. Starting with this half was our reading: the app is the same either way, and the clearinghouse's missing licence doesn't hold
-this one up (`packages/network/README.md`).
+`apps/desktop` is Studio as an app of its own, in Electron. It runs a gateway of its own, console included,
+or opens one that runs somewhere else (`docs/any-gateway.md`). The owner asked for both on 29 December 2026. **Its own gateway is on
+sample data for now**: the programs that find GPUs and pay them (`packages/network`) aren't in the app yet.
 
-## How it works
+The owner's rule, 1 January 2027: this is the Studio, console and gateway we have, in a desktop app. New code here starts them, stops them and
+shows them, and nothing more.
 
-- The app starts Studio's own server (`apps/studio`, as it is built for any gateway) in a process of its own, on a free port on 127.0.0.1, and opens
-  a window on it. There is no second copy of Studio's screens.
-- **The window's address never changes**: `http://localhost:47100`. Who is signed in, chats and memories are kept in the window by address,
-  and the real port is a different one each time. Nothing listens on 47100. The window alone is told where it leads.
+## Its own gateway
+
+- The app starts the same two servers as the instance's image, built the same way: the gateway's (`apps/web`) and Studio (`apps/studio`), each in a process
+  of its own. There is no Docker. The database is the one the gateway runs inside itself, and it and every file are kept in the app's own folder.
+- **One person, so nobody is asked to sign in.** On sample data the app uses the test sign-in, as the owner.
+- **Studio and the console share one window.** Console is in the menu under the person's name, as on the web. Back to Studio is at the top of the
+  console's sidebar and goes to where they were. Command-1 and Command-2 do the same. Holding Command on a link opens a second window.
+- **Other programs on the computer can use its API** at `http://localhost:47100`, with a key made in it. If another program has that port
+  when the app starts, the app works and its API can't be reached.
+- **Gateway** in the menu bar changes between this one and one somewhere else. Someone new starts on this one. Someone who had the app before it could run a gateway stays
+  with theirs until they choose.
+
+## A gateway somewhere else
+
+- The app starts Studio's server alone, told that people choose the gateway, and opens a window on it. There is no second copy of Studio's screens.
+- **The window's address never changes**: `http://localhost:47100`. Who is signed in, chats and memories are kept in the window by address.
+  If another program has the port, the window alone is told where the address leads.
 - **Signing in happens in the person's usual browser**, where they are signed in to Google already and can see whose page
   it is. The gateway sends them back to `http://127.0.0.1:<port>/studio/signed-in`, where the app waits, and the app carries on.
 - Any link that isn't Studio's (the console, a card payment, livepeer.org) opens in the browser too.
@@ -31,7 +44,7 @@ Making an API key asks the person to confirm it is them unless they signed in la
 
 ## How it is kept safe
 
-- Studio's server takes requests from the app's window only, by a key made for each run (`DESKTOP_KEY`). Other programs and
+- With a gateway somewhere else, Studio's server takes requests from the app's window only, by a key made for each run (`DESKTOP_KEY`). Other programs and
   web pages on the computer are refused.
 - The address that waits for the browser takes one answer, to the sign-in that was last begun, and nothing at any other time.
 - What seals the sign-in is made on the computer and kept by its keychain. The app carries no key or password of ours.
@@ -54,10 +67,10 @@ The app gives these to Studio's server. Nobody sets them by hand.
 ## Working on it
 
 ```sh
-corepack pnpm --filter @livepeer/desktop build     # Studio, then the app. `node scripts/build.ts --app` leaves Studio as it was
+corepack pnpm --filter @livepeer/desktop build     # both servers, then the app. `node scripts/build.ts --app` leaves the servers as they were
 corepack pnpm --filter @livepeer/desktop start
 corepack pnpm --filter @livepeer/desktop package   # into apps/desktop/release, for the computer it runs on
-MOCK_ONLY=1 corepack pnpm dev                      # a gateway on sample data, to connect to at localhost:3100
+MOCK_ONLY=1 PORT=3100 DATA_DIR=/tmp/gateway node apps/desktop/dist/gateway/apps/web/start.mjs   # another gateway, to connect to at localhost:3100
 corepack pnpm --filter @livepeer/desktop try       # goes through all of it and takes pictures
 ```
 
@@ -68,6 +81,9 @@ The Desktop workflow does the same on Linux and on a Mac, and keeps the Mac app 
 - **Signing.** It needs an Apple Developer account. Until then a Mac warns about the app the first time, and it has to be allowed under
   System Settings, Privacy & Security. A new version may also ask to use the keychain, since a Mac can't tell it is the same app.
 - **Updating itself.** That needs signing first.
-- **Its own gateway**, and a one-person way to sign in to it.
+- **Real videos on its own gateway.** That needs the payment programs inside the app, a sign-in for one person that no other program can use, and the
+  console's own money screens (`docs/clearinghouse-setup.md`) started from the app. The clearinghouse needs a licence file before such an app is handed out.
+- **Connecting an agent to its own gateway by signing in.** An agent opens the person's browser, where they aren't signed in to it. A key works.
+- **Searching memories by meaning** on its own gateway. They are searched by their words, since the model isn't in the app.
 - **Windows.** Nothing in this half stops it; it hasn't been built or tried.
 - Invitation links and `livepeer:` links opening the app. An invitation can be pasted.

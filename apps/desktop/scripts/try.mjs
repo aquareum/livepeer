@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Opens the built app and goes through it as a person would: connects to a gateway, signs in with a browser, comes back,
+// Opens the built app and goes through it as a person would: uses its own gateway and console, then connects to another, signs in with a browser, comes back,
 // quits and opens it again. A packaged app can't be driven that far, since it takes no orders from outside: with --app it is only
 // opened, to see that everything it needs is inside it. Needs a screen (or xvfb-run), Playwright, and an instance started with MOCK_ONLY=1.
 import { execFileSync, spawn } from "node:child_process";
@@ -75,8 +75,9 @@ async function openPackaged() {
     const inside = await chromium.connectOverCDP(at);
     const [context] = inside.contexts();
     const page = context.pages()[0] ?? (await context.waitForEvent("page"));
-    await page.getByRole("textbox", { name: /Gateway address/ }).waitFor({ timeout: 20_000 });
-    console.log("ok  the packaged app opens on where to connect");
+    await page.waitForURL("http://localhost:47100/studio", { timeout: 40_000 });
+    await page.getByRole("button", { name: /^Account: / }).first().waitFor();
+    console.log("ok  the packaged app opens in Studio, on its own gateway");
     await page.waitForTimeout(1_500);
     await page.screenshot({ path: path.join(values.out, "packaged.png") });
     if (process.platform === "darwin") execFileSync("screencapture", ["-x", path.join(values.out, "packaged-screen.png")]);
@@ -86,6 +87,9 @@ async function openPackaged() {
     rmSync(profile, { recursive: true, force: true });
   }
 }
+/** Chooses something in the menu bar. */
+const press = (app, menu, label) =>
+  app.evaluate(({ Menu }, [menu, label]) => void Menu.getApplicationMenu().items.find((one) => one.label === menu).submenu.items.find((one) => one.label === label).click(), [menu, label]);
 const outside = (app) => app.evaluate(() => globalThis.outside);
 let shots = 0;
 /** On a Mac the whole window is taken, with its buttons. Elsewhere only the page is. */
@@ -105,8 +109,44 @@ const settled = (page) => page.waitForTimeout(1_500);
 const browser = await chromium.launch();
 let { app, page } = await open();
 try {
-  await page.getByRole("textbox", { name: /Gateway address/ }).waitFor();
-  passed("opens on where to connect");
+  // Its own gateway first, which is what someone new gets.
+  await page.waitForURL("http://localhost:47100/studio", { timeout: 40_000 });
+  await page.getByRole("button", { name: /^Account: / }).first().waitFor();
+  passed("opens in Studio on its own gateway, with nothing asked");
+  await settled(page);
+  await picture(page, "own-studio");
+  check((await fetch("http://127.0.0.1:47100/api/health").then((answer) => answer.json())).mode === "mock-only", "answers other programs at its own address");
+  await page.getByRole("link", { name: "Library", exact: true }).first().click();
+  await page.waitForURL("http://localhost:47100/studio/library");
+  await page.getByRole("button", { name: /^Account: / }).first().click();
+  await settled(page);
+  await picture(page, "own-menu");
+  await page.getByRole("link", { name: "Console", exact: true }).click();
+  await page.waitForURL("http://localhost:47100/console");
+  await page.getByRole("link", { name: "Back to Studio" }).waitFor();
+  await settled(page);
+  await picture(page, "own-console");
+  check((await outside(app)).length === 0, "opens the console in the same window");
+  await page.goto("http://localhost:47100/console/funding");
+  await settled(page);
+  await picture(page, "own-funding");
+  await page.getByRole("link", { name: "Back to Studio" }).click();
+  await page.waitForURL("http://localhost:47100/studio/library");
+  passed("goes back to where they were in Studio");
+  await press(app, "View", "Console");
+  await page.waitForURL("http://localhost:47100/console/funding");
+  await press(app, "View", "Studio");
+  await page.waitForURL("http://localhost:47100/studio/library");
+  passed("changes between the two from the menu bar");
+  const second = app.waitForEvent("window");
+  await page.getByRole("link", { name: "Characters", exact: true }).first().click({ modifiers: ["ControlOrMeta"] });
+  await (await second).waitForURL("http://localhost:47100/studio/characters");
+  passed("opens a second window when Command is held");
+  await (await second).close();
+
+  await press(app, "Gateway", "Somewhere Else");
+  await page.getByRole("textbox", { name: /Gateway address/ }).waitFor({ timeout: 40_000 });
+  passed("changes to a gateway somewhere else");
   await settled(page);
   await picture(page, "connect");
 

@@ -26,4 +26,7 @@ export function env(name: string): string | undefined {
   return value === "" ? undefined : value;
 }
 
+/** The kind of window this is opened in by the desktop app that runs it (docs/desktop.md), or null. On a Mac a page leaves room for the window's buttons. */
+export const desktopWindow = (): "mac" | "plain" | null => (process.env.DESKTOP_WINDOW === "mac" ? "mac" : process.env.DESKTOP_WINDOW ? "plain" : null);
+
 export const isDev = process.env.NODE_ENV === "development";

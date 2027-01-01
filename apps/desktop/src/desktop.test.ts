@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { OWN, SIGNED_IN, fileName, isOwn, isWeb, signInState } from "./addresses.ts";
+import { OWN, SIGNED_IN, fileName, isOwn, isWeb, productAt, signInState } from "./addresses.ts";
 import { openFrontDoor } from "./front-door.ts";
+import { keepWhere, keptWhere } from "./where.ts";
 import { SMALLEST, keepBounds, keptBounds, keptSecret, type Keychain } from "./kept.ts";
 
 const dir = mkdtempSync(path.join(tmpdir(), "desktop-"));
@@ -15,6 +16,9 @@ describe("where an address leads", () => {
   it("is Studio only at its own address", () => {
     expect(isOwn(`${OWN}/studio`)).toBe(true);
     for (const other of ["http://localhost:47101/studio", "https://localhost:47100/studio", "http://localhost:47100.example.com/", "nonsense"]) expect(isOwn(other), other).toBe(false);
+  });
+  it("is in Studio, in the console or in neither", () => {
+    expect([`${OWN}/studio/library`, `${OWN}/console`, `${OWN}/sign-in`, `${OWN}/studios`, "https://video.example.com/studio"].map(productAt)).toEqual(["studio", "console", null, null, null]);
   });
   it("is handed to the browser only when it is the web", () => {
     for (const web of ["https://video.example.com/console", "http://localhost:3100/", "http://127.0.0.1:3100/"]) expect(isWeb(web), web).toBe(true);
@@ -31,6 +35,19 @@ describe("where an address leads", () => {
     expect(fileName("harbour.mp4")).toBe("harbour.mp4");
     expect(fileName("../../.ssh/keys")).not.toMatch(/^\.|[/\\]/);
     expect([fileName(""), fileName(undefined), fileName("...")]).toEqual(["Livepeer", "Livepeer", "Livepeer"]);
+  });
+});
+
+describe("which gateway it opens", () => {
+  it("is its own for someone new, and the one they had for anyone who used the app before", () => {
+    const [chosen, before] = [path.join(dir, "gateway-used"), path.join(dir, "used-before")];
+    expect(keptWhere(chosen, before)).toBe("here");
+    writeFileSync(before, "x");
+    expect(keptWhere(chosen, before)).toBe("elsewhere");
+    keepWhere(chosen, "here");
+    expect(keptWhere(chosen, before)).toBe("here");
+    keepWhere(chosen, "elsewhere");
+    expect(keptWhere(chosen, before)).toBe("elsewhere");
   });
 });
 

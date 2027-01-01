@@ -2,6 +2,7 @@
 
 import { BrandProduct, BrandWordmark, SIDEBAR, Sidebar, SidebarHeader, Tooltip, cn, useSidebar, seeUnderway, useUnderway, type Brand } from "@livepeer/ui";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 
 import { ChatPanel } from "../chat/chat";
@@ -33,6 +34,8 @@ export interface ConsoleShellProps {
   nav: ReadonlyArray<AdminNavItem>;
   /** The way out of the admin: to the app, where there is one. */
   elsewhere: { href: string; label: string } | null;
+  /** Shows the way out at the top of the sidebar too, and not only in the account menu. */
+  back?: boolean;
   /** Entries to mark with a dot, by address, each with what the dot means. */
   marks?: Readonly<Record<string, string>>;
   /** Reads what the instance has left, which Funding's entry shows. Null for someone who can't open Funding. */
@@ -64,7 +67,7 @@ function Beside({ pathname }: { pathname: string }) {
 }
 
 /** The admin's frame: one sidebar and one panel on every instance. What is in the sidebar is the host's answer. */
-export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}, readBalance, notices, role, account, signOutAction, chat = null, initialOpen, children }: ConsoleShellProps) {
+export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, back = false, marks = {}, readBalance, notices, role, account, signOutAction, chat = null, initialOpen, children }: ConsoleShellProps) {
   const { open, toggle } = useSidebar(initialOpen);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -121,7 +124,7 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
     <OperatorRoleProvider role={role ?? "viewer"}>
       <NoticesProvider notices={notices}>
       <ChatProvider chat={chat} pathname={pathname}>
-        <div className={cn("flex h-dvh overflow-hidden bg-background text-foreground", hasBar && MENU_ROOM)}>
+        <div className={cn("flex h-dvh overflow-hidden bg-background pt-(--window-bar) text-foreground", hasBar && MENU_ROOM)}>
           <Sidebar label={`${brand.name} Console`} open={open}>
             {/* The wordmark and the console's name, one link home. The name turns green while the link is hovered or focused. */}
             <SidebarHeader brand={brand} open={open} onToggle={toggle}>
@@ -130,6 +133,14 @@ export function ConsoleShell({ brand, pathname, Link, nav, elsewhere, marks = {}
                 <BrandProduct label="Console" />
               </Link>
             </SidebarHeader>
+            {back && elsewhere ? (
+              <Tooltip side="right" content={open ? null : elsewhere.label}>
+                <Link href={elsewhere.href} className={cn(SIDEBAR.entry.admin, "mb-1 text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground")}>
+                  <ArrowLeft className={SIDEBAR.icon} strokeWidth={1.75} aria-hidden />
+                  <span className={cn("min-w-0 flex-1 overflow-hidden whitespace-nowrap", SIDEBAR.words)}>{elsewhere.label}</span>
+                </Link>
+              </Tooltip>
+            ) : null}
             {/* Said once, where it is always in view: why some controls aren't there. */}
             {role && ROLE_LINE[role] ? <p className={cn("mb-1 w-[224px] shrink-0 px-2 text-[11px] leading-4 text-subtle-foreground", SIDEBAR.words)}>{ROLE_LINE[role]}</p> : null}
             {/* Only the entries scroll: the name above and the account below stay put. Each end fades, so a cut-off list looks cut off. */}

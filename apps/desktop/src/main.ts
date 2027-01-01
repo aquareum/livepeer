@@ -1,26 +1,28 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 
-import { BrowserWindow, app, dialog, ipcMain, nativeTheme, safeStorage, screen, session, shell, type IpcMainEvent } from "electron";
+import { BrowserWindow, app, dialog, ipcMain, nativeTheme, safeStorage, screen, session, shell, type IpcMainEvent, type WebContents } from "electron";
 
-import { KEY_HEADER, OWN, fileName, isOwn, isWeb, signInState } from "./addresses.ts";
+import { KEY_HEADER, OWN, fileName, isOwn, isWeb, productAt, signInState, type Product } from "./addresses.ts";
 import { CHANNEL } from "./channels.ts";
 import { openFrontDoor } from "./front-door.ts";
+import { startGateway, startPage } from "./gateway.ts";
 import { SMALLEST, keepBounds, keptBounds, keptSecret } from "./kept.ts";
 import { setMenu } from "./menu.ts";
-import { freePort, startStudio, type Studio } from "./studio.ts";
+import { freePort, type Server } from "./servers.ts";
+import { keepWhere, keptWhere, type Where } from "./where.ts";
 
-/** Livepeer Studio as an app: its own server, a window on it, and the way back from signing in (`docs/desktop.md`). */
+/** Livepeer Studio as an app: a gateway or a way to one, windows on it, and the way back from signing in (`docs/desktop.md`). */
 
 const mac = process.platform === "darwin";
 /** Made for each run, and known only to the window and the server. */
 const key = randomBytes(32).toString("base64url");
-const port = await freePort();
-// The address in the window stays the same, whichever port is free today. Only this app's windows are told.
+// The address's own port, so other programs can use the gateway's API there. If something else has it, only this app's windows are told which is used.
+const port = await freePort(Number(new URL(OWN).port));
 app.commandLine.appendSwitch("host-resolver-rules", `MAP ${new URL(OWN).host} 127.0.0.1:${port}`);
 
 let window: BrowserWindow | null = null;
-let studio: Studio | null = null;
+let server: Server | null = null;
 let quitting = false;
 /** The gateway's page someone was last sent to, to open again. */
 let away: string | null = null;
@@ -51,8 +53,16 @@ function openOutside(address: string): void {
 }
 
 const kept = (name: string) => path.join(app.getPath("userData"), name);
+let where: Where = keptWhere(kept("gateway-used"), kept("secret"));
 
-function openWindow(): void {
+/** Where each window was last in Studio and in the console, to go back to. */
+const places = new WeakMap<WebContents, Partial<Record<Product, string>>>();
+const placeOf = (page: WebContents | undefined, product: Product): string => (page && places.get(page)?.[product]) ?? `${OWN}/${product}`;
+
+/** Said while the gateway starts, which takes a few seconds. */
+const STARTING = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><title>Livepeer Studio</title><style>:root{color-scheme:dark light}body{margin:0;height:100vh;display:grid;place-content:center;font:15px system-ui,sans-serif;background:light-dark(#f4f4f5,#0a0a0a);color:light-dark(#71717a,#a1a1aa)}</style><p role="status">Starting Livepeer Studio</p>`)}`;
+
+function openWindow(address: string = server ? startPage(where) : STARTING): void {
   const opened = new BrowserWindow({
     ...keptBounds(kept("window.json"), screen.getAllDisplays().map(({ workArea }) => workArea)),
     minWidth: SMALLEST.width,
@@ -64,25 +74,40 @@ function openWindow(): void {
     webPreferences: { preload: path.join(import.meta.dirname, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   window = opened;
+  opened.on("focus", () => (window = opened));
   opened.once("ready-to-show", () => opened.show());
   opened.on("close", () => keepBounds(kept("window.json"), opened.getNormalBounds()));
   opened.once("closed", () => {
-    if (window === opened) window = null;
+    if (window === opened) window = BrowserWindow.getAllWindows().find((one) => one !== opened) ?? null;
   });
   const page = opened.webContents;
+  const note = (_event: unknown, url: string) => {
+    const product = productAt(url);
+    if (product) places.set(page, { ...places.get(page), [product]: url });
+  };
+  page.on("did-navigate", note);
+  page.on("did-navigate-in-page", note);
   const keepIn = (event: { preventDefault(): void; url: string }) => {
     if (isOwn(event.url)) return;
     event.preventDefault();
     openOutside(event.url);
   };
-  page.on("will-navigate", keepIn);
+  page.on("will-navigate", (event) => {
+    keepIn(event);
+    // Back to Studio goes to where they were in it.
+    if (event.url !== `${OWN}/studio` || productAt(page.getURL()) !== "console") return;
+    event.preventDefault();
+    void page.loadURL(placeOf(page, "studio"));
+  });
   page.on("will-redirect", keepIn);
-  page.setWindowOpenHandler(({ url }) => {
-    if (isOwn(url)) void page.loadURL(url);
+  page.setWindowOpenHandler(({ url, disposition }) => {
+    // Pressed with Command held, or from the link's own menu.
+    if (isOwn(url) && (disposition === "background-tab" || disposition === "new-window")) openWindow(url);
+    else if (isOwn(url)) void page.loadURL(url);
     else openOutside(url);
     return { action: "deny" };
   });
-  void opened.loadURL(`${OWN}/studio`);
+  void opened.loadURL(address);
 }
 
 /** What was asked by Studio's own page, and by nothing else that got into the window. */
@@ -120,39 +145,70 @@ function setUpPages(): void {
   });
 }
 
-async function runStudio(): Promise<void> {
+async function run(): Promise<void> {
   const { LIVEPEER_URL = "", GATEWAYS = "" } = process.env;
-  studio = await startStudio({
-    folder: app.isPackaged ? path.join(process.resourcesPath, "studio") : path.join(import.meta.dirname, "studio"),
+  server = await startGateway(where, {
+    folder: app.isPackaged ? path.join(process.resourcesPath, "gateway") : path.join(import.meta.dirname, "gateway"),
     port,
-    env: { ANY_GATEWAY: "1", APP_URL: OWN, APP_SECRET: await keptSecret(kept("secret"), safeStorage), SIGN_IN_RETURN: front.address, DESKTOP_WINDOW: mac ? "mac" : "plain", DESKTOP_KEY: key, LIVEPEER_URL, GATEWAYS },
+    data: kept("gateway"),
+    secrets: { studio: await keptSecret(kept("secret"), safeStorage), gateway: await keptSecret(kept("gateway-secret"), safeStorage) },
+    elsewhere: { SIGN_IN_RETURN: front.address, DESKTOP_KEY: key, LIVEPEER_URL, GATEWAYS },
+    window: mac ? "mac" : "plain",
     onEnd: () => void again(),
   });
 }
 
-/** Its server stopped by itself. It is started once more, and the page asked for again. */
-async function again(): Promise<void> {
-  if (quitting) return;
+let starting = false;
+/** Stops what runs, and starts what should. */
+async function restart(): Promise<void> {
+  if (quitting || starting) return;
+  starting = true;
   try {
-    await runStudio();
-    window?.webContents.reload();
+    await server?.stop();
+    await run();
   } catch (cause) {
     giveUp(cause);
+  } finally {
+    starting = false;
   }
 }
 
+/** A server stopped by itself. It is started once more, and the pages asked for again. */
+async function again(): Promise<void> {
+  await restart();
+  for (const one of BrowserWindow.getAllWindows()) one.webContents.reload();
+}
+
+async function use(chosen: Where): Promise<void> {
+  if (chosen === where || starting) return;
+  where = chosen;
+  keepWhere(kept("gateway-used"), where);
+  showMenu();
+  for (const other of BrowserWindow.getAllWindows()) if (other !== window) other.close();
+  const page = window?.webContents;
+  if (page) places.delete(page);
+  void page?.loadURL(STARTING);
+  await restart();
+  if (window) void window.loadURL(startPage(where));
+  else openWindow();
+}
+
+const showMenu = (): void =>
+  setMenu({ current: () => window, where, use: (chosen) => void use(chosen), open: (product) => void window?.loadURL(placeOf(window.webContents, product)) });
+
 function giveUp(cause: unknown): void {
   console.error(cause);
-  dialog.showErrorBox("Livepeer Studio couldn’t start", "Quit it and open it again. If that doesn’t help, install it again. What you made is safe with your gateway.");
+  dialog.showErrorBox("Livepeer Studio couldn’t start", "Quit it and open it again. If that doesn’t help, install it again. What you made is kept.");
   app.quit();
 }
 
 async function start(): Promise<void> {
   setUpPages();
-  setMenu(() => window);
+  showMenu();
   try {
-    await runStudio();
     openWindow();
+    await run();
+    void window?.loadURL(startPage(where));
     app.on("activate", () => window ?? openWindow());
   } catch (cause) {
     giveUp(cause);
@@ -168,7 +224,7 @@ else {
   app.on("before-quit", () => {
     quitting = true;
     front.close();
-    studio?.stop();
+    void server?.stop();
   });
   // Not awaited: Electron isn't ready until this file has run to its end.
   void app.whenReady().then(start);

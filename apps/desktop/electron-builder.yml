@@ -8,12 +8,15 @@ files:
   - dist/preload.cjs
   - package.json
 extraResources:
-  - from: dist/studio
-    to: studio
+  - from: dist/gateway
+    to: gateway
     filter: ["**/*"]
   # Named apart, because its packages are otherwise taken for the app's own and left out.
-  - from: dist/studio/node_modules
-    to: studio/node_modules
+  - from: dist/gateway/node_modules
+    to: gateway/node_modules
+    filter: ["**/*"]
+  - from: dist/gateway/apps/web/node_modules
+    to: gateway/apps/web/node_modules
     filter: ["**/*"]
 asar: true
 npmRebuild: false
