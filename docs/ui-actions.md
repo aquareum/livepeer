@@ -18,6 +18,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Home | As a guest, press the arrow: a window asks how to sign in, and what was written goes on once signed in | `quoteGeneration` for whether it is covered, then `createConversation` | iOS and Android ask on their own sign-in screen |
 | Home (any gateway) | See the gateways open to anyone, and pick one | None of the instance's functions: Studio's server reads `get_instance` from each | Not on mobile: a build belongs to one instance |
 | Choose a gateway | Check an address or invitation, sign in there, switch to one used before, remove one | None of them needs one: Studio's server reads `get_instance`, and OAuth does the rest (`apps/studio/lib/gateway/actions.ts`) | Not on mobile |
+| Settings · Gateway | See the gateway in use, switch to one used before, sign in to it, remove one, go to connect another | None of them needs one: Studio's server reads `get_instance` and `get_me` (`apps/studio/lib/gateway/actions.ts`) | Not on mobile |
 | Sign in from the desktop app | Open the gateway's page again, or give up (`apps/studio/components/in-browser.tsx`); on the gateway, let the app in or not | None: OAuth, with `POST /api/oauth/approve` | Not on mobile: phones sign in their own way |
 | `/connect/studio` | Let the hosted Studio in, as an owner | `allowStudioAction`, which adds it under Your apps as `operator_trust_app` does (needs `manage_keys`) | Not on mobile |
 | Home | Attach or cast as a guest (the buttons are shown; using one asks to sign in) | none until signed in | Built on iOS and Android |

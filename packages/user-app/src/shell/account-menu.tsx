@@ -3,7 +3,7 @@
 import type { Accounts } from "@livepeer/api-client";
 import { can } from "@livepeer/api-client/workspaces";
 import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, Sheet, SIDEBAR, cn, useTheme } from "@livepeer/ui";
-import { Check, ChevronRight, Coins, Globe, LogIn, LogOut, Moon, Plus, Settings2, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 
 import { useAccountBase } from "../settings/account-base";
@@ -29,7 +29,7 @@ export interface AccountSwitching {
   createWorkspace: (name: string) => Promise<Outcome>;
 }
 
-/** The gateway someone is on, where they chose it. It takes the console's row, and the rest is in a panel of its own. */
+/** The gateway someone is on, where they chose it. Their corner names it, and Settings changes it. */
 export interface AccountGateway {
   name: string;
   offline: boolean;
@@ -37,7 +37,6 @@ export interface AccountGateway {
   arrived: boolean;
   /** The one being switched to, once it has answered, so the corner changes with the menu. */
   ahead?: { credits: number | null; money: MoneyShown } | null;
-  panel: (menu: { back: () => void; close: () => void }) => ReactNode;
 }
 
 export interface AccountMenuProps {
@@ -115,7 +114,6 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
   const door = useSignInDoor();
   const [open, setOpen] = useState(false);
   const ahead = gateway?.ahead ?? null;
-  const [atGateway, setAtGateway] = useState(false);
   const [creating, setCreating] = useState(false);
   const [workspaceName, setWorkspaceName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -156,7 +154,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
 
   const menu = (
     <>
-    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) setAtGateway(false); }}>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -190,9 +188,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
           ) : null}
         </button>
       </PopoverTrigger>
-      <PopoverContent side={side} align="start" className={cn("transition-[width] duration-300 ease-out-expo", atGateway ? "w-[304px]" : "w-[272px]")}>
-        {atGateway && gateway ? gateway.panel({ back: () => setAtGateway(false), close: () => setOpen(false) }) : (
-        <>
+      <PopoverContent side={side} align="start" className="w-[272px]">
         {account && switching ? (
           <>
             {/* The accounts are the top of the menu: the person's own first, so it also says who is signed in. */}
@@ -278,16 +274,9 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
             {workspace ? <Item href={`${settings}/workspace`} icon={Users}>Members</Item> : null}
             <Item href={settings} icon={Settings2}>Settings</Item>
-            {consoleAvailable && !gateway ? <Item href="/console" icon={Wrench}>Console</Item> : null}
+            {/* While its gateway is offline there is no console to open. */}
+            {consoleAvailable && !gateway?.offline ? <Item href="/console" icon={Wrench}>Console</Item> : null}
           </>
-        ) : null}
-
-        {gateway ? (
-          <button type="button" className={ROW} onClick={() => setAtGateway(true)}>
-            <Lead icon={Globe} />
-            <span className="min-w-0 flex-1 truncate">Gateway, {gateway.name}</span>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
-          </button>
         ) : null}
 
         {RULE}
@@ -313,8 +302,6 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             {resolved === "dark" ? <Sun className="size-4" strokeWidth={1.75} /> : <Moon className="size-4" strokeWidth={1.75} />}
           </button>
         </div>
-        </>
-        )}
       </PopoverContent>
     </Popover>
 
