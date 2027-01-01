@@ -4,6 +4,7 @@ import { isIP } from "node:net";
 
 import { env } from "../env";
 import { instance } from "../instance";
+import { fromDesktopWindow } from "./desktop";
 import { authProvider } from "./session";
 
 /**
@@ -42,9 +43,11 @@ const localName = (host: string) => host === "localhost" || host.endsWith(".loca
  * So `./livepeer setup` on a server still gives a working instance to look at from that server or through
  * an SSH tunnel, and pointing a domain at it doesn't hand the console to whoever finds it.
  * `ALLOW_TEST_SIGN_IN=1` lifts this for a demo that is meant to be open, or one something else protects.
+ * On a computer whose own app runs the instance, every sign-in is for that app's windows and nothing else there.
  * A development server (`pnpm dev`) is never refused: phones on the desk reach it at the machine's address.
  */
 export async function testSignInRefused(request: { headers: Headers }): Promise<boolean> {
+  if (!fromDesktopWindow(request.headers)) return true;
   if (process.env.NODE_ENV !== "production") return false;
   if ((await authProvider()).id !== "mock") return false;
   if (env("ALLOW_TEST_SIGN_IN") === "1") return false;

@@ -61,7 +61,7 @@ export interface Exchanged {
  * (for example a white-label login) plugs in without changes to the app.
  */
 export interface AuthProvider {
-  readonly id: "mock" | "oidc";
+  readonly id: "mock" | "oidc" | "desktop";
   /** Where to send the browser to sign in. `state` comes back on the callback. */
   authorizationUrl(input: {
     redirectUri: string;

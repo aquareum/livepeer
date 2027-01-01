@@ -116,7 +116,7 @@ export function NoClearinghouse({ setUp }: { setUp: NonNullable<OwnClearinghouse
         <div className="px-6 pb-6 pt-8 text-center">
           <div style={PAYMENTS_MARK} className="mx-auto size-28"><EthMark className="size-full" /></div>
           <h2 className="mt-1 text-[20px] font-semibold leading-7 tracking-[-0.016em]">{mine ? "Set up payments" : "Payments aren\u2019t set up yet"}</h2>
-          <p className="mx-auto mt-1 max-w-[40ch] text-balance text-[14px] leading-5 text-muted-foreground">A service called a clearinghouse pays for each job, from a wallet on your server.{setUp.sample ? " Until it\u2019s set up, everything here runs on sample data." : mine ? " Choose an amount and send the ETH for it." : ""}</p>
+          <p className="mx-auto mt-1 max-w-[40ch] text-balance text-[14px] leading-5 text-muted-foreground">A service called a clearinghouse pays for each job, from your own wallet.{setUp.sample ? " Until it\u2019s set up, everything here runs on sample data." : mine ? " Choose an amount and send the ETH for it." : ""}</p>
           {mine ? <Button size="lg" variant="primary" className="mt-6 w-full" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button> : null}
         </div>
       </RaisedSurface>
@@ -129,7 +129,7 @@ export function OwnClearinghouse({ setUp, address, takingBack, readFunds, back, 
   const can = useOperatorCan();
   const [managing, setManaging] = useState(false);
   if (!can("manage_grants") || (!setUp && !address && !wallet && !takingBack)) return null;
-  if (setUp) return <SettingRow icon={Landmark} title="Set up payments" about="Each job is paid for from a wallet on your server." action={<Button size="sm" variant="outline" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button>} />;
+  if (setUp) return <SettingRow icon={Landmark} title="Set up payments" about="Each job is paid for from your own wallet." action={<Button size="sm" variant="outline" asChild><a href={setUp.href}>{setUp.begun ? "Continue" : "Set up"}</a></Button>} />;
   const reserve = `ETH the network asks you to keep aside, which you can take back.${!wallet ? "" : wallet.largest_usd === 0 ? " There isn\u2019t enough of it for jobs to run." : ` It covers jobs up to about ${usd(wallet.largest_usd)} each.`}`;
   const manages = back ? wallet !== null : address !== null;
   const action = takingBack && back ? <StartAgain step={takingBack.step} back={back} /> : manages ? <Button size="sm" variant="outline" onClick={() => setManaging(true)}>Manage</Button> : null;

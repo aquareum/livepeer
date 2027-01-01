@@ -74,7 +74,7 @@ function Command({ command }: { command: string }) {
   return <SurfacePart><Exactly value={command} what="command" {...useCopied(command)} /></SurfacePart>;
 }
 
-function SendEth({ setup, buy }: { setup: ClearinghouseSetup; /** They buy it here instead. Left out where nobody sells it. */ buy?: (() => void) | undefined }) {
+function SendEth({ setup, byApp, buy }: { setup: ClearinghouseSetup; byApp: boolean; /** They buy it here instead. Left out where nobody sells it. */ buy?: (() => void) | undefined }) {
   const { address, limit_usd: limit } = setup;
   const { copied, copy } = useCopied(address);
   const more = setup.arrived_eth !== null;
@@ -101,7 +101,7 @@ function SendEth({ setup, buy }: { setup: ClearinghouseSetup; /** They buy it he
       </SurfacePart>
       <SurfacePart>
         <Exactly value={address} what="address" copied={copied} copy={copy} quiet />
-        <p className="mt-3 text-balance text-[13px] text-muted-foreground"><span className="font-medium text-foreground">Send it on Arbitrum One.</span> Any wallet can, multisig and hardware ones too. Anyone who gets into your server could take all of it, reserve included.</p>
+        <p className="mt-3 text-balance text-[13px] text-muted-foreground"><span className="font-medium text-foreground">Send it on Arbitrum One.</span> Any wallet can, multisig and hardware ones too. Anyone who gets into your {byApp ? "computer" : "server"} could take all of it, reserve included.</p>
       </SurfacePart>
       <Status first>{more ? "Waiting for the rest" : "Waiting for your ETH"}</Status>
       {buy ? <SurfacePart><Button variant="ghost" className="mt-3" onClick={buy}>Buy it here instead</Button></SurfacePart> : null}
@@ -148,6 +148,8 @@ export interface ClearinghouseSetupViewProps {
   feesEth: number;
   /** Where Back goes: the Funding page. */
   back: string;
+  /** Whether an app on this computer runs the instance, so that there is no server to run a command on. */
+  byApp: boolean;
 }
 
 /** Until `./livepeer` has made the wallet there is nothing to send ETH to, and that is done on the server. */
@@ -174,7 +176,7 @@ export function MakeWalletView({ back }: Pick<ClearinghouseSetupViewProps, "back
  * Setting up payments: choose an amount, send the ETH for it, and see it arrive. The wallet was made when the instance was
  * installed and its ETH is set aside on the server, so nothing here asks for a key or a password.
  */
-export function ClearinghouseSetupView({ setup: initial, read, choose, buying, finished, reserveEth, feesEth, back }: ClearinghouseSetupViewProps) {
+export function ClearinghouseSetupView({ setup: initial, read, choose, buying, finished, reserveEth, feesEth, back, byApp }: ClearinghouseSetupViewProps) {
   const [{ setup, eth_usd }, setProgress] = useState<Omit<ClearinghouseProgress, "eth_usd"> & { eth_usd?: number | null }>({ setup: initial });
   const [chosen, setChosen] = useState(initial?.limit_usd ?? 50);
   /** Going back to the amount, while nothing has arrived for the one before. */
@@ -270,7 +272,7 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, buying, f
         return (
           <>
             <Top step={step} back={setup?.arrived_eth ? back : () => setAgain(true)} />
-            {!setup ? null : way === "buying" && buying && setup.buy_usd !== null ? <SurfacePart className="mt-2"><BuyEth buying={buying} usd={setup.buy_usd} bought={() => setBuy("bought")} sendInstead={() => setBuy(null)} /></SurfacePart> : way === "bought" ? <Bought /> : <SendEth setup={setup} buy={buying && setup.buy_usd !== null ? () => setBuy("buying") : undefined} />}
+            {!setup ? null : way === "buying" && buying && setup.buy_usd !== null ? <SurfacePart className="mt-2"><BuyEth buying={buying} usd={setup.buy_usd} bought={() => setBuy("bought")} sendInstead={() => setBuy(null)} /></SurfacePart> : way === "bought" ? <Bought /> : <SendEth byApp={byApp} setup={setup} buy={buying && setup.buy_usd !== null ? () => setBuy("buying") : undefined} />}
           </>
         );
       case "starting":
@@ -278,7 +280,7 @@ export function ClearinghouseSetupView({ setup: initial, read, choose, buying, f
           <>
             <Top step={step} back={back} />
             <Mark />
-            <Heading about={long ? <>This is taking longer than it should. Your ETH is safe. Run <code className="font-mono text-foreground">./livepeer doctor</code> on your server to see why.</> : "Payments start in a few seconds."}>Your ETH arrived</Heading>
+            <Heading about={long ? <>This is taking longer than it should. Your ETH is safe. {byApp ? "Quit the app and open it again to go on." : <>Run <code className="font-mono text-foreground">./livepeer doctor</code> on your server to see why.</>}</> : "Payments start in a few seconds."}>Your ETH arrived</Heading>
             <Status>Starting payments</Status>
           </>
         );
