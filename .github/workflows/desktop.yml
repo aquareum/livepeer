@@ -10,7 +10,11 @@ on:
       - apps/studio/lib/oauth.ts
       - apps/studio/proxy.ts
       - apps/studio/app/layout.tsx
+      - apps/web/start.mjs
+      - apps/web/next.config.ts
+      - apps/web/app/layout.tsx
       - apps/web/lib/agents/**
+      - packages/console/src/shell/console-shell.tsx
       - .github/workflows/desktop.yml
   workflow_dispatch:
 
@@ -57,7 +61,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/playwright/node_modules
       - name: Someone connects, signs in and comes back
         run: |
-          (cd ../.. && DATA_DIR="$RUNNER_TEMP/gateway" MOCK_ONLY=1 pnpm dev > "$RUNNER_TEMP/gateway.log" 2>&1) &
+          DATA_DIR="$RUNNER_TEMP/gateway" MOCK_ONLY=1 PORT=3100 node dist/gateway/apps/web/start.mjs > "$RUNNER_TEMP/gateway.log" 2>&1 &
           curl -sf --retry 60 --retry-delay 1 --retry-all-errors http://localhost:3100/api/health
           ${{ matrix.screen }} node scripts/try.mjs || { tail -50 "$RUNNER_TEMP/gateway.log"; exit 1; }
         env:

@@ -497,3 +497,20 @@ html[data-theme="light"] .brand-product {
   from { stroke-dashoffset: calc(var(--length) * 1px); }
   to { stroke-dashoffset: calc(var(--length) * 1px - 112px); }
 }
+
+/* In the desktop app on a Mac (docs/desktop.md). The window's buttons sit in this strip, over the page's own ground. */
+html[data-window="mac"] {
+  --window-bar: 28px;
+}
+.window-strip {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--window-bar);
+  z-index: 60;
+  -webkit-app-region: drag;
+}
+
+/* In the desktop app the arrow stays an arrow, as in any app. The hand is for links that leave for the browser. */
+html[data-window] :is(a:not([target="_blank"]), .cursor-pointer) {
+  cursor: default;
+}

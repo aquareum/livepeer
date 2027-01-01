@@ -1,6 +1,6 @@
 /**
  * Where Studio is inside its own window. It never changes, because what the window keeps (who is signed in, chats,
- * memories) is kept by address. Nothing listens here: the window alone is told where it really leads (`main.ts`).
+ * memories) is kept by address. Where another program has this port, the window alone is told where it really leads (`main.ts`).
  */
 export const OWN = "http://localhost:47100";
 /** Where a gateway sends someone back to. Gateways know the desktop app by this path (`apps/web/lib/agents/desktop-studio.ts`). */
@@ -12,6 +12,13 @@ const parsed = (address: string): URL | null => (URL.canParse(address) ? new URL
 const onThisComputer = ({ hostname }: URL): boolean => hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 
 export const isOwn = (address: string): boolean => parsed(address)?.origin === OWN;
+
+export type Product = "studio" | "console";
+/** Which of the two a page of the app's own is in, or null on the way between them. */
+export function productAt(address: string): Product | null {
+  const [, first] = (isOwn(address) ? parsed(address)?.pathname : "")?.split("/") ?? [];
+  return first === "studio" || first === "console" ? first : null;
+}
 
 /** Whether an address may be handed to the browser or fetched: the web, or something this person runs on this computer. */
 export function isWeb(address: string): boolean {
