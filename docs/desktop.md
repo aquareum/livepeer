@@ -62,7 +62,7 @@ The Desktop workflow does the same on Linux and on a Mac, and keeps the Mac app 
 ## Not here yet
 
 - **Signing.** It needs an Apple Developer account. Until then a Mac warns about the app the first time, and it has to be allowed under
-  System Settings, Privacy & Security.
+  System Settings, Privacy & Security. A new version may also ask to use the keychain, since a Mac can't tell it is the same app.
 - **Updating itself.** That needs signing first.
 - **Its own gateway**, and a one-person way to sign in to it.
 - **Windows.** Nothing in this half stops it; it hasn't been built or tried.

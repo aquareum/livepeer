@@ -3,28 +3,33 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 /** What the computer's own keychain does for the app (Electron's `safeStorage`). */
 export interface Keychain {
-  isEncryptionAvailable(): boolean;
-  encryptString(text: string): Buffer;
-  decryptString(sealed: Buffer): string;
+  isAsyncEncryptionAvailable(): Promise<boolean>;
+  encryptStringAsync(text: string): Promise<Buffer>;
+  decryptStringAsync(sealed: Buffer): Promise<{ result: string }>;
 }
 
 const SECRET = /^[\w-]{43}$/;
 
 /**
  * What seals who is signed in, made once for this computer. The keychain holds the key to it, where there is one. When
- * it can't be read any more another is made, and people sign in again.
+ * it can't be read any more another is made, and people sign in again. Someone who doesn't let the app use their keychain
+ * signs in each time they open it.
  */
-export function keptSecret(file: string, keychain: Keychain): string {
-  const sealed = keychain.isEncryptionAvailable();
+export async function keptSecret(file: string, keychain: Keychain): Promise<string> {
+  const sealed = await keychain.isAsyncEncryptionAvailable();
   try {
     const found = readFileSync(file);
-    const secret = sealed ? keychain.decryptString(found) : found.toString("utf8");
+    const secret = sealed ? (await keychain.decryptStringAsync(found)).result : found.toString("utf8");
     if (SECRET.test(secret)) return secret;
   } catch {
     // None yet, or one the keychain no longer opens.
   }
   const secret = randomBytes(32).toString("base64url");
-  writeFileSync(file, sealed ? keychain.encryptString(secret) : secret, { mode: 0o600 });
+  try {
+    writeFileSync(file, sealed ? await keychain.encryptStringAsync(secret) : secret, { mode: 0o600 });
+  } catch (cause) {
+    console.error("[keychain]", cause);
+  }
   return secret;
 }
 

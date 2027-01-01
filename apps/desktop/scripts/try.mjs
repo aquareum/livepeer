@@ -38,7 +38,8 @@ const profile = mkdtempSync(path.join(tmpdir(), "livepeer-studio-"));
 async function open() {
   const app = await _electron.launch({
     executablePath: require("electron"),
-    args: [here, `--user-data-dir=${profile}`, ...(process.platform === "linux" ? ["--no-sandbox"] : [])],
+    args: [here, `--user-data-dir=${profile}`, // A Mac would stop and ask whether this program may use the other one's place in the keychain.
+      ...({ linux: ["--no-sandbox"], darwin: ["--use-mock-keychain"] }[process.platform] ?? [])],
     env: { ...process.env, NODE_OPTIONS: "" },
   });
   app.process().stderr?.on("data", (words) => /rror/.test(String(words)) && !/dbus|gpu|vaapi/i.test(String(words)) && process.stderr.write(words));

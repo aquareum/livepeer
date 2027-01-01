@@ -61,22 +61,28 @@ describe("the way back from signing in", () => {
 
 describe("what is kept on the computer", () => {
   const turned = (text: string) => [...text].reverse().join("");
-  const keychain = (works: boolean): Keychain => ({ isEncryptionAvailable: () => works, encryptString: (text) => Buffer.from(turned(text)), decryptString: (sealed) => turned(sealed.toString()) });
+  const keychain = (works: boolean): Keychain => ({ isAsyncEncryptionAvailable: async () => works, encryptStringAsync: async (text) => Buffer.from(turned(text)), decryptStringAsync: async (sealed) => ({ result: turned(sealed.toString()) }) });
 
-  it("is one secret, sealed by the keychain where there is one", () => {
+  it("is one secret, sealed by the keychain where there is one", async () => {
     const file = path.join(dir, "sealed");
-    const secret = keptSecret(file, keychain(true));
+    const secret = await keptSecret(file, keychain(true));
     expect(secret).toHaveLength(43);
-    expect(keptSecret(file, keychain(true))).toBe(secret);
+    expect(await keptSecret(file, keychain(true))).toBe(secret);
     expect(readFileSync(file, "utf8")).not.toContain(secret);
     if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
   });
-  it("is another secret when the old one can't be read", () => {
+  it("is another secret when the old one can't be read", async () => {
     const file = path.join(dir, "lost");
     writeFileSync(file, "nonsense");
-    const secret = keptSecret(file, keychain(false));
+    const secret = await keptSecret(file, keychain(false));
     expect(secret).toHaveLength(43);
-    expect(keptSecret(file, keychain(false))).toBe(secret);
+    expect(await keptSecret(file, keychain(false))).toBe(secret);
+  });
+  it("is nothing when the keychain refuses, and the app still opens", async () => {
+    const file = path.join(dir, "refused");
+    const refuses = { ...keychain(true), encryptStringAsync: () => Promise.reject(new Error("no")) };
+    expect(await keptSecret(file, refuses)).toHaveLength(43);
+    expect(() => readFileSync(file)).toThrow();
   });
   it("is where the window was, while a screen still shows it", () => {
     const file = path.join(dir, "window");

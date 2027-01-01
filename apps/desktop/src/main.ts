@@ -125,7 +125,7 @@ async function runStudio(): Promise<void> {
   studio = await startStudio({
     folder: app.isPackaged ? path.join(process.resourcesPath, "studio") : path.join(import.meta.dirname, "studio"),
     port,
-    env: { ANY_GATEWAY: "1", APP_URL: OWN, APP_SECRET: keptSecret(kept("secret"), safeStorage), SIGN_IN_RETURN: front.address, DESKTOP_WINDOW: mac ? "mac" : "plain", DESKTOP_KEY: key, LIVEPEER_URL, GATEWAYS },
+    env: { ANY_GATEWAY: "1", APP_URL: OWN, APP_SECRET: await keptSecret(kept("secret"), safeStorage), SIGN_IN_RETURN: front.address, DESKTOP_WINDOW: mac ? "mac" : "plain", DESKTOP_KEY: key, LIVEPEER_URL, GATEWAYS },
     onEnd: () => void again(),
   });
 }
