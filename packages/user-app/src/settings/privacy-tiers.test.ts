@@ -52,7 +52,7 @@ describe("who can see a job", () => {
 
   it("says memories are kept in the browser, and that both parties see the few sent and keep none", () => {
     const row = privacyAccount(true).here.rows.find((entry) => entry.label === "What the agent remembers");
-    expect(row).toMatchObject({ hint: "Kept in this browser, not on the server", instance: "sees", compute: "sees" });
+    expect(row).toMatchObject({ hint: "Kept on this device, not on the server", instance: "sees", compute: "sees" });
     expect(row?.detail).toContain("keep none of them");
     expect(describePrivacy(true).tiers[0]?.instance_sees).toContain("The memories themselves stay in the browser or on the phone they were made on.");
     expect(describePrivacy(false).tiers[0]?.instance_sees).not.toContain("memories");

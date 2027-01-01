@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { reach, type Addresses } from "./env";
+import { reach, signInReturn, type Addresses } from "./env";
 
 /** Signing a person in with their account on the instance: OAuth 2.1 with PKCE, as any other app would. */
 
@@ -41,7 +41,7 @@ export class SignInRefused extends Error {
   }
 }
 
-const callback = ({ app }: Addresses) => `${app}/studio/callback`;
+const callback = ({ app }: Addresses) => signInReturn(app);
 /** What the tokens are for: the instance's API and nothing else there. */
 const resource = ({ instance }: Addresses) => `${instance}/api/v1`;
 

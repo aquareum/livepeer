@@ -6,6 +6,8 @@ import type { Audience } from "./audience";
 
 /** The instance's own Studio among the apps that sign people in (`trusted.ts`). It is part of the instance to its people. */
 export const STUDIO_APP_ID = "app_studio";
+/** Livepeer Studio on people's own computers (`desktop-studio.ts`). */
+export const DESKTOP_APP_ID = "app_desktop";
 
 /** An agent's connection as the instance keeps it. Codes and tokens are only ever here as keyed hashes. */
 export interface AgentRecord {

@@ -122,7 +122,7 @@ function MemoryNote({ label, texts, startOpen = false }: { label: string; texts:
             ))}
           </ul>
           <Link href="/studio/settings/memory" className="mt-1.5 inline-block text-caption text-subtle-foreground underline-offset-2 hover:text-foreground hover:underline">
-            Kept in this browser. See them all
+            Kept on this device. See them all
           </Link>
         </div>
       ) : null}

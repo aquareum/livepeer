@@ -167,13 +167,13 @@ export function MemorySettings({ initial, update, deviceAccount, embedTexts, cha
             <Switch checked={preferences.memory && preferences.makeMemories} disabled={!preferences.memory} onCheckedChange={(checked) => save({ makeMemories: checked })} aria-label="Add new memories as we talk" />
           </Row>
         </Card>
-        <p className="mt-2 text-caption text-subtle-foreground">Memories are kept in this browser. They aren’t on your other devices.</p>
+        <p className="mt-2 text-caption text-subtle-foreground">Memories are kept on this device. They aren’t on your other devices.</p>
       </section>
 
       <section aria-labelledby="memory-kept">
         <div className="mb-3 flex min-h-8 items-center justify-between gap-4">
           <h2 id="memory-kept" className="text-body font-semibold text-foreground">
-            Kept in this browser{kept.length > 0 ? <span className="ml-2 font-mono text-caption font-normal text-subtle-foreground">{kept.length}</span> : null}
+            Kept on this device{kept.length > 0 ? <span className="ml-2 font-mono text-caption font-normal text-subtle-foreground">{kept.length}</span> : null}
           </h2>
           {Array.isArray(memories) && !adding ? (
             <Button size="sm" variant="ghost" onClick={() => { setOpen(null); setAdding(true); }}>
@@ -184,7 +184,7 @@ export function MemorySettings({ initial, update, deviceAccount, embedTexts, cha
         </div>
 
         {memories === null ? (
-          <Card className="divide-y divide-hairline" aria-busy="true" aria-label="Reading what this browser keeps">
+          <Card className="divide-y divide-hairline" aria-busy="true" aria-label="Reading what this device keeps">
             {[72, 56, 64].map((width) => (
               <div key={width} className="flex min-h-[56px] flex-col justify-center gap-2 px-4 py-3">
                 <span className="h-3.5 animate-pulse rounded-full bg-muted" style={{ width: `${width}%` }} />
@@ -239,7 +239,7 @@ export function MemorySettings({ initial, update, deviceAccount, embedTexts, cha
         {Array.isArray(memories) ? <p className="mt-2 text-caption text-subtle-foreground">An export is a file with these sentences in it. Import it in another browser to carry them there.</p> : null}
       </section>
 
-      <Sheet open={confirming} onOpenChange={setConfirming} title={`Delete ${kept.length === 1 ? "this memory" : `all ${kept.length} memories`}?`} description="They are deleted from this browser and can’t be brought back. The agent starts again from nothing here.">
+      <Sheet open={confirming} onOpenChange={setConfirming} title={`Delete ${kept.length === 1 ? "this memory" : `all ${kept.length} memories`}?`} description="They are deleted from this device and can’t be brought back. The agent starts again from nothing here.">
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setConfirming(false)}>Cancel</Button>
           <Button

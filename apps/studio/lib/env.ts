@@ -37,6 +37,21 @@ export function ownAddress(): string {
 
 const originOf = (address: string): string => new URL(address).origin;
 
+/**
+ * Where the gateway sends people back to, when that isn't Studio's own page. The desktop app says it: people sign in with
+ * their usual browser there, and it waits for them at an address of its own (`docs/desktop.md`).
+ */
+export const signInReturn = (app: string): string => process.env.SIGN_IN_RETURN || `${app}/studio/callback`;
+
+/** The kind of window the desktop app opened Studio in, or null in a browser. On a Mac the page leaves room for the window's buttons. */
+export function desktopWindow(): "mac" | "plain" | null {
+  const said = process.env.DESKTOP_WINDOW;
+  return said === "mac" ? "mac" : said ? "plain" : null;
+}
+
+/** In the desktop app, whether a request comes from its own window. Any other program or page on the computer could ask too. */
+export const fromOwnWindow = (headers: Pick<Headers, "get">): boolean => !process.env.DESKTOP_KEY || headers.get("x-studio-window") === process.env.DESKTOP_KEY;
+
 /** The instance says its public address on each request it passes on, for a Studio that runs beside it and is told no other. */
 const TOLD = "x-livepeer-origin";
 

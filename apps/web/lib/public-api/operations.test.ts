@@ -815,11 +815,14 @@ describe("public API operations", () => {
   it("gives an operator each month's statement, and says when there is none", async () => {
     const run = (name: string, input: Record<string, unknown>, as: Partial<Context> = owner) => OPERATIONS.find((operation) => operation.name === name)!.run({ ...base, ...as }, input);
     vi.stubEnv("MOCK_ONLY", "1");
+    // The middle of a month, since last month's statement isn't ready in the first hours of this one.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date().setUTCDate(15) });
     const { months, earlier } = (await run("operator_list_statements", { months: 2 })) as { months: Array<{ month: string; spent_cents: number }>; earlier: boolean };
     expect([months.length, earlier]).toEqual([2, true]);
     expect(await run("operator_get_statement", { month: months[1]!.month })).toMatchObject({ open: false, spent_cents: months[1]!.spent_cents });
     await expect(run("operator_get_statement", { month: "soon" })).rejects.toMatchObject({ status: 404 });
     for (const name of ["operator_list_statements", "operator_get_statement"]) await expect(run(name, { month: "2026-11" }, {})).rejects.toMatchObject({ status: 403 });
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   });
 

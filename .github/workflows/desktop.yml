@@ -1,0 +1,77 @@
+name: Desktop
+
+# Livepeer Studio as an app (docs/desktop.md): packaged, opened, and signed in to an instance on sample data, on Linux and
+# on a Mac. The Mac app isn't signed, and is kept for a week for trying. GitHub is often short of Macs, and cancels a job that gets none.
+on:
+  pull_request:
+    paths:
+      - apps/desktop/**
+      - apps/studio/lib/env.ts
+      - apps/studio/lib/oauth.ts
+      - apps/studio/proxy.ts
+      - apps/studio/app/layout.tsx
+      - apps/web/lib/agents/**
+      - .github/workflows/desktop.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Package and open on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            app: release/linux-unpacked/livepeer-studio
+            screen: xvfb-run -a -s "-screen 0 1600x1000x24"
+          - os: macos-latest
+            app: release/mac-arm64/Livepeer Studio.app/Contents/MacOS/Livepeer Studio
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: The browser the test signs in with
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" playwright@1.63.0
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - run: pnpm run package
+      # Chromium's own sandbox needs more than these machines allow a program that isn't installed; try.mjs leaves it off on Linux.
+      - name: The packaged app opens
+        run: ${{ matrix.screen }} node scripts/try.mjs --app "${{ matrix.app }}"
+        env:
+          NODE_PATH: ${{ runner.temp }}/playwright/node_modules
+      - name: Someone connects, signs in and comes back
+        run: |
+          (cd ../.. && DATA_DIR="$RUNNER_TEMP/gateway" MOCK_ONLY=1 pnpm dev > "$RUNNER_TEMP/gateway.log" 2>&1) &
+          curl -sf --retry 60 --retry-delay 1 --retry-all-errors http://localhost:3100/api/health
+          ${{ matrix.screen }} node scripts/try.mjs || { tail -50 "$RUNNER_TEMP/gateway.log"; exit 1; }
+        env:
+          NODE_PATH: ${{ runner.temp }}/playwright/node_modules
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: apps/desktop/.data/desktop
+          include-hidden-files: true
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-latest'
+        with:
+          name: livepeer-studio-mac
+          path: apps/desktop/release/*.dmg
+          retention-days: 7

@@ -69,7 +69,7 @@ export function AppShell({ brand, product, pathname, Link, availableRoutes, feat
   return (
     <AppProviders brand={brand} Link={Link} account={current} app={features.app} phones={features.phones} money={money}>
     {/* Fades in once when the page loads; the layout persists across navigation, so it doesn't repeat. */}
-    <div data-house={house || undefined} className="flex h-dvh animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
+    <div data-house={house || undefined} className="flex h-dvh pt-(--window-bar) animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
       {/* Sidebar (tablet and up): open, or down to its icons */}
       <Sidebar label="Primary" open={open}>
         <SidebarHeader open={open} onToggle={toggle}>

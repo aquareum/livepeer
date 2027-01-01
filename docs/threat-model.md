@@ -186,10 +186,14 @@ extra defence.
 - Agents sign in with PKCE. The approval page can't be framed, asks every time, and says where the answer goes, because
   an agent's name is only what it calls itself.
 - A token opens what its person approved, the MCP server or the API, and never the other.
-- No app can sign people in but one an owner trusts. Only an owner trusts one, by the exact address its people are sent back to. A trusted app has no
+- No app can sign people in but one an owner trusts, and Livepeer's own on a person's computer (below). Only an owner trusts one, by the exact address its people are sent back to. A trusted app has no
   spending limit and can do whatever its person could in their own browser, deleting their account included. Its people
   aren't asked first, so an owner should only list an app they run. It never does an operator's work. The app has to refuse an answer
   to a sign-in it didn't begin (`state`), since anyone can send a person to the approval address.
+- Livepeer Studio on a person's own computer is taken by every instance that serves Studio, known by a return address on
+  127.0.0.1 with `/studio/signed-in` (`docs/desktop.md`). Any program on that computer could use the address, so its person is asked every
+  time, on the instance's page, which says to go on only if they just pressed sign in. One that fooled them would have what a trusted app has. It is a
+  session of its own under Devices, named by the instance and not by the program, and can be signed out there.
 - The instance's own Studio, run beside it, is the one app nobody has to list, known by the instance's own address with `/studio/callback`. It is an app like another:
   the instance strips its own cookies and any key from what it passes on, and Studio is given no credential. It believes the address it is told, so
   only the instance may be able to reach it: `start.mjs` binds it to 127.0.0.1. A Studio run elsewhere is told its addresses instead, and then ignores what a request says.

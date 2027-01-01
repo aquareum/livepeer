@@ -33,6 +33,7 @@ jobs:
             console
             api
             config
+            desktop
             ios
             android
             mobile

@@ -60,7 +60,7 @@ export function DevicesSettings({ browsers: initialBrowsers, revokeBrowser, revo
         </div>
         <LineList label="Browsers">
           {browsers.map((browser) => (
-            <Line key={browser.id} icon={/iPhone|iPad|Android/.test(browser.name) ? Smartphone : Monitor} title={browser.name} detail={browser.current ? <>This browser · signed in <Day at={browser.created_at} /></> : <>Last used <Day at={browser.last_used_at} /></>}>
+            <Line key={browser.id} icon={/iPhone|iPad|Android/.test(browser.name) ? Smartphone : Monitor} title={browser.name} detail={browser.current ? <>This one · signed in <Day at={browser.created_at} /></> : <>Last used <Day at={browser.last_used_at} /></>}>
               {browser.current ? null : <Button size="sm" variant="ghost" onClick={() => setPending({ kind: "browser", id: browser.id, name: browser.name })}>Sign out</Button>}
             </Line>
           ))}

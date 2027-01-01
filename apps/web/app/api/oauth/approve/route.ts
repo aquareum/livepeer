@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { agentConnections } from "@/lib/agents";
+import { isDesktopStudio, letDesktopIn } from "@/lib/agents/desktop-studio";
 import { limitFrom } from "@/lib/agents/limit";
 import { answerTo, requestIn } from "@/lib/agents/request";
 import { suspended } from "@/lib/api-keys";
@@ -22,8 +23,14 @@ export async function POST(request: NextRequest) {
   // The page was left open too long, or someone else has signed in since. It says what to do.
   if (!session || !asked) return NextResponse.redirect(new URL("/connect/approve?expired=1", origin), 303);
   if (form.get("decision") !== "approve") return NextResponse.redirect(answerTo(asked, origin, { error: "access_denied", error_description: "The request was declined." }), 303);
+  const config = await instance();
+  // Studio on a computer is its person's own app, with no spending limit to choose. Nothing else gets a token for the API here.
+  if (asked.audience === "api") {
+    if (!isDesktopStudio(asked.redirectUri) || !config.surfaces.app) return new NextResponse("Not allowed", { status: 403 });
+    return NextResponse.redirect(answerTo(asked, origin, { code: await letDesktopIn(asked, session, request.headers.get("user-agent")) }), 303);
+  }
   // The form checks this too. One sent without it is not let in as if it had asked for no limit.
-  const money = moneyShown(await instance());
+  const money = moneyShown(config);
   const limitCredits = limitFrom(form.get("limit") ?? "missing", money);
   // The page asks for a daily limit only when someone adds one.
   const dailyLimitCredits = limitFrom(form.get("daily_limit") ?? "", money);

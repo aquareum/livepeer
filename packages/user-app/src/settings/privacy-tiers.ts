@@ -92,8 +92,8 @@ function rows(app: boolean): PrivacyRow[] {
         row("Your conversations", "Kept on the server until you delete them", "The instance keeps your conversations on its servers, for your convenience, so you can return to them from any device. They stay until you delete them. A GPU operator never receives a conversation, only the job that comes out of it."),
         row(
           "What the agent remembers",
-          "Kept in this browser, not on the server",
-          "The agent keeps short notes on what you like and what you're working on. They are stored in this browser. The few that fit your message are sent with it so the agent can use them. The instance and the GPU operator see those while they answer and keep none of them. Your conversations are a separate row, and the instance keeps those.",
+          "Kept on this device, not on the server",
+          "The agent keeps short notes on what you like and what you're working on. They are stored on this device. The few that fit your message are sent with it so the agent can use them. The instance and the GPU operator see those while they answer and keep none of them. Your conversations are a separate row, and the instance keeps those.",
           "sees",
           "sees",
         ),

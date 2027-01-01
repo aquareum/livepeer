@@ -24,7 +24,7 @@ export { RollingNumber, type RollingNumberProps } from "./components/rolling-num
 export { BrandProvider, BrandSymbol, BrandWordmark, useBrand, type Brand } from "./components/logo";
 export { THEME_COOKIE } from "./lib/theme-cookie";
 export { THEME_INIT_SCRIPT, ThemeProvider, useTheme, type ThemePreference } from "./components/theme";
-export { browserLabel } from "./lib/browser-label";
+export { appLabel, browserLabel } from "./lib/browser-label";
 export { Day } from "./components/day";
 export { Line, LineList, type LineProps } from "./components/line-list";
 export { SortHeading, type SortHeadingProps } from "./components/sort-heading";

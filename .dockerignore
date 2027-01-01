@@ -44,4 +44,5 @@ apps/web/models
 docs
 apps/ios
 apps/android
+apps/desktop
 **/.DS_Store

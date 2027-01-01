@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 
 import type { TrustedApp } from "@livepeer/api-client";
 import { hasOwnBrand } from "@livepeer/config";
-import { desc, eq, ne, schema, type Database } from "@livepeer/db";
+import { desc, eq, notInArray, schema, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
 import { instance } from "../instance";
@@ -13,12 +13,17 @@ import type { TrustedAppAccess } from "../public-api/operations";
 import { studioCallback } from "../studio-app";
 import { audienceOf } from "./audience";
 import { onThisComputer } from "./clients";
-import { STUDIO_APP_ID } from "./store";
+import { isDesktopStudio } from "./desktop-studio";
+import { DESKTOP_APP_ID, STUDIO_APP_ID } from "./store";
 
 const { trustedApps: apps } = schema;
 
 /** The instance's own Studio. It has a row because connections refer to one, and is neither listed nor removed: it goes with the instance. */
 const STUDIO = { id: STUDIO_APP_ID, name: "Studio", redirectUri: "/studio/callback" };
+
+/** Livepeer Studio on a computer, kept the same way. Nothing is found by its address, which is a different port each time. */
+const DESKTOP = { id: DESKTOP_APP_ID, name: "Livepeer Studio", redirectUri: "desktop" };
+const BUILT_IN = [STUDIO.id, DESKTOP.id];
 
 const MAX_NAME = 60;
 const MAX_ADDRESS = 500;
@@ -53,6 +58,8 @@ export interface TrustedApps extends Omit<TrustedAppAccess, "add"> {
   at(redirectUri: string): Promise<TrustedApp | null>;
   /** The instance's own Studio, where it runs as an app of its own. */
   studio(): Promise<TrustedApp>;
+  /** Livepeer Studio on someone's computer, whose people are asked each time. */
+  desktop(): Promise<TrustedApp>;
 }
 
 function trustedAppsOver(db: Database): TrustedApps {
@@ -68,8 +75,13 @@ function trustedAppsOver(db: Database): TrustedApps {
       const config = await instance();
       return { ...shown(row), name: hasOwnBrand(config) ? config.name : `${config.name} Studio` };
     },
+    async desktop() {
+      const createdAt = new Date();
+      await db.insert(apps).values({ ...DESKTOP, createdAt }).onConflictDoNothing();
+      return shown({ ...DESKTOP, createdAt });
+    },
     async list() {
-      return (await db.select().from(apps).where(ne(apps.id, STUDIO.id)).orderBy(desc(apps.createdAt), desc(apps.id))).map(shown);
+      return (await db.select().from(apps).where(notInArray(apps.id, BUILT_IN)).orderBy(desc(apps.createdAt), desc(apps.id))).map(shown);
     },
     async add(actor, input, origin) {
       const name = input.name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "").trim();
@@ -82,7 +94,7 @@ function trustedAppsOver(db: Database): TrustedApps {
     },
     /** Everyone's connection to it goes with it (`agent_connections.trusted_app_id`). */
     async remove(actor, id) {
-      if (id === STUDIO.id) return false;
+      if (BUILT_IN.includes(id)) return false;
       const rows = await db.delete(apps).where(eq(apps.id, id)).returning({ id: apps.id });
       if (rows.length === 0) return false;
       await operatorAudit().write("change", { ...actor, deviceId: null, deviceName: null }, { operation: "operator_stop_trusting_app", target: id, detail: "removed" });
@@ -99,7 +111,8 @@ export async function appBeyond(next: string, origin: string): Promise<TrustedAp
   const { pathname, searchParams } = new URL(next, "http://instance.invalid");
   const redirectUri = pathname === "/connect/approve" ? searchParams.get("redirect_uri") : null;
   const resource = searchParams.get("resource");
-  return redirectUri && resource && audienceOf(resource, origin) === "api" ? appAt(redirectUri, origin) : null;
+  if (!redirectUri || !resource || audienceOf(resource, origin) !== "api") return null;
+  return isDesktopStudio(redirectUri) ? trustedApps().desktop() : appAt(redirectUri, origin);
 }
 
 /** The apps an owner trusts to sign people in (`docs/agents.md`, "Apps an owner trusts"). */

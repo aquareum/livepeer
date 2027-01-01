@@ -14,7 +14,7 @@ export default async function MemoryPage() {
       {set ? (
         <MemorySettings initial={set} update={updatePreferencesAction} deviceAccount={await deviceAccountOf(who)} embedTexts={embedTextsAction} chatAvailable={chat.available} />
       ) : (
-        <SettingsUnavailable title="Your settings didn't load" body="Nothing was changed. What this browser remembers is still here." href="/settings/memory" />
+        <SettingsUnavailable title="Your settings didn't load" body="Nothing was changed. What this device remembers is still here." href="/settings/memory" />
       )}
     </SettingsLayout>
   );
