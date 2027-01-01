@@ -3,7 +3,7 @@
 import type { Accounts } from "@livepeer/api-client";
 import { can } from "@livepeer/api-client/workspaces";
 import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, Sheet, SIDEBAR, cn, useTheme } from "@livepeer/ui";
-import { Check, Coins, LogIn, LogOut, Moon, Plus, Settings2, Sun, UserRound, Users, Wallet, Wrench, type LucideIcon } from "lucide-react";
+import { Check, Coins, LogIn, LogOut, Moon, Plus, Server, Settings2, Sun, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 
 import { useAccountBase } from "../settings/account-base";
@@ -275,7 +275,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
             {workspace ? <Item href={`${settings}/workspace`} icon={Users}>Members</Item> : null}
             <Item href={settings} icon={Settings2}>Settings</Item>
             {/* While its gateway is offline there is no console to open. */}
-            {consoleAvailable && !gateway?.offline ? <Item href="/console" icon={Wrench}>Gateway console</Item> : null}
+            {consoleAvailable && !gateway?.offline ? <Item href="/console" icon={Server}>Gateway console</Item> : null}
           </>
         ) : null}
 
