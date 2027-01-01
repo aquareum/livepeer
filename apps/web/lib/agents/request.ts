@@ -64,5 +64,6 @@ export function requestIn(ticket: string, userId: string, secret: string, now: n
   const opened = unseal<Ticket>(ticket, secret);
   if (opened?.t !== "agent-ticket" || opened.u !== userId || opened.e <= now) return null;
   const client = clientOf(opened.q.clientId, secret);
-  return client ? { ...opened.q, client } : null;
+  // One from before tickets said what they were for was for the MCP server.
+  return client ? { ...opened.q, audience: opened.q.audience ?? "mcp", client } : null;
 }
