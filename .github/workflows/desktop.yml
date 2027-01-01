@@ -75,9 +75,3 @@ jobs:
           name: livepeer-studio-mac
           path: apps/desktop/release/*.dmg
           retention-days: 7
-      - name: TEMPORARY pictures in the log
-        if: always() && matrix.os == 'macos-latest'
-        run: |
-          cd .data/desktop && for f in packaged-screen 01-connect-window 05-home-window 05-home; do
-            [ -f $f.png ] && sips -s format jpeg -s formatOptions 70 -Z 1800 $f.png --out $f.jpg >/dev/null && echo "PIC-BEGIN $f" && base64 -b 200 -i $f.jpg && echo "PIC-END"
-          done; true
