@@ -15,6 +15,9 @@ const DEVICES_TAB = { href: "/settings/devices", label: "Devices" };
 /** In the console and on a developer portal: how the account is signed in to, what it confirms changes with, and where it is signed in. Studio keeps its Devices. */
 const SECURITY_TAB = { href: "/settings/security", label: "Security" };
 
+/** Where people choose the gateway they use. Last, since it is rarely changed. */
+const GATEWAY_TAB = { href: "/settings/gateway", label: "Gateway" };
+
 /** What the agent remembers across conversations. It belongs to the app, so an instance without one has no such tab. */
 const MEMORY_TAB = { href: "/settings/memory", label: "Memory" };
 
@@ -22,7 +25,7 @@ const MEMORY_TAB = { href: "/settings/memory", label: "Memory" };
 const BUDGET_TAB = { href: "/settings/plan", label: "Budget" };
 
 /** The Settings tabs for an account on an instance. A person's usage is the admin's own page where the admin is theirs. */
-export function settingsTabs({ workspace, app, ownerPays, usage, security }: { workspace: boolean; app: boolean; ownerPays: boolean; usage: boolean; security: boolean }) {
+export function settingsTabs({ workspace, app, ownerPays, usage, security, gateway }: { workspace: boolean; app: boolean; ownerPays: boolean; usage: boolean; security: boolean; gateway: boolean }) {
   const [plan, used] = TABS.slice(3) as [(typeof TABS)[number], (typeof TABS)[number]];
-  return [...TABS.slice(0, 3), ...(app ? [MEMORY_TAB] : []), ...(workspace ? [WORKSPACE_TAB] : []), ownerPays ? BUDGET_TAB : plan, ...(usage ? [used] : []), security ? SECURITY_TAB : DEVICES_TAB];
+  return [...TABS.slice(0, 3), ...(app ? [MEMORY_TAB] : []), ...(workspace ? [WORKSPACE_TAB] : []), ownerPays ? BUDGET_TAB : plan, ...(usage ? [used] : []), security ? SECURITY_TAB : DEVICES_TAB, ...(gateway ? [GATEWAY_TAB] : [])];
 }
