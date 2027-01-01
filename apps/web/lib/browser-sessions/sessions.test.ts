@@ -56,6 +56,16 @@ describe("browser sessions", () => {
     expect(await sessions.find(token)).toBeNull();
   });
 
+  it("keeps the newest confirmation, and counts from its start when the provider never said", async () => {
+    const { clock, sessions } = open();
+    const { session } = await sessions.start({ identity: adam, builderKey: null });
+    expect(await sessions.confirmed(session.id)).toBe(T0 / 1000);
+    clock.now += 60_000;
+    await sessions.confirm(session.id);
+    await sessions.confirm(session.id, T0 / 1000 + 10);
+    expect(await sessions.confirmed(session.id)).toBe(T0 / 1000 + 60);
+  });
+
   it("writes when it was last used at most once an hour", async () => {
     const { clock, sessions } = open();
     const { token } = await sessions.start({ identity: adam, builderKey: null });

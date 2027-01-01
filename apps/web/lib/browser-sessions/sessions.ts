@@ -32,7 +32,7 @@ export interface BrowserSessions {
   save(session: Session): Promise<boolean>;
   /** Notes that the session's person confirmed it was them: with a passkey just now, or by signing in again `at` a moment, in seconds. */
   confirm(id: string, at?: number): Promise<void>;
-  /** When the session's person last signed in or confirmed it was them, in seconds. 0 when the provider never said, and for a session that has ended. */
+  /** When the session's person last signed in or confirmed it was them, in seconds. A provider that never said is taken to mean when the session began. 0 for a session that has ended. */
   confirmed(id: string): Promise<number>;
   /** Ends the session a token opens. Any other token does nothing. */
   end(token: string): Promise<void>;
@@ -115,12 +115,17 @@ export function browserSessions(store: BrowserSessionStore, secret: string, now:
 
     save: (changed) => store.change(changed.id, { role: changed.role, operatorSource: changed.role === "operator" ? (changed.operatorSource ?? null) : null, workspaceId: changed.workspaceId ?? null }),
 
-    confirm: (id, at) => store.confirm(id, new Date(at === undefined ? now() : at * 1000).toISOString()),
+    async confirm(id, at) {
+      const when = new Date(at === undefined ? now() : at * 1000).toISOString();
+      // A code can be handed in late, and never takes back a newer confirmation.
+      const before = at === undefined ? null : (await store.find(id))?.confirmedAt;
+      if (!before || Date.parse(before) < Date.parse(when)) await store.confirm(id, when);
+    },
 
     async confirmed(id) {
       const record = await store.find(id);
       if (!record || endOf(record) <= now()) return 0;
-      return Math.max(0, ...[record.authenticatedAt, record.confirmedAt].map((at) => (at ? Math.floor(Date.parse(at) / 1000) : 0)));
+      return Math.max(0, ...[record.authenticatedAt ?? record.createdAt, record.confirmedAt].map((at) => (at ? Math.floor(Date.parse(at) / 1000) : 0)));
     },
 
     async end(token) {
