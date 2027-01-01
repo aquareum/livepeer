@@ -5,6 +5,7 @@ import { answered, Button, HandOver, Input, MAKING_TITLE, MakingCard, PillChoice
 import { useState, type FormEvent } from "react";
 
 import { useMoney } from "../shell/money";
+import { FirstCallPill, useFirstCall } from "./first-call";
 import { KeyCutting, useCutting } from "./key-cutting";
 import { KeyMark } from "./key-mark";
 import { BLANK, CUT_MS } from "./key-shape";
@@ -67,6 +68,7 @@ export function NewKey({ kinds, workspace, make, models, rules, use, close }: Ne
   const [calling, setCalling] = useState(false);
   const once = useShownOnce(made?.secret ?? null);
   const ms = useCutting(made !== null);
+  const call = useFirstCall();
 
   const amount = budget === "other" ? dollarsOf(other) : budget;
   const ready = name.trim() !== "" && (kind === "own" || amount !== null);
@@ -103,7 +105,8 @@ export function NewKey({ kinds, workspace, make, models, rules, use, close }: Ne
       label="New key"
       busy={busy}
       onClose={leave}
-      picture={<span className="block w-[200px] md:w-[272px]">{made ? <KeyCutting prefix={made.prefix} name={name} ms={ms} /> : <KeyMark cuts={BLANK} name={name} className="w-full" />}</span>}
+      under={once.settled && use ? <FirstCallPill call={call} /> : null}
+      picture={<span className="block w-[200px] md:w-[272px]">{made ? <KeyCutting prefix={made.prefix} name={name} ms={ms} turned={call !== null && !call.refused} /> : <KeyMark cuts={BLANK} name={name} className="w-full" />}</span>}
     >
       {(done) => made ? (
         <HandOver

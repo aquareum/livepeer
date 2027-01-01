@@ -16,6 +16,7 @@ import { ConfirmFirst, type Confirming, type KeyErrand } from "./confirm-first";
 import { CopyButton } from "./code-block";
 import type { DeveloperSurfaces } from "./describe";
 import { EditKey } from "./edit-key";
+import { FirstCallLine, useFirstCall } from "./first-call";
 import { KeyCell } from "./key-cell";
 import { lastUsedWords } from "./key-ends";
 import { KeyMenu } from "./key-menu";
@@ -184,6 +185,8 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
 
   // A key that was just made is put on the list when its surface closes, which is when it goes there.
   const add = useRef<() => void>(() => {});
+  const [fresh, setFresh] = useState<string | null>(null);
+  const firstCall = useFirstCall();
   const landing = useRef<{ id: string; land: (to: HTMLElement | null) => void } | null>(null);
   const section = useRef<HTMLElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -204,6 +207,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const putAway: NewKeyProps["close"] = (made, key) => {
     if (made && key) landing.current = { id: made.id, land: lift(key) };
     if (made) add.current();
+    if (made) setFresh(made.id);
     setCreating(false);
   };
   const changeShared = (row: SharedKeyRow) => setSharedKeys((current) => current.map((key) => (key.id === row.id ? row : key)));
@@ -302,7 +306,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
               </thead>
               <tbody className="divide-y divide-hairline">
                 {listed.map((key) => {
-                  const spent = key.spending ? spentLines(key.spending, money).map((line) => <span key={line} className="block whitespace-nowrap">{line}</span>) : null;
+                  const spent = key.spending ? spentLines(key.id === fresh && firstCall && !firstCall.refused ? { ...key.spending, spent_credits: parseInt(firstCall.price, 10) } : key.spending, money).map((line) => <span key={line} className="block whitespace-nowrap">{line}</span>) : null;
                   const owner = key.owner ? <Link href={key.owner.href} className="underline-offset-2 hover:underline">{key.owner.name}</Link> : "You";
                   return (
                     <tr key={key.id}>
@@ -314,6 +318,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                           {key.status === "suspended" ? <Badge tone="warn">Suspended</Badge> : null}
                         </span>
                         <KeyDetails of={key} models={models} />
+                        {key.id === fresh ? <FirstCallLine call={firstCall} /> : null}
                         {/* A narrow list says whose it is, what it spent and what it is held to. The rest is in the key's menu. */}
                         {key.owner ? <span className="mt-1 block truncate text-muted-foreground @3xl:hidden">{owner}</span> : null}
                         <span className="mt-1 block tabular-nums text-muted-foreground @lg:hidden">{spent}</span>
@@ -323,7 +328,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                       <td className="hidden px-4 tabular-nums text-muted-foreground @4xl:table-cell">{spent}</td>
                       {terms ? <td className="hidden px-4 text-muted-foreground @4xl:table-cell"><KeyAccess of={key} models={models} /></td> : null}
                       <td className={cn("hidden px-4 text-muted-foreground", made)}>{date(key.created_at)}</td>
-                      <td className="hidden px-4 text-muted-foreground @3xl:table-cell">{date(key.last_used_at)}</td>
+                      <td className="hidden px-4 text-muted-foreground @3xl:table-cell">{key.id === fresh && firstCall ? "Just now" : date(key.last_used_at)}</td>
                       <td className="px-2 py-1 text-right">
                         {key.status !== "revoked" ? (
                           <KeyMenu
