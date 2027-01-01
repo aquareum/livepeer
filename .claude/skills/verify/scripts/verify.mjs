@@ -534,6 +534,42 @@ const FLOWS = [
     },
   },
   {
+    name: "Home says it runs on this computer, gives the commands to move it, and stays quiet once closed",
+    role: "operator",
+    async run(page) {
+      if (!["localhost", "127.0.0.1"].includes(new URL(base).hostname)) return;
+      await page.goto(`${base}/console`);
+      const notice = page.getByRole("region", { name: "Where this runs" });
+      await notice.getByRole("button", { name: "Move to a server" }).click();
+      const sheet = page.getByRole("dialog", { name: "Move to a server" });
+      await sheet.getByRole("textbox", { name: "Your domain" }).fill("https://video.acme.test/console");
+      await sheet.getByText("scp move.livepeer root@video.acme.test:/root/").waitFor();
+      await sheet.getByRole("button", { name: "Close" }).click();
+      await notice.getByRole("button", { name: "Close this notice" }).click();
+      await notice.waitFor({ state: "detached" });
+      await page.reload();
+      await page.getByRole("heading", { name: "Latest jobs" }).waitFor();
+      if (await notice.count()) throw new Error("the notice came back");
+    },
+  },
+  {
+    name: "the API address is copied from the bar of API and Playground",
+    role: "operator",
+    async run(page) {
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+      for (const path of ["/console/api", "/console/playground"]) {
+        await page.goto(`${base}${path}`);
+        await page.evaluate(() => navigator.clipboard.writeText(""));
+        // The address itself is pressed, not only its button.
+        const pill = page.locator("main header [data-wide]");
+        await pill.click({ position: { x: 20, y: 10 } });
+        await pill.getByRole("button", { name: "Copied" }).waitFor();
+        const copied = await page.evaluate(() => navigator.clipboard.readText());
+        if (copied !== `${base}/api/v1`) throw new Error(`copied "${copied}"`);
+      }
+    },
+  },
+  {
     name: "a new key is copied once, then it is on the list",
     role: "operator",
     async run(page) {

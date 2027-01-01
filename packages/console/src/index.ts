@@ -1,3 +1,5 @@
+export { ApiAddress } from "./components/api-address";
+export { closedRunsHere, domainIn, moveCommands, RUNS_HERE_COOKIE } from "./components/runs-here-state";
 export type { EthBuying } from "./components/buy-eth";
 export { isCurrent, type AdminEntry, type AdminNavItem } from "./shell/admin-nav";
 export type { NoticesProps } from "./shell/notices";

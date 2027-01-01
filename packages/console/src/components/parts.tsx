@@ -12,7 +12,7 @@ import { Waited } from "./when";
 export function ConsolePage({ title, description, detail, actions, ask, sources, note, narrow = false, children }: {
   title: string;
   /** What the page is for. Behind a mark beside the title, or under it on a phone. */
-  description?: string;
+  description?: string | undefined;
   /** Which one this is, on the page of one thing: an email address, or who owns it. Always in view. */
   detail?: string | undefined;
   actions?: ReactNode;

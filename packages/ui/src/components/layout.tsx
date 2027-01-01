@@ -16,6 +16,7 @@ export function PageBar({ title, before, beside, actions, className, titleClassN
   before?: ReactNode;
   /** Just after the title, such as a mark that says more. */
   beside?: ReactNode;
+  /** One marked `data-wide` takes a row of its own on a phone. */
   actions?: ReactNode;
   className?: string;
   /** The title's size on a phone. */
@@ -28,7 +29,7 @@ export function PageBar({ title, before, beside, actions, className, titleClassN
         {title ? <h1 className={cn("text-foreground md:bar-title md:truncate", titleClassName)}>{title}</h1> : null}
         {beside}
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex shrink-0 items-center gap-2 max-md:has-data-wide:w-full max-md:[&>[data-wide]]:flex-1">{actions}</div> : null}
     </header>
   );
 }

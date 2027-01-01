@@ -105,7 +105,8 @@ export function ApiScreen({ list, signInHref, surfaces, use }: ApiScreenProps) {
           <Link href="/settings/usage" className="text-body text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground">See what you’ve used</Link>
         </Card>
       ) : null}
-      {surfaces.api ? <Address of={use.origin} /> : null}
+      {/* The console has it in the page's bar. */}
+      {surfaces.api && base !== "/console" ? <Address of={use.origin} /> : null}
       {list ? <Keys list={list} use={surfaces.api ? use : null} /> : <EmptyState icon={KeyRound} title="Sign in to make a key" body="A key lets your own code or an agent call this instance as you." action={<Button asChild variant="primary"><a href={signInHref}>Sign in</a></Button>} />}
       {surfaces.mcp ? (
         <p className={cn("text-caption text-muted-foreground", surfaces.api && "order-last")}>

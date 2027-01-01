@@ -148,7 +148,8 @@ at your own address. An agent can do most of it with you: point it at [agent-run
 ## Move it to a server
 
 If you started on your own computer, you can take everything with you: accounts, API keys, videos, settings and the wallet.
-You need a server and a domain, as above. Finish any video being made first.
+You need a server and a domain, as above. Finish any video being made first. Once you are set up, Home in the console has these
+steps too, under **Move to a server**, with your domain filled in.
 
 1. On your computer, run `./livepeer move`. Choose a password. It turns this copy off and puts everything in one locked file,
    whose name it prints.

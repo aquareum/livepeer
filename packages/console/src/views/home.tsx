@@ -3,6 +3,7 @@ import { Badge, cn } from "@livepeer/ui";
 import { ArrowRight, Check } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
+import { RunsHere, type RunsHereProps } from "../components/runs-here";
 import { Nothing } from "../components/nothing";
 import { count, usd } from "../components/format";
 import { ConsolePage, GapNote, JobStatus, Meter, ModelName, Panel } from "../components/parts";
@@ -40,6 +41,8 @@ export interface HomeProps {
   steps: ReadonlyArray<SetupStep>;
   /** Whether the instance sells what it runs, which is when revenue and margin mean something. */
   selling: boolean;
+  /** Given where the instance answers only on the computer it runs on, until someone closes the notice. */
+  runsHere: RunsHereProps | null;
   /** Where each figure is acted on. */
   links: { funding: string; usage: string; failed: string; people: string; jobs: string; system: string };
   Link: LinkType;
@@ -118,7 +121,7 @@ function Figure({ label: name, value, hint, meter, href, Link, wide = false }: {
 const NoChart = ({ children }: { children: ReactNode }) => <Nothing ahead className="min-h-[280px]">{children}</Nothing>;
 
 /** Home for the people who run the instance: whether it works, whether there is money left, and what ran lately. */
-export function HomeView({ stats, chart, health, recent, names, customers, standing, steps, selling, links, Link, sources }: HomeProps) {
+export function HomeView({ stats, chart, health, recent, names, customers, standing, steps, selling, runsHere, links, Link, sources }: HomeProps) {
   const started = steps.every((step) => step.done);
   // One quiet for a fortnight can still have a year to look at.
   const used = recent.length > 0 || stats.series.some((day) => day.wholesale_usd > 0);
@@ -138,7 +141,8 @@ export function HomeView({ stats, chart, health, recent, names, customers, stand
   return (
     <ConsolePage title="Home" sources={sources} actions={<>{selling && standing?.state === "at_risk" ? <RunningLow standing={standing} href={links.funding} Link={Link} /> : null}{health ? <EnginePill health={health} system={links.system} Link={Link} /> : null}</>}>
       <BalanceNow standing={standing} />
-      {started ? null : <GettingStarted steps={steps} Link={Link} />}
+      {/* What is left to set up comes first. */}
+      {!started ? <GettingStarted steps={steps} Link={Link} /> : runsHere ? <RunsHere {...runsHere} /> : null}
       {selling ? <NoFunding standing={standing} href={links.funding} Link={Link} /> : null}
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]">
         {used ? chart : <NoChart>{selling ? "Nothing has been sold yet. What you keep each day appears here." : "Nothing has been spent yet. Each day’s spend appears here."}</NoChart>}
