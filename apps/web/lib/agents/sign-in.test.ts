@@ -412,7 +412,9 @@ describe("connecting an agent by signing in", () => {
         expect(await ask("POST", "keys", access, { label: "Storefront" })).toMatchObject({ status: 403, body: { error: { code: "confirm_first" } } });
         expect(await ask("POST", "keys/key_any/replace", access, {})).toMatchObject({ status: 403, body: { error: { code: "confirm_first" } } });
         const { verifier, challenge } = pkce();
-        const confirmed = code(challenge, { userId: "usr_ines", authenticatedAt: ago(1) });
+        // Kept, since asking the time again at the end can be a second later.
+        const signedIn = ago(1);
+        const confirmed = code(challenge, { userId: "usr_ines", authenticatedAt: signedIn });
         // Only what asked can use it, and only for the person it is about.
         expect(await ask("POST", "keys/confirm", access, { code: confirmed, verifier: pkce().verifier })).toMatchObject({ status: 400, body: { error: { code: "confirm_first" } } });
         expect(await ask("POST", "keys/confirm", access, { code: code(challenge, { userId: "usr_sam", authenticatedAt: ago(1) }), verifier })).toMatchObject({ status: 403, body: { error: { code: "someone_else" } } });
@@ -428,7 +430,7 @@ describe("connecting an agent by signing in", () => {
         } finally {
           vi.useRealTimers();
         }
-        expect(await browserSessions().confirmed(session.id)).toBe(ago(1));
+        expect(await browserSessions().confirmed(session.id)).toBe(signedIn);
       });
 
       it("are for no other app, even one the owner trusts, and no agent", async () => {
