@@ -64,8 +64,9 @@ const real = canBeReal(built("network"));
 const dataOf = (one: Where) => kept(one === "real" ? "own-gateway" : "gateway");
 let where: Where = keptWhere(kept("gateway-used"), kept("secret"));
 // Kept at once: the secret is made in a moment, and next time would pass for one from before.
-if (where === "real" && !real) where = "sample";
 keepWhere(kept("gateway-used"), where);
+// For this time only: what they chose is kept for when the programs can run again.
+if (where === "real" && !real) where = "sample";
 
 /** Where each window was last in Studio and in the console, to go back to. */
 const places = new WeakMap<WebContents, Partial<Record<Product, string>>>();
