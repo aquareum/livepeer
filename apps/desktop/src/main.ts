@@ -23,6 +23,8 @@ app.commandLine.appendSwitch("host-resolver-rules", `MAP ${new URL(OWN).host} 12
 
 let window: BrowserWindow | null = null;
 let server: Server | null = null;
+/** How long quitting waits for it. */
+const STOP_MS = 5_000;
 let quitting = false;
 /** The gateway's page someone was last sent to, to open again. */
 let away: string | null = null;
@@ -226,7 +228,14 @@ else {
   app.on("before-quit", () => {
     quitting = true;
     front.close();
-    void server?.stop();
+  });
+  // The gateway is given time to finish writing to its database. One that hangs doesn't keep the app open.
+  app.on("will-quit", (event) => {
+    if (!server) return;
+    event.preventDefault();
+    const stopped = server.stop();
+    server = null;
+    void Promise.race([stopped, new Promise((done) => setTimeout(done, STOP_MS))]).finally(() => app.quit());
   });
   // Not awaited: Electron isn't ready until this file has run to its end.
   void app.whenReady().then(start);
