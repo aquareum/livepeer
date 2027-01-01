@@ -256,6 +256,109 @@ data class CapabilityRun(
     @SerialName("elapsed_ms") val elapsedMs: Double,
 )
 
+/** What it makes, for one asked through create_generation. Null for one that is sent the request as written, by run_capability. */
+@Serializable(with = CatalogueModelRunMakes.Serializer::class)
+enum class CatalogueModelRunMakes(val value: String) {
+    Image("image"),
+    Video("video"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<CatalogueModelRunMakes> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("CatalogueModelRunMakes", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): CatalogueModelRunMakes = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: CatalogueModelRunMakes) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable
+data class CatalogueModelRun(
+    /** What it makes, for one asked through create_generation. Null for one that is sent the request as written, by run_capability. */
+    @SerialName("makes") val makes: CatalogueModelRunMakes? = null,
+    /** A request to start from. */
+    @SerialName("request") val request: Map<String, JsonElement>,
+)
+
+/** Something on offer as the interface lists it: where it is used, what it costs the person, and how it is run. */
+@Serializable
+data class CatalogueModel(
+    @SerialName("offering") val offering: Offering,
+    /** What sort of work it does, in a few words. */
+    @SerialName("kind") val kind: String,
+    /** Where the instance presents it: "Chat, Create", or "Catalogue, API and MCP only". */
+    @SerialName("placement") val placement: String,
+    @SerialName("price") val price: RunPrice? = null,
+    /** How a single request runs it. Null for one that only opens a session. */
+    @SerialName("run") val run: CatalogueModelRun? = null,
+)
+
+/** One row of `GET /v1/offerings`. Identity is (app, currency, unit). */
+@Serializable
+data class Offering(
+    @SerialName("app") val app: String,
+    @SerialName("modes") val modes: List<InteractionMode>,
+    @SerialName("rate_low") val rateLow: RatePoint? = null,
+    @SerialName("rate_high") val rateHigh: RatePoint? = null,
+    @SerialName("rate_status") val rateStatus: String,
+    @SerialName("stale") val stale: Boolean,
+    @SerialName("runner_count") val runnerCount: Double,
+    @SerialName("ready_count") val readyCount: Double,
+    @SerialName("observed_at") val observedAt: String,
+)
+
+/** Types shaped on the engine's real responses (livepeer-builder `GET /v1/offerings`, `GET /v1/allowance`). See docs/research/engine.md. Amounts are decimal strings. */
+@Serializable(with = InteractionMode.Serializer::class)
+enum class InteractionMode(val value: String) {
+    SingleShot("single-shot"),
+    Persistent("persistent"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<InteractionMode> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("InteractionMode", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): InteractionMode = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: InteractionMode) = encoder.encodeString(value.value)
+    }
+}
+
+@Serializable
+data class RatePoint(
+    @SerialName("amount") val amount: String,
+    @SerialName("currency") val currency: String,
+    @SerialName("unit") val unit: String,
+    @SerialName("price_usd") val priceUsd: String? = null,
+    @SerialName("source") val source: String,
+    @SerialName("observed_at") val observedAt: String,
+    @SerialName("observed_by") val observedBy: String,
+)
+
+/** One price for each run, or by the time it takes. */
+@Serializable(with = RunPricePer.Serializer::class)
+enum class RunPricePer(val value: String) {
+    Run("run"),
+    Hour("hour"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<RunPricePer> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("RunPricePer", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): RunPricePer = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: RunPricePer) = encoder.encodeString(value.value)
+    }
+}
+
+/** What a run costs the person, in credits: the least and, where compute operators differ, the most. */
+@Serializable
+data class RunPrice(
+    @SerialName("credits") val credits: Double,
+    @SerialName("most") val most: Double? = null,
+    /** One price for each run, or by the time it takes. */
+    @SerialName("per") val per: RunPricePer,
+)
+
 @Serializable(with = CharacterVisibility.Serializer::class)
 enum class CharacterVisibility(val value: String) {
     Private("private"),
@@ -1908,47 +2011,6 @@ data class OfferedCapability(
     @SerialName("ready_count") val readyCount: Double,
     /** True when discovery hasn't seen it lately. */
     @SerialName("stale") val stale: Boolean,
-)
-
-/** One row of `GET /v1/offerings`. Identity is (app, currency, unit). */
-@Serializable
-data class Offering(
-    @SerialName("app") val app: String,
-    @SerialName("modes") val modes: List<InteractionMode>,
-    @SerialName("rate_low") val rateLow: RatePoint? = null,
-    @SerialName("rate_high") val rateHigh: RatePoint? = null,
-    @SerialName("rate_status") val rateStatus: String,
-    @SerialName("stale") val stale: Boolean,
-    @SerialName("runner_count") val runnerCount: Double,
-    @SerialName("ready_count") val readyCount: Double,
-    @SerialName("observed_at") val observedAt: String,
-)
-
-/** Types shaped on the engine's real responses (livepeer-builder `GET /v1/offerings`, `GET /v1/allowance`). See docs/research/engine.md. Amounts are decimal strings. */
-@Serializable(with = InteractionMode.Serializer::class)
-enum class InteractionMode(val value: String) {
-    SingleShot("single-shot"),
-    Persistent("persistent"),
-
-    /** A value this build doesn't know, from a newer instance. */
-    Unknown("");
-
-    object Serializer : KSerializer<InteractionMode> {
-        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("InteractionMode", PrimitiveKind.STRING)
-        override fun deserialize(decoder: Decoder): InteractionMode = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
-        override fun serialize(encoder: Encoder, value: InteractionMode) = encoder.encodeString(value.value)
-    }
-}
-
-@Serializable
-data class RatePoint(
-    @SerialName("amount") val amount: String,
-    @SerialName("currency") val currency: String,
-    @SerialName("unit") val unit: String,
-    @SerialName("price_usd") val priceUsd: String? = null,
-    @SerialName("source") val source: String,
-    @SerialName("observed_at") val observedAt: String,
-    @SerialName("observed_by") val observedBy: String,
 )
 
 /** Off, on, or on but Apple or Google has said the phone can no longer be reached. */

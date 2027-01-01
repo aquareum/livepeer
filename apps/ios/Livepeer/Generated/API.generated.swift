@@ -177,6 +177,12 @@ struct API: Sendable {
         try await transport.send("GET", "/offerings/models", query: [:], body: nil)
     }
 
+    /// List everything on offer as the interface's Models and Playground pages do: where each is used, what it costs the caller in credits, and a request to start from for one that a single request runs.
+    /// Open to guests.
+    func listCatalogue() async throws -> [CatalogueModel] {
+        try await transport.send("GET", "/offerings/catalogue", query: [:], body: nil)
+    }
+
     /// Run any discovered capability with a request body of your own.
     func runCapability(app: String, request: JSONValue? = nil, customer: String? = nil) async throws -> CapabilityRun {
         try await transport.send("POST", "/run", query: [:], body: ["app": .string(app), "request": request.map { $0 }, "customer": customer.map { .string($0) }])

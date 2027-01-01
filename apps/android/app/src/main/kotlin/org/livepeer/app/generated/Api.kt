@@ -143,6 +143,10 @@ class Api(private val transport: ApiTransport) {
     suspend fun listModels(): List<AppModel> =
         transport.send(ListSerializer(AppModel.serializer()), "GET", "/offerings/models", query = emptyMap(), body = null)
 
+    /** List everything on offer as the interface's Models and Playground pages do: where each is used, what it costs the caller in credits, and a request to start from for one that a single request runs. Open to guests. */
+    suspend fun listCatalogue(): List<CatalogueModel> =
+        transport.send(ListSerializer(CatalogueModel.serializer()), "GET", "/offerings/catalogue", query = emptyMap(), body = null)
+
     /** Run any discovered capability with a request body of your own. */
     suspend fun runCapability(app: String, request: JsonElement? = null, customer: String? = null): CapabilityRun =
         transport.send(CapabilityRun.serializer(), "POST", "/run", query = emptyMap(), body = mapOf("app" to JsonPrimitive(app), "request" to request?.let { it }, "customer" to customer?.let { JsonPrimitive(it) }))

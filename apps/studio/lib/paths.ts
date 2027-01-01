@@ -18,7 +18,7 @@ export const gatewayHref = (to?: string, notice?: GatewayNotice): string => {
 export type GatewayNotice = "invitation" | "not-allowed";
 
 /** What someone who isn't signed in may look around: Home, Create, the shared characters, an empty library, and how to connect an agent. */
-const LOOK_AROUND = [/^\/studio$/, /^\/studio\/create(\/[^/]+)?$/, /^\/studio\/characters$/, /^\/studio\/characters\/(?!new$)[^/]+$/, /^\/studio\/library$/, /^\/studio\/connect$/, /^\/studio\/api$/, /^\/studio\/gateway$/];
+const LOOK_AROUND = [/^\/studio$/, /^\/studio\/create(\/[^/]+)?$/, /^\/studio\/characters$/, /^\/studio\/characters\/(?!new$)[^/]+$/, /^\/studio\/library$/, /^\/studio\/connect$/, /^\/studio\/api(\/playground|\/models(\/.+)?)?$/, /^\/studio\/gateway$/];
 /** The way in and out. */
 const DOORS = new Set(["/studio/sign-in", "/studio/callback", "/studio/sign-out", "/studio/signed-out", "/studio/ended"]);
 

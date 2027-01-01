@@ -3,6 +3,7 @@
 import type { CreditPurchase, KeyChange, PlanAndCredits } from "@livepeer/api-client";
 import type {
   ApiKey,
+  CapabilityRun,
   Character,
   CharacterCall,
   CharacterInput,
@@ -26,6 +27,7 @@ import type {
   Preferences,
   Quote,
   ReportReason,
+  RunCost,
   SendMessageInput,
   UploadRequest,
   UploadTicket,
@@ -71,6 +73,15 @@ async function orRefusal<T extends object>(work: Promise<T>): Promise<T | Refusa
 
 export async function createGenerationAction(request: GenerationRequest): Promise<{ generation: Generation } | Refusal> {
   return orRefusal(api.createGeneration(request).then((generation) => ({ generation })));
+}
+
+/** Runs a model with a request as it was written. */
+export async function runCapabilityAction(app: string, request: Record<string, unknown>): Promise<{ run: CapabilityRun } | Refusal> {
+  return orRefusal(api.runCapability(app, request).then((run) => ({ run })));
+}
+
+export async function getRunCostAction(jobId: string): Promise<RunCost | null> {
+  return forPerson(api.runCost(jobId));
 }
 
 /** What a draft costs, for a guest too, or why it can't be made as it is. Null when nobody is saying. */

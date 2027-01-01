@@ -1,7 +1,6 @@
 import { can, operatorCan, type Generation, type OperatorClient } from "@livepeer/api-client";
-import { modelOf } from "@livepeer/api-client/makes";
 import { ModelRecordView, networkPrice } from "@livepeer/console";
-import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, callFor, keyModels, offeringDescription, offeringLabel, type KeyList, type KeyModel } from "@livepeer/user-app";
+import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, exampleCall, keyModels, offeringDescription, offeringLabel, playable, type KeyList, type KeyModel } from "@livepeer/user-app";
 import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { notFound } from "next/navigation";
 
@@ -9,7 +8,6 @@ import { createApiKeyAction, makeInPlaygroundAction, quoteInPlaygroundAction, ch
 import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api, currentAccount } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
-import { catalogue } from "@/lib/catalogue";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
 import { appModels } from "@/lib/models";
@@ -20,7 +18,7 @@ import { teamKeys } from "@/lib/operator/team-keys";
 import { namesOf } from "@/lib/operator/users";
 import { operators } from "@/lib/operators";
 import { origin } from "@/lib/origin";
-import { playgroundModels } from "@/lib/playground";
+import { pricedCatalogue } from "@/lib/playground";
 import { runPrice } from "@/lib/playground-models";
 
 /*
@@ -69,10 +67,10 @@ async function keyList(everyone: boolean, models: KeyModel[]): Promise<{ list: K
 export async function ApiKeysAndCode({ everyone = false }: { everyone?: boolean }) {
   const { surfaces } = await instance();
   const offerings = await (await api()).listOfferings();
-  const [{ list, sources }, [first], from] = await Promise.all([keyList(everyone, keyModels(offerings.data)), playgroundModels(offerings.data), origin()]);
+  const [{ list, sources }, [first], from] = await Promise.all([keyList(everyone, keyModels(offerings.data)), pricedCatalogue(offerings.data).then(playable), origin()]);
   return (
     <>
-      <ApiScreen list={list} signInHref="/sign-in?next=%2Fdevelopers" surfaces={surfaces} use={{ origin: from, call: first ? callFor(first, first.request) : null, model: first ? modelOf(first.app) : null }} />
+      <ApiScreen list={list} signInHref="/sign-in?next=%2Fdevelopers" surfaces={surfaces} use={{ origin: from, ...exampleCall(first) }} />
       {isDev ? <DataSourceBadge sources={[...sources, { name: "listOfferings", source: offerings.source }]} /> : null}
     </>
   );
@@ -81,11 +79,9 @@ export async function ApiKeysAndCode({ everyone = false }: { everyone?: boolean 
 /** What can be run, with no controls for anyone. */
 export async function Catalogue() {
   const offerings = await (await api()).listOfferings();
-  const [entries, models, rule] = await Promise.all([catalogue(offerings.data), playgroundModels(offerings.data), pricing()]);
-  const playable = new Set(models.map(({ app }) => app));
   return (
     <>
-      <ModelsScreen entries={entries.map(({ offering, kind, placement }) => ({ offering, kind, placement, price: runPrice(offering, rule), playable: playable.has(offering.app) }))} />
+      <ModelsScreen entries={await pricedCatalogue(offerings.data)} />
       {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }]} /> : null}
     </>
   );
@@ -102,7 +98,7 @@ export async function ModelPage({ app, operator = null }: { app: string; operato
   const [config, offerings, rule, from] = await Promise.all([instance(), (operator ?? (await api())).listOfferings(), pricing(), origin()]);
   const offering = offerings.data.find((entry) => entry.app === app);
   if (!offering) notFound();
-  const [[entry], [run], models, done] = await Promise.all([catalogue([offering]), playgroundModels([offering]), appModels([offering]), operator?.getModelRecord(app) ?? null]);
+  const [[entry], models, done] = await Promise.all([pricedCatalogue([offering]), appModels([offering]), operator?.getModelRecord(app) ?? null]);
   if (!entry && !operator) notFound();
   const sources = [{ name: "listOfferings", source: offerings.source }, { name: "listRunners", source: models.source }, ...(done ? [{ name: "getModelRecord (from listJobs)", source: done.source }] : [])];
   return (
@@ -113,7 +109,7 @@ export async function ModelPage({ app, operator = null }: { app: string; operato
         description={offeringDescription(offering, models.data[0])}
         price={runPrice(offering, rule)}
         placement={entry?.placement ?? null}
-        run={run ?? null}
+        run={(entry && playable([entry])[0]) ?? null}
         origin={from}
         api={config.surfaces.api}
         networkPrice={done && modeOf(config) === "merchant" ? networkPrice(offering) : null}
@@ -136,13 +132,14 @@ export async function ApiPlayground({ model, jobs }: { model: string | string[] 
   return (
     <>
       <Playground
-        models={await playgroundModels(offerings.data)}
+        models={playable(await pricedCatalogue(offerings.data))}
         initial={typeof model === "string" ? model : null}
         origin={await origin()}
         api={surfaces.api}
         run={runCapabilityAction}
         getRunCost={getRunCostAction}
         make={makeInPlaygroundAction}
+        generationsAt="/api/generations"
         // When it can't be read, nothing is called someone's first.
         madeBefore={session && !made ? ["image", "video"] : madeKinds(made?.data ?? [])}
         quote={quoteInPlaygroundAction}

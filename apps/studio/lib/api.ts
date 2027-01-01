@@ -7,6 +7,8 @@ import type {
   ApiKey,
   AppModel,
   BrowserSession,
+  CapabilityRun,
+  CatalogueModel,
   Character,
   CharacterCall,
   CharacterInput,
@@ -38,6 +40,7 @@ import type {
   PromptStarter,
   Quote,
   ReportReason,
+  RunCost,
   SendMessageInput,
   StudioMedium,
   UploadRequest,
@@ -200,6 +203,8 @@ export const memberUsage = (): Promise<MemberUsageRow[]> => read("/workspace/usa
 export const starters = (): Promise<PromptStarter[]> => look("/starters");
 export const offerings = (place?: "chat" | "create" | "live" | "library"): Promise<Offering[]> => look(`/offerings${place ? `?place=${place}` : ""}`);
 export const models = (): Promise<AppModel[]> => look("/offerings/models");
+/** Everything on offer, with its price and how it is run. Null where the instance is too old to say. */
+export const catalogue = cache((): Promise<CatalogueModel[] | null> => maybe(look<CatalogueModel[]>("/offerings/catalogue")));
 export const agentModels = (): Promise<AgentModel[]> => look("/agent-models");
 export const chatAvailability = (): Promise<ChatAvailability> => look("/agent-models/availability");
 export const mediums = (): Promise<StudioMedium[]> => look("/studio");
@@ -207,10 +212,15 @@ export const mediums = (): Promise<StudioMedium[]> => look("/studio");
 // Making something.
 export const createGeneration = (request: GenerationRequest): Promise<Generation> => call("POST", "/generations", { body: request });
 export const generation = (id: string): Promise<Generation | null> => maybe(read<Generation>(`/generations/${at(id)}`));
+export const generations = (): Promise<Generation[]> => read("/generations");
 export const openGenerations = (): Promise<Generation[]> => read("/generations?open=true");
 export const cancelGeneration = (id: string): Promise<Generation | null> => maybe(call<Generation>("POST", `/generations/${at(id)}/cancel`));
 export const quote = ({ kind, app, duration_seconds, resolution, source }: GenerationRequest): Promise<Quote> =>
   look(`/generations/quote?${new URLSearchParams({ kind, app, ...(duration_seconds === null ? {} : { duration_seconds: String(duration_seconds) }), ...(resolution === null ? {} : { resolution }), ...(source ? { source } : {}) })}`);
+
+// Running a model as the playground does.
+export const runCapability = (app: string, request: unknown): Promise<CapabilityRun> => call("POST", "/run", { body: { app, request } });
+export const runCost = (jobId: string): Promise<RunCost | null> => maybe(read<RunCost>(`/run/${at(jobId)}/cost`));
 
 // Chat.
 const message = ({ app, ...input }: SendMessageInput) => ({ ...input, ...(app === null ? {} : { app }) });

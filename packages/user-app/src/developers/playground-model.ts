@@ -1,13 +1,11 @@
+import { generationRequestFrom } from "@livepeer/api-client/generation-request";
+import type { CatalogueModel, GenerationRequest, RunPrice } from "@livepeer/api-client/types";
+
+import { offeringLabel } from "../lib/offering";
 import type { Money } from "../shell/money";
 import type { ApiCall } from "./request-code";
 
-/** What a run costs the person, in credits: the least and, where compute operators differ, the most. */
-export interface RunPrice {
-  credits: number;
-  most: number | null;
-  /** One price for each run, or by the time it takes. */
-  per: "run" | "hour";
-}
+export type { RunPrice };
 
 /** A model that answers a single request. */
 export interface PlaygroundModel {
@@ -19,6 +17,17 @@ export interface PlaygroundModel {
   request: Record<string, unknown>;
   price: RunPrice | null;
 }
+
+/** Those in a catalogue the playground can run, the one to start on first: videos, then pictures, then the rest as they came. */
+export function playable(catalogue: ReadonlyArray<CatalogueModel>): PlaygroundModel[] {
+  const rank = ({ makes }: PlaygroundModel) => (makes === "video" ? 0 : makes === "image" ? 1 : 2);
+  const models = new Map<string, PlaygroundModel>();
+  for (const { offering, price, run } of catalogue) if (run && !models.has(offering.app)) models.set(offering.app, { app: offering.app, name: offeringLabel(offering.app), ...run, price });
+  return [...models.values()].sort((a, b) => rank(a) - rank(b));
+}
+
+/** What the playground's JSON asks for, as the request for a picture or a video. */
+export const askedFor = (app: string, kind: "image" | "video", request: Record<string, unknown>): GenerationRequest => generationRequestFrom(kind === "image" ? "image" : "video", app, request);
 
 /** The call to the API that does what the playground does. */
 export const callFor = ({ app, makes }: Pick<PlaygroundModel, "app" | "makes">, request: Record<string, unknown>): ApiCall =>

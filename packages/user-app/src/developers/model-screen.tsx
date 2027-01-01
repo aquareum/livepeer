@@ -83,7 +83,7 @@ export function ModelScreen({ offering, name, description, price, placement, run
           {run ? (
             <>
               <p className="mb-3 text-caption text-muted-foreground">
-                Put your key in <code className="font-mono">API_KEY</code>. <Link href={inConsole ? "/console/api" : "/developers"} className="text-foreground underline underline-offset-2">Make a key</Link> if you don’t have one.
+                Put your key in <code className="font-mono">API_KEY</code>. <Link href={inConsole ? "/console/api" : base} className="text-foreground underline underline-offset-2">Make a key</Link> if you don’t have one.
                 {run.makes ? null : " The network doesn’t say what each model takes, so this one may need other fields."}
               </p>
               <CallCode call={callFor(run, run.request)} origin={origin} />

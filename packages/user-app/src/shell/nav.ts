@@ -37,7 +37,5 @@ export function navItems(features: { app: boolean; characters: boolean; connect:
 /** Whether a page belongs to an item. */
 export function isActive(pathname: string, href: string): boolean {
   if (href === "/studio") return pathname === href || pathname.startsWith("/studio/chat/");
-  // The playground and the models are the instance's own pages, and part of the same place.
-  if (href === STUDIO_API.href && isActive(pathname, API.href)) return true;
   return pathname === href || pathname.startsWith(`${href}/`);
 }

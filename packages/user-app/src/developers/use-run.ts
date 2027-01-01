@@ -15,6 +15,8 @@ export interface RunActions {
   run: (app: string, request: Record<string, unknown>) => Promise<{ run: CapabilityRun } | { refused: string }>;
   /** What a run cost, once it was over: asked again until it is final. */
   getRunCost: (jobId: string) => Promise<RunCost | null>;
+  /** Where something being made is followed, by its id. */
+  generationsAt: string;
   make: (app: string, kind: Medium, request: Record<string, unknown>) => Promise<{ generation: Generation } | { refused: string }>;
 }
 
@@ -37,8 +39,8 @@ const MISSES = 8;
  * How a picture or a video is getting on. An address and not a server action: an action belongs to the page it was
  * called from, and this goes on being asked from whichever page someone has moved on to.
  */
-async function getGeneration(id: string): Promise<Generation | null> {
-  const response = await fetch(`/api/generations/${encodeURIComponent(id)}`, { redirect: "error" });
+async function getGeneration(at: string, id: string): Promise<Generation | null> {
+  const response = await fetch(`${at}/${encodeURIComponent(id)}`, { redirect: "error" });
   if (!response.ok) throw new Error(`How it is getting on couldn't be read (${response.status})`);
   return (await response.json()) as Generation | null;
 }
@@ -46,7 +48,7 @@ async function getGeneration(id: string): Promise<Generation | null> {
 export const isFinal = (answer: Answer): boolean => ("run" in answer ? answer.run : answer.generation).credits_final;
 
 /** Runs a model and follows it until it is over and its cost is known. Something left behind is still followed, for the navigation. */
-export function useRun({ run, getRunCost, make }: RunActions, madeBefore: ReadonlyArray<Medium>) {
+export function useRun({ run, getRunCost, generationsAt, make }: RunActions, madeBefore: ReadonlyArray<Medium>) {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +67,7 @@ export function useRun({ run, getRunCost, make }: RunActions, madeBefore: Readon
     let timer: ReturnType<typeof setTimeout>;
     let gone = false;
     const ask = async () => {
-      const [generation, cost] = answer !== null && "run" in answer ? [null, await getRunCost(unsettled).catch(() => null)] : [await getGeneration(unsettled).catch(() => null), null];
+      const [generation, cost] = answer !== null && "run" in answer ? [null, await getRunCost(unsettled).catch(() => null)] : [await getGeneration(generationsAt, unsettled).catch(() => null), null];
       if (gone) return;
       if (generation?.credits_final) return setAnswer((held) => (held && "generation" in held ? { ...held, generation: { ...held.generation, credits_charged: generation.credits_charged, credits_final: true } } : held));
       if (cost?.credits_final) return setAnswer((held) => (held && "run" in held ? { run: { ...held.run, ...cost } } : held));
@@ -119,7 +121,7 @@ export function useRun({ run, getRunCost, make }: RunActions, madeBefore: Readon
       while (generation.state === "queued" || generation.state === "running") {
         if (current()) setStage(generation.state);
         await new Promise((resolve) => setTimeout(resolve, current() ? POLL_MS : POLL_AWAY_MS));
-        const now = await getGeneration(generation.id).catch(() => null);
+        const now = await getGeneration(generationsAt, generation.id).catch(() => null);
         misses = now ? 0 : misses + 1;
         if (misses > MISSES || Date.now() - started > FOLLOWED_MS) throw new Error("It stopped being answered for.");
         generation = now ?? generation;

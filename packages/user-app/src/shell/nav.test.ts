@@ -16,7 +16,7 @@ describe("the app's sidebar", () => {
   it("opens the API page in Studio, and the instance's own where there is no Studio", () => {
     const at = (app: boolean) => navItems({ app, characters: true, connect: true, developers: true }).find(({ label }) => label === "API")?.href;
     expect([at(true), at(false)]).toEqual(["/studio/api", "/developers"]);
-    expect(isActive("/developers/playground", "/studio/api")).toBe(true);
+    expect(isActive("/studio/api/playground", "/studio/api")).toBe(true);
   });
 
   it("is the API view and Usage where there is no app", () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { byModel, makes, modelMatches, modelTabs, modelWords, sizeWords, type ModelEntry, type ModelGroup } from "@livepeer/api-client/makes";
-import type { Offering } from "@livepeer/api-client/types";
+import type { CatalogueModel } from "@livepeer/api-client/types";
 import { Badge, Button, Card, cn, EmptyState, Input, MakesIcon, Segmented } from "@livepeer/ui";
 import { Blocks, ChevronRight, Search } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -13,22 +13,11 @@ import { useMoney } from "../shell/money";
 import { useApiViewBase } from "./api-view";
 import { priceWords, type RunPrice } from "./playground-model";
 
-export interface ModelsEntry {
-  offering: Offering;
-  /** Where the instance presents it: "Chat, Create", or "Catalogue only". */
-  placement: string;
-  kind: string;
-  /** What a run costs the person. */
-  price: RunPrice | null;
-  /** Whether the playground can run it. One that only opens a session isn't run with a single request. */
-  playable: boolean;
-}
-
 /** How many models are drawn at first, and how many more each time. */
 const PAGE = 25;
 
 /** What can be run here, each model once. It opens its own page, or its sizes when it is sold in several. */
-export function ModelsScreen({ entries }: { entries: ModelsEntry[] }) {
+export function ModelsScreen({ entries }: { entries: CatalogueModel[] }) {
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<ModelGroup | "All">("All");
   const [limit, setLimit] = useState(PAGE);
@@ -69,19 +58,19 @@ export function ModelsScreen({ entries }: { entries: ModelsEntry[] }) {
 const ROW = "flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-hover";
 
 /** From the cheapest size's price to the dearest's. */
-function priceOf(items: ReadonlyArray<ModelsEntry>): RunPrice | null {
+function priceOf(items: ReadonlyArray<CatalogueModel>): RunPrice | null {
   const prices = items.flatMap(({ price }) => (price ? [price] : []));
   const [first] = prices;
   return first ? { ...first, credits: Math.min(...prices.map(({ credits }) => credits)), most: Math.max(...prices.map(({ credits, most }) => most ?? credits)) } : null;
 }
 
-function Model({ model: { model, items } }: { model: ModelEntry<ModelsEntry> }) {
+function Model({ model: { model, items } }: { model: ModelEntry<CatalogueModel> }) {
   const Link = useLink();
   const app = useAppAvailable();
   const base = useApiViewBase();
   const money = useMoney();
   const [open, setOpen] = useState(false);
-  const [{ offering, kind, placement, playable }] = items;
+  const [{ offering, kind, placement, run }] = items;
   const many = items.length > 1;
   const line = (
     <>
@@ -95,7 +84,7 @@ function Model({ model: { model, items } }: { model: ModelEntry<ModelsEntry> }) 
               <ChevronRight aria-hidden className={cn("size-3.5 transition-transform duration-200 ease-out-expo", open && "rotate-90")} />
             </span>
           ) : null}
-          {offering.modes.includes("persistent") && !playable ? <Badge>Session</Badge> : null}
+          {offering.modes.includes("persistent") && !run ? <Badge>Session</Badge> : null}
           {items.every((item) => item.offering.stale) ? <Badge tone="warn">Stale</Badge> : null}
         </p>
         <p className="mt-0.5 truncate font-mono text-[11px] text-subtle-foreground">{many ? model : offering.app} · {kind}{app ? ` · ${placement}` : ""}</p>

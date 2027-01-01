@@ -183,6 +183,16 @@ try {
   await page.waitForURL("http://localhost:47100/studio/api");
   passed("confirms who it is in the browser, and comes back to the new key");
 
+  await page.getByRole("link", { name: "Models", exact: true }).click();
+  await page.waitForURL("http://localhost:47100/studio/api/models");
+  await settled(page);
+  await picture(page, "models");
+  await page.getByRole("link", { name: "Playground", exact: true }).click();
+  await page.waitForURL("http://localhost:47100/studio/api/playground");
+  await settled(page);
+  await picture(page, "playground");
+  passed("keeps the models and the playground in its own window");
+
   await app.evaluate(({ session }) => {
     globalThis.saving = new Promise((done) => session.defaultSession.once("will-download", (_event, item) => done([item.getSaveDialogOptions().defaultPath, item.cancel()][0])));
   });

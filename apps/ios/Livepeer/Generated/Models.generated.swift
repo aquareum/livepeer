@@ -286,6 +286,114 @@ struct CapabilityRun: Codable, Sendable, Hashable {
     }
 }
 
+/// What it makes, for one asked through create_generation. Null for one that is sent the request as written, by run_capability.
+enum CatalogueModelRunMakes: String, Codable, Sendable, Hashable, CaseIterable {
+    case image = "image"
+    case video = "video"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+struct CatalogueModelRun: Codable, Sendable, Hashable {
+    /// What it makes, for one asked through create_generation. Null for one that is sent the request as written, by run_capability.
+    var makes: CatalogueModelRunMakes?
+    /// A request to start from.
+    var request: [String: JSONValue]
+}
+
+/// Something on offer as the interface lists it: where it is used, what it costs the person, and how it is run.
+struct CatalogueModel: Codable, Sendable, Hashable {
+    var offering: Offering
+    /// What sort of work it does, in a few words.
+    var kind: String
+    /// Where the instance presents it: "Chat, Create", or "Catalogue, API and MCP only".
+    var placement: String
+    var price: RunPrice?
+    /// How a single request runs it. Null for one that only opens a session.
+    var run: CatalogueModelRun?
+}
+
+/// One row of `GET /v1/offerings`. Identity is (app, currency, unit).
+struct Offering: Codable, Sendable, Hashable {
+    var app: String
+    var modes: [InteractionMode]
+    var rateLow: RatePoint?
+    var rateHigh: RatePoint?
+    var rateStatus: String
+    var stale: Bool
+    var runnerCount: Double
+    var readyCount: Double
+    var observedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case app
+        case modes
+        case rateLow = "rate_low"
+        case rateHigh = "rate_high"
+        case rateStatus = "rate_status"
+        case stale
+        case runnerCount = "runner_count"
+        case readyCount = "ready_count"
+        case observedAt = "observed_at"
+    }
+}
+
+/// Types shaped on the engine's real responses (livepeer-builder `GET /v1/offerings`, `GET /v1/allowance`). See docs/research/engine.md. Amounts are decimal strings.
+enum InteractionMode: String, Codable, Sendable, Hashable, CaseIterable {
+    case singleShot = "single-shot"
+    case persistent = "persistent"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+struct RatePoint: Codable, Sendable, Hashable {
+    var amount: String
+    var currency: String
+    var unit: String
+    var priceUsd: String?
+    var source: String
+    var observedAt: String
+    var observedBy: String
+
+    enum CodingKeys: String, CodingKey {
+        case amount
+        case currency
+        case unit
+        case priceUsd = "price_usd"
+        case source
+        case observedAt = "observed_at"
+        case observedBy = "observed_by"
+    }
+}
+
+/// One price for each run, or by the time it takes.
+enum RunPricePer: String, Codable, Sendable, Hashable, CaseIterable {
+    case run = "run"
+    case hour = "hour"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// What a run costs the person, in credits: the least and, where compute operators differ, the most.
+struct RunPrice: Codable, Sendable, Hashable {
+    var credits: Double
+    var most: Double?
+    /// One price for each run, or by the time it takes.
+    var per: RunPricePer
+}
+
 enum CharacterVisibility: String, Codable, Sendable, Hashable, CaseIterable {
     case `private` = "private"
     case `public` = "public"
@@ -2133,63 +2241,6 @@ struct OfferedCapability: Codable, Sendable, Hashable {
         case runnerCount = "runner_count"
         case readyCount = "ready_count"
         case stale
-    }
-}
-
-/// One row of `GET /v1/offerings`. Identity is (app, currency, unit).
-struct Offering: Codable, Sendable, Hashable {
-    var app: String
-    var modes: [InteractionMode]
-    var rateLow: RatePoint?
-    var rateHigh: RatePoint?
-    var rateStatus: String
-    var stale: Bool
-    var runnerCount: Double
-    var readyCount: Double
-    var observedAt: String
-
-    enum CodingKeys: String, CodingKey {
-        case app
-        case modes
-        case rateLow = "rate_low"
-        case rateHigh = "rate_high"
-        case rateStatus = "rate_status"
-        case stale
-        case runnerCount = "runner_count"
-        case readyCount = "ready_count"
-        case observedAt = "observed_at"
-    }
-}
-
-/// Types shaped on the engine's real responses (livepeer-builder `GET /v1/offerings`, `GET /v1/allowance`). See docs/research/engine.md. Amounts are decimal strings.
-enum InteractionMode: String, Codable, Sendable, Hashable, CaseIterable {
-    case singleShot = "single-shot"
-    case persistent = "persistent"
-    /// A value this build doesn't know, from a newer instance.
-    case unknown = "\u{0}unknown"
-
-    init(from decoder: Decoder) throws {
-        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
-    }
-}
-
-struct RatePoint: Codable, Sendable, Hashable {
-    var amount: String
-    var currency: String
-    var unit: String
-    var priceUsd: String?
-    var source: String
-    var observedAt: String
-    var observedBy: String
-
-    enum CodingKeys: String, CodingKey {
-        case amount
-        case currency
-        case unit
-        case priceUsd = "price_usd"
-        case source
-        case observedAt = "observed_at"
-        case observedBy = "observed_by"
     }
 }
 

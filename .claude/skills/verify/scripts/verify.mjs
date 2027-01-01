@@ -17,7 +17,7 @@ Exit code: 0 all passed, 1 something broke, 2 it could not run.`;
 const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
-  "/studio/api", "/developers/models", "/developers/models/text-to-video",
+  "/studio/api", "/studio/api/playground", "/studio/api/models", "/studio/api/models/text-to-video",
   "/console", "/console/chat", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/statements", "/console/statements/2026-11", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/account/security", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
 ];
@@ -613,6 +613,20 @@ const FLOWS = [
     },
   },
   {
+    name: "someone runs a model in Studio's playground, and sees what it made",
+    role: "user",
+    async run(page) {
+      // The address it had before it was Studio's.
+      await page.goto(`${base}/developers/playground?model=text-to-image`);
+      await page.waitForURL(`${base}/studio/api/playground?model=text-to-image`);
+      await settle(page);
+      await page.getByRole("button", { name: /^Run/ }).click();
+      await page.getByRole("main").locator("img, video").first().waitFor({ timeout: 60_000 });
+      await page.getByRole("link", { name: "Models", exact: true }).click();
+      await page.waitForURL(`${base}/studio/api/models`);
+    },
+  },
+  {
     name: "a key is held to a date and a model, edited, and replaced in its place",
     role: "operator",
     async run(page) {
@@ -885,7 +899,7 @@ const FLOWS = [
       await flip();
       await page.getByRole("cell", { name: "Off", exact: true }).nth(2).waitFor();
       await page.waitForLoadState("networkidle");
-      await page.goto(`${base}/developers/models`);
+      await page.goto(`${base}/studio/api/models`);
       await settle(page);
       await page.getByRole("searchbox", { name: "Search models" }).fill("pixverse-ref2v");
       await page.getByText("Nothing matches").waitFor();
