@@ -36,6 +36,8 @@ export { ConnectScreen, type ConnectScreenProps } from "./connect/connect-screen
 export { ApiScreen, type ApiScreenProps, type KeyList, type KeyRow } from "./developers/api-screen";
 export { type SharedKeyRow } from "./developers/shared-keys";
 export type { KeyModel, KeyTerms } from "./developers/key-terms";
+export { exampleCall, keyModels } from "./developers/key-models";
+export { ConfirmFirst, type Confirming } from "./developers/confirm-first";
 export type { TypedKeyRules } from "./developers/key-rules";
 export { ModelsScreen, type ModelsEntry } from "./developers/models";
 export { ModelScreen, type ModelScreenProps } from "./developers/model-screen";

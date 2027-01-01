@@ -12,6 +12,7 @@ import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
 import { useMoney } from "../shell/money";
 import { useApiViewBase } from "./api-view";
+import { ConfirmFirst, type Confirming, type KeyErrand } from "./confirm-first";
 import { CopyButton } from "./code-block";
 import type { DeveloperSurfaces } from "./describe";
 import { EditKey } from "./edit-key";
@@ -74,6 +75,8 @@ export interface KeyList {
   revokeOthers: ((id: string) => Promise<ApiKey | null>) | null;
   /** The instance's own keys, for those who run it. Null for anyone else, and where the instance can't have any. */
   shared: SharedKeysProps | null;
+  /** Where someone has to confirm it is them before a key is made or replaced. Left out where they needn't. */
+  confirming?: Confirming;
 }
 
 export interface ApiScreenProps {
@@ -146,7 +149,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const app = useAppAvailable();
   const money = useMoney();
   const { ownerPays, creditsPerUsd } = money;
-  const { everyone, account, keptBy, create, revoke, edit, replace, models, revokeOthers, shared, setRules } = list;
+  const { everyone, account, keptBy, create, revoke, edit, replace, models, revokeOthers, shared, setRules, confirming } = list;
   const { rules } = list;
   const [keys, setKeys] = useState(list.keys);
   const [ruling, setRuling] = useState(false);
@@ -159,12 +162,20 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   }
   const [sharedKeys, setSharedKeys] = useState(shared?.keys ?? []);
   const mayShare = shared?.change ?? null;
-  const [creating, setCreating] = useState(false);
+  // Back from confirming it is them, they go on with what they were doing.
+  const resumed = confirming?.resume ?? null;
+  const [creating, setCreating] = useState(resumed === "new");
+  const [unconfirmed, setUnconfirmed] = useState<KeyErrand | null>(null);
   const [busy, setBusy] = useState(false);
   const [revoking, setRevoking] = useState<KeyRow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<KeyRow | null>(null);
-  const [replacing, setReplacing] = useState<{ kind: "own"; row: KeyRow } | { kind: "shared"; row: SharedKeyRow } | null>(null);
+  const [replacing, setReplacing] = useState<{ kind: "own"; row: KeyRow } | { kind: "shared"; row: SharedKeyRow } | null>(() => {
+    const row = list.keys.find((key) => key.id === resumed && key.own && key.status !== "revoked");
+    return row ? { kind: "own", row } : null;
+  });
+  /** Opens the card a key is made or replaced on, once its person has confirmed. */
+  const go = (errand: KeyErrand, open: () => void) => (confirming && !confirming.holds() ? setUnconfirmed(errand) : open());
 
   const [sorting, setSorting] = useState<Sorting | null>(null);
   const by = sorting && SORTS[sorting.key];
@@ -242,7 +253,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
     close();
   };
 
-  const newKey = keptBy === null || mayShare ? <Button variant="primary" size="sm" ref={opener} disabled={making} onClick={() => setCreating(true)}><Plus />New key</Button> : null;
+  const newKey = keptBy === null || mayShare ? <Button variant="primary" size="sm" ref={opener} disabled={making} onClick={() => go("new", () => setCreating(true))}><Plus />New key</Button> : null;
   return (
     <section ref={section}>
       <MakesRoom surface={creating ? <NewKey kinds={[...(mayShare ? ["shared" as const] : []), ...(keptBy === null ? ["own" as const] : [])]} workspace={account?.name ?? null} make={make} models={models} rules={rules} use={use} close={putAway} /> : replacing ? <ReplaceKey key={replacing.row.id} of={replacing.row} replace={cut} close={putBack} /> : null}>
@@ -319,7 +330,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
                             name={key.label}
                             actions={[
                               ...(key.own ? [{ label: "Edit", icon: Pencil, run: () => setEditing(key) }] : []),
-                              ...(key.own && (key.status !== "expired" || hasPassed(key.ends_by)) ? [{ label: "Replace", icon: RefreshCw, run: () => setReplacing({ kind: "own", row: key }) }] : []),
+                              ...(key.own && (key.status !== "expired" || hasPassed(key.ends_by)) ? [{ label: "Replace", icon: RefreshCw, run: () => go(key.id, () => setReplacing({ kind: "own", row: key })) }] : []),
                               ...(key.own || revokeOthers ? [{ label: "Revoke", icon: Ban, run: () => setRevoking(key), ends: true as const }] : []),
                             ]}
                           />
@@ -335,6 +346,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
 
       </MakesRoom>
 
+      {confirming ? <ConfirmFirst errand={unconfirmed} confirming={confirming} close={() => setUnconfirmed(null)} /> : null}
       <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)} title={`Edit “${editing?.label ?? ""}”`}>
         {editing ? (
           <EditKey

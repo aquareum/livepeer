@@ -71,6 +71,17 @@ export interface SignInMethodAccess {
 /** An agent someone signed in to, and the most it may spend in a month and in a day. */
 export interface CallingAgent extends SpendingLimits {
   id: string;
+  /** Livepeer's own Studio, the one app that manages API keys (`isStudio`). */
+  studio?: boolean;
+}
+
+/** Whether the person in a session has confirmed it is them lately (`lib/agents/confirmation.ts`). */
+export interface ConfirmationAccess {
+  /** Until when that holds, or null when it doesn't. */
+  until(sessionId: string): Promise<string | null>;
+  /** Who a code from the confirmation page is about, and when they signed in. Null for one that isn't valid. */
+  read(code: string, verifier: string): { userId: string; at: number } | null;
+  note(sessionId: string, at: number): Promise<void>;
 }
 
 /** A person's API key, with the same. A shared key has a budget of its own instead, and isn't one of these. */
@@ -197,6 +208,7 @@ export interface Context {
   /** A browser whose sign-in is too old for a change that asks for a recent one (`mayChange`). Reads are served as ever. */
   signInStale?: boolean;
   browsers: BrowserAccess;
+  confirmation: ConfirmationAccess;
   agents: AgentAccess;
   trustedApps: TrustedAppAccess;
   /** The agent, or the owner's own app, that is calling, when one is. */
@@ -502,6 +514,45 @@ const signedIn = (context: Context): Account => {
   if (!context.account) throw new ApiError(403, "This needs a signed-in person, not an API key.", "account_required");
   return context.account;
 };
+
+/** The session of someone using Livepeer's own Studio. API keys aren't for anything else to read or change: not another app, an agent, a phone or a key. */
+const inStudio = (context: Context): { userId: string; sessionId: string } => {
+  const { user, browserId } = signedIn(context);
+  if (context.via !== "app" || !context.agent?.studio || !browserId) throw new ApiError(403, "API keys are managed in Livepeer Studio or on the instance's own pages, and by no other app.", "studio_only");
+  return { userId: user.id, sessionId: browserId };
+};
+
+/** Before anything that gives out a new secret: its person has to have signed in or confirmed just now, so a stolen sign-in makes no keys. */
+const confirmedInStudio = async (context: Context): Promise<void> => {
+  if (!await context.confirmation.until(inStudio(context).sessionId)) throw new ApiError(403, "Confirm it's you before you make a key.", "confirm_first");
+};
+
+/** A key the API client wouldn't make or change as asked, as an answer. Told by its name, as `NOT_STARTED` is. */
+const keyAnswer = async <T>(work: Promise<{ data: T | null }>): Promise<T> => {
+  const { data } = await work.catch((cause: unknown) => {
+    if (cause instanceof Error && cause.name === "ApiKeyRefused") throw new ApiError(400, cause.message, `key_${(cause as Error & { code?: string }).code}`);
+    throw cause;
+  });
+  return found(data, "API key");
+};
+
+/** What a key is held to, from a request. What is left out stays as it is. */
+const KEY_TERMS = {
+  limit_credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_SPENDING_LIMIT, description: "The most it may spend in a calendar month (UTC), in credits, or null for no limit" },
+  daily_limit_credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_SPENDING_LIMIT, description: "The most it may spend in a day (UTC), in credits, or null for no limit" },
+  expires_at: { type: ["string", "null"], description: "When it stops working, as an ISO date and time, or null for never" },
+  models: { type: ["array", "null"], items: { type: "string" }, description: "The only models it may run, by their names before any size, or null for every model" },
+};
+function keyTermsIn(input: Record<string, unknown>): { limitCredits?: number | null; dailyLimitCredits?: number | null; expiresAt?: string | null; models?: string[] | null } {
+  const given = <T>(name: keyof typeof KEY_TERMS, is: (value: unknown) => value is T): T | null | undefined => {
+    const value = input[name];
+    if (value === undefined || value === null || is(value)) return value as T | null | undefined;
+    throw new ApiError(400, `${name} isn't what it should be: ${KEY_TERMS[name].description}.`, "invalid_input");
+  };
+  const credits = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_SPENDING_LIMIT;
+  const [limitCredits, dailyLimitCredits, expiresAt, models] = [given("limit_credits", credits), given("daily_limit_credits", credits), given("expires_at", (value) => typeof value === "string"), given("models", (value): value is string[] => Array.isArray(value) && value.every((model) => typeof model === "string"))];
+  return { ...(limitCredits === undefined ? {} : { limitCredits }), ...(dailyLimitCredits === undefined ? {} : { dailyLimitCredits }), ...(expiresAt === undefined ? {} : { expiresAt }), ...(models === undefined ? {} : { models }) };
+}
 
 /** Points the app that is calling at a workspace, or at the person's own account. False for a caller that keeps its place elsewhere. */
 const workIn = async ({ via, account, agent, devices, agents }: Context, workspaceId: string | null): Promise<boolean> => {
@@ -850,6 +901,92 @@ export const OPERATIONS: Operation[] = [
     run: async (context, input) => {
       if (!await context.agents.revoke(signedIn(context).user.id, str(input, "id"))) throw new ApiError(404, "Agent not found");
       return { deleted: true };
+    },
+  },
+  {
+    name: "list_api_keys",
+    description: "From Livepeer Studio: the API keys of the account in use, what every personal key here is held to, and until when a key can be made without confirming who it is again.",
+    method: "GET",
+    path: "/keys",
+    output: "OwnApiKeys",
+    mcp: false,
+    input: object({}),
+    run: async (context) => {
+      const { sessionId } = inStudio(context);
+      const [keys, rules, confirmed_until] = await Promise.all([context.client.listApiKeys(), context.client.getKeyRules(), context.confirmation.until(sessionId)]);
+      const { maxDays, limitCredits, models } = rules.data;
+      return { keys: keys.data, rules: { max_days: maxDays, limit_credits: limitCredits, models }, confirmed_until };
+    },
+  },
+  {
+    name: "confirm_person",
+    description: "From Livepeer Studio: hand in the code from this instance's confirmation page (`/connect/approve` with `purpose=confirm`), which its person gets by signing in again. Keys can be made for a few minutes after it.",
+    method: "POST",
+    path: "/keys/confirm",
+    output: "PersonConfirmed",
+    mcp: false,
+    input: object({ code: text("The code the page sent back"), verifier: text("The PKCE verifier behind the challenge it was asked with") }, ["code", "verifier"]),
+    run: async (context, input) => {
+      const { userId, sessionId } = inStudio(context);
+      const confirmed = context.confirmation.read(str(input, "code"), str(input, "verifier"));
+      if (!confirmed) throw new ApiError(400, "That confirmation isn't valid, or it ran out. Confirm again.", "confirm_first");
+      if (confirmed.userId !== userId) throw new ApiError(403, "You confirmed with a different account from the one you use here.", "someone_else");
+      await context.confirmation.note(sessionId, confirmed.at);
+      const confirmed_until = await context.confirmation.until(sessionId);
+      if (!confirmed_until) throw new ApiError(400, "That confirmation ran out. Confirm again.", "confirm_first");
+      return { confirmed_until };
+    },
+  },
+  {
+    name: "create_api_key",
+    description: "From Livepeer Studio: make an API key for the account in use. Its person has to have confirmed it is them just before (`confirm_first`). The key itself is in this answer and never again.",
+    method: "POST",
+    path: "/keys",
+    output: "CreatedApiKey",
+    mcp: false,
+    input: object({ label: text("A name for it"), ...KEY_TERMS }, ["label"]),
+    run: async (context, input) => {
+      await confirmedInStudio(context);
+      return keyAnswer(context.client.createApiKey(str(input, "label"), keyTermsIn(input)));
+    },
+  },
+  {
+    name: "change_api_key",
+    description: "From Livepeer Studio: change what one of the person's keys may spend, when it ends and which models it may run. What is left out stays as it is.",
+    method: "PATCH",
+    path: "/keys/{id}",
+    output: "ApiKey",
+    mcp: false,
+    input: object({ id: text("Key id, from list_api_keys"), ...KEY_TERMS }, ["id"]),
+    run: async (context, input) => {
+      inStudio(context);
+      return keyAnswer(context.client.changeApiKey(str(input, "id"), keyTermsIn(input)));
+    },
+  },
+  {
+    name: "replace_api_key",
+    description: "From Livepeer Studio: give one of the person's keys a new secret, which is in this answer and never again. Asks for the same confirmation as create_api_key.",
+    method: "POST",
+    path: "/keys/{id}/replace",
+    output: "CreatedApiKey",
+    mcp: false,
+    input: object({ id: text("Key id, from list_api_keys"), keep_old: { type: "boolean", default: false, description: "Whether the old one works for another 24 hours. Otherwise it stops at once" } }, ["id"]),
+    run: async (context, input) => {
+      await confirmedInStudio(context);
+      return keyAnswer(context.client.replaceApiKey(str(input, "id"), input.keep_old === true));
+    },
+  },
+  {
+    name: "revoke_api_key",
+    description: "From Livepeer Studio: stop one of the person's keys for good.",
+    method: "POST",
+    path: "/keys/{id}/revoke",
+    output: "ApiKey",
+    mcp: false,
+    input: object({ id: text("Key id, from list_api_keys") }, ["id"]),
+    run: async (context, input) => {
+      inStudio(context);
+      return keyAnswer(context.client.revokeApiKey(str(input, "id")));
     },
   },
   {

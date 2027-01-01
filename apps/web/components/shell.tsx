@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
 
 const RECENTS = 12;
-const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/developers", "/console"];
+const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/studio/api", "/developers", "/console"];
 
 function Link({ href, ...props }: LinkProps) {
   // Studio is another app, so its pages are opened and not fetched into this one.
@@ -53,7 +53,7 @@ export function Shell({
   connect: boolean;
   /** Whether it serves the API view, which follows its API and MCP switches. */
   developers: boolean;
-  /** Whether the admin is for everyone who signs in, which has the API view there and not in the sidebar. */
+  /** Whether the admin is for everyone who signs in. */
   admin: boolean;
   /** Whether Studio says its name beside the logo, which it does until the instance has a brand of its own. */
   studioBadge: boolean;
@@ -80,7 +80,7 @@ export function Shell({
       pathname={pathname}
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}
-      features={{ app: appAvailable, characters, connect, developers, admin: admin && account !== null, phones: phonesAvailable }}
+      features={{ app: appAvailable, characters, connect, developers, phones: phonesAvailable }}
       money={money}
       account={account}
       switching={accounts ? { accounts, invitations: accounts.invitations.map(({ id, workspace_name, invited_by_name, token }) => ({ id, workspace_name, invited_by_name, href: `/join/${token}` })), switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}

@@ -668,6 +668,20 @@ export interface CreatedApiKey extends ApiKey {
   secret: string;
 }
 
+/** A person's keys as Studio shows them, with what it takes to change them. */
+export interface OwnApiKeys {
+  keys: ApiKey[];
+  /** What every personal key here is held to. Null for each is no such rule. */
+  rules: { max_days: number | null; limit_credits: number | null; models: string[] | null };
+  /** Until when a key can be made or replaced without confirming who it is again. Null when they have to first. */
+  confirmed_until: string | null;
+}
+
+/** Someone has just confirmed that it is them. */
+export interface PersonConfirmed {
+  confirmed_until: string;
+}
+
 export interface Preferences {
   /** Confirmed to be 18 or over. Required before adult content can be switched on. */
   ageConfirmed: boolean;

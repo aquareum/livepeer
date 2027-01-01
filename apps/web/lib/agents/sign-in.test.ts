@@ -12,7 +12,7 @@ const jar = vi.hoisted(() => ({ session: undefined as string | undefined }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (jar.session ? { value: jar.session } : undefined) }) }));
 
 import { POST as mcp } from "../../app/api/mcp/route";
-import { GET as apiGet, POST as apiPost } from "../../app/api/v1/[...path]/route";
+import { GET as apiGet, PATCH as apiPatch, POST as apiPost } from "../../app/api/v1/[...path]/route";
 import { POST as approve } from "../../app/api/oauth/approve/route";
 import { POST as register } from "../../app/api/oauth/register/route";
 import { POST as revoke } from "../../app/api/oauth/revoke/route";
@@ -23,6 +23,7 @@ import { startSession } from "../auth/session";
 import { browserSessions } from "../browser-sessions";
 import { emptyDatabase, everythingKept, testDatabase, useTestDatabase } from "../data/testing";
 import { authenticate } from "../public-api/auth";
+import { confirmFirst, confirmationCode, confirmationIn, mayConfirmAt } from "./confirmation";
 import { agentConnections } from "./index";
 import { registerClient } from "./clients";
 import { readRequest, requestIn, ticketFor } from "./request";
@@ -371,6 +372,100 @@ describe("connecting an agent by signing in", () => {
           expect(body.trusted, other).toBe(false);
           expect((await press(request)).status, other).toBe(403);
         }
+      });
+    });
+
+    describe("and its person's API keys", () => {
+      const STUDIO = `${ORIGIN}/studio/callback`;
+      const ines = { userId: "usr_ines", name: "Inés", email: "ines@example.test" };
+      const ask = async (method: "POST" | "PATCH", at: string, accessToken: string, body: object) => {
+        const response = await (method === "POST" ? apiPost : apiPatch)(new NextRequest(`${API}/${at}`, { method, headers: headers(accessToken), body: JSON.stringify(body) }), { params: Promise.resolve({ path: at.split("/") }) });
+        return { status: response.status, body: (await response.json()) as Record<string, unknown> & { error?: { code: string } } };
+      };
+      const ago = (minutes: number) => Math.floor(Date.now() / 1000) - minutes * 60;
+      /** Someone in Studio who signed in some minutes ago. */
+      const inStudio = async (minutes: number, back = STUDIO) => {
+        const { session } = await startSession({ ...ines, role: "user" }, { builderKey: null, authenticatedAt: ago(minutes) });
+        return { session, ...(await signedIn(ines, session, back))! };
+      };
+      const code = (challenge: string, who: { userId: string; authenticatedAt: number }) => confirmationCode({ codeChallenge: challenge }, { ...who, startedAt: who.authenticatedAt }, SECRET);
+
+      it("are made, changed, replaced and revoked in Studio, by someone who has just signed in", async () => {
+        const { access } = await inStudio(1);
+        const made = await ask("POST", "keys", access, { label: "Storefront", limit_credits: 500 });
+        expect(made).toMatchObject({ status: 200, body: { secret: expect.stringMatching(/^lpi_/) } });
+        const listed = (await read("keys", access)).body as unknown as { keys: Array<{ id: string; label: string }>; confirmed_until: string };
+        const { id } = listed.keys.find(({ label }) => label === "Storefront")!;
+        expect(Date.parse(listed.confirmed_until)).toBeGreaterThan(Date.now());
+        expect(JSON.stringify(listed)).not.toContain(made.body.secret as string);
+        expect((await ask("PATCH", `keys/${id}`, access, { limit_credits: null })).status).toBe(200);
+        const replaced = await ask("POST", `keys/${id}/replace`, access, {});
+        expect(replaced.status).toBe(200);
+        expect(replaced.body.secret).not.toBe(made.body.secret);
+        expect((await ask("POST", `keys/${id}/revoke`, access, {})).status).toBe(200);
+        expect((await ask("POST", "keys", access, { label: "x", limit_credits: 1.5 })).body.error?.code).toBe("invalid_input");
+      });
+
+      it("need someone who signed in a while ago to confirm it is them, for a new secret and nothing else", async () => {
+        const { access, session } = await inStudio(60);
+        expect(await read("keys", access)).toMatchObject({ status: 200, body: { confirmed_until: null } });
+        expect(await ask("POST", "keys", access, { label: "Storefront" })).toMatchObject({ status: 403, body: { error: { code: "confirm_first" } } });
+        expect(await ask("POST", "keys/key_any/replace", access, {})).toMatchObject({ status: 403, body: { error: { code: "confirm_first" } } });
+        const { verifier, challenge } = pkce();
+        const confirmed = code(challenge, { userId: "usr_ines", authenticatedAt: ago(1) });
+        // Only what asked can use it, and only for the person it is about.
+        expect(await ask("POST", "keys/confirm", access, { code: confirmed, verifier: pkce().verifier })).toMatchObject({ status: 400, body: { error: { code: "confirm_first" } } });
+        expect(await ask("POST", "keys/confirm", access, { code: code(challenge, { userId: "usr_sam", authenticatedAt: ago(1) }), verifier })).toMatchObject({ status: 403, body: { error: { code: "someone_else" } } });
+        expect(await ask("POST", "keys/confirm", access, { code: code(challenge, { userId: "usr_ines", authenticatedAt: ago(11) }), verifier })).toMatchObject({ status: 400, body: { error: { code: "confirm_first" } } });
+        expect((await ask("POST", "keys", access, { label: "Storefront" })).status).toBe(403);
+        expect((await ask("POST", "keys/confirm", access, { code: confirmed, verifier })).status).toBe(200);
+        expect((await ask("POST", "keys", access, { label: "Storefront" })).status).toBe(200);
+        // It holds for a quarter of an hour from the sign-in, however often the code is sent.
+        vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 15 * 60_000 });
+        try {
+          expect((await ask("POST", "keys/confirm", access, { code: confirmed, verifier })).status).toBe(400);
+          expect((await ask("POST", "keys", access, { label: "Another" })).status).toBe(403);
+        } finally {
+          vi.useRealTimers();
+        }
+        expect(await browserSessions().confirmed(session.id)).toBe(ago(1));
+      });
+
+      it("are for no other app, even one the owner trusts, and no agent", async () => {
+        await trust();
+        const { access } = await inStudio(1, CALLBACK);
+        for (const answer of [await read("keys", access), await ask("POST", "keys", access, { label: "Storefront" }), await ask("POST", "keys/key_any/revoke", access, {})]) expect(answer).toMatchObject({ status: 403, body: { error: { code: "studio_only" } } });
+        const { tokens } = await connected();
+        const tools = ((await (await call(tokens.access_token)).json()) as { result: { tools: Array<{ name: string }> } }).result.tools.map(({ name }) => name);
+        expect(tools.filter((name) => /api_key|confirm/.test(name))).toEqual([]);
+      });
+
+      it("ask for the sign-in once, and say so when it still isn't a recent one", () => {
+        const params = new URLSearchParams({ purpose: "confirm", state: "s1" });
+        const old = { authenticatedAt: ago(60), startedAt: ago(60) };
+        const first = confirmFirst(params, old)!;
+        expect(first).toContain("/auth/start");
+        const next = new URL(new URL(first, ORIGIN).searchParams.get("next")!, ORIGIN);
+        expect([next.pathname, next.searchParams.get("asked")]).toEqual(["/connect/approve", "1"]);
+        expect(confirmFirst(next.searchParams, old)).toBe("refused");
+        expect(confirmFirst(params, { ...old, authenticatedAt: ago(1) })).toBeNull();
+        for (const other of [CALLBACK, "https://elsewhere.example/studio/callback"]) expect(mayConfirmAt(other, ORIGIN), other).toBe(false);
+        expect(mayConfirmAt(STUDIO, ORIGIN)).toBe(true);
+      });
+
+      it("are confirmed from the app on a computer by pressing Continue, which signs nobody in", async () => {
+        const back = "http://127.0.0.1:53117/studio/signed-in";
+        const { body } = await registered([back], "Studio");
+        const { verifier, challenge } = pkce();
+        const shown = readRequest(asking(body.client_id, challenge, { resource: API, redirect_uri: back, purpose: "confirm" }), ORIGIN, SECRET, { api: true, mcp: true });
+        if (!("request" in shown)) throw new Error("The request wasn't read.");
+        const press = async () => new URL((await approve(form("/api/oauth/approve", { ticket: ticketFor(shown.request, "usr_ines", SECRET), decision: "approve" }, { origin: ORIGIN }))).headers.get("location")!).searchParams;
+        const given = (await press()).get("code")!;
+        expect(confirmationIn(given, verifier, SECRET)).toMatchObject({ userId: "usr_ines" });
+        expect((await token(form("/api/oauth/token", { grant_type: "authorization_code", code: given, code_verifier: verifier, client_id: body.client_id, redirect_uri: back }))).status).toBe(400);
+        // A page left open until the sign-in is an old one confirms nothing.
+        jar.session = (await startSession({ ...ines, role: "user" }, { builderKey: null, authenticatedAt: ago(6) })).token;
+        expect((await press()).get("error")).toBe("login_required");
       });
     });
 

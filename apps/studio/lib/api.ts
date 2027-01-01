@@ -1,9 +1,10 @@
-import type { CreditPurchase, Embeddings, MemberUsageRow, MemoryDraft, MemoryWindowEntry, PlanAndCredits, Usage, WorkspaceDetail } from "@livepeer/api-client";
+import type { CreditPurchase, Embeddings, KeyChange, MemberUsageRow, MemoryDraft, MemoryWindowEntry, PlanAndCredits, Usage, WorkspaceDetail } from "@livepeer/api-client";
 import type { Money, Workspace, WorkspaceInvitation, WorkspaceMember } from "@livepeer/api-client/provider";
 import type { ReplyToReport } from "@livepeer/user-app";
 import type {
   AccountList,
   AgentModel,
+  ApiKey,
   AppModel,
   BrowserSession,
   Character,
@@ -13,6 +14,7 @@ import type {
   ConnectedAgent,
   Conversation,
   ConversationSummary,
+  CreatedApiKey,
   CreditBalance,
   DeviceSession,
   Generation,
@@ -29,6 +31,8 @@ import type {
   MediaItem,
   MediaKind,
   Offering,
+  OwnApiKeys,
+  PersonConfirmed,
   Preferences,
   PrivacyDescription,
   PromptStarter,
@@ -156,6 +160,17 @@ export const signOutOtherBrowsers = (): Promise<boolean> => deleted("/browsers")
 export const agents = (): Promise<ConnectedAgent[]> => read("/agents");
 export const disconnectAgent = (id: string): Promise<boolean> => deleted(`/agents/${at(id)}`);
 export const limitAgent = (id: string, month: number | null, day: number | null): Promise<ConnectedAgent> => call("PATCH", `/agents/${at(id)}`, { body: { limit_credits: month, daily_limit_credits: day } });
+
+// API keys. Only Livepeer's own Studio may ask for these.
+/** Null where the instance is too old to let Studio have them. */
+export const apiKeys = (): Promise<OwnApiKeys | null> => maybe(read<OwnApiKeys>("/keys"));
+export const confirmPerson = (code: string, verifier: string): Promise<PersonConfirmed> => call("POST", "/keys/confirm", { body: { code, verifier } });
+export const createApiKey = (label: string, change: KeyChange): Promise<CreatedApiKey> => call("POST", "/keys", { body: { label, ...keyBody(change) } });
+export const changeApiKey = (id: string, change: KeyChange): Promise<ApiKey> => call("PATCH", `/keys/${at(id)}`, { body: keyBody(change) });
+export const replaceApiKey = (id: string, keepOld: boolean): Promise<CreatedApiKey> => call("POST", `/keys/${at(id)}/replace`, { body: { keep_old: keepOld } });
+export const revokeApiKey = (id: string): Promise<ApiKey | null> => maybe(call<ApiKey>("POST", `/keys/${at(id)}/revoke`));
+/** What is left out of it isn't sent, and stays as it is. */
+const keyBody = ({ limitCredits, dailyLimitCredits, expiresAt, models }: KeyChange) => ({ limit_credits: limitCredits, daily_limit_credits: dailyLimitCredits, expires_at: expiresAt, models });
 
 // What it costs, and paying for it.
 export const balance = (): Promise<CreditBalance> => read("/balance");

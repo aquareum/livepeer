@@ -23,7 +23,7 @@ import { LiveChangesProvider } from "./live-changes";
 const RECENTS = 12;
 /** Addresses that only send people on. A link goes straight to where they lead, so the page is there one step sooner. */
 const OPENS: Record<string, string> = { "/": "/studio", "/studio/create": "/studio/create/video" };
-const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/developers"];
+const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/studio/api"];
 
 /** How something being made is getting on. An address and not a server action, so it can be asked from whichever page someone has moved on to. */
 async function readGeneration(id: string): Promise<Generation | null> {
@@ -106,7 +106,7 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
       pathname={pathname}
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}
-      features={{ app: true, characters: content.characters, connect: surfaces.mcp, developers: surfaces.api || surfaces.mcp, admin: everyone && person !== null, phones: surfaces.mobile }}
+      features={{ app: true, characters: content.characters, connect: surfaces.mcp, developers: surfaces.api || surfaces.mcp, phones: surfaces.mobile }}
       money={{ ownerPays: payments_mode === "owner", creditsPerUsd: credits_per_usd, usageInAdmin: everyone }}
       account={person}
       switching={shared ? { accounts: shared, invitations: shared.invitations.map(({ id, workspace_name, invited_by_name }) => ({ id, workspace_name, invited_by_name, href: `/studio/join/${id}` })), switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}

@@ -11,6 +11,8 @@ import { FLOW_COOKIE, TURNED_AWAY_COOKIE, flowIn, flowOptions, gatewaysOptions, 
 /** Someone is back from the instance, signed in. */
 export async function GET(request: NextRequest) {
   const flow = flowIn(request.cookies.get(FLOW_COOKIE)?.value);
+  // They were signed in all along and only confirmed it is them. The page that hands that in needs their token, which the proxy keeps fresh.
+  if (flow?.confirming) return NextResponse.redirect(`${(anyGateway() ? gatewayAt(flow.instance) : await addresses()).app}/studio/confirm/done${request.nextUrl.search}`);
   // Where people choose the gateway, they are back from the one the sign-in began at, which may not be the one in use.
   const at = anyGateway() ? gatewayAt(flow?.instance ?? "") : await addresses();
   const to = (path: string) => {

@@ -17,7 +17,7 @@ Exit code: 0 all passed, 1 something broke, 2 it could not run.`;
 const SCREENS = [
   "/studio", "/studio/create/video", "/studio/create/image", "/studio/create/audio", "/studio/create/live",
   "/studio/characters", "/studio/library", "/studio/connect", "/studio/settings/general", "/studio/settings/privacy",
-  "/developers", "/developers/models", "/developers/models/text-to-video",
+  "/studio/api", "/developers/models", "/developers/models/text-to-video",
   "/console", "/console/chat", "/console/jobs", "/console/reports", "/console/api", "/console/playground", "/console/costs", "/console/funding", "/console/statements", "/console/statements/2026-11", "/console/models", "/console/models/text-to-video", "/console/compute",
   "/console/settings", "/console/team", "/console/account/security", "/console/activity", "/console/alerts", "/console/alerts/settings", "/console/system",
 ];
@@ -587,6 +587,29 @@ const FLOWS = [
       if ((await page.content()).includes(secret)) throw new Error("The key is still on the page after it was hidden");
       await surface.getByRole("button", { name: "Done" }).click();
       await page.getByRole("cell").filter({ hasText: name }).first().waitFor();
+    },
+  },
+  {
+    name: "someone makes a key in Studio, and revokes it",
+    role: "user",
+    async run(page) {
+      const name = `Studio ${Date.now()}`;
+      await page.goto(`${base}/developers`);
+      await page.waitForURL(`${base}/studio/api`);
+      await page.getByRole("button", { name: "New key" }).click();
+      const surface = page.getByRole("group", { name: "New key" });
+      await surface.getByRole("textbox", { name: "Name" }).fill(name);
+      await surface.getByRole("button", { name: "Make key" }).click();
+      await surface.getByRole("button", { name: "Copy key" }).waitFor();
+      // Flows run side by side and share one clipboard, so it is closed without copying, which it asks about once.
+      await surface.getByRole("button", { name: "Close" }).click();
+      await surface.getByText("Not copied yet.").waitFor();
+      await surface.getByRole("button", { name: "Close" }).click();
+      const row = page.getByRole("row").filter({ hasText: name });
+      await row.getByRole("button", { name: `More for ${name}` }).click();
+      await page.getByRole("button", { name: "Revoke", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: /^Revoke/ }).click();
+      await row.getByText("Revoked").waitFor();
     },
   },
   {

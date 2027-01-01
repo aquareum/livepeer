@@ -159,6 +159,30 @@ try {
   await settled(page);
   check((await page.getByText(/^Livepeer Studio on /).count()) > 0, "is listed with the places they are signed in");
 
+  await page.getByRole("link", { name: "API", exact: true }).first().click();
+  await page.waitForURL("http://localhost:47100/studio/api");
+  await page.getByRole("button", { name: "New key" }).click();
+  const key = page.getByRole("group", { name: "New key" });
+  await key.getByRole("textbox", { name: "Name" }).fill("My storefront");
+  await key.getByRole("button", { name: "Make key" }).click();
+  await key.getByRole("button", { name: "Copy key" }).waitFor();
+  passed("makes an API key in the app, just after signing in");
+  await settled(page);
+  await picture(page, "api-key");
+  // What Continue does for someone who signed in longer ago.
+  await page.goto("http://localhost:47100/studio/confirm?for=new").catch(() => undefined);
+  await page.getByRole("dialog", { name: "Finish in your browser" }).waitFor();
+  await settled(page);
+  await picture(page, "confirm-in-browser");
+  await theirs.goto((await outside(app)).at(-1));
+  await theirs.getByRole("heading", { name: "Let Livepeer Studio make API keys?" }).waitFor();
+  await picture(theirs, "browser-confirm");
+  await theirs.getByRole("button", { name: "Continue" }).click();
+  await theirs.getByRole("heading", { name: "Go back to Livepeer Studio" }).waitFor();
+  await page.getByRole("group", { name: "New key" }).waitFor();
+  await page.waitForURL("http://localhost:47100/studio/api");
+  passed("confirms who it is in the browser, and comes back to the new key");
+
   await app.evaluate(({ session }) => {
     globalThis.saving = new Promise((done) => session.defaultSession.once("will-download", (_event, item) => done([item.getSaveDialogOptions().defaultPath, item.cancel()][0])));
   });

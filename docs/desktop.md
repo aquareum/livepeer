@@ -26,6 +26,9 @@ app, and Studio says it isn't allowed there yet.
 
 It gets a session of its own, "Livepeer Studio on macOS" under Settings, Devices. Signing out of it there or in the app leaves the browser signed in.
 
+Making an API key asks the person to confirm it is them unless they signed in lately, in their browser in the same way
+(`docs/api-keys.md`, section 17).
+
 ## How it is kept safe
 
 - Studio's server takes requests from the app's window only, by a key made for each run (`DESKTOP_KEY`). Other programs and

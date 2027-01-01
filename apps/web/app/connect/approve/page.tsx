@@ -6,11 +6,13 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { destination } from "@/lib/agents/clients";
+import { confirmFirst, confirmationCode, mayConfirmAt } from "@/lib/agents/confirmation";
 import { isDesktopStudio } from "@/lib/agents/desktop-studio";
 import { usualLimit } from "@/lib/agents/limit";
 import { methodPressed } from "@/lib/agents/sign-in-params";
 import { answerTo, readRequest, ticketFor } from "@/lib/agents/request";
 import { straightIn } from "@/lib/agents/straight-in";
+import { KEY_MINUTES } from "@/lib/auth/fresh";
 import { signInMethods } from "@/lib/auth/methods";
 import { getSession, sessionSecret } from "@/lib/auth/session";
 import { ALLOW_STUDIO_PATH, hostedStudio, mayAllowStudio } from "@/lib/hosted-studio";
@@ -52,16 +54,28 @@ export default async function ApprovePage({ searchParams }: Props) {
       </Frame>
     );
   }
+  if (read.request.confirming) {
+    const { request } = read;
+    if (!mayConfirmAt(request.redirectUri, at) || !config.surfaces.app) redirect("/");
+    const first = confirmFirst(params, session);
+    if (first === "refused") redirect(answerTo(request, at, { error: "login_required" }));
+    if (first) redirect(first);
+    // The instance's own pages asked. On a computer any program could have, so there its person is asked as well.
+    if (!isDesktopStudio(request.redirectUri)) redirect(answerTo(request, at, { code: confirmationCode(request, session, sessionSecret()) }));
+    return (
+      <Frame symbol={symbol} title="Let Livepeer Studio make API keys?">
+        <p className="mt-2 text-balance text-center text-body text-muted-foreground">For the next {KEY_MINUTES} minutes, the app on this computer can make keys for your account, {session.email ?? session.name}.</p>
+        <Decision ticket={ticketFor(request, session.userId, sessionSecret())} />
+        <p className="mt-5 text-balance text-center text-caption text-muted-foreground">Only continue if you just asked for a key in the Livepeer Studio app.</p>
+      </Frame>
+    );
+  }
   if (read.request.audience === "api") {
     if (isDesktopStudio(read.request.redirectUri) && config.surfaces.app) {
       return (
         <Frame symbol={symbol} title="Sign in to Livepeer Studio?">
           <p className="mt-2 text-balance text-center text-body text-muted-foreground">The app on this computer will use your account, {session.email ?? session.name}.</p>
-          <form action="/api/oauth/approve" method="post" className="mt-7 flex gap-2">
-            <input type="hidden" name="ticket" value={ticketFor(read.request, session.userId, sessionSecret())} />
-            <Button type="submit" name="decision" value="deny" size="lg" className="flex-1">Cancel</Button>
-            <Button type="submit" name="decision" value="approve" variant="primary" size="lg" className="flex-1">Continue</Button>
-          </form>
+          <Decision ticket={ticketFor(read.request, session.userId, sessionSecret())} />
           <p className="mt-5 text-balance text-center text-caption text-muted-foreground">Only continue if you just pressed sign in, in the Livepeer Studio app.</p>
         </Frame>
       );
@@ -103,6 +117,17 @@ export default async function ApprovePage({ searchParams }: Props) {
         Only connect if you just asked for this. {kind === "computer" ? "It connects a program on this computer." : <>You’ll go to <span className="break-all font-medium text-foreground">{place}</span> next.</>}
       </p>
     </Frame>
+  );
+}
+
+/** Yes or no to the app on someone's computer. */
+function Decision({ ticket }: { ticket: string }) {
+  return (
+    <form action="/api/oauth/approve" method="post" className="mt-7 flex gap-2">
+      <input type="hidden" name="ticket" value={ticket} />
+      <Button type="submit" name="decision" value="deny" size="lg" className="flex-1">Cancel</Button>
+      <Button type="submit" name="decision" value="approve" variant="primary" size="lg" className="flex-1">Continue</Button>
+    </form>
   );
 }
 

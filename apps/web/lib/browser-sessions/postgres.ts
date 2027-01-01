@@ -50,6 +50,10 @@ export function postgresBrowserSessionStore(db: Database, secret: string): Brows
       const [row] = await db.select().from(sessions).where(eq(sessions.tokenHash, tokenHash)).limit(1);
       return row ? record(row) : null;
     },
+    async find(id) {
+      const [row] = await db.select().from(sessions).where(eq(sessions.id, id)).limit(1);
+      return row ? record(row) : null;
+    },
     async touch(id, at) {
       await db.update(sessions).set({ lastUsedAt: new Date(at) }).where(eq(sessions.id, id));
     },

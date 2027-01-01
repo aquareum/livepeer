@@ -1,5 +1,6 @@
 import { DevelopersLayout } from "@livepeer/user-app";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { ApiKeysAndCode } from "@/components/api-view";
 import { getSession } from "@/lib/auth/session";
@@ -9,8 +10,10 @@ export const metadata: Metadata = { title: "API" };
 
 export default async function DevelopersPage() {
   const { name, surfaces } = await instance();
+  // Where there is a Studio, keys are made in it, and only there are its people asked to confirm it is them first.
+  if (surfaces.app) redirect("/studio/api");
   // With no user app this page is the front door: a visitor is told what the service does and how to start.
-  const greeting = !surfaces.app && (await getSession()) === null;
+  const greeting = (await getSession()) === null;
   return (
     <DevelopersLayout current="" surfaces={surfaces} {...(greeting ? { title: `Build with ${name}` } : {})}>
       <ApiKeysAndCode />

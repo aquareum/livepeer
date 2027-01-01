@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { agentConnections } from "@/lib/agents";
+import { confirmFirst, confirmationCode } from "@/lib/agents/confirmation";
 import { isDesktopStudio, letDesktopIn } from "@/lib/agents/desktop-studio";
 import { limitFrom } from "@/lib/agents/limit";
 import { answerTo, requestIn } from "@/lib/agents/request";
@@ -27,6 +28,8 @@ export async function POST(request: NextRequest) {
   // Studio on a computer is its person's own app, with no spending limit to choose. Nothing else gets a token for the API here.
   if (asked.audience === "api") {
     if (!isDesktopStudio(asked.redirectUri) || !config.surfaces.app) return new NextResponse("Not allowed", { status: 403 });
+    // Only a recent sign-in confirms anything. The page was shown for one, and may have been left open.
+    if (asked.confirming) return NextResponse.redirect(answerTo(asked, origin, confirmFirst(new URLSearchParams(), session) === null ? { code: confirmationCode(asked, session, sessionSecret()) } : { error: "login_required" }), 303);
     return NextResponse.redirect(answerTo(asked, origin, { code: await letDesktopIn(asked, session, request.headers.get("user-agent")) }), 303);
   }
   // The form checks this too. One sent without it is not let in as if it had asked for no limit.

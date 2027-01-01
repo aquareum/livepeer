@@ -29,6 +29,8 @@ export interface Flow {
   next: string;
   /** The instance they are away at. */
   instance: string;
+  /** They are signed in already, and only confirm it is them. */
+  confirming?: true;
 }
 
 /** The instance said no, as opposed to not answering. `code` is OAuth's own. */
@@ -106,14 +108,16 @@ export interface Chosen {
   method?: string | undefined;
   /** The token of the invitation they came with. */
   invitation?: string | undefined;
+  /** They are signed in already, and are asked to confirm it is them before a key is made. */
+  confirming?: boolean;
 }
 
 /** The instance's page to send someone to, and what to remember until they are back. */
-export async function begin(at: Addresses, next: string, { method, invitation }: Chosen = {}): Promise<{ url: string; flow: Flow }> {
+export async function begin(at: Addresses, next: string, { method, invitation, confirming = false }: Chosen = {}): Promise<{ url: string; flow: Flow }> {
   const known = await server(at);
-  const flow: Flow = { state: randomBytes(16).toString("base64url"), verifier: randomBytes(32).toString("base64url"), clientId: (await register(at, known)).id, next, instance: at.instance };
+  const flow: Flow = { state: randomBytes(16).toString("base64url"), verifier: randomBytes(32).toString("base64url"), clientId: (await register(at, known)).id, next, instance: at.instance, ...(confirming ? { confirming: true as const } : {}) };
   const url = new URL(known.authorization_endpoint);
-  const asked = { response_type: "code", client_id: flow.clientId, redirect_uri: callback(at), state: flow.state, code_challenge: createHash("sha256").update(flow.verifier).digest("base64url"), code_challenge_method: "S256", resource: resource(at), ...(method ? { login_method: method } : {}), ...(invitation ? { invitation } : {}) };
+  const asked = { response_type: "code", client_id: flow.clientId, redirect_uri: callback(at), state: flow.state, code_challenge: createHash("sha256").update(flow.verifier).digest("base64url"), code_challenge_method: "S256", resource: resource(at), ...(method ? { login_method: method } : {}), ...(invitation ? { invitation } : {}), ...(confirming ? { purpose: "confirm" } : {}) };
   for (const [name, value] of Object.entries(asked)) url.searchParams.set(name, value);
   return { url: url.toString(), flow };
 }
@@ -126,12 +130,17 @@ async function tokensFor(at: Addresses, fields: Record<string, string>, clientId
   return { access: given.access_token, refresh: given.refresh_token, expiresAt: Date.now() + given.expires_in * 1000, clientId };
 }
 
-/** Someone is back from the instance. Trades what they brought for tokens. */
-export async function finish(at: Addresses, answer: URLSearchParams, flow: Flow): Promise<Tokens> {
+/** The code someone brought back, once the answer is known to be to what was asked. */
+export function codeIn(at: Addresses, answer: URLSearchParams, flow: Flow): string {
   if (answer.get("state") !== flow.state || answer.get("iss") !== at.instance) throw new SignInRefused("invalid_state");
   const code = answer.get("code");
   if (!code) throw new SignInRefused(answer.get("error") ?? "invalid_request");
-  return tokensFor(at, { grant_type: "authorization_code", code, code_verifier: flow.verifier, redirect_uri: callback(at) }, flow.clientId);
+  return code;
+}
+
+/** Someone is back from the instance. Trades what they brought for tokens. */
+export async function finish(at: Addresses, answer: URLSearchParams, flow: Flow): Promise<Tokens> {
+  return tokensFor(at, { grant_type: "authorization_code", code: codeIn(at, answer, flow), code_verifier: flow.verifier, redirect_uri: callback(at) }, flow.clientId);
 }
 
 export const renew = (at: Addresses, tokens: Tokens): Promise<Tokens> => tokensFor(at, { grant_type: "refresh_token", refresh_token: tokens.refresh }, tokens.clientId);
