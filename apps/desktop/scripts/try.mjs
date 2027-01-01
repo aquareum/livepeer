@@ -27,6 +27,9 @@ if (values.app) {
 }
 const { mode } = await (await fetch(`${values.gateway}/api/health`)).json();
 if (mode !== "mock-only") throw new Error("This signs people in and makes things, so it only runs against an instance on sample data.");
+// A development server builds a page when it is first asked for it, and reloads what is open.
+for (const at of ["sign-in", "connect/approve", "auth/start?method=google&next=/", "studio"]) await fetch(`${values.gateway}/${at}`);
+for (const at of ["register", "approve", "token"]) await fetch(`${values.gateway}/api/oauth/${at}`, { method: "POST" });
 
 const passed = (what) => console.log(`ok  ${what}`);
 const check = (holds, what) => {
