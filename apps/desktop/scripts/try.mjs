@@ -60,7 +60,8 @@ async function open() {
 async function openPackaged() {
   const profile = mkdtempSync(path.join(tmpdir(), "livepeer-studio-"));
   const { ELECTRON_RUN_AS_NODE: _, NODE_OPTIONS: __, ...env } = process.env;
-  const program = spawn(values.app, [`--user-data-dir=${profile}`, "--remote-debugging-port=0", ...(process.platform === "linux" ? ["--no-sandbox"] : [])], { env, stdio: ["ignore", "inherit", "pipe"] });
+  // Not made yet, as the first time it is opened.
+  const program = spawn(values.app, [`--user-data-dir=${path.join(profile, "first")}`, "--remote-debugging-port=0", ...(process.platform === "linux" ? ["--no-sandbox"] : [])], { env, stdio: ["ignore", "inherit", "pipe"] });
   try {
     const at = await new Promise((done, fail) => {
       let said = "";
@@ -143,6 +144,11 @@ try {
   await (await second).waitForURL("http://localhost:47100/studio/characters");
   passed("opens a second window when Command is held");
   await (await second).close();
+
+  await app.close();
+  ({ app, page } = await open());
+  await page.waitForURL("http://localhost:47100/studio", { timeout: 40_000 });
+  passed("opens on its own gateway the second time too");
 
   await press(app, "Gateway", "Somewhere Else");
   await page.getByRole("textbox", { name: /Gateway address/ }).waitFor({ timeout: 40_000 });

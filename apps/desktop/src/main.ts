@@ -54,6 +54,8 @@ function openOutside(address: string): void {
 
 const kept = (name: string) => path.join(app.getPath("userData"), name);
 let where: Where = keptWhere(kept("gateway-used"), kept("secret"));
+// Kept at once: the secret is made in a moment, and next time would pass for one from before.
+keepWhere(kept("gateway-used"), where);
 
 /** Where each window was last in Studio and in the console, to go back to. */
 const places = new WeakMap<WebContents, Partial<Record<Product, string>>>();
