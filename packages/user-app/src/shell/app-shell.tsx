@@ -1,7 +1,6 @@
 "use client";
 
 import { type Brand, BrandProduct, BrandWordmark, cn, SIDEBAR, Sidebar, SidebarHeader, Tooltip, useHouseBrand, useSidebar, useUnderway } from "@livepeer/ui";
-import { motion } from "motion/react";
 import type { ComponentType, ReactNode } from "react";
 
 import { AccountMenu, type Account, type AccountGateway, type AccountSwitching } from "./account-menu";
@@ -83,22 +82,15 @@ export function AppShell({ brand, product, pathname, Link, availableRoutes, feat
           const active = isActive(pathname, item.href);
           const content = (
             <>
-              {active ? (
-                <motion.span
-                  layoutId="rail-active"
-                  transition={{ type: "spring", stiffness: 420, damping: 36 }}
-                  className={cn("absolute inset-0 rounded-full", SIDEBAR.selected)}
-                />
-              ) : null}
-              <item.icon className={cn("relative", SIDEBAR.icon)} strokeWidth={1.75} />
-              <span className={cn("relative min-w-0 flex-1 overflow-hidden whitespace-nowrap", SIDEBAR.words)}>{item.label}</span>
+              <item.icon className={SIDEBAR.icon} strokeWidth={1.75} />
+              <span className={cn("min-w-0 flex-1 overflow-hidden whitespace-nowrap", SIDEBAR.words)}>{item.label}</span>
               {item.href === "/studio/create" ? <span className={SIDEBAR.end}><CreateUnderway /></span> : null}
             </>
           );
           const className = cn(
             SIDEBAR.entry.app,
-            "transition-colors duration-200",
-            active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+            "transition-colors duration-150",
+            active ? cn(SIDEBAR.selected, "text-foreground") : "text-muted-foreground hover:text-foreground",
           );
           return (
             <Tooltip key={item.href} side="right" content={open ? null : item.label}>
