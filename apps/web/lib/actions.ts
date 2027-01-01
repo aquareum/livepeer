@@ -185,6 +185,11 @@ export async function replaceApiKeyAction(id: string, keepOld: boolean): Promise
   }
 }
 
+/** How one of the reader's keys stands now, for a page waiting to see it used (`listApiKeys`). */
+export async function readApiKeyAction(id: string): Promise<ApiKey | null> {
+  return (await (await client()).listApiKeys()).data.find((key) => key.id === id) ?? null;
+}
+
 export async function revokeApiKeyAction(id: string): Promise<ApiKey | null> {
   return (await (await client()).revokeApiKey(id)).data;
 }

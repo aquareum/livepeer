@@ -3,7 +3,7 @@ import { modelOf } from "@livepeer/config/session-apps";
 import { NO_KEY_RULES, checkedRules, heldTo, latestEnd, memoryKeyRulesStore, refuseLooser, rulesFor, type KeyRules, type KeyRulesStore, type SavedKeyRules } from "./key-rules";
 import { MAX_SPENDING_LIMIT, memorySpendingStore, spendingOver, type LimitChange, type Spending, type SpendingLimits, type SpendingStore } from "./spending";
 import { SHARED_ACCOUNT_PREFIX, isSharedAccount } from "./shared-account";
-import type { ApiKey, CreatedApiKey } from "./types";
+import type { ApiKey, CreatedApiKey, FirstCall } from "./types";
 
 /**
  * API keys people make on the Developers page, as an instance on the network keeps them
@@ -27,6 +27,18 @@ const TOUCH_MS = 60 * 60 * 1000;
 const SHOWN = API_KEY_PREFIX.length + 4;
 /** How long a replaced key goes on working when whoever replaced it needs time to swap it. */
 export const KEY_OVERLAP_MS = 24 * 60 * 60 * 1000;
+/** How long after a key is made what it is first used for is noted. Its maker is there to see it, and after that it is a key like any other. */
+const FIRST_CALL_MS = 24 * 60 * 60 * 1000;
+/** The most of a refusal's words that are kept. */
+export const MAX_REFUSED_WORDS = 400;
+
+/** Whether what is known of a key's first call is worth changing for this one. What a key made stays, and a call that made nothing only comes first. */
+export const tellsMore = (call: FirstCall, known: FirstCall | null): boolean =>
+  known === null || (call.app !== null && (known.app === null || known.refused !== null) && !(known.app === call.app && known.refused === call.refused));
+
+/** Whether what a key is used for is still noted. */
+export const isNew = ({ created_at }: Pick<ApiKey, "created_at">, now: number = Date.now()): boolean => Date.parse(created_at) + FIRST_CALL_MS > now;
+
 /** The most models a key's list may name. More than that is every model. */
 export const MAX_KEY_MODELS = 200;
 
@@ -66,6 +78,7 @@ export interface ApiKeyRecord extends SpendingLimits, KeyBounds {
   previousUntil: string | null;
   /** When it was last replaced. Null for a key that never was. */
   replacedAt: string | null;
+  firstCall: FirstCall | null;
 }
 
 /** The account the console's chat pays for its answers from. It has a budget as a shared key's does, and no key anyone can hold. */
@@ -88,6 +101,8 @@ export interface ApiKeyStore extends SpendingStore {
   countActive(userId: string): Promise<number>;
   /** Writes when a key was used, unless it already says a time after `unlessSince`. */
   touch(id: string, at: string, unlessSince: string): Promise<void>;
+  /** Keeps what a key was first used for, unless what is there says more (`tellsMore`). */
+  noteFirstCall(id: string, call: FirstCall): Promise<void>;
   /**
    * Revokes a key that is not revoked yet and answers with it as it now stands; one already revoked is
    * answered as it is. With `userId`, only that person's key. Null when there is no such key.
@@ -133,6 +148,8 @@ export interface ApiKeys {
    * one. A held key is answered with `status: "suspended"`, and one past its end date with `"expired"`: both must be refused. Marks a working key used.
    */
   verify(token: string): Promise<PersonApiKey | null>;
+  /** Notes what a new key was used for. The caller asks `tellsMore` first, so that most requests write nothing. */
+  noteFirstCall(id: string, call: FirstCall): Promise<void>;
   /** A person's keys for their own page: the ones at work, and those revoked in the last 30 days. */
   list(userId: string): Promise<ApiKey[]>;
   /** A person revokes their own key. Null when it isn't theirs or doesn't exist. */
@@ -224,6 +241,7 @@ const listed = (kept: ApiKeyRecord, spent: Spent, now: number, all: SavedKeyRule
     models: record.models,
     replaced_until: record.revokedAt || past(record.previousUntil, now) ? null : record.previousUntil,
     ends_by: latestEnd(record, rules),
+    first_call: record.firstCall,
   };
 };
 
@@ -294,6 +312,7 @@ export function createApiKeys({ store, hash, rules: rulesStore = memoryKeyRulesS
       previousHash: null,
       previousUntil: null,
       replacedAt: null,
+      firstCall: null,
     };
     await store.insert(record);
     return { record, secret };
@@ -361,6 +380,8 @@ export function createApiKeys({ store, hash, rules: rulesStore = memoryKeyRulesS
       }
       return ofPerson(record, NOTHING_SPENT, all);
     },
+
+    noteFirstCall: (id, call) => store.noteFirstCall(id, call),
 
     async list(userId) {
       const since = now() - REVOKED_SHOWN_DAYS * 86_400_000;
@@ -461,6 +482,10 @@ export function memoryApiKeyStore(kept: ReadonlyArray<ApiKeyRecord> = []): ApiKe
     async touch(id, at, unlessSince) {
       const row = rows.get(id);
       if (row && (!row.lastUsedAt || row.lastUsedAt <= unlessSince)) row.lastUsedAt = at;
+    },
+    async noteFirstCall(id, call) {
+      const row = rows.get(id);
+      if (row && tellsMore(call, row.firstCall)) row.firstCall = call;
     },
     async revoke(id, { at, by, userId }) {
       const row = rows.get(id);

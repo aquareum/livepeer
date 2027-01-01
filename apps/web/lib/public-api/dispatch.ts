@@ -5,6 +5,7 @@ import { SIGN_IN_AGAIN, needsRecentSignIn } from "../auth/fresh";
 import { FAILED, recorded } from "../operator-devices/recording";
 import { runForTeamAgent } from "../team-agents/reads";
 import { inDollars, ownerPays } from "./dollars";
+import { notingFirstCall } from "./first-call";
 import { ApiError, changedBy, roleRefused, type Context, type Operation } from "./operations";
 
 /**
@@ -32,7 +33,7 @@ const target = (input: Record<string, unknown>): string | null => [input.id, inp
  * Where the owner pays, what is sold there (plans) is refused and the answer carries dollars.
  */
 export async function runOperation(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {
-  const answer = await carryOut(operation, context, input, proof);
+  const answer = await notingFirstCall(operation, context, input, () => carryOut(operation, context, input, proof));
   return ownerPays(context.instance) ? inDollars(answer, context.instance.credits_per_usd ?? 100, { only: false }) : answer;
 }
 

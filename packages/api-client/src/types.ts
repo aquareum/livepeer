@@ -642,6 +642,20 @@ export interface CharacterBlock {
   author: string;
 }
 
+/**
+ * What a new key was first used for, noted for a day after it is made so that its maker can see that it works. Something it
+ * made takes the place of a call that was refused or made nothing, and is then what stays.
+ */
+export interface FirstCall {
+  at: string;
+  /** What it ran, or asked to. Null for a call that only read something. */
+  app: string | null;
+  /** What it was charged, or the quote while it is being made. Null for a call that made nothing. */
+  credits_charged: number | null;
+  /** Why nothing ran, in the words the caller was given. Null for a call that worked. */
+  refused: string | null;
+}
+
 export interface ApiKey {
   id: string;
   label: string;
@@ -668,6 +682,8 @@ export interface ApiKey {
   replaced_until: string | null;
   /** The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes. */
   ends_by: string | null;
+  /** What it was first used for. Null until it is used, and for a key that was first used more than a day after it was made. */
+  first_call: FirstCall | null;
 }
 
 /** The most a key may spend in a calendar month and in a day (UTC), and what it has. A limit that is null isn't there. */

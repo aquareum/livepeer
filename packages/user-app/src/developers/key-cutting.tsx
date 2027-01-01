@@ -41,7 +41,7 @@ function Shavings({ tooth }: { tooth: number }) {
 }
 
 /** A blank being cut into the key that was just made. */
-export function KeyCutting({ prefix, name, ms }: { prefix: string; name: string; ms: number }) {
+export function KeyCutting({ prefix, name, ms, turned = false }: { prefix: string; name: string; ms: number; /** It opened something, so it turns once, as in a lock. */ turned?: boolean }) {
   const progress = progressOf(ms);
   const cuts = cutsOf(prefix).map((depth, tooth) => depth * (1 - (1 - (progress[tooth] ?? 0)) ** 3));
   const cutting = progress.findIndex((at) => at > 0.35 && at < 1);
@@ -49,7 +49,7 @@ export function KeyCutting({ prefix, name, ms }: { prefix: string; name: string;
   return (
     <motion.span animate={done ? { filter: ["brightness(1)", "brightness(1.28)", "brightness(1)"] } : {}} transition={{ duration: 0.7 }} className="relative block">
       {/* It gives a little under each cut. */}
-      <span className="block" style={{ transform: cutting < 0 ? "none" : `translateY(${Math.sin((progress[cutting] ?? 0) * Math.PI) * 1.5}px)` }}><KeyMark cuts={cuts} name={name} className="w-full" /></span>
+      <motion.span className="block" initial={false} animate={{ rotateX: turned ? 360 : 0 }} transformTemplate={({ rotateX }) => `perspective(700px) rotateX(${rotateX})`} transition={{ duration: 0.9, ease: [0.3, 0, 0.1, 1] }}><span className="block" style={{ transform: cutting < 0 ? "none" : `translateY(${Math.sin((progress[cutting] ?? 0) * Math.PI) * 1.5}px)` }}><KeyMark cuts={cuts} name={name} className="w-full" /></span></motion.span>
       {done ? null : progress.map((at, tooth) => (at > 0.35 ? <Shavings key={tooth} tooth={tooth} /> : null))}
     </motion.span>
   );

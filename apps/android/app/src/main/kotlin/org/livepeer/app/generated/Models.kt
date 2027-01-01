@@ -199,6 +199,8 @@ data class ApiKey(
     @SerialName("replaced_until") val replacedUntil: String? = null,
     /** The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes. */
     @SerialName("ends_by") val endsBy: String? = null,
+    /** What it was first used for. Null until it is used, and for a key that was first used more than a day after it was made. */
+    @SerialName("first_call") val firstCall: FirstCall? = null,
 )
 
 /** The most a key may spend in a calendar month and in a day (UTC), and what it has. A limit that is null isn't there. */
@@ -208,6 +210,18 @@ data class ApiKeySpending(
     @SerialName("daily_limit_credits") val dailyLimitCredits: Double? = null,
     @SerialName("spent_credits") val spentCredits: Double,
     @SerialName("spent_today_credits") val spentTodayCredits: Double,
+)
+
+/** What a new key was first used for, noted for a day after it is made so that its maker can see that it works. Something it made takes the place of a call that was refused or made nothing, and is then what stays. */
+@Serializable
+data class FirstCall(
+    @SerialName("at") val at: String,
+    /** What it ran, or asked to. Null for a call that only read something. */
+    @SerialName("app") val app: String? = null,
+    /** What it was charged, or the quote while it is being made. Null for a call that made nothing. */
+    @SerialName("credits_charged") val creditsCharged: Double? = null,
+    /** Why nothing ran, in the words the caller was given. Null for a call that worked. */
+    @SerialName("refused") val refused: String? = null,
 )
 
 /** The model behind an app, read from its runners' descriptions. Media tools and other apps without a model have none. */
@@ -1024,6 +1038,8 @@ data class CreatedApiKey(
     @SerialName("replaced_until") val replacedUntil: String? = null,
     /** The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes. */
     @SerialName("ends_by") val endsBy: String? = null,
+    /** What it was first used for. Null until it is used, and for a key that was first used more than a day after it was made. */
+    @SerialName("first_call") val firstCall: FirstCall? = null,
     /** The full key. Returned once. */
     @SerialName("secret") val secret: String,
 )

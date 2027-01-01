@@ -334,6 +334,11 @@ export async function replaceApiKeyAction(id: string, keepOld: boolean): Promise
   return orRefusal(api.replaceApiKey(id, keepOld === true).then((key) => ({ key })));
 }
 
+/** How one of the person's keys stands now, for a page waiting to see it used (`list_api_keys`). */
+export async function readApiKeyAction(id: string): Promise<ApiKey | null> {
+  return (await forPerson(api.apiKeys()))?.keys.find((key) => key.id === id) ?? null;
+}
+
 export async function revokeApiKeyAction(id: string): Promise<ApiKey | null> {
   return forPerson(api.revokeApiKey(id));
 }

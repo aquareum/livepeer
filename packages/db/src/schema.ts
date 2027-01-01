@@ -786,6 +786,8 @@ export const apiKeys = pgTable(
     previousUntil: time("previous_until"),
     /** When it was last replaced, which is when the days a rule gives a key start again. */
     replacedAt: time("replaced_at"),
+    /** What it was first used for, in its first day: the app, what it cost and why it didn't run. Never what was asked for. */
+    firstCall: jsonb("first_call").$type<{ at: string; app: string | null; credits_charged: number | null; refused: string | null }>(),
   },
   (table) => [uniqueIndex("api_keys_token_hash").on(table.tokenHash), index("api_keys_previous_hash").on(table.previousHash), index("api_keys_user_created").on(table.userId, table.createdAt), index("api_keys_created").on(table.createdAt)],
 );

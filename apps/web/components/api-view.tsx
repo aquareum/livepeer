@@ -4,14 +4,14 @@ import { ApiScreen, DataSourceBadge, ModelScreen, ModelsScreen, Playground, exam
 import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { notFound } from "next/navigation";
 
-import { createApiKeyAction, makeInPlaygroundAction, quoteInPlaygroundAction, changeApiKeyAction, replaceApiKeyAction, revokeApiKeyAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
+import { createApiKeyAction, makeInPlaygroundAction, quoteInPlaygroundAction, changeApiKeyAction, readApiKeyAction, replaceApiKeyAction, revokeApiKeyAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
 import { ADMIN_PATHS } from "@/lib/admin-paths";
 import { api, currentAccount } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
 import { appModels } from "@/lib/models";
-import { addToSharedApiKeyAction, changeSharedApiKeyAction, createSharedApiKeyAction, replaceSharedApiKeyAction, revokePersonApiKeyAction, revokeSharedApiKeyAction, removeKeyNoticesAction, setKeyNoticesAction, setKeyRulesAction, testKeyNoticesAction } from "@/lib/operator/actions";
+import { addToSharedApiKeyAction, changeSharedApiKeyAction, createSharedApiKeyAction, readSharedApiKeyAction, replaceSharedApiKeyAction, revokePersonApiKeyAction, revokeSharedApiKeyAction, removeKeyNoticesAction, setKeyNoticesAction, setKeyRulesAction, testKeyNoticesAction } from "@/lib/operator/actions";
 import { operatorApi, operatorRoleOf, pricing } from "@/lib/operator/client";
 import { sharedKeyRows } from "@/lib/operator/shared-keys";
 import { teamKeys } from "@/lib/operator/team-keys";
@@ -34,7 +34,7 @@ async function keyList(everyone: boolean, models: KeyModel[]): Promise<{ list: K
   const current = using?.kind === "workspace" ? using : null;
   const keptBy = current && !can(current.role, "manage_keys") ? current.name : null;
   const account = current && role ? { name: current.name, href: `${ADMIN_PATHS.workspaces}/${encodeURIComponent(current.id)}` } : null;
-  const actions = { keptBy, account, create: createApiKeyAction, revoke: revokeApiKeyAction, edit: changeApiKeyAction, replace: replaceApiKeyAction, models, rules: rules.data };
+  const actions = { keptBy, account, create: createApiKeyAction, read: readApiKeyAction, revoke: revokeApiKeyAction, edit: changeApiKeyAction, replace: replaceApiKeyAction, models, rules: rules.data };
   // The keys of the account in use: the reader's own, or a workspace's, which are on no one person's list.
   const own = (!role || current) && keptBy === null ? await (await api()).listApiKeys() : null;
   if (!role) {
@@ -56,7 +56,7 @@ async function keyList(everyone: boolean, models: KeyModel[]): Promise<{ list: K
       shared: shared.data && {
         instance: config.name,
         keys: await sharedKeyRows(client, shared.data),
-        change: mayChange ? { create: createSharedApiKeyAction, edit: changeSharedApiKeyAction, replace: replaceSharedApiKeyAction, revoke: revokeSharedApiKeyAction, addBudget: addToSharedApiKeyAction, setNotices: setKeyNoticesAction, removeNotices: removeKeyNoticesAction, testNotices: testKeyNoticesAction } : null,
+        change: mayChange ? { create: createSharedApiKeyAction, read: readSharedApiKeyAction, edit: changeSharedApiKeyAction, replace: replaceSharedApiKeyAction, revoke: revokeSharedApiKeyAction, addBudget: addToSharedApiKeyAction, setNotices: setKeyNoticesAction, removeNotices: removeKeyNoticesAction, testNotices: testKeyNoticesAction } : null,
       },
     },
     sources: [{ name: "listPeopleApiKeys", source: all.source }, { name: "getKeyRules", source: rules.source }, { name: "listSharedApiKeys", source: shared.source }, { name: "listKeyNotices", source: shared.source }, { name: "budgets.getAllocation", source: shared.source }],

@@ -11,7 +11,7 @@ const T0 = Date.parse("2026-12-04T09:00:00Z");
 const at = (ms: number) => new Date(T0 + ms).toISOString();
 const HOUR = 60 * 60 * 1000;
 
-const key = (extra: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({ id: "key_1", userId: "usr_adam", workspaceId: null, label: "CLI", prefix: "lpi_AbCd", tokenHash: "hash-1", createdAt: at(0), lastUsedAt: null, revokedAt: null, revokedBy: null, heldAt: null, madeBy: null, limitCredits: null, dailyLimitCredits: null, expiresAt: null, models: null, previousHash: null, previousUntil: null, replacedAt: null, ...extra });
+const key = (extra: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({ id: "key_1", userId: "usr_adam", workspaceId: null, label: "CLI", prefix: "lpi_AbCd", tokenHash: "hash-1", createdAt: at(0), lastUsedAt: null, revokedAt: null, revokedBy: null, heldAt: null, madeBy: null, limitCredits: null, dailyLimitCredits: null, expiresAt: null, models: null, previousHash: null, previousUntil: null, replacedAt: null, firstCall: null, ...extra });
 
 /** Both implementations, opened the same way, so one set of tests holds them to one contract. */
 interface Opened {
@@ -142,6 +142,17 @@ describe.each(implementations)("the API key store over %s", (_name, open) => {
     expect((await opened.store.findByHash("hash-1"))?.lastUsedAt).toBe(at(1000));
     await opened.store.touch("key_1", at(2 * HOUR), at(HOUR));
     expect((await opened.store.findByHash("hash-1"))?.lastUsedAt).toBe(at(2 * HOUR));
+  });
+
+  it("keeps what a key was first used for, and lets only what says more take its place", async () => {
+    const call = (app: string | null, refused: string | null = null) => ({ at: at(1000), app, credits_charged: app && !refused ? 12 : null, refused });
+    const noted = async () => (await opened.store.findByHash("hash-1"))?.firstCall;
+    await opened.store.insert(key());
+    expect(await noted()).toBeNull();
+    for (const [next, kept] of [[call(null), call(null)], [call("flux", "No."), call("flux", "No.")], [call(null), call("flux", "No.")], [call("veo"), call("veo")], [call("flux", "No."), call("veo")], [call("flux"), call("veo")]] as const) {
+      await opened.store.noteFirstCall("key_1", next);
+      expect(await noted()).toEqual(kept);
+    }
   });
 
   it("revokes once, for its owner or for anyone when no owner is named", async () => {

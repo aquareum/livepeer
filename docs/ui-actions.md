@@ -121,6 +121,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Studio · API, Developers | Choose the most a new key may spend in a month, when it ends and which models it may use, and change those or add a daily limit later | `createApiKey`, `changeApiKey`, within `getKeyRules` | Not on mobile |
 | Studio · API, Developers | Replace a key with a new one that keeps its name, limits and history. The old one stops right away or in 24 hours | `replaceApiKey` | Not on mobile |
 | Studio · API | Confirm it is you, before a key is made or replaced | `confirm_person`, after `/connect/approve` with `purpose=confirm` | Not on mobile |
+| Studio · API, Developers, and shared keys in the console | See the first call made with a new key: what ran and its cost, or why it didn’t | `listApiKeys`, `listSharedApiKeys`, read again while the page is open | Not on mobile |
 | Studio · API, Developers | In a workspace: keys are listed, made and revoked by its owner and admins | `listApiKeys`, `createApiKey`, `revokeApiKey` refuse a member | Not on mobile |
 | Settings | Read who can see a job | `get_privacy` (`describePrivacy`); the web page draws it as a table from `privacyAccount`, in the same file | Built (slice 6) |
 | Settings | Delete the account | `deleteAccount` (`delete_account`: also signs out every device and forgets the person's blocks); on the web `deleteAccountAction` | Built (slice 6) |

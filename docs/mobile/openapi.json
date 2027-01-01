@@ -7137,6 +7137,17 @@
               "null"
             ],
             "description": "The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes."
+          },
+          "first_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FirstCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it was first used for. Null until it is used, and for a key that was first used more than a day after it was made."
           }
         },
         "required": [
@@ -7152,7 +7163,8 @@
           "expires_at",
           "models",
           "replaced_until",
-          "ends_by"
+          "ends_by",
+          "first_call"
         ],
         "additionalProperties": false
       },
@@ -7186,6 +7198,43 @@
         ],
         "additionalProperties": false,
         "description": "The most a key may spend in a calendar month and in a day (UTC), and what it has. A limit that is null isn't there."
+      },
+      "FirstCall": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it ran, or asked to. Null for a call that only read something."
+          },
+          "credits_charged": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "What it was charged, or the quote while it is being made. Null for a call that made nothing."
+          },
+          "refused": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why nothing ran, in the words the caller was given. Null for a call that worked."
+          }
+        },
+        "required": [
+          "at",
+          "app",
+          "credits_charged",
+          "refused"
+        ],
+        "additionalProperties": false,
+        "description": "What a new key was first used for, noted for a day after it is made so that its maker can see that it works. Something it made takes the place of a call that was refused or made nothing, and is then what stays."
       },
       "AppModel": {
         "type": "object",
@@ -8695,6 +8744,17 @@
             ],
             "description": "The latest it can end, by what the owners of the instance hold everyone's keys to. Null: whenever its person likes."
           },
+          "first_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FirstCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it was first used for. Null until it is used, and for a key that was first used more than a day after it was made."
+          },
           "secret": {
             "type": "string",
             "description": "The full key. Returned once."
@@ -8705,6 +8765,7 @@
           "created_by",
           "ends_by",
           "expires_at",
+          "first_call",
           "id",
           "label",
           "last_used_at",

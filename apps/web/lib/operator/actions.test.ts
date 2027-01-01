@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 const OWN = ["revokeOperatorPhoneAction", "seeNewPhonesAction", "dismissNewPhonesAction", "removeOperatorAction", "finishPausedChangeAction", "askToConfirmAction", "confirmChangeAction", "askToSetUpPasskeyAction", "setUpPasskeyAction", "askToTryPasskeyAction", "tryPasskeyAction", "removePasskeyAction", "dropPausedChangeAction", "chooseEmailAlertsAction", "testEmailAlertAction"];
 
 /** Reads a page asks for after it has loaded. Every operator may read, so they name no change, and make none. */
-const READS = { readJobDetailAction: "getJobDetail", countUpdateStopsAction: "countUpdateStops" } as const;
+const READS = { readJobDetailAction: "getJobDetail", countUpdateStopsAction: "countUpdateStops", readSharedApiKeyAction: "listSharedApiKeys" } as const;
 
 /** Prices, the same for anyone who asks. Every operator may read, and no operator client is taken. */
 const PRICES = ["quoteEthAction"];
@@ -50,7 +50,7 @@ describe("the console's server actions", () => {
     for (const [name, call] of Object.entries(READS)) {
       const { body } = actions.find((action) => action.name === name)!;
       expect(body.match(/operatorApi\(/g), name).toHaveLength(1);
-      expect(body, name).toMatch(new RegExp(`\\(await operatorApi\\(\\)\\)\\.${call}\\(`));
+      expect(body, name).toMatch(new RegExp(`(\\(await operatorApi\\(\\)\\)|const client = await operatorApi\\(\\);\\n.*\\(await client)\\.${call}\\(`));
     }
   });
 

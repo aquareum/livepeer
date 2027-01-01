@@ -1,4 +1,4 @@
-import type { Statement, StatementMonth, KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, HeldSignInMethods, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, CatalogueModel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits } from "@livepeer/api-client";
+import type { Statement, StatementMonth, KnownActor as EngineActor, SpendStanding, NewOperatorInvitation, OperatorAction, OperatorRole, OperatorTeam, TeamOperator, AccountList, Accounts, AgentModelEntry, ApiClient, AppModel, InstanceOwner, Money, Offering, BrowserSession, HeldSignInMethods, ConnectedAgent, ChatAvailability, EngineHealth, CapabilityLabel, CatalogueModel, Character, Preferences, PrivacyDescription, DeviceSession, HistoryEntry, NewAccounts, NewAccountsStart, StudioMedium, DeviceToken, EngineJob, InstanceDescription, OfferedCapability, OperatorAlertKind, OperatorAlerts, OperatorAttention, OperatorClient, OperatorStatus, ServiceAlert, AgentFinding, AgentJobClaim, AgentProposal, AgentPermission, TeamAgent, TeamAgentKeyDays, JobCancellation, NewTeamAgent, TeamAlertKind, TrustedApp, SpendingLimits, FirstCall } from "@livepeer/api-client";
 // Only its lengths, from a file with nothing else to load: this file is also read by the phones' code generator.
 import { generationRequestFrom } from "@livepeer/api-client/generation-request";
 import { VIDEO_RESOLUTIONS, takenBy } from "@livepeer/config/session-apps";
@@ -193,6 +193,12 @@ export interface TeamAccess {
   remove(actor: { userId: string; name: string }, userId: string): Promise<"done" | "missing" | "last_owner" | "from_provider">;
 }
 
+/** A key made in the last day, and what is known of its first call. */
+export interface NewKey {
+  id: string;
+  firstCall: FirstCall | null;
+}
+
 export interface Context {
   /** How the caller authenticated. An operator device is held to the phone rules in `runOperation`. */
   via: Via;
@@ -215,6 +221,8 @@ export interface Context {
   agent: CallingAgent | null;
   /** The API key that is calling, where it is a person's or a workspace's own. */
   key?: CallingKey | null;
+  /** The API key that is calling, while what it is first used for is noted (`first-call.ts`). */
+  newKey?: NewKey | null;
   /** The agent on the team that is calling, when one is. It is held to `TEAM_AGENT_READS` in `runOperation`. */
   teamAgent?: { id: string; name: string; permissions: AgentPermission[] };
   teamAgents: TeamAgentAccess;

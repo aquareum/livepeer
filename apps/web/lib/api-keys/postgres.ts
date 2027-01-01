@@ -27,6 +27,7 @@ const record = (row: typeof apiKeys.$inferSelect): ApiKeyRecord => ({
   previousHash: row.previousHash,
   previousUntil: row.previousUntil?.toISOString() ?? null,
   replacedAt: row.replacedAt?.toISOString() ?? null,
+  firstCall: row.firstCall,
 });
 
 /** The account of a shared key. The prefix holds no character that LIKE reads as anything but itself. */
@@ -71,6 +72,7 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
         previousHash: key.previousHash,
         previousUntil: key.previousUntil ? new Date(key.previousUntil) : null,
         replacedAt: key.replacedAt ? new Date(key.replacedAt) : null,
+        firstCall: key.firstCall,
       });
     },
     async findByHash(tokenHash) {
@@ -96,6 +98,11 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
     },
     async touch(id, at, unlessSince) {
       await db.update(apiKeys).set({ lastUsedAt: new Date(at) }).where(and(eq(apiKeys.id, id), or(isNull(apiKeys.lastUsedAt), lte(apiKeys.lastUsedAt, new Date(unlessSince)))));
+    },
+    async noteFirstCall(id, call) {
+      // One statement, so that of two at once the one that made something stays (`tellsMore`).
+      const madeNothing = or(isNull(apiKeys.firstCall), sql`${apiKeys.firstCall}->>'app' is null`, sql`${apiKeys.firstCall}->>'refused' is not null`);
+      await db.update(apiKeys).set({ firstCall: call }).where(and(eq(apiKeys.id, id), call.app === null ? isNull(apiKeys.firstCall) : madeNothing));
     },
     async revoke(id, { at, by, userId }) {
       const mine = userId === undefined ? eq(apiKeys.id, id) : and(eq(apiKeys.id, id), eq(apiKeys.userId, userId));

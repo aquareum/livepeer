@@ -465,6 +465,27 @@ person's own keys, or their workspace's. Shared keys, everyone's keys and the ru
   and needs no confirming.
 - A gateway from before this answers 404, and Studio then links to that gateway's own page.
 
+## 18. A new key's first call
+
+Added on 1 January 2027. Whoever makes a key goes off to use it and has to guess whether it worked. Now the page they made it on
+says so.
+
+- **What is kept.** `api_keys.first_call` (migration `0056_key_first_call`): when, which model, the credits charged, and the reason when
+  nothing ran. Never the prompt, the request or what was made. It is noted only in a key's first 24 hours, so an old key costs no
+  extra write, and it doesn't change after a call that made something.
+- **What counts.** Every way in runs an operation, so REST, OpenAI's format, fal's and MCP all count. `create_generation` and
+  `run_capability` are what a key is for. A call that reads something shows that the key works, and is kept only until there is more to
+  say. A refusal gives way to a call that ran. A request that fits no operation, or is over the rate limit, isn't noted.
+- **A call never waits on it failing.** If it can't be kept, that is logged and the answer is the same.
+- **On the page.** After Copy key the card says the key is ready, and nothing about waiting: many people make a key for later. After
+  "Copy it in a call instead" it says "Waiting for your first call", since they are about to run it. Either way, the call shows when it
+  arrives: what ran and its cost, or why it didn't, in the first sentence of the reason the caller got. Closing the card moves the
+  line to the key's row. A key nobody has used says "Not used yet".
+- **How it knows.** The page reads the list of keys every 3 seconds, for up to 30 minutes, only while it is being looked at. There is
+  no new operation. A gateway from before this has no `first_call` and the page then shows nothing of it.
+- **Shared keys** in the console do the same. Where people buy credits their line has no cost, because their budget is in dollars at the
+  network's price.
+
 ## Built so far
 
 **Slice 1, 4 December 2026.** The `api_keys` table (migration `0014_api_keys`), the key service and its

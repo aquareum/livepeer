@@ -453,6 +453,13 @@ export const createSharedApiKeyAction = change("createSharedApiKey", { doing: "M
   }
 });
 
+/** How a shared key stands now, for a page waiting to see it used (`listSharedApiKeys`). */
+export async function readSharedApiKeyAction(id: string): Promise<SharedKeyRow | null> {
+  const client = await operatorApi();
+  const key = (await client.listSharedApiKeys()).data?.find((entry) => entry.id === id);
+  return key ? ((await sharedKeyRows(client, [key]))[0] ?? null) : null;
+}
+
 /** Changes when a shared key ends and which models it may use. */
 export const changeSharedApiKeyAction = change("changeSharedApiKey", { doing: "Changing the key", done: "Key changed." }, async (id: string, terms: Partial<KeyTerms>): Promise<{ row: SharedKeyRow } | { refused: string }> => {
   const client = await operatorApi("manage_keys");

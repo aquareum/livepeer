@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import { useLink } from "../shell/link";
 import { dollars } from "./dollars";
 import { EditKey } from "./edit-key";
+import { FirstCallLine } from "./first-call";
 import { KeyCell } from "./key-cell";
 import { KeyMenu } from "./key-menu";
 import { KeyNotices, type NoticeChanges } from "./key-notices";
@@ -25,6 +26,12 @@ export interface SharedKeyRow extends ApiKey {
   jobs: string;
 }
 
+/** The key made in this visit, and whether someone is about to call with it. */
+export interface FreshKey {
+  id: string;
+  calling: boolean;
+}
+
 type Ask = "revoke" | "edit";
 type Change = { row: SharedKeyRow } | { refused: string };
 
@@ -35,6 +42,8 @@ export interface SharedKeysProps {
   /** Null for a reader who may only look. */
   change: {
     create: (label: string, budgetUsd: number, terms: KeyTerms) => Promise<{ row: SharedKeyRow; secret: string } | { refused: string }>;
+    /** How one stands now. Asked while waiting to see a new one used. */
+    read: (id: string) => Promise<SharedKeyRow | null>;
     revoke: (id: string) => Promise<Change>;
     /** When it ends and what it may run. What is left out stays as it is. */
     edit: (id: string, terms: Partial<KeyTerms>) => Promise<Change>;
@@ -64,7 +73,7 @@ export function BudgetField({ label, hint, value, onChange }: { label: string; h
 }
 
 /** The instance's own keys: what each has spent, and what can be done with it. */
-export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }: Omit<SharedKeysProps, "instance"> & { onChange: (row: SharedKeyRow) => void; onReplace: (row: SharedKeyRow) => void; models: ReadonlyArray<KeyModel>; newKey: ReactNode }) {
+export function SharedKeys({ keys, change, onChange, onReplace, models, newKey, fresh }: Omit<SharedKeysProps, "instance"> & { onChange: (row: SharedKeyRow) => void; onReplace: (row: SharedKeyRow) => void; models: ReadonlyArray<KeyModel>; newKey: ReactNode; fresh: FreshKey | null }) {
   const Link = useLink();
   const refs = useOperationRefs();
   const [asked, setAsked] = useState<{ about: SharedKeyRow; what: Ask } | null>(null);
@@ -147,7 +156,7 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
               {listed.map((key) => {
                 const spent = key.budget ? `${dollars(key.budget.spent)}${key.status === "revoked" ? "" : ` of ${dollars(key.budget.granted)}`}` : "See its jobs";
                 const jobs = <Link href={key.jobs} className="underline-offset-2 hover:underline" aria-label={`${spent}. See the jobs ${key.label} ran`}>{spent}</Link>;
-                const used = key.last_used_at ? day(key.last_used_at) : "Never";
+                const used = key.last_used_at ? day(key.last_used_at) : "Not used yet";
                 return (
                   <tr key={key.id}>
                     <td className="py-3.5 pl-4 pr-1 @lg:py-2.5 @lg:pr-4"><KeyCell of={key}>
@@ -157,6 +166,7 @@ export function SharedKeys({ keys, change, onChange, onReplace, models, newKey }
                         {key.status === "expired" ? <Badge tone="warn">Ended</Badge> : <OldKeyBadge of={key} />}
                       </span>
                       <KeyDetails of={key} models={models} />
+                      {key.id === fresh?.id && (key.first_call || fresh.calling) ? <FirstCallLine call={key.first_call} shared /> : null}
                       {key.notices?.problem ? <span className="block text-caption text-destructive">The last notice didn’t arrive</span> : null}
                       <span className="mt-1 block truncate text-muted-foreground @lg:hidden">{jobs}</span>
                       {hasTerms(key) ? <KeyAccess of={key} models={models} className="mt-0.5 text-muted-foreground @lg:hidden" /> : null}

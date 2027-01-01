@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 
-import { createApiKeys, createBatteriesProvider, isSharedAccount, storedKeySpending, type ApiKeys, type Spending } from "@livepeer/api-client";
+import { createApiKeys, createBatteriesProvider, isSharedAccount, mockSharedKeys, noteStoredFirstCall, storedKeySpending, type ApiKeys, type FirstCall, type Spending } from "@livepeer/api-client";
 
 import { mockMode, sessionSecret } from "../auth/secret";
 import { peopleDirectory } from "../auth/people";
@@ -33,6 +33,14 @@ export function apiKeys(): ApiKeys | null {
 
 /** What people's keys make, counted against their limits. */
 export const keySpending = (): Spending => apiKeys()?.spending ?? storedKeySpending();
+
+/** Notes what a new key was used for, for whoever made it to see. */
+export async function noteFirstCall(id: string, call: FirstCall): Promise<void> {
+  const keys = apiKeys();
+  if (keys) return keys.noteFirstCall(id, call);
+  noteStoredFirstCall(id, call);
+  await mockSharedKeys().noteFirstCall(id, call);
+}
 
 /**
  * Whether a person is suspended right now, as far as the instance can tell: their allocation at the engine
