@@ -1,11 +1,11 @@
 import "server-only";
 
-import { NotAllowed, mockProvider, type NewOperatorInvitation, type OperatorRole, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
+import { NotAllowed, type NewOperatorInvitation, type OperatorRole, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
 
 import { agentConnections } from "../agents";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { buildOperatorClient } from "../operator/client";
-import { companyWorkspaces, seatTeam } from "../workspaces";
+import { companyWorkspaces, seatTeam, workspaceStore } from "../workspaces";
 import { operators } from "./index";
 import type { Person, TeamChange } from "./store";
 
@@ -99,7 +99,7 @@ export function teamManagement(): TeamManagement {
       const leaving = actor.userId === userId;
       const change = await takeConsole(userId, leaving ? "left the team" : "removed from the team");
       const [company, ...others] = await reseat();
-      const { workspaces } = mockProvider();
+      const workspaces = workspaceStore();
       const member = company !== undefined && (await workspaces.listMembers(company.id)).some((entry) => entry.user_id === userId);
       // Someone with no role is on the team all the same, where it is the people in the company's workspace.
       if (change !== "done" && !(change === "missing" && member)) return change;
@@ -116,7 +116,7 @@ export function teamManagement(): TeamManagement {
  */
 export async function takeOut(workspaceId: string | null, userId: string): Promise<void> {
   const client = await buildOperatorClient();
-  if (workspaceId && (await mockProvider().workspaces.listMembers(workspaceId)).some((member) => member.user_id === userId)) await client.removeFromWorkspace(workspaceId, userId);
+  if (workspaceId && (await workspaceStore().listMembers(workspaceId)).some((member) => member.user_id === userId)) await client.removeFromWorkspace(workspaceId, userId);
   const own = (await client.listPeopleApiKeys(workspaceId ?? undefined)).data.filter((key) => key.user_id === userId && key.status !== "revoked");
   for (const { id } of own) await client.revokePersonApiKey(id);
   await agentConnections().endOwn(userId, workspaceId);

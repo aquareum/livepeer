@@ -1,6 +1,6 @@
 "use server";
 
-import { OPERATOR_ROLES, PROPOSALS, buyerContact, madeInPublic, mockProvider, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
+import { OPERATOR_ROLES, PROPOSALS, buyerContact, madeInPublic, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
 import type { KeyNoticesState, UpdateProgress, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, BuyerChecks, BuyerContact, EthQuote, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey, KeyRules } from "@livepeer/api-client";
 import type { KeyTerms, SharedKeyRow, TypedKeyRules } from "@livepeer/user-app";
@@ -51,7 +51,7 @@ import { currentSettings, resetSettings, saveSettings, settingsChange } from "./
 import { settingsStore } from "./settings-store";
 import { sharedKeyRows } from "./shared-keys";
 import { userRows } from "./users";
-import { companyWorkspace, companyWorkspaces, partOf, seatTeam } from "../workspaces";
+import { companyWorkspace, companyWorkspaces, partOf, seatTeam, workspaceStore } from "../workspaces";
 
 const usd = (amount: number) => ({ amount: amount.toFixed(2), currency: "USD" });
 /** An amount as an operator reads it. */
@@ -766,7 +766,7 @@ export const inviteToCompanyAction = change("inviteToCompany", { doing: "Making 
   const company = await companyWorkspace();
   if (!company) return { ok: false, error: "This instance has no workspace of its own." };
   await seatTeam(await operators().operators());
-  const { id, token, expires_at } = await mockProvider().workspaces.invite(company.id, { email: null, role: "member", invitedBy: session.userId });
+  const { id, token, expires_at } = await workspaceStore().invite(company.id, { email: null, role: "member", invitedBy: session.userId });
   revalidatePath("/console/team");
   return { ok: true, invitation: { id, path: `/join/${token}`, expires_at } };
 });
@@ -814,7 +814,7 @@ export const removeFromWorkspaceAction = change("removeFromWorkspace", { doing: 
 export const revokeCompanyInvitationAction = change("revokeCompanyInvitation", { doing: "Withdrawing the invitation", done: "Invitation withdrawn." }, async (id: string): Promise<{ ok: true } | { ok: false; error: string }> => {
   await requireOperator("invite_people");
   const company = await companyWorkspace();
-  const { workspaces } = mockProvider();
+  const workspaces = workspaceStore();
   if (!company || !(await workspaces.listInvitations(company.id)).some((invitation) => invitation.id === id)) return { ok: false, error: "That invitation is no longer waiting." };
   await workspaces.revokeInvitation(id);
   revalidatePath("/console/team");

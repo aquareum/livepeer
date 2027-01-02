@@ -559,8 +559,15 @@ its engine key, and what is given back when it fails. It is followed only by who
 quoted at and then the engine's final figure. That is what each person has used, and what their limit for a calendar month
 is held against. What has no price first, such as an answer in Chat, is let in while something is left.
 
-All of it is written and tested, and live instances still have no workspaces.
+**A live instance uses all of this with `WORKSPACES=1`**, which is off and stays off until the rest is done
+(`apps/web/lib/workspace-store/index.ts`). The payment provider still has accounts and no people, and `withWorkspaces` adds
+the instance's own to it. Each workspace is an account at the engine with its own key, made with nothing in it: only people
+are given something to start with. The first of the team's own is opened once, with whoever owns the instance.
 
-Still to do, in order: use it on a live instance, with an engine key for each workspace and the cost round; a place to set a
-person's limit; what is shared, kept in the database; API keys of a workspace; and the paid test. An address must be one the
-identity provider has verified before an invitation is shown to whoever signs in with it. That isn't checked yet.
+**An invitation for an address comes up by itself only once the sign-in says the address is theirs** (`email_verified`).
+Where it doesn't say, they join with the link they were sent.
+
+**Deleting an account takes their own workspaces with it**, and is refused while anyone else is in one they own.
+
+Still to do, in order: a place to set a person's limit; what is shared, kept in the database, with what someone never shared
+going when their account does; API keys of a workspace; and the paid test.

@@ -455,6 +455,8 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   const engine = options.engine;
   const live = Boolean(engine) && !isMockOnly(options.env ?? process.env);
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
+  // The sample provider's workspaces are samples. A live instance's are its own.
+  const listed = <T>(data: T): Sourced<T> => ({ data, source: live ? "live" : "mock" });
   /** The instance's own keys. Null in mock-only mode, whatever it was given. */
   const peopleKeys = isMockOnly(options.env ?? process.env) ? null : (options.apiKeys ?? null);
   const customerJobs = isMockOnly(options.env ?? process.env) ? mockCustomerJobs() : options.customerJobs;
@@ -559,7 +561,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       name: workspace.name,
       status: workspace.status,
       owner_id: workspace.owner_id,
-      owner_name: owner?.name ?? workspace.owner_id,
+      owner_name: owner?.name ?? (await provider.workspaces.listMembers(workspace.id)).find((member) => member.user_id === workspace.owner_id)?.name ?? workspace.owner_id,
       paid_by: workspace.paid_by ?? "customer",
       member_count: workspace.member_count,
       plan: plan?.name ?? null,
@@ -574,7 +576,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   const client: OperatorClient = {
     provider,
     async listWorkspaces(search = "") {
-      if (!provider.features.workspaces) return mock([]);
+      if (!provider.features.workspaces) return listed([]);
       await latency(120, 260);
       const needle = search.trim().toLowerCase();
       const matches = async ({ id, name }: Workspace): Promise<boolean> =>
@@ -582,22 +584,22 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       const all = (await provider.workspaces.list()).filter((workspace) => !isJustThem(workspace));
       const wanted = needle ? await Promise.all(all.map(matches)) : null;
       const rows = await Promise.all(all.filter((_, index) => wanted?.[index] ?? true).map(describeWorkspace));
-      return mock(rows.map(({ plan_id: _planId, ...row }) => row).sort((a, b) => Number(b.paid_by === "instance") - Number(a.paid_by === "instance") || (a.paid_by === "instance" ? a.created_at.localeCompare(b.created_at) : 0) || a.name.localeCompare(b.name)));
+      return listed(rows.map(({ plan_id: _planId, ...row }) => row).sort((a, b) => Number(b.paid_by === "instance") - Number(a.paid_by === "instance") || (a.paid_by === "instance" ? a.created_at.localeCompare(b.created_at) : 0) || a.name.localeCompare(b.name)));
     },
     async getWorkspace(id) {
-      if (!provider.features.workspaces) return mock(null);
+      if (!provider.features.workspaces) return listed(null);
       await latency(120, 260);
       const workspace = await provider.workspaces.get(id);
-      if (!workspace) return mock(null);
+      if (!workspace) return listed(null);
       const [row, members, invitations, usage] = await Promise.all([
         describeWorkspace(workspace),
         provider.workspaces.listMembers(id),
         provider.workspaces.listInvitations(id),
         // The company pays what the network charges, with no markup to itself.
-        provider.usage.getUsageByMember(id, workspace.paid_by === "instance" ? { ...USUAL_PRICING, default: 1 } : undefined),
+        provider.usage.getUsageByMember(id, workspace.paid_by === "instance" ? { ...USUAL_PRICING, default: 1 } : live ? pricing : undefined),
       ]);
       const belongs = new Set(members.map((member) => member.user_id));
-      return mock({
+      return listed({
         ...row,
         members: members.map((member) => {
           const used = usage.find((entry) => entry.member_id === member.user_id);
@@ -612,21 +614,21 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     async setWorkspaceStatus(id, status) {
       await latency(200, 400);
       const { plan_id: _planId, ...row } = await describeWorkspace(await provider.workspaces.setStatus(id, status));
-      return mock(row);
+      return listed(row);
     },
     async createCompanyWorkspace(name, ownerId) {
       await latency(200, 400);
-      return mock(await provider.workspaces.create({ name, ownerId, paidBy: "instance" }));
+      return listed(await provider.workspaces.create({ name, ownerId, paidBy: "instance" }));
     },
     async addToWorkspace(id, person, role) {
       await latency(120, 260);
-      return mock(await provider.workspaces.seat(id, person, role));
+      return listed(await provider.workspaces.seat(id, person, role));
     },
     async removeFromWorkspace(id, userId) {
       await latency(120, 260);
       if ((await provider.workspaces.get(id))?.paid_by !== "instance") throw new Error("A customer's workspace is its owner's to manage.");
       await provider.workspaces.removeMember(id, userId);
-      return mock(true as const);
+      return listed(true as const);
     },
     getEngineHealth: () => fromEngine(read.health, mockHealth),
     async listOfferings() {

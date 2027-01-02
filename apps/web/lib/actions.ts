@@ -83,10 +83,14 @@ export async function embedTextsAction(texts: string[]): Promise<Embeddings | nu
 }
 
 /** Deletes the signed-in person's account (`delete_account`): their phones and browsers are signed out, their blocks and their engine key forgotten. */
-export async function deleteAccountAction(): Promise<void> {
+export async function deleteAccountAction(): Promise<Outcome | void> {
   const session = await getSession();
   if (!session) redirect("/sign-in");
-  await (await api()).deleteAccount();
+  const deleted = await (await api()).deleteAccount().catch((cause: unknown) => {
+    if (cause instanceof NotAllowed) return cause;
+    throw cause;
+  });
+  if (deleted instanceof NotAllowed) return { ok: false, error: deleted.message };
   await devices().revokeAll(session.userId);
   await browserSessions().endAll(session.userId);
   await passkeys().forget(session.userId);

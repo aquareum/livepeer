@@ -4,14 +4,16 @@ import { OPERATOR_ROLE_COPY, type OperatorRole } from "@livepeer/api-client";
 import { Button, Row, Section, Sheet } from "@livepeer/ui";
 import { useState } from "react";
 
+import type { Outcome } from "../workspace/shared";
+
 export interface ProfileSettingsProps {
   name: string;
   email: string | null;
   /** Their role on the team that runs the instance. Without one, nothing is said about it. */
   teamRole: OperatorRole | null;
   signOutAction: string;
-  /** Deletes the account and signs out. */
-  deleteAccount: () => Promise<void>;
+  /** Signs them out when it is done, so only a refusal comes back. */
+  deleteAccount: () => Promise<Outcome | void>;
 }
 
 export function ProfileSettings({ name, email, teamRole, signOutAction, deleteAccount }: ProfileSettingsProps) {
@@ -23,7 +25,11 @@ export function ProfileSettings({ name, email, teamRole, signOutAction, deleteAc
     setBusy(true);
     setError(null);
     try {
-      await deleteAccount();
+      const refused = await deleteAccount();
+      if (refused && !refused.ok) {
+        setError(refused.error);
+        setBusy(false);
+      }
     } catch {
       setError("Your account wasn't deleted. Check your connection and try again.");
       setBusy(false);

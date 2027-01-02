@@ -19,7 +19,7 @@ import type {
   WorkspaceMember,
   WorkspaceRole,
 } from "./types";
-import { invitedAddress, workspaceName } from "../workspaces";
+import { NotAllowed, invitedAddress, workspaceName } from "../workspaces";
 import { mockCustomers } from "./mock-customers";
 import { creditsFor, USUAL_PRICING, type MarkupRule } from "./types";
 
@@ -275,7 +275,7 @@ export function createMockProvider(): PaymentProvider {
       },
       async deleteUser(userId) {
         // A workspace can't be left without its owner, so an owner has to hand it on first.
-        if (state.workspaces.some((entry) => entry.owner_id === userId && (entry.id !== userId || membersOf(userId).length > 1))) throw new Error("Transfer the workspaces this person owns first.");
+        if (state.workspaces.some((entry) => entry.owner_id === userId && (entry.id !== userId || membersOf(userId).length > 1))) throw new NotAllowed("Hand over the workspaces you own first, or remove the people in them.");
         state.users = state.users.filter((entry) => entry.id !== userId);
         state.workspaces = state.workspaces.filter((entry) => entry.id !== userId);
         state.allocations = state.allocations.filter((entry) => entry.user_id !== userId);

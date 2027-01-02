@@ -22,6 +22,7 @@ import { giveAllToOwner } from "@/lib/operator/own-budget";
 import { pausedChanges } from "@/lib/operator/paused-changes";
 import { operators } from "@/lib/operators";
 import { publicOrigin } from "@/lib/public-api/instance";
+import { keptWorkspaces, workspacesAreReal } from "@/lib/workspace-store";
 
 interface Flow {
   state: string;
@@ -75,8 +76,9 @@ export async function GET(request: NextRequest) {
   const redirectUri = new URL("/auth/callback", origin).toString();
   let identity: Identity;
   let authenticatedAt;
+  let emailVerified;
   try {
-    ({ identity, authenticatedAt } = await (await authProvider()).exchange({ code, redirectUri, codeVerifier: flow.codeVerifier }));
+    ({ identity, authenticatedAt, emailVerified } = await (await authProvider()).exchange({ code, redirectUri, codeVerifier: flow.codeVerifier }));
   } catch (error) {
     // Said in the server's log, where the operator can find out why nobody can sign in: which step the
     // provider refused, and its error code. Neither the code nor any token is in it.
@@ -112,6 +114,7 @@ export async function GET(request: NextRequest) {
     if (!before) response.cookies.set(SIGNED_OUT_COOKIE, "1", SIGNED_OUT_COOKIE_OPTIONS);
     return response;
   }
+  if (workspacesAreReal()) await keptWorkspaces().prove(identity.userId, emailVerified ? identity.email : null);
   // Someone who is no longer an operator keeps no console on a phone either.
   if (standing.role === "user") await operatorDevices().revokeUser(identity.userId, "operator role removed");
 

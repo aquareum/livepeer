@@ -51,8 +51,14 @@ describe("workspaces kept by the instance", () => {
     const first = await store().invite(id, { email: "ben@example.test", role: "member", invitedBy: ada.id });
     const again = await store().invite(id, { email: " BEN@example.test ", role: "admin", invitedBy: ada.id });
     expect([again.id, again.token, again.role, again.invited_by_name]).toEqual([first.id, first.token, "admin", "Ada Quill"]);
+    // Anyone can type an address. It brings up invitations only once the sign-in says it is theirs, and not after it stops saying so.
+    expect(await store().listInvitationsForUser(ben.id)).toEqual([]);
+    await store().prove(ben.id, "ben@example.test");
     expect((await store().listInvitationsForUser(ben.id)).map((invitation) => invitation.id)).toEqual([first.id]);
     expect(await store().listInvitationsForUser(cat.id)).toEqual([]);
+    await store().prove(ben.id, null);
+    expect(await store().listInvitationsForUser(ben.id)).toEqual([]);
+    await store().prove(ben.id, "ben@example.test");
     await store().revokeInvitation(first.id);
     expect([await store().listInvitationsForUser(ben.id), await store().listInvitations(id)]).toEqual([[], []]);
     await expect(store().acceptInvitation(first.token, ben.id)).rejects.toThrow("no longer open");
@@ -76,6 +82,29 @@ describe("workspaces kept by the instance", () => {
     const [left] = await store().listMembers(company.id);
     expect((await store().get(company.id))?.owner_id).toBe(left?.user_id);
     await expect(store().transferOwnership(company.id, left!.user_id)).rejects.toThrow("whoever runs this instance");
+  });
+
+  it("takes someone's own workspace with them when they delete their account, and never one with others in it", async () => {
+    const studio = await store().create({ name: "Studio", ownerId: ada.id });
+    await store().acceptInvitation((await store().invite(studio.id, { email: null, role: "member", invitedBy: ada.id })).token, ben.id);
+    await expect(store().forget(ada.id)).rejects.toThrow("Hand over");
+    expect(await store().get(ada.id)).not.toBeNull();
+
+    expect(await store().forget(ben.id)).toEqual([ben.id]);
+    expect(await roles(studio.id)).toEqual({ [ada.id]: "owner" });
+    expect(await store().get(ben.id)).toBeNull();
+    expect((await store().forget(ada.id)).sort()).toEqual([ada.id, studio.id].sort());
+    expect((await store().list()).map(({ id }) => id)).toEqual([cat.id]);
+  });
+
+  it("opens the team's first workspace once, and hands it on when its owner leaves", async () => {
+    await Promise.all([store().openTeam(ada), store().openTeam(ada), store().openTeam(ben)]);
+    const [team, ...others] = (await store().list()).filter(({ paid_by }) => paid_by === "instance");
+    expect(others).toEqual([]);
+    const next = team!.owner_id === ada.id ? ben : ada;
+    await store().seat(team!.id, next, "owner");
+    await store().forget(team!.owner_id);
+    expect((await store().get(team!.id))?.owner_id).toBe(next.id);
   });
 
   it("keeps no name, address or link that someone with a copy of the database could read", async () => {

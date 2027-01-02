@@ -349,8 +349,9 @@ export async function revokeApiKeyAction(id: string): Promise<ApiKey | null> {
 }
 
 /** Deletes the person's account and everything the instance holds for it, and signs them out here. */
-export async function deleteAccountAction(): Promise<void> {
-  await forPerson(api.deleteAccount());
+export async function deleteAccountAction(): Promise<Outcome | void> {
+  const deleted = await outcome(api.deleteAccount());
+  if (!deleted.ok) return deleted;
   (await cookies()).delete(sessionCookie(await addresses()));
   redirect("/studio/signed-out?notice=deleted");
 }

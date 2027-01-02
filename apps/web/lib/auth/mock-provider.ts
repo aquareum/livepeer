@@ -43,6 +43,6 @@ export const mockProvider: AuthProvider = {
   async exchange({ code }) {
     const identity = code === "operator" ? PEOPLE.operator : code.startsWith("new:") && code.endsWith(NEWCOMER_DOMAIN) ? newcomer(code.slice(4)) : PEOPLE.user;
     // There is no provider session to reuse: every mock sign-in is a new one.
-    return { identity: { ...identity }, authenticatedAt: Math.floor(Date.now() / 1000) };
+    return { identity: { ...identity }, emailVerified: true, authenticatedAt: Math.floor(Date.now() / 1000) };
   },
 };

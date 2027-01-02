@@ -22,6 +22,7 @@ import { restart, restartable, serverLogs } from "../server-logs";
 import { updateDesk } from "../updates";
 import { noteActor } from "../operator-devices/recording";
 import { noteSignInTooOld } from "./change";
+import { withWorkspaces } from "../workspace-store";
 import { customersOf, knowsSales } from "./sales";
 import { configCapabilityStore } from "./settings";
 
@@ -39,7 +40,7 @@ export async function paymentProvider(readOnly = false): Promise<PaymentProvider
     // The only token that can enlarge the grant. Optional: without it the grant is topped up on the host.
     const clearinghouse = readOnly ? undefined : env("ENGINE_CLEARINGHOUSE_TOKEN");
     const cardsUrl = env("CARD_PAYMENTS_URL");
-    return createBatteriesProvider({ url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}), ...(clearinghouse ? { clearinghouse } : {}), ...(cardsUrl ? { cardsUrl } : {}) });
+    return withWorkspaces(createBatteriesProvider({ url, ...(reader ? { reader } : {}), ...(admin ? { admin } : {}), ...(clearinghouse ? { clearinghouse } : {}), ...(cardsUrl ? { cardsUrl } : {}) }));
   }
   return mockProvider();
 }

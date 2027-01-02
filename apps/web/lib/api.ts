@@ -24,7 +24,9 @@ import { generationStore } from "./generations";
 import { embedderFor } from "./embeddings";
 import { describeApps, describeProfile } from "./models";
 import { newWork } from "./updates/new-work";
-import { hasWorkspaces } from "./workspaces";
+import { paymentProvider } from "./operator/client";
+import { withWorkspaces, workspaceJobs, workspaceKey, workspacesAreReal } from "./workspace-store";
+import { hasWorkspaces, openTeamFirst, workspaceStore } from "./workspaces";
 
 /**
  * The API client for the signed-in user. Discovery is public, so it is read without a
@@ -49,8 +51,10 @@ function keepAlive(work: Promise<void>): void {
 }
 
 /** The provider people's accounts are read from, which says whether there are workspaces here. */
-function accountsProvider(config: InstanceConfig): PaymentProvider {
+async function accountsProvider(config: InstanceConfig): Promise<PaymentProvider> {
   const provider = mockProvider();
+  // Their balances are read from the clearinghouse. What else a person's page needs of it isn't there to be read.
+  if (hasWorkspaces(config) && workspacesAreReal()) return withWorkspaces({ ...provider, budgets: (await paymentProvider(true)).budgets });
   return hasWorkspaces(config) ? provider : { ...provider, features: { ...provider.features, workspaces: false } };
 }
 
@@ -61,7 +65,8 @@ function accountsProvider(config: InstanceConfig): PaymentProvider {
  */
 export async function workspaceOf(session: { userId: string; name?: string; email?: string | null; workspaceId?: string | null }): Promise<string | null> {
   if (isSharedAccount(session.userId) || !hasWorkspaces(await instance())) return null;
-  const { workspaces } = mockProvider();
+  await openTeamFirst();
+  const workspaces = workspaceStore();
   const memberships = await workspaces.openFor({ id: session.userId, name: session.name ?? "My workspace", email: session.email ?? null });
   return (memberships.find((entry) => entry.workspace.id === session.workspaceId) ?? memberships[0])?.workspace.id ?? null;
 }
@@ -72,7 +77,7 @@ export async function workspaceOf(session: { userId: string; name?: string; emai
  */
 export async function pricingIn(workspaceId: string | null, config: InstanceConfig): Promise<MarkupRule> {
   const rule = pricingFor(config);
-  const companyPays = workspaceId !== null && (await accountsProvider(config).workspaces.get(workspaceId))?.paid_by === "instance";
+  const companyPays = workspaceId !== null && (await (await accountsProvider(config)).workspaces.get(workspaceId))?.paid_by === "instance";
   return companyPays ? { ...rule, default: 1, perApp: {}, inDollars: true } : rule;
 }
 
@@ -93,9 +98,12 @@ export const personPricing = cache(async (): Promise<MarkupRule> => {
  */
 export async function apiFor(user: { id: string; name: string } | null, scope: "offered" | "network" = "offered", workspaceId: string | null = null, viaApiKey = false, builderKey: string | null = null, apiKeyId: string | null = null, desk: Desk | null = null, keyModels: ReadonlyArray<string> | null = null): Promise<ApiClient> {
   const config = await instance();
-  const provider = accountsProvider(config);
+  const provider = await accountsProvider(config);
   // A caller that names no workspace works in the one the person starts in.
   const at = workspaceId ?? (user ? await workspaceOf({ userId: user.id, name: user.name }) : null);
+  // What is made in a workspace is paid from its own account. Someone's own workspace is theirs, and so is its key.
+  const payer = scope !== "offered" ? null : at && at !== user?.id && workspacesAreReal() ? await workspaceKey(at) : builderKey;
+  const startedBy = workspaceJobs();
   const url = config.engine?.url ?? env("ENGINE_URL");
   const mockOnly = env("MOCK_ONLY");
   const conversations = conversationStore();
@@ -108,7 +116,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
   return createApiClient({
     ...(url ? { engine: { url } } : {}),
     // Never with a `network` client, which lists what the instance doesn't offer and must run nothing.
-    ...(builderKey && scope === "offered" ? { builderKey } : {}),
+    ...(payer ? { builderKey: payer } : {}),
+    ...(startedBy ? { workspaceJobs: startedBy } : {}),
     ...(desk ? { desk } : {}),
     keyModels,
     background: keepAlive,

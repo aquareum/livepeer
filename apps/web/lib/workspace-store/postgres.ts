@@ -1,7 +1,7 @@
 import "server-only";
 
-import { INVITATION_DAYS, invitedAddress, workspaceName, type PaymentProvider, type Workspace, type WorkspaceInvitation, type WorkspaceMember, type WorkspaceMembership, type WorkspaceRole } from "@livepeer/api-client";
-import { and, asc, desc, eq, gt, inArray, schema, sql, type Database } from "@livepeer/db";
+import { INVITATION_DAYS, NotAllowed, invitedAddress, workspaceName, type PaymentProvider, type Workspace, type WorkspaceInvitation, type WorkspaceMember, type WorkspaceMembership, type WorkspaceRole } from "@livepeer/api-client";
+import { and, asc, desc, eq, gt, inArray, ne, schema, sql, type Database } from "@livepeer/db";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 
 import { seal, unseal } from "../auth/seal";
@@ -13,6 +13,23 @@ const DAY_MS = 86_400_000;
 const ROLE_ORDER: Record<WorkspaceRole, number> = { owner: 0, admin: 1, member: 2 };
 const shortId = (kind: string) => `${kind}_${randomUUID().replaceAll("-", "")}`;
 
+/** The id of the first workspace an instance pays for, which everyone on the Team is in. */
+const FIRST_TEAM = "wsp_team";
+
+type KeptByProvider = PaymentProvider["workspaces"];
+
+export interface KeptWorkspaces extends KeptByProvider {
+  /** Makes the workspace everyone on the Team is in, once, with whoever owns the instance. */
+  openTeam(owner: { id: string; name: string; email?: string | null }): Promise<void>;
+  /**
+   * Keeps the address the identity provider says is someone's own, as they sign in. Null where it doesn't say, or says it
+   * isn't. Only this brings up invitations for an address: anyone can claim one.
+   */
+  prove(userId: string, address: string | null): Promise<void>;
+  /** Forgets someone who is deleting their account, with their own workspace. Refused while others are in one they own. Answers with the ids of those that went. */
+  forget(userId: string): Promise<string[]>;
+}
+
 /**
  * Workspaces kept in the instance's own database, since the clearinghouse has accounts and no people (`docs/workspaces.md`,
  * section 11.6). Who is in one is decided here and nowhere else. What one has to spend is the clearinghouse's.
@@ -20,7 +37,7 @@ const shortId = (kind: string) => `${kind}_${randomUUID().replaceAll("-", "")}`;
  * Every change to a workspace's people holds the workspace's row, so two made at once are taken one after the other, and
  * the second is decided on what the first left. Names and addresses are sealed, and an address is found by its HMAC.
  */
-export function postgresWorkspaces(db: Database, secret: string): PaymentProvider["workspaces"] {
+export function postgresWorkspaces(db: Database, secret: string): KeptWorkspaces {
   type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
   type Row = typeof workspaces.$inferSelect;
   const identity = identitySeal(secret);
@@ -56,7 +73,7 @@ export function postgresWorkspaces(db: Database, secret: string): PaymentProvide
   /** Keeps what someone is called. An address isn't lost when they are next named without one. */
   const meet = async (tx: Tx, { id, name, email = null }: { id: string; name: string; email?: string | null }): Promise<void> => {
     const address = email ?? (await personOf(tx, id)).email;
-    const values = { identitySealed: identity.seal({ name, email: address }), emailHash: address ? hash("email", address.toLowerCase()) : null };
+    const values = { identitySealed: identity.seal({ name, email: address }) };
     await tx.insert(people).values({ userId: id, ...values, createdAt: new Date() }).onConflictDoUpdate({ target: people.userId, set: values });
   };
 
@@ -100,9 +117,9 @@ export function postgresWorkspaces(db: Database, secret: string): PaymentProvide
       const known = await personOf(db, person.id);
       const started = mine.some(({ workspace }) => workspace.id === person.id || (workspace.paid_by === "instance" && workspace.owner_id === person.id));
       // Asked on every request, so nothing is written for someone who is as they were.
-      if (started && known.name !== "Former user" && (known.email || !person.email)) return mine;
+      if (started && known.name !== "Former user" && (!person.email || person.email === known.email)) return mine;
       await db.transaction(async (tx) => {
-        await meet(tx, known.email ? { ...person, email: known.email } : person);
+        await meet(tx, person);
         if (started) return;
         const createdAt = new Date();
         // Two first requests at once make one.
@@ -215,8 +232,8 @@ export function postgresWorkspaces(db: Database, secret: string): PaymentProvide
         if (role !== "admin" && role !== "member") throw new Error("People are invited as an admin or a member.");
         const emailHash = address ? hash("email", address) : null;
         if (emailHash) {
-          const [already] = await tx.select({ userId: members.userId }).from(members).innerJoin(people, eq(people.userId, members.userId)).where(and(eq(members.workspaceId, id), eq(people.emailHash, emailHash)));
-          if (already) throw new Error("That person is already a member.");
+          const there = await tx.select({ person: people }).from(members).innerJoin(people, eq(people.userId, members.userId)).where(eq(members.workspaceId, id));
+          if (there.some(({ person }) => identity.open(person.identitySealed, person.userId).email?.toLowerCase() === address)) throw new Error("That person is already a member.");
         }
         const createdAt = new Date();
         const fresh = { role, invitedBy, createdAt, expiresAt: new Date(createdAt.getTime() + INVITATION_DAYS * DAY_MS) };
@@ -235,7 +252,9 @@ export function postgresWorkspaces(db: Database, secret: string): PaymentProvide
     acceptInvitation: (token, userId) =>
       db.transaction(async (tx) => {
         const row = await answer(tx, token, "accepted");
-        if (row.emailHash && row.emailHash !== (await personOf(tx, userId)).emailHash) {
+        // Whoever holds the link was sent it, so the address they signed in with is enough here, proven or not.
+        const own = row.emailHash ? (await personOf(tx, userId)).email : null;
+        if (row.emailHash && row.emailHash !== (own && hash("email", own.toLowerCase()))) {
           // Thrown inside the transaction, so the invitation is still waiting for whoever it is for.
           throw new Error(`This invitation is for ${row.emailSealed ? unseal<string>(row.emailSealed, secret) : "someone else"}. Sign in with that address, or ask ${(await personOf(tx, row.invitedBy)).name} for another link.`);
         }
@@ -247,5 +266,39 @@ export function postgresWorkspaces(db: Database, secret: string): PaymentProvide
     async declineInvitation(token) {
       await answer(db, token, "declined");
     },
+
+    openTeam: (owner) =>
+      db.transaction(async (tx) => {
+        const createdAt = new Date();
+        const [made] = await tx.insert(workspaces).values({ id: FIRST_TEAM, nameSealed: seal("My team", secret), status: "active", ownerId: owner.id, paidBy: "instance", createdAt }).onConflictDoNothing().returning();
+        if (!made) return;
+        await meet(tx, owner);
+        await tx.insert(members).values({ workspaceId: FIRST_TEAM, userId: owner.id, role: "owner", joinedAt: createdAt });
+      }),
+
+    async prove(userId, address) {
+      const emailHash = address ? hash("email", address.toLowerCase()) : null;
+      await db.insert(people).values({ userId, identitySealed: identity.seal({ name: "Former user", email: address }), emailHash, createdAt: new Date() }).onConflictDoUpdate({ target: people.userId, set: { emailHash } });
+    },
+
+    forget: (userId) =>
+      db.transaction(async (tx) => {
+        const gone: string[] = [];
+        const owned = await tx.select().from(workspaces).where(eq(workspaces.ownerId, userId)).orderBy(asc(workspaces.id)).for("update");
+        for (const workspace of owned) {
+          const others = await tx.select({ userId: members.userId, role: members.role }).from(members).where(and(eq(members.workspaceId, workspace.id), ne(members.userId, userId))).orderBy(asc(members.joinedAt));
+          if (workspace.paidBy === "customer") {
+            if (others.length > 0) throw new NotAllowed("Hand over the workspaces you own first, or remove the people in them.");
+            await tx.delete(workspaces).where(eq(workspaces.id, workspace.id));
+            gone.push(workspace.id);
+            continue;
+          }
+          const next = others.find((other) => other.role === "owner");
+          if (next) await tx.update(workspaces).set({ ownerId: next.userId }).where(eq(workspaces.id, workspace.id));
+        }
+        await tx.delete(members).where(eq(members.userId, userId));
+        await tx.delete(people).where(eq(people.userId, userId));
+        return gone;
+      }),
   };
 }

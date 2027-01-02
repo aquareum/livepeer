@@ -28,14 +28,14 @@ afterEach(() => vi.unstubAllGlobals());
 describe("who an OIDC sign-in says signed in", () => {
   it("is read from userinfo, with the sign-in time from the ID token", async () => {
     const asked = provider(answer({ access_token: "at", id_token: idToken({ sub: "u1", auth_time: 1_795_000_000 }) }), answer({ sub: "u1", name: "Ola Nowak", email: "ola@example.test" }));
-    expect(await exchange()).toEqual({ identity: { userId: "u1", name: "Ola Nowak", email: "ola@example.test", role: "user" }, authenticatedAt: 1_795_000_000 });
+    expect(await exchange()).toEqual({ identity: { userId: "u1", name: "Ola Nowak", email: "ola@example.test", role: "user" }, emailVerified: false, authenticatedAt: 1_795_000_000 });
     expect(asked[1]!.body).toContain("client_secret=a-client-secret");
     expect(asked[2]).toMatchObject({ url: `${ISSUER}/me`, authorization: "Bearer at" });
   });
 
   it("is read from the ID token when the provider refuses its access token at userinfo", async () => {
     provider(answer({ access_token: "a-token-for-the-providers-own-api", id_token: idToken({ sub: "u1", name: "Ola Nowak", email: "ola@example.test", roles: ["operator"] }) }), answer({ error: "invalid_token" }, 401));
-    expect(await exchange()).toEqual({ identity: { userId: "u1", name: "Ola Nowak", email: "ola@example.test", role: "operator" }, authenticatedAt: null });
+    expect(await exchange()).toEqual({ identity: { userId: "u1", name: "Ola Nowak", email: "ola@example.test", role: "operator" }, emailVerified: false, authenticatedAt: null });
   });
 
   it("takes userinfo's word where both speak, and names someone by their id when neither gives a name", async () => {
@@ -43,6 +43,14 @@ describe("who an OIDC sign-in says signed in", () => {
     expect((await exchange()).identity).toEqual({ userId: "u1", name: "Ola Nowak", email: null, role: "operator" });
     provider(answer({ access_token: "at", id_token: idToken({ sub: "u2" }) }), answer({ error: "invalid_token" }, 401));
     expect((await exchange()).identity).toEqual({ userId: "u2", name: "u2", email: null, role: "user" });
+  });
+
+  it("says an address is theirs only where the provider does", async () => {
+    const says = async (email_verified?: unknown) => {
+      provider(answer({ access_token: "at", id_token: idToken({ sub: "u1" }) }), answer({ sub: "u1", email: "ola@example.test", ...(email_verified === undefined ? {} : { email_verified }) }));
+      return (await exchange()).emailVerified;
+    };
+    expect([await says(true), await says("true"), await says(false), await says("false"), await says()]).toEqual([true, true, false, false, false]);
   });
 
   it("ignores a userinfo answer about somebody else", async () => {

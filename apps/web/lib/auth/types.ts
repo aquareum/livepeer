@@ -52,6 +52,8 @@ export interface Identity {
 
 export interface Exchanged {
   identity: Identity;
+  /** Whether the provider has checked that the address is theirs. Many let anyone type one. */
+  emailVerified: boolean;
   /** Unix seconds of the sign-in itself (OpenID Connect's `auth_time`), or null when the provider doesn't say. */
   authenticatedAt: number | null;
 }
