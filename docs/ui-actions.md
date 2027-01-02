@@ -177,7 +177,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Workspaces | List every workspace, the company's first, with people, spent and left; show only yours or everyone else's; search by workspace, person or email (sample data) | `listWorkspaces`; the filter is the page's | Not on mobile |
 | Operator · Workspaces | Make another, with a name and a budget (owners) | `createCompanyWorkspaceAction` (`createCompanyWorkspace`, `provider.budgets.topUpAllocation`) | Not on mobile |
 | Operator · Workspace | Add someone from the Team to one of the company's, or take them out (owners). The first is everyone's | `addToWorkspaceAction`, `removeFromWorkspaceAction` (`addToWorkspace`, `removeFromWorkspace`) | Not on mobile |
-| Operator · Customers | Where there are workspaces: list people with the workspaces each is in | `provider.workspaces.listForUser` for each | Not on mobile |
+| Operator · Customers | Where there are workspaces: list people with the workspaces each shares | `provider.workspaces.listForUser` for each | Not on mobile |
 | Operator · Workspace | See members with role and usage, invitations, keys and recent usage | `getWorkspace`, `listAccessKeys`, `listPeopleApiKeys`, `provider.usage.listUsage` | Not on mobile |
 | Operator · Workspace | Suspend or resume | `setWorkspaceStatus` | Not on mobile |
 | Operator · Workspace | Assign or remove a plan, confirmed in a sheet | `provider.plans.assignPlan` (the workspace's id) | Not on mobile |

@@ -47,18 +47,19 @@ export async function seatTeam(team: ReadonlyArray<TeamOperator>): Promise<void>
 }
 
 /**
- * The customers among some people, each with the workspaces they are in that the company doesn't pay for. Someone on the
- * team is one of them when they have such a workspace, and says so. Their own goes by what it is, as it has their name.
+ * The customers among some people, each with the workspaces they share with others. Everyone has one of their own, so it
+ * isn't named. Someone on the team is a customer too when they are in any the company doesn't pay for, and says so.
  */
-export async function workspacesOfEach<Row extends { id: string }>(people: ReadonlyArray<Row>): Promise<Array<Row & { workspaces: string[]; teammate: boolean }>> {
+export async function workspacesOfEach<Row extends { id: string }>(people: ReadonlyArray<Row>): Promise<Array<Row & { workspaces: Array<{ id: string; name: string }>; teammate: boolean }>> {
   const { workspaces } = mockProvider();
   const company = await companyWorkspace();
   const team = new Set(company ? (await workspaces.listMembers(company.id)).map((member) => member.user_id) : []);
   const rows = await Promise.all(
     people.map(async (person) => {
       const theirs = (await workspaces.listForUser(person.id)).map(({ workspace }) => workspace).filter((workspace) => workspace.paid_by !== "instance");
-      return { ...person, workspaces: theirs.map((workspace) => (workspace.id === person.id ? "Their own" : workspace.name)), teammate: team.has(person.id) };
+      const teammate = team.has(person.id);
+      return teammate && theirs.length === 0 ? [] : [{ ...person, workspaces: theirs.filter(({ id }) => id !== person.id).map(({ id, name }) => ({ id, name })), teammate }];
     }),
   );
-  return rows.filter((row) => !row.teammate || row.workspaces.length > 0);
+  return rows.flat();
 }

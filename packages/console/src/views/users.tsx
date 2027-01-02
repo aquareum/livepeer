@@ -1,7 +1,7 @@
 "use client";
 
 import { OPERATOR_ROLE_COPY, type DataSource, type PersonApiKey, type Plan, type TeamOperator, type UsageEntry } from "@livepeer/api-client";
-import { answered, Badge, Button, Chip, Sheet, cn, useOperationRefs } from "@livepeer/ui";
+import { answered, Badge, Button, Chip, Popover, PopoverContent, PopoverTrigger, Sheet, cn, useOperationRefs } from "@livepeer/ui";
 import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
@@ -34,8 +34,8 @@ export interface UserRow {
   lastSeen: string | null;
   /** Made by an owner's backend, so they never sign in here. */
   madeByBackend?: boolean;
-  /** Where everyone works in a workspace, the ones they are in, which hold the money. */
-  workspaces?: string[];
+  /** Where everyone works in a workspace, the ones they share with others. Their own is taken as read. */
+  workspaces?: Array<{ id: string; name: string }>;
   /** Whether they are on the team too, and pay for a workspace of their own. */
   teammate?: boolean;
 }
@@ -88,7 +88,7 @@ export function UsersView({ users, byWorkspace = false, search, shownAtMost, nam
             { key: "email", header: "Email", sort: (user) => user.email, cell: (user) => <span className="whitespace-nowrap text-muted-foreground">{user.email ?? "—"}</span>, wide: true },
             { key: "status", header: "Status", sort: (user) => user.status, cell: (user) => <Status value={user.status} /> },
             { key: "signin", header: "Signs in", sort: (user) => (user.madeByBackend ? "No" : "Yes"), cell: (user) => <span className="text-muted-foreground">{user.madeByBackend ? "No" : "Yes"}</span>, wide: true },
-            ...(byWorkspace ? [{ key: "workspaces", header: "Workspaces", sort: (user: UserRow) => user.workspaces?.length ?? 0, cell: (user: UserRow) => <span className="text-muted-foreground">{user.workspaces?.length ? user.workspaces.join(", ") : "—"}</span>, wide: true }] : []),
+            ...(byWorkspace ? [{ key: "workspaces", header: "Workspaces", sort: (user: UserRow) => user.workspaces?.length ?? 0, cell: (user: UserRow) => <WorkspacesOf person={user} Link={Link} />, wide: true }] : []),
             ...(byWorkspace ? [] : MONEY),
             { key: "seen", header: "Last seen", sort: (user) => moment(user.lastSeen), cell: (user) => ago(user.lastSeen), mono: true, align: "right", wide: true },
           ]}
@@ -104,6 +104,31 @@ export function UsersView({ users, byWorkspace = false, search, shownAtMost, nam
       ) : null}
       {invite.panel}
     </ConsolePage>
+  );
+}
+
+/** The workspaces someone shares, on one line: the first by name, and how many more, which opens to all of them. */
+function WorkspacesOf({ person, Link }: { person: UserRow; Link: LinkType }) {
+  const all = person.workspaces ?? [];
+  const [first, ...more] = all;
+  if (!first) return <span className="text-muted-foreground">—</span>;
+  const href = (id: string) => `/console/workspaces/${encodeURIComponent(id)}`;
+  return (
+    <span className="flex items-center gap-2 whitespace-nowrap">
+      <Link href={href(first.id)} className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{first.name}</Link>
+      {more.length > 0 ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button type="button" aria-label={`All ${all.length} of ${person.name}’s workspaces`} className="h-6 rounded-full bg-muted px-2 text-caption tabular-nums text-muted-foreground outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring">+{more.length}</button>
+          </PopoverTrigger>
+          <PopoverContent className="min-w-[180px]">
+            {all.map(({ id, name }) => (
+              <Link key={id} href={href(id)} className="block rounded-field px-2.5 py-1.5 text-[13px] transition-colors hover:bg-hover">{name}</Link>
+            ))}
+          </PopoverContent>
+        </Popover>
+      ) : null}
+    </span>
   );
 }
 
