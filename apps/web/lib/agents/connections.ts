@@ -50,7 +50,7 @@ export class GrantRefused extends Error {
 
 export interface AgentConnections {
   /** A person said yes. Answers with the code their agent trades for its tokens. */
-  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; dailyLimitCredits: number | null; audience: Audience; trusted?: { appId: string; person: { name: string; email: string | null }; browserSessionId: string; workspaceId: string | null } }): Promise<string>;
+  approve(input: { userId: string; clientId: string; name: string; redirectUri: string; codeChallenge: string; held: boolean; limitCredits: number | null; dailyLimitCredits: number | null; audience: Audience; workspaceId?: string | null; trusted?: { appId: string; person: { name: string; email: string | null }; browserSessionId: string; workspaceId: string | null } }): Promise<string>;
   /** Trades a code for tokens, once. Replaces what the same registration of the agent had before. */
   /** `audience` is what the request named, or null when it named nothing. It has to be what the person approved. */
   redeem(input: { code: string; verifier: string; clientId: string; redirectUri: string; audience: Audience | null }): Promise<AgentTokens>;
@@ -111,12 +111,12 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
   };
 
   return {
-    async approve({ userId, clientId, name, redirectUri, codeChallenge, held, limitCredits, dailyLimitCredits, audience, trusted }) {
+    async approve({ userId, clientId, name, redirectUri, codeChallenge, held, limitCredits, dailyLimitCredits, audience, workspaceId = null, trusted }) {
       // What has lapsed goes whenever someone connects an agent, so nothing has to run between requests for it.
       await store.sweep({ idleSince: iso(now() - AGENT_IDLE_DAYS * DAY_MS), expiredBefore: iso(now()) });
       const code = token(CODE_PREFIX);
       const at = iso(now());
-      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, dailyLimitCredits, audience, trustedAppId: trusted?.appId ?? null, person: trusted?.person ?? null, browserSessionId: trusted?.browserSessionId ?? null, workspaceId: trusted?.workspaceId ?? null });
+      await store.create({ id: `agc_${randomBytes(9).toString("base64url")}`, userId, clientHash: hash(clientId), name, redirectUri, codeHash: hash(code), codeChallenge, codeExpiresAt: iso(now() + CODE_MS), refreshHash: null, previousHash: null, rotatedAt: null, createdAt: at, lastUsedAt: at, heldAt: held ? at : null, limitCredits, dailyLimitCredits, audience, trustedAppId: trusted?.appId ?? null, person: trusted?.person ?? null, browserSessionId: trusted?.browserSessionId ?? null, workspaceId: trusted ? trusted.workspaceId : workspaceId });
       return code;
     },
 

@@ -3,6 +3,8 @@
 import { dollarWords } from "@livepeer/api-client/provider";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
+import { useAccount } from "./account";
+
 /** How an instance shows money: credits where people buy them, and dollars where its owner pays the network's price. */
 export interface MoneyShown {
   /** True on an instance whose owner pays. Nobody buys anything there, and a person has a budget, not a plan. */
@@ -16,6 +18,13 @@ const MoneyContext = createContext<MoneyShown>({ ownerPays: false, creditsPerUsd
 
 export function MoneyProvider({ shown, children }: { shown: MoneyShown; children: ReactNode }) {
   return <MoneyContext.Provider value={shown}>{children}</MoneyContext.Provider>;
+}
+
+/** Money as the account in use has it, around what is about that account. In the company's workspace the instance pays, so it is in dollars there even where customers have credits. */
+export function AccountMoneyProvider({ children }: { children: ReactNode }) {
+  const shown = useContext(MoneyContext);
+  const account = useAccount();
+  return <MoneyProvider shown={account?.paid_by === "instance" && !shown.ownerPays ? { ...shown, ownerPays: true } : shown}>{children}</MoneyProvider>;
 }
 
 const whole = new Intl.NumberFormat("en-US");

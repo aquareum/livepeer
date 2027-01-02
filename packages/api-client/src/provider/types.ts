@@ -111,7 +111,7 @@ export interface UsageSummary {
 export type WorkspaceRole = "owner" | "admin" | "member";
 
 /**
- * A shared account several people belong to. Its id is an account id: it has an allocation, a plan and
+ * What everyone works in, and what pays: one person's, a team's, or the company's that runs the instance. Its id is an account id: it has an allocation, a plan and
  * usage exactly as a person's id does, so `budgets`, `plans` and `usage` take it unchanged.
  */
 export interface Workspace {
@@ -120,6 +120,8 @@ export interface Workspace {
   /** Paused by the operator: nobody can spend from it. Its members' own accounts are untouched. */
   status: "active" | "paused";
   owner_id: string;
+  /** Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version. */
+  paid_by?: "instance" | "customer";
   member_count: number;
   created_at: string;
 }
@@ -143,7 +145,8 @@ export interface WorkspaceInvitation {
   id: string;
   workspace_id: string;
   workspace_name: string;
-  email: string;
+  /** Whose invitation it is. With one, only an account with that address can answer it; without, whoever has the link. */
+  email: string | null;
   /** The role the person joins with. Ownership is transferred, never invited. */
   role: Exclude<WorkspaceRole, "owner">;
   /** The inviting member's id and name. */
@@ -361,7 +364,13 @@ export interface PaymentProvider {
   workspaces: {
     /** Every workspace, for the operator. */
     list(): Promise<Workspace[]>;
+    /** The person's own first, then by name. */
     listForUser(userId: string): Promise<WorkspaceMembership[]>;
+    /**
+     * Gives someone a workspace of their own, with their id and name, unless they have one or the company's is theirs to
+     * work in. Everyone has one, however they arrived, so what they pay for themselves has a place. Answers with all of theirs.
+     */
+    openFor(person: { id: string; name: string; email?: string | null }): Promise<WorkspaceMembership[]>;
     get(id: string): Promise<Workspace | null>;
     /** Opens a workspace with the owner as its only member and an empty allocation. */
     create(input: { name: string; ownerId: string }): Promise<Workspace>;
@@ -380,7 +389,7 @@ export interface PaymentProvider {
     listInvitationsForUser(userId: string): Promise<WorkspaceInvitation[]>;
     getInvitation(token: string): Promise<WorkspaceInvitation | null>;
     /** Inviting an address that already has an invitation waiting renews it: this is also "resend". */
-    invite(id: string, input: { email: string; role: Exclude<WorkspaceRole, "owner">; invitedBy: string }): Promise<WorkspaceInvitation>;
+    invite(id: string, input: { email: string | null; role: Exclude<WorkspaceRole, "owner">; invitedBy: string }): Promise<WorkspaceInvitation>;
     revokeInvitation(invitationId: string): Promise<void>;
     acceptInvitation(token: string, userId: string): Promise<WorkspaceMembership>;
     declineInvitation(token: string): Promise<void>;

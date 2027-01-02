@@ -7,7 +7,7 @@ import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
+import { switchAccountAction } from "@/lib/actions";
 import { takeArrival, type Arrival } from "@/lib/arrival";
 import { STUDIO_BRAND, STUDIO_STAGE, backdropOf } from "@/lib/brand";
 import type { GatewayRoom } from "@/lib/gateway/room";
@@ -108,7 +108,7 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
       features={{ app: true, characters: content.characters, connect: surfaces.mcp, developers: surfaces.api || surfaces.mcp, phones: surfaces.mobile }}
       money={{ ownerPays: payments_mode === "owner", creditsPerUsd: credits_per_usd, usageInAdmin: everyone }}
       account={person}
-      switching={shared ? { accounts: shared, invitations: shared.invitations.map(({ id, workspace_name, invited_by_name }) => ({ id, workspace_name, invited_by_name, href: `/studio/join/${id}` })), switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
+      switching={shared ? { accounts: shared, invitations: shared.invitations.map(({ id, workspace_name, invited_by_name }) => ({ id, workspace_name, invited_by_name, href: `/studio/join/${id}` })), switchAccount: switchAccountAction } : null}
       consoleAvailable={mayOpenConsole}
       gateway={
         room && on

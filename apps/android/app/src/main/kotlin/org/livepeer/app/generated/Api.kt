@@ -35,7 +35,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun deleteAccount(): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/me", query = emptyMap(), body = null)
 
-    /** The accounts the person can work in (their own, and the workspaces they belong to, each with their role and its balance), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation. */
+    /** The workspaces the person can work in (their own first, each with their role, its balance and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation. */
     suspend fun listAccounts(): AccountList =
         transport.send(AccountList.serializer(), "GET", "/accounts", query = emptyMap(), body = null)
 
@@ -47,7 +47,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun declineInvitation(id: String): AccountList =
         transport.send(AccountList.serializer(), "POST", "/invitations/${ApiTransport.escape(id)}/decline", query = emptyMap(), body = null)
 
-    /** From a native app or an app the owner runs: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's. */
+    /** From a native app or an app the owner runs: work in another of the person's workspaces. Everything the app then reads and makes is in that one. */
     suspend fun switchAccount(accountId: String): AccountList =
         transport.send(AccountList.serializer(), "POST", "/accounts/current", query = emptyMap(), body = mapOf("account_id" to JsonPrimitive(accountId)))
 
@@ -211,6 +211,10 @@ class Api(private val transport: ApiTransport) {
     suspend fun searchLibrary(query: String? = null, kind: String? = null): List<MediaItem> =
         transport.send(ListSerializer(MediaItem.serializer()), "GET", "/library", query = mapOf("query" to query?.let { JsonPrimitive(it) }, "kind" to kind?.let { JsonPrimitive(it) }), body = null)
 
+    /** Show something the person made to everyone in their workspace, or take it back. Until it is shared only they can see it. */
+    suspend fun shareMedia(id: String, shared: Boolean): MediaItem =
+        transport.send(MediaItem.serializer(), "PATCH", "/library/${ApiTransport.escape(id)}", query = emptyMap(), body = mapOf("shared" to JsonPrimitive(shared)))
+
     /** Delete an item from the library. This can't be undone. */
     suspend fun deleteMedia(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/library/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
@@ -315,9 +319,9 @@ class Api(private val transport: ApiTransport) {
     suspend fun renameWorkspace(name: String): Workspace =
         transport.send(Workspace.serializer(), "PATCH", "/workspace", query = emptyMap(), body = mapOf("name" to JsonPrimitive(name)))
 
-    /** Invite someone to the workspace by email. Inviting an address that is already waiting renews its invitation. */
-    suspend fun inviteMember(email: String, role: String): WorkspaceInvitation =
-        transport.send(WorkspaceInvitation.serializer(), "POST", "/workspace/invitations", query = emptyMap(), body = mapOf("email" to JsonPrimitive(email), "role" to JsonPrimitive(role)))
+    /** Make a link that lets someone join the workspace, once, within 7 days. With an email address, only an account with that address can use it, and asking again renews it. */
+    suspend fun inviteMember(role: String, email: String? = null): WorkspaceInvitation =
+        transport.send(WorkspaceInvitation.serializer(), "POST", "/workspace/invitations", query = emptyMap(), body = mapOf("role" to JsonPrimitive(role), "email" to email?.let { JsonPrimitive(it) }))
 
     /** Withdraw an invitation to the workspace. */
     suspend fun revokeInvitation(id: String): Deleted =
@@ -335,7 +339,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun transferWorkspace(userId: String): Workspace =
         transport.send(Workspace.serializer(), "POST", "/workspace/transfer", query = emptyMap(), body = mapOf("user_id" to JsonPrimitive(userId)))
 
-    /** Leave the workspace the person is working in. An app goes back to their own account. Answers with their accounts as they now stand. */
+    /** Leave the workspace the person is working in. An app goes back to their own. Answers with their accounts as they now stand. */
     suspend fun leaveWorkspace(): AccountList =
         transport.send(AccountList.serializer(), "POST", "/workspace/leave", query = emptyMap(), body = null)
 

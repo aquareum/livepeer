@@ -6,11 +6,9 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useCredits } from "../shell/credits";
-import { useLink } from "../shell/link";
-import { useMoney } from "../shell/money";
 import { CHANGES } from "./changes";
 import { BOX } from "./frame";
-import { shortfallWords } from "./mediums";
+import { Shortfall } from "./shortfall";
 import { Price } from "./price";
 
 export interface ChangeBoxProps {
@@ -25,9 +23,7 @@ const ARRIVED_MS = 540;
 
 /** What should be different about a finished shot, in words, under the shot itself. */
 export function ChangeBox({ quote, onMake, onBack }: ChangeBoxProps) {
-  const Link = useLink();
   const { credits } = useCredits();
-  const money = useMoney();
   const [words, setWords] = useState("");
   const [starting, setStarting] = useState(false);
   const [quoted, setQuoted] = useState<Quote | null>(null);
@@ -93,8 +89,7 @@ export function ChangeBox({ quote, onMake, onBack }: ChangeBoxProps) {
       {refused ? <p id="change-refused" role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">{refused}</p> : null}
       {short && quoted ? (
         <p id="change-short" role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">
-          {shortfallWords(credits, quoted.credits, money)}{" "}
-          <Link href="/studio/settings/plan" className="font-medium text-foreground underline underline-offset-2">{money.ownerPays ? "Budget" : "Plan and credits"}</Link>
+          <Shortfall cost={quoted.credits} />
         </p>
       ) : null}
     </div>

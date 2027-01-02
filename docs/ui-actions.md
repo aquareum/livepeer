@@ -73,7 +73,9 @@ in `apps/web/lib/public-api/operations.ts`.
 | Library | List, search by content, filter by type | `listMedia` | Built (slice 4) |
 | Library | Look at one, and go to the ones beside it | Client only: the items `listMedia` answered with, and `getMediaUrl` for a video | Opens in a tray on phones, without going to the next |
 | Library | Download | Navigation to the item's `video` or `image` | Not on mobile |
-| Library | Delete | `deleteMedia` | Built (slice 4) |
+| Library | Delete something of one's own | `deleteMedia` | Built (slice 4) |
+| Library | In a workspace of two or more: see what is yours or what is shared | `listMedia` (`mine`, `shared`) | Not on mobile yet |
+| Library | Share something of one's own with the workspace, or stop | `shareMedia` | Not on mobile yet. The API has it: `share_media` |
 | Create, Chat, Library | Report a picture, video or audio clip made here, with a reason | `report_result`, which apps and agents call too, and `get_result_report`, which is theirs alone (instance-owned, `apps/web/lib/moderation`); on the web `reportResultAction` | iOS and Android: a flag on a finished tile in Create and Chat, and in a library item's tray (`Features/Reporting`, `reporting/`). A person with 20 open is told so in the sheet, here and for a reply |
 | Chat | Copy a finished reply, or share its words | Client only: the clipboard, and the device's own share sheet. Share isn't shown in a browser that has none | iOS and Android: the same two beside the flag, for a guest too |
 | Chat | Report one of the agent's replies, with a reason | `report_reply` (instance-owned, `apps/web/lib/moderation`); on the web `reportReplyAction` | iOS and Android: a flag under a finished reply |
@@ -102,22 +104,22 @@ in `apps/web/lib/public-api/operations.ts`.
 | Settings | Choose, switch or cancel a plan | `changePlan` | Not yet: purchasing is undecided |
 | Settings | See usage | `getUsage` | Built (slice 6) |
 | Account menu | See the accounts you can work in, with each balance, and invitations waiting | `listAccounts` | iOS and Android: the top of the account tray reads `list_accounts`, with a row for each invitation waiting (`docs/mobile/plan.md` §19) |
-| Account menu | Switch between your personal account and a workspace | `listAccounts` (membership is checked, then the session is repointed: `switchAccountAction`) | iOS and Android: one tap in the account tray calls `switch_account`, which repoints the device session; the app returns to Home and reads everything again |
-| Account menu | Create a workspace | `createWorkspace` | Not on mobile. The API has it: `create_workspace` |
+| Account menu | Switch between workspaces | `listAccounts` (membership is checked, then the session is repointed: `switchAccountAction`) | iOS and Android: one tap in the account tray calls `switch_account`, which repoints the device session; the app returns to Home and reads everything again |
+| Settings · People | Start another workspace | `createWorkspace` | Not on mobile. The API has it: `create_workspace` |
 | Every tab (phones) | See which account the app is working in | `get_me` (`account`: the current account, with the person's role) | iOS and Android: the account button is the workspace's mark in a workspace; Settings says "Working in Northlight Studio · Admin" |
-| Settings · Workspace | See the workspace, its members with role and usage, and waiting invitations | `getWorkspace` | Not on mobile. The API has it: `get_workspace` |
-| Settings · Workspace | Rename the workspace (owner, admin) | `renameWorkspace` | Not on mobile. The API has it: `rename_workspace` |
-| Settings · Workspace | Invite by email with a role; resend an invitation (owner, admin) | `inviteMember` | Not on mobile. The API has it: `invite_member` |
-| Settings · Workspace | Cancel an invitation (owner, admin) | `revokeInvitation` | Not on mobile. The API has it: `revoke_invitation` |
-| Settings · Workspace | Copy an invitation's link | Client only: the link is built from the invitation `getWorkspace` returned | Not on mobile |
-| Settings · Workspace | Change a member between admin and member (owner, admin) | `setMemberRole` | Not on mobile. The API has it: `set_member_role` |
-| Settings · Workspace | Remove a member (owner, admin; never the owner) | `removeMember` | Not on mobile. The API has it: `remove_member` |
-| Settings · Workspace | Make another member the owner (owner) | `transferOwnership` | Not on mobile. The API has it: `transfer_workspace` |
-| Settings · Workspace | Leave the workspace (admin, member) | `leaveWorkspace` | Not on mobile. The API has it: `leave_workspace` |
+| Settings · People | See the workspace, its members with role and usage, and waiting invitations | `getWorkspace` | Not on mobile. The API has it: `get_workspace` |
+| Settings · People | Rename the workspace (owner, admin) | `renameWorkspace` | Not on mobile. The API has it: `rename_workspace` |
+| Settings · People | Make a link that invites someone with a role, for one address or for whoever has it (owner, admin) | `inviteMember` | Not on mobile. The API has it: `invite_member` |
+| Settings · People | Cancel an invitation (owner, admin) | `revokeInvitation` | Not on mobile. The API has it: `revoke_invitation` |
+| Settings · People | Copy an invitation's link | Client only: the link is built from the invitation `getWorkspace` returned | Not on mobile |
+| Settings · People | Change a member between admin and member (owner, admin) | `setMemberRole` | Not on mobile. The API has it: `set_member_role` |
+| Settings · People | Remove a member (owner, admin; never the owner) | `removeMember` | Not on mobile. The API has it: `remove_member` |
+| Settings · People | Make another member the owner (owner) | `transferOwnership` | Not on mobile. The API has it: `transfer_workspace` |
+| Settings · People | Leave the workspace (admin, member) | `leaveWorkspace` | Not on mobile. The API has it: `leave_workspace` |
 | Join | Read an invitation from its link | `getInvitation` | Not on mobile |
 | Join | Join, or decline | `acceptInvitation`, `declineInvitation` | iOS and Android: an invitation row in the account tray opens a tray with what joining means, Join and Decline (`accept_invitation`, `decline_invitation`, by the invitation's id). Joining starts working in the workspace |
 | Settings · Usage | In a workspace: see usage by member and API key (owner, admin) | `getMemberUsage`; `getUsage` answers a member with their own entries only | iOS and Android: Usage shows the workspace's totals or the member's own (`get_usage`) and says which. By member stays on the web |
-| Settings · Plan | In a workspace: see the plan and balance; only the owner buys credit or changes the plan | `getAccount`, `getCreditBalance`; `buyCreditPack`, `buyCredits`, `changePlan` refuse anyone else | iOS and Android: the workspace's balance and plan under its name (`get_account`, `get_me`), with whose they are to change. Nothing is bought on phones |
+| Settings · Plan | In a workspace: its owner and admins see the plan and balance, and only its owner buys credit or changes the plan. In the company's, a budget in dollars | `getAccount`, `getCreditBalance`; `buyCreditPack`, `buyCredits`, `changePlan` refuse anyone else | iOS and Android: the workspace's balance and plan under its name (`get_account`, `get_me`), with whose they are to change. Nothing is bought on phones |
 | Studio · API, Developers | Choose the most a new key may spend in a month, when it ends and which models it may use, and change those or add a daily limit later | `createApiKey`, `changeApiKey`, within `getKeyRules` | Not on mobile |
 | Studio · API, Developers | Replace a key with a new one that keeps its name, limits and history. The old one stops right away or in 24 hours | `replaceApiKey` | Not on mobile |
 | Studio · API | Confirm it is you, before a key is made or replaced | `confirm_person`, after `/connect/approve` with `purpose=confirm` | Not on mobile |

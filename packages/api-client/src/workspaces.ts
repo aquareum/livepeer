@@ -29,6 +29,11 @@ export function can(role: WorkspaceRole, action: AccountAction): boolean {
   return ALLOWED[role].has(action);
 }
 
+/** Whether someone is shown what is left in the account: a member sees what they used, and not what there is. */
+export function seesBalance({ kind, role }: { kind: "personal" | "workspace"; role: WorkspaceRole }): boolean {
+  return kind === "personal" || role !== "member";
+}
+
 /** Whether someone may remove another member. Nobody removes the owner, and leaving is not removing. */
 export function canRemoveMember(actor: WorkspaceRole, target: WorkspaceRole): boolean {
   return can(actor, "manage_members") && target !== "owner";

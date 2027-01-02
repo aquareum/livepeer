@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { UploadRecord, UploadRecords } from "@livepeer/api-client";
-import { and, asc, count, desc, eq, isNull, lt, schema, sum, type Database } from "@livepeer/db";
+import { and, asc, count, desc, eq, isNull, lt, or, schema, sum, type Database } from "@livepeer/db";
 
 const { mediaFiles: files } = schema;
 
@@ -53,7 +53,9 @@ export function postgresUploadRecords(db: Database): UploadRecords {
       await db.update(files).set({ clip }).where(eq(files.id, id));
     },
     async listStored(account) {
-      const whose = account.workspaceId ? eq(files.workspaceId, account.workspaceId) : and(isNull(files.workspaceId), eq(files.userId, account.userId));
+      // Someone's own workspace has their id, and holds what they sent before there were workspaces too.
+      const library = account.workspaceId ?? account.userId;
+      const whose = or(eq(files.workspaceId, library), and(isNull(files.workspaceId), eq(files.userId, library)));
       return (await db.select().from(files).where(and(eq(files.state, "stored"), whose)).orderBy(desc(files.createdAt))).map(record);
     },
     async abandoned(now, limit) {

@@ -161,10 +161,41 @@ describe("workspaces in the mock provider", () => {
 
   it("lists a person's memberships and a workspace's members, owner first", async () => {
     const provider = createMockProvider();
-    expect((await provider.workspaces.listForUser("usr_demo_adam")).map((entry) => [entry.workspace.id, entry.role])).toEqual([[NORTHLIGHT, "admin"]]);
+    expect((await provider.workspaces.listForUser("usr_demo_adam")).map((entry) => [entry.workspace.id, entry.role])).toEqual([["usr_demo_adam", "owner"], [NORTHLIGHT, "admin"]]);
     const members = await provider.workspaces.listMembers(NORTHLIGHT);
     expect(members[0]).toMatchObject({ user_id: "usr_demo_ines", role: "owner", email: "ines@example.test" });
     expect((await provider.workspaces.get(NORTHLIGHT))?.member_count).toBe(members.length);
+  });
+
+  it("opens a workspace of their own for anyone, once, whoever invited them", async () => {
+    const { workspaces } = createMockProvider();
+    const [own, ...others] = await workspaces.openFor({ id: "usr_new_ola", name: "Ola Berg", email: "ola@example.test" });
+    expect(own).toMatchObject({ role: "owner", workspace: { id: "usr_new_ola", name: "Ola Berg", paid_by: "customer", member_count: 1 } });
+    expect(others).toEqual([]);
+    const { token } = await workspaces.invite(NORTHLIGHT, { email: null, role: "member", invitedBy: "usr_demo_ines" });
+    await workspaces.acceptInvitation(token, "usr_new_ola");
+    expect((await workspaces.openFor({ id: "usr_new_ola", name: "Ola Berg", email: null })).map((entry) => entry.workspace.id)).toEqual(["usr_new_ola", NORTHLIGHT]);
+    // Whoever runs the instance starts in the company's, and gets no second one.
+    expect((await workspaces.openFor({ id: "usr_demo_sam", name: "Sam Whitfield", email: null }))[0]?.workspace.id).toBe("wsp_company");
+  });
+
+  it("knows someone first seen through a key by their address once they come in", async () => {
+    const { workspaces } = createMockProvider();
+    await workspaces.openFor({ id: "usr_new_kit", name: "API key", email: null });
+    await workspaces.openFor({ id: "usr_new_kit", name: "Kit Moss", email: "kit@example.test" });
+    const { token } = await workspaces.invite(NORTHLIGHT, { email: "kit@example.test", role: "member", invitedBy: "usr_demo_ines" });
+    await workspaces.acceptInvitation(token, "usr_new_kit");
+    expect((await workspaces.listMembers(NORTHLIGHT)).find((entry) => entry.user_id === "usr_new_kit")).toMatchObject({ name: "Kit Moss", email: "kit@example.test" });
+  });
+
+  it("a link for nobody in particular works once, and one with an address only for that address", async () => {
+    const { workspaces } = createMockProvider();
+    const open = await workspaces.invite(NORTHLIGHT, { email: null, role: "member", invitedBy: "usr_demo_ines" });
+    expect((await workspaces.invite(NORTHLIGHT, { email: null, role: "member", invitedBy: "usr_demo_ines" })).token).not.toBe(open.token);
+    await workspaces.acceptInvitation(open.token, "usr_demo_sam");
+    await expect(workspaces.acceptInvitation(open.token, "usr_demo_sam")).rejects.toThrow();
+    const named = await workspaces.invite("wsp_harbour", { email: "ines@example.test", role: "member", invitedBy: "usr_demo_sam" });
+    await expect(workspaces.acceptInvitation(named.token, "usr_demo_tomas")).rejects.toThrow("This invitation is for ines@example.test");
   });
 
   it("a new workspace has its owner as the only member and an empty budget", async () => {
@@ -231,7 +262,7 @@ describe("workspaces in the mock provider", () => {
     const { workspaces } = createMockProvider();
     expect(await workspaces.setMemberRole(NORTHLIGHT, "usr_demo_priya", "admin")).toMatchObject({ role: "admin" });
     await workspaces.removeMember(NORTHLIGHT, "usr_demo_priya");
-    expect((await workspaces.listForUser("usr_demo_priya")).map((entry) => entry.workspace.id)).toEqual(["wsp_harbour"]);
+    expect((await workspaces.listForUser("usr_demo_priya")).map((entry) => entry.workspace.id)).toEqual(["usr_demo_priya", "wsp_harbour", "wsp_company"]);
   });
 
   it("pausing a workspace pauses its allocation and leaves its members' own accounts alone", async () => {

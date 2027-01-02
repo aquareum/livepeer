@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import {
+  createWorkspaceAction,
   inviteMemberAction,
   leaveWorkspaceAction,
   removeMemberAction,
@@ -17,11 +18,11 @@ import { api } from "@/lib/api";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
 
-export const metadata: Metadata = { title: "Workspace" };
+export const metadata: Metadata = { title: "People" };
 
 export default async function WorkspacePage() {
   const workspace = await (await api()).getWorkspace();
-  // A personal account has no workspace page.
+  // Where there are no workspaces there is no such page.
   if (!workspace.data) redirect(adminAccountAt((await headers()).get("x-pathname") ?? "") ? ACCOUNT_PATH : settingsPath(await instance()));
   return (
     <SettingsLayout current="/settings/workspace">
@@ -34,6 +35,7 @@ export default async function WorkspacePage() {
         remove={removeMemberAction}
         transfer={transferOwnershipAction}
         leave={leaveWorkspaceAction}
+        create={createWorkspaceAction}
       />
       {isDev ? <DataSourceBadge sources={[{ name: "getWorkspace", source: workspace.source }]} /> : null}
     </SettingsLayout>

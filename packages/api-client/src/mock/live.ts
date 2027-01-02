@@ -107,6 +107,8 @@ export function stopStoredSession(sessionId: string): { session: LiveSession; re
       video: null,
       artwork: { hues: [38, 14, 60], seed: seconds % 97 },
       made_by: null,
+      mine: true,
+      shared: false,
     };
     session.recording_media_id = recording.id;
   }

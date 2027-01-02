@@ -5,7 +5,7 @@ import type { ComponentType, ReactNode } from "react";
 
 import { AccountMenu, type Account, type AccountGateway, type AccountSwitching } from "./account-menu";
 import type { LinkProps } from "./link";
-import type { MoneyShown } from "./money";
+import { AccountMoneyProvider, type MoneyShown } from "./money";
 import { isActive, navItems } from "./nav";
 import { GatewayChosenProvider } from "./app-available";
 import { AppProviders } from "./providers";
@@ -68,6 +68,7 @@ export function AppShell({ brand, product, pathname, Link, availableRoutes, feat
 
   return (
     <AppProviders brand={brand} Link={Link} account={current} app={features.app} phones={features.phones} money={money}>
+    <AccountMoneyProvider>
     <GatewayChosenProvider chosen={gateway !== null}>
     {/* Fades in once when the page loads; the layout persists across navigation, so it doesn't repeat. */}
     <div data-house={house || undefined} className="flex h-dvh pt-(--window-bar) animate-[fade-in_360ms_var(--ease-out-expo)] overflow-hidden bg-background text-foreground">
@@ -183,6 +184,7 @@ export function AppShell({ brand, product, pathname, Link, availableRoutes, feat
       </div>
     </div>
     </GatewayChosenProvider>
+    </AccountMoneyProvider>
     </AppProviders>
   );
 }

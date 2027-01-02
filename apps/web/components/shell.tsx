@@ -7,7 +7,7 @@ import NextLink from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { createWorkspaceAction, switchAccountAction } from "@/lib/actions";
+import { switchAccountAction } from "@/lib/actions";
 
 const RECENTS = 12;
 const AVAILABLE_ROUTES = ["/studio", "/studio/create", "/studio/characters", "/studio/library", "/studio/connect", "/studio/api", "/developers", "/console"];
@@ -83,7 +83,7 @@ export function Shell({
       features={{ app: appAvailable, characters, connect, developers, phones: phonesAvailable }}
       money={money}
       account={account}
-      switching={accounts ? { accounts, invitations: accounts.invitations.map(({ id, workspace_name, invited_by_name, token }) => ({ id, workspace_name, invited_by_name, href: `/join/${token}` })), switchAccount: switchAccountAction, createWorkspace: createWorkspaceAction } : null}
+      switching={accounts ? { accounts, invitations: accounts.invitations.map(({ id, workspace_name, invited_by_name, token }) => ({ id, workspace_name, invited_by_name, href: `/join/${token}` })), switchAccount: switchAccountAction } : null}
       consoleAvailable={admin || (consoleAvailable && account?.role === "operator")}
       initialOpen={sidebarOpen}
       signOutAction="/auth/sign-out"

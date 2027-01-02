@@ -247,8 +247,8 @@ describe("operator client, mock data", () => {
 
   it("lists workspaces with their owner, plan and budget", async () => {
     const { data } = await mockClient().listWorkspaces();
-    expect(data.map((workspace) => workspace.name)).toEqual(["Harbour Films", "Northlight Studio"]);
-    expect(data[1]).toMatchObject({ owner_name: "Inés Castellanos", member_count: 4, plan: "Studio", budget: 600, remaining: 366.6, status: "active" });
+    expect(data.map((workspace) => workspace.name)).toEqual(expect.arrayContaining(["My company", "Harbour Films", "Northlight Studio", "Jo Rivera"]));
+    expect(data.find((workspace) => workspace.id === "wsp_northlight")).toMatchObject({ owner_name: "Inés Castellanos", member_count: 4, plan: "Studio", budget: 600, remaining: 366.6, status: "active" });
   });
 
   it("shows a workspace's members with their usage, and never an invitation's link", async () => {

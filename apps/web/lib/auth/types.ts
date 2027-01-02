@@ -26,7 +26,7 @@ export interface Session {
   /** The signed-in user's engine key (lpk_…), sent on their behalf. */
   builderKey: string | null;
   /**
-   * The workspace the person is working in, or absent for their personal account. Only a pointer: membership
+   * The workspace the person is working in, or absent for the one they start in. Only a pointer: membership
    * and role are read from the provider on every request, so a removed member's session opens nothing.
    */
   workspaceId?: string | null;

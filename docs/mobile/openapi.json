@@ -223,7 +223,7 @@
     "/accounts": {
       "get": {
         "operationId": "list_accounts",
-        "summary": "The accounts the person can work in (their own, and the workspaces they belong to, each with their role and its balance), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.",
+        "summary": "The workspaces the person can work in (their own first, each with their role, its balance and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -359,7 +359,7 @@
     "/accounts/current": {
       "post": {
         "operationId": "switch_account",
-        "summary": "From a native app or an app the owner runs: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's.",
+        "summary": "From a native app or an app the owner runs: work in another of the person's workspaces. Everything the app then reads and makes is in that one.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2884,6 +2884,73 @@
       }
     },
     "/library/{id}": {
+      "patch": {
+        "operationId": "share_media",
+        "summary": "Show something the person made to everyone in their workspace, or take it back. Until it is shared only they can see it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Library item id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "shared": {
+                    "type": "boolean",
+                    "description": "True to share it, false to take it back"
+                  }
+                },
+                "required": [
+                  "shared"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "operationId": "delete_media",
         "summary": "Delete an item from the library. This can't be undone.",
@@ -4521,7 +4588,7 @@
     "/workspace/invitations": {
       "post": {
         "operationId": "invite_member",
-        "summary": "Invite someone to the workspace by email. Inviting an address that is already waiting renews its invitation.",
+        "summary": "Make a link that lets someone join the workspace, once, within 7 days. With an email address, only an account with that address can use it, and asking again renews it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4531,7 +4598,7 @@
                 "properties": {
                   "email": {
                     "type": "string",
-                    "description": "Their email address"
+                    "description": "Their email address, so nobody else can use the link"
                   },
                   "role": {
                     "enum": [
@@ -4541,7 +4608,6 @@
                   }
                 },
                 "required": [
-                  "email",
                   "role"
                 ],
                 "additionalProperties": false
@@ -4811,7 +4877,7 @@
     "/workspace/leave": {
       "post": {
         "operationId": "leave_workspace",
-        "summary": "Leave the workspace the person is working in. An app goes back to their own account. Answers with their accounts as they now stand.",
+        "summary": "Leave the workspace the person is working in. An app goes back to their own. Answers with their accounts as they now stand.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -6864,7 +6930,7 @@
             "items": {
               "$ref": "#/components/schemas/AccountSummary"
             },
-            "description": "Personal first, then workspaces by name."
+            "description": "The person's own first, then by name."
           },
           "invitations": {
             "type": "array",
@@ -6874,7 +6940,7 @@
           },
           "workspaces_supported": {
             "type": "boolean",
-            "description": "Whether the provider has workspaces at all. When false there is only ever the personal account."
+            "description": "Whether the provider has workspaces at all. When false everyone has one account and nothing to switch to."
           }
         },
         "required": [
@@ -6901,11 +6967,19 @@
           },
           "name": {
             "type": "string",
-            "description": "The workspace's name, or the person's own for their personal account."
+            "description": "The workspace's name, which is the person's name until they change it."
+          },
+          "paid_by": {
+            "type": "string",
+            "enum": [
+              "instance",
+              "customer"
+            ],
+            "description": "Whose money it spends. The instance's own where its owner pays, and in the company's workspace. Absent from an instance of an earlier version."
           },
           "role": {
             "$ref": "#/components/schemas/WorkspaceRole",
-            "description": "The person's role in it. They are the owner of their personal account."
+            "description": "The person's role in it. They own the one they start in."
           },
           "credits": {
             "type": "number"
@@ -6931,7 +7005,7 @@
           "member_count"
         ],
         "additionalProperties": false,
-        "description": "An account the signed-in person can work in: their own, or a workspace they belong to."
+        "description": "An account the signed-in person can work in: a workspace, or their own where the provider has no workspaces."
       },
       "WorkspaceRole": {
         "type": "string",
@@ -10566,7 +10640,15 @@
               "string",
               "null"
             ],
-            "description": "In a workspace's library, the name of the member who made or added it. Null in a personal library."
+            "description": "In a workspace's library, the name of the member who made or added it. Null where there is no workspace."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether the person asking made or added it. Only they can share it or delete it. Absent from an instance of an earlier version."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Whether everyone in its workspace can see it. Until it is shared, only who made it can. Absent from an instance of an earlier version."
           }
         },
         "required": [
@@ -12509,6 +12591,14 @@
           "owner_id": {
             "type": "string"
           },
+          "paid_by": {
+            "type": "string",
+            "enum": [
+              "instance",
+              "customer"
+            ],
+            "description": "Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version."
+          },
           "member_count": {
             "type": "number"
           },
@@ -12525,7 +12615,7 @@
           "created_at"
         ],
         "additionalProperties": false,
-        "description": "A shared account several people belong to. Its id is an account id: it has an allocation, a plan and usage exactly as a person's id does, so `budgets`, `plans` and `usage` take it unchanged."
+        "description": "What everyone works in, and what pays: one person's, a team's, or the company's that runs the instance. Its id is an account id: it has an allocation, a plan and usage exactly as a person's id does, so `budgets`, `plans` and `usage` take it unchanged."
       },
       "WorkspaceDetail": {
         "type": "object",
@@ -12634,7 +12724,11 @@
             "type": "string"
           },
           "email": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose invitation it is. With one, only an account with that address can answer it; without, whoever has the link."
           },
           "role": {
             "type": "string",

@@ -522,7 +522,7 @@ describe("connecting an agent by signing in", () => {
         const { session, token: cookie } = await startSession({ ...adam, role: "user" }, { builderKey: null });
         const { access } = (await signedIn(adam, session, `${ORIGIN}/studio/callback`))!;
         const { accounts, current } = (await read("accounts", access)).body as unknown as { current: string; accounts: Array<{ id: string; kind: string }> };
-        const workspace = accounts.find(({ kind }) => kind === "workspace")!.id;
+        const workspace = accounts.find(({ id }) => id !== current)!.id;
         const inStudio = async () => ((await read("me", access)).body as { account: { id: string } }).account.id;
         const here = async () => (await browserSessions().find(cookie))?.workspaceId;
         const switchTo = (id: string) => apiPost(new NextRequest(`${API}/accounts/current`, { method: "POST", headers: headers(access), body: JSON.stringify({ account_id: id }) }), { params: Promise.resolve({ path: ["accounts", "current"] }) });
@@ -566,7 +566,7 @@ describe("connecting an agent by signing in", () => {
       await trust();
       const { access } = (await signedIn({ userId: "usr_demo_adam", name: "Jo Rivera", email: "jo@example.test" }))!;
       const accounts = (await read("accounts", access)).body as unknown as { current: string; accounts: Array<{ id: string; kind: string }> };
-      const workspace = accounts.accounts.find(({ kind }) => kind === "workspace")!;
+      const workspace = accounts.accounts.find(({ id }) => id !== accounts.current)!;
       const switched = await apiPost(new NextRequest(`${API}/accounts/current`, { method: "POST", headers: headers(access), body: JSON.stringify({ account_id: workspace.id }) }), { params: Promise.resolve({ path: ["accounts", "current"] }) });
       expect(switched.status).toBe(200);
       expect(((await read("me", access)).body as { account: { id: string } }).account.id).toBe(workspace.id);

@@ -2,11 +2,11 @@
 
 import type { WorkspaceInvitation } from "@livepeer/api-client/provider";
 import { Button, Card, EmptyState } from "@livepeer/ui";
-import { BadgeCheck, Coins, MailX, UserRound, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Lock, MailX, UserRound, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type ReactNode } from "react";
 
 import { useLink } from "../shell/link";
-import { PersonMark, ROLE_FOR_YOU, WorkspaceMark, type Outcome } from "./shared";
+import { PersonMark, WorkspaceMark, type Outcome } from "./shared";
 
 export interface JoinWorkspaceProps {
   /** Null when the link isn't a real invitation. */
@@ -93,13 +93,13 @@ export function JoinWorkspace({ invitation, alreadyMember, accept, decline }: Jo
 
       <Card className="mt-7">
         <ul className="divide-y divide-hairline">
-          <Fact icon={BadgeCheck} title={`You'll be ${role}`}>{ROLE_FOR_YOU[invitation.role]}</Fact>
-          <Fact icon={Coins} title="One balance, one library">What you make here uses the workspace's credit and is saved where everyone in it can see.</Fact>
-          <Fact icon={UserRound} title="Your own account stays as it is">Switch between the two from the account menu whenever you like.</Fact>
+          <Fact icon={BadgeCheck} title={`You'll be ${role}`}>{invitation.workspace_name} pays for what you make there.</Fact>
+          <Fact icon={Lock} title="Yours until you share it">Nobody else there sees what you make until you do.</Fact>
+          <Fact icon={UserRound} title="Your own workspace stays as it is">Switch between them in the menu under your name.</Fact>
         </ul>
       </Card>
 
-      {alreadyMember ? <p className="mt-4 text-center text-caption text-muted-foreground">You already belong to this workspace. Switch to it from the account menu.</p> : null}
+      {alreadyMember ? <p className="mt-4 text-center text-caption text-muted-foreground">You already belong to this workspace. Switch to it in the menu under your name.</p> : null}
       {error ? <p role="alert" className="mt-4 text-center text-caption text-destructive">{error}</p> : null}
       <div className="mt-5 flex gap-2">
         <Button variant="ghost" size="lg" disabled={pending} onClick={() => answer(() => decline(invitation.token), () => setDeclined(true))}>Decline</Button>

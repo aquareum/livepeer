@@ -487,7 +487,7 @@ describe("public API operations", () => {
   });
 
   it("keeps from agents what is the person's own to do: the apps' sign-in plumbing, uploads from a device, workspaces, purchases, API keys, calls and going live", async () => {
-    expect(OPERATIONS.filter((operation) => operation.mcp === false).map((operation) => operation.name).sort()).toEqual(["add_live_destination", "buy_credit_pack", "buy_credits", "change_api_key", "change_plan", "complete_upload", "confirm_person", "create_api_key", "create_device_session", "create_operator_challenge", "create_operator_device_session", "create_workspace", "delete_account", "delete_character", "delete_operator_device_session", "disconnect_agent", "end_call", "end_device_session", "get_member_usage", "get_purchase", "get_session_health", "get_workspace", "invite_member", "leave_workspace", "list_agents", "list_api_keys", "list_catalogue", "list_live_destinations", "list_live_looks", "list_owners", "remove_live_destination", "remove_member", "rename_workspace", "replace_api_key", "request_upload", "revoke_api_key", "revoke_invitation", "save_live_look", "set_agent_limit", "set_member_role", "start_call", "start_purchase", "switch_account", "transfer_workspace", "unlock_operator_device_session"]);
+    expect(OPERATIONS.filter((operation) => operation.mcp === false).map((operation) => operation.name).sort()).toEqual(["add_live_destination", "buy_credit_pack", "buy_credits", "change_api_key", "change_plan", "complete_upload", "confirm_person", "create_api_key", "create_device_session", "create_operator_challenge", "create_operator_device_session", "create_workspace", "delete_account", "delete_character", "delete_operator_device_session", "disconnect_agent", "end_call", "end_device_session", "get_member_usage", "get_purchase", "get_session_health", "get_workspace", "invite_member", "leave_workspace", "list_agents", "list_api_keys", "list_catalogue", "list_live_destinations", "list_live_looks", "list_owners", "remove_live_destination", "remove_member", "rename_workspace", "replace_api_key", "request_upload", "revoke_api_key", "revoke_invitation", "save_live_look", "set_agent_limit", "set_member_role", "share_media", "start_call", "start_purchase", "switch_account", "transfer_workspace", "unlock_operator_device_session"]);
   });
 
   it("changes only the agent's limit that was sent, and refuses one that isn't an amount", async () => {
@@ -547,7 +547,7 @@ describe("public API operations", () => {
 
     const before = await left();
     const me = (await run("get_me", {}, {})) as { balance: { credits: number } };
-    expect(me).toMatchObject({ account: { id: "usr_demo_adam", kind: "personal", role: "owner" } });
+    expect(me).toMatchObject({ account: { id: "usr_demo_adam", kind: "workspace", role: "owner" } });
     expect(me.balance.credits).toBeLessThanOrEqual(before);
     expect(me.balance.credits).toBeGreaterThanOrEqual(await left());
     expect(await run("get_me", {}, { client: inNorthlight })).toMatchObject({ account: { id: "wsp_northlight", kind: "workspace", name: "Northlight Studio", role: "admin" }, balance: { credits: 36660 } });
@@ -561,7 +561,7 @@ describe("public API operations", () => {
     expect(await run("switch_account", { account_id: "wsp_northlight" }, {})).toMatchObject({ current: "wsp_northlight" });
     expect(devices.setWorkspace).toHaveBeenLastCalledWith("dev_1", "wsp_northlight");
     expect(await run("switch_account", { account_id: "usr_demo_adam" }, { client: inNorthlight })).toMatchObject({ current: "usr_demo_adam" });
-    expect(devices.setWorkspace).toHaveBeenLastCalledWith("dev_1", null);
+    expect(devices.setWorkspace).toHaveBeenLastCalledWith("dev_1", "usr_demo_adam");
 
     await expect(run("switch_account", { account_id: "wsp_harbour" }, {})).rejects.toMatchObject({ status: 404, code: "not_a_member" });
     await expect(run("switch_account", { account_id: "wsp_northlight" }, { via: "browser", account: { ...adam, deviceId: null } })).rejects.toMatchObject({ status: 400, code: "device_only" });
@@ -583,6 +583,9 @@ describe("public API operations", () => {
     expect(await run("get_workspace", {}, inside)).toMatchObject({ invitations: [expect.objectContaining({ id: invitation.id })] });
     expect(await run("revoke_invitation", { id: invitation.id }, inside)).toEqual({ deleted: true });
     await expect(run("invite_member", { email: "priya@example.test", role: "owner" }, inside)).rejects.toMatchObject({ status: 400 });
+    // Anyone can use a link made for nobody in particular, so a blank address isn't taken to mean that.
+    expect(await run("invite_member", { role: "member" }, inside)).toMatchObject({ email: null });
+    for (const email of ["", "  "]) await expect(run("invite_member", { email, role: "member" }, inside), email).rejects.toThrow();
     // Its only owner can't walk away from it, and is told why.
     const stuck = await run("leave_workspace", {}, inside).catch((cause: unknown) => failureOf(cause));
     expect(stuck).toMatchObject({ status: 403, code: "role", message: expect.stringContaining("Transfer the workspace") });

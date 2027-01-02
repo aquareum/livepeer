@@ -5,7 +5,7 @@ import { LibraryScreen } from "@livepeer/user-app";
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
 
-import { deleteMediaAction, searchMediaAction } from "@/lib/actions";
+import { deleteMediaAction, searchMediaAction, shareMediaAction } from "@/lib/actions";
 
 import { useConversations } from "./conversations";
 import { noteCopy, useCopy } from "./page-copies";
@@ -36,6 +36,11 @@ export function Library({ items, openOn, actions, reportTo }: { items: MediaItem
         const gone = await deleteMediaAction(id);
         if (gone) note(shown.current.filter((item) => item.id !== id));
         return gone;
+      }}
+      share={async (id, shared) => {
+        const done = await shareMediaAction(id, shared);
+        if (done) note(shown.current.map((item) => (item.id === id ? { ...item, shared } : item)));
+        return done;
       }}
       onOpenInStudio={(item) => router.push(`/studio/create/${item.kind}?prompt=${encodeURIComponent(item.prompt ?? item.description)}`)}
       onUseInChat={async (item) => {

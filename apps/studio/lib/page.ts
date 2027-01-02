@@ -25,7 +25,7 @@ export const person = async (): Promise<Me | null> => ((await accessToken()) ? r
 export async function deviceAccountOf({ id, account }: Me): Promise<string> {
   const { instance: gateway, chosen } = await addresses();
   // A gateway somebody chose says who a person is, so it is only ever believed about its own people.
-  return `${chosen ? `${gateway} ` : ""}${id}:${account.kind === "workspace" ? account.id : "personal"}`;
+  return `${chosen ? `${gateway} ` : ""}${id}:${account.kind === "workspace" && account.id !== id ? account.id : "personal"}`;
 }
 
 export interface Choices {

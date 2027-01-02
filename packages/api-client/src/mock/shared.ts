@@ -10,6 +10,8 @@
 export interface Owner {
   scope: string;
   by: string;
+  /** The member's id. What they make is theirs alone until they share it. */
+  person: string;
 }
 
 export function shared<T>(key: string, make: () => T): T {

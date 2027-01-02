@@ -76,12 +76,14 @@ final class Account {
         // The account can change under the app: a switch here, or being removed from a workspace elsewhere.
         if let before = me?.account.id, before != fresh.account.id { accountEpoch += 1 }
         me = fresh
+        me?.account = fresh.account.seen(by: fresh.id)
+        accounts = accounts?.seen(by: fresh.id)
     }
 
     /// Reads the accounts the person can work in. What was known stays if the instance can't be reached.
     func loadAccounts() async {
         guard signedIn else { return }
-        if let fresh = try? await api.listAccounts() { accounts = fresh }
+        if let fresh = try? await api.listAccounts() { accounts = fresh.seen(by: me?.id) }
     }
 
     /// Starts working in another account. False when the instance refused or couldn't be reached.
@@ -90,7 +92,7 @@ final class Account {
         switchingTo = id
         defer { switchingTo = nil }
         guard let fresh = try? await api.switchAccount(accountId: id) else { return false }
-        accounts = fresh
+        accounts = fresh.seen(by: me?.id)
         await refresh()
         return me?.account.id == id
     }
@@ -186,7 +188,7 @@ final class Account {
     /// Joins the workspace an invitation is for and starts working in it. False when the instance refused.
     func acceptInvitation(_ invitation: AccountInvitation) async -> Bool {
         guard signedIn, let fresh = try? await api.acceptInvitation(id: invitation.id) else { return false }
-        accounts = fresh
+        accounts = fresh.seen(by: me?.id)
         await refresh()
         return true
     }
@@ -194,7 +196,7 @@ final class Account {
     /// Declines an invitation. It leaves the list. False when the instance refused.
     func declineInvitation(_ invitation: AccountInvitation) async -> Bool {
         guard signedIn, let fresh = try? await api.declineInvitation(id: invitation.id) else { return false }
-        accounts = fresh
+        accounts = fresh.seen(by: me?.id)
         return true
     }
 

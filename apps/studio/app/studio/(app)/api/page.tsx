@@ -20,7 +20,8 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 export default async function ApiPage({ searchParams }: Props) {
   const [{ surfaces }, { key, notice }, { instance: origin }, who] = await Promise.all([instance(), searchParams, addresses(), person()]);
-  const workspace = who?.account.kind === "workspace" ? who.account : null;
+  // Their own workspace is theirs alone, and needs no name here.
+  const workspace = who?.account.kind === "workspace" && who.account.id !== who.id ? who.account : null;
   const keptBy = workspace?.role === "member" ? workspace.name : null;
   const [own, offered, [first]] = await reading(Promise.all([who && keptBy === null ? apiKeys() : null, offerings(), catalogue().then((found) => playable(found ?? []))]));
   const said = typeof notice === "string" ? NOTICES[notice] : undefined;

@@ -7,15 +7,9 @@ export type Outcome<T = null> = { ok: true; data: T } | { ok: false; error: stri
 export const ROLE_LABEL: Record<WorkspaceRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
 
 export const ROLE_SUMMARY: Record<WorkspaceRole, string> = {
-  owner: "Handles the plan and credit, and everything an admin does.",
-  admin: "Invites and removes people, makes API keys and sees everyone's usage.",
-  member: "Makes things with the workspace's credit and sees their own usage.",
-};
-
-/** The same, said to the person who is about to hold the role. */
-export const ROLE_FOR_YOU: Record<Exclude<WorkspaceRole, "owner">, string> = {
-  admin: "Invite and remove people, make API keys and see everyone's usage, as well as making things.",
-  member: "Make things with the workspace's credit, and see what you've used.",
+  owner: "Handles the money, and everything an admin does.",
+  admin: "Also invites people, makes API keys and sees what everyone spends.",
+  member: "Makes things, and sees what they’ve spent.",
 };
 
 export const count = (value: number) => new Intl.NumberFormat("en").format(value);

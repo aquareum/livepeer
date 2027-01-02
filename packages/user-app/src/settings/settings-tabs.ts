@@ -6,8 +6,8 @@ const TABS = [
   { href: "/settings/usage", label: "Usage" },
 ];
 
-/** In a workspace, its own tab sits with the things that are the workspace's: before the plan and usage. */
-const WORKSPACE_TAB = { href: "/settings/workspace", label: "Workspace" };
+/** Who is in the workspace. It sits with the things that are the workspace's: before the plan and usage. */
+const PEOPLE_TAB = { href: "/settings/workspace", label: "People" };
 
 /** Where the account is signed in: its browsers, and its phones where the instance serves the app on them. */
 const DEVICES_TAB = { href: "/settings/devices", label: "Devices" };
@@ -25,7 +25,7 @@ const MEMORY_TAB = { href: "/settings/memory", label: "Memory" };
 const BUDGET_TAB = { href: "/settings/plan", label: "Budget" };
 
 /** The Settings tabs for an account on an instance. A person's usage is the admin's own page where the admin is theirs. */
-export function settingsTabs({ workspace, app, ownerPays, usage, security, gateway }: { workspace: boolean; app: boolean; ownerPays: boolean; usage: boolean; security: boolean; gateway: boolean }) {
+export function settingsTabs({ workspace, balance, app, ownerPays, usage, security, gateway }: { workspace: boolean; /** Whether they are shown the money in it, which a member isn't. */ balance: boolean; app: boolean; ownerPays: boolean; usage: boolean; security: boolean; gateway: boolean }) {
   const [plan, used] = TABS.slice(3) as [(typeof TABS)[number], (typeof TABS)[number]];
-  return [...TABS.slice(0, 3), ...(app ? [MEMORY_TAB] : []), ...(workspace ? [WORKSPACE_TAB] : []), ownerPays ? BUDGET_TAB : plan, ...(usage ? [used] : []), security ? SECURITY_TAB : DEVICES_TAB, ...(gateway ? [GATEWAY_TAB] : [])];
+  return [...TABS.slice(0, 3), ...(app ? [MEMORY_TAB] : []), ...(workspace ? [PEOPLE_TAB] : []), ...(balance ? [ownerPays ? BUDGET_TAB : plan] : []), ...(usage ? [used] : []), security ? SECURITY_TAB : DEVICES_TAB, ...(gateway ? [GATEWAY_TAB] : [])];
 }

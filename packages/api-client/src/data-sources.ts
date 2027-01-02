@@ -35,6 +35,7 @@ export const DATA_SOURCES = {
   getRunCost: "live",
   listMedia: "live",
   deleteMedia: "live",
+  shareMedia: "mock",
   requestUpload: "live",
   completeUpload: "live",
   getMediaUrl: "live",

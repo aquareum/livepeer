@@ -191,7 +191,7 @@ export const changePlan = (planId: string | null): Promise<PlanAndCredits> => ca
 export const workspace = (): Promise<WorkspaceDetail | null> => maybe(read<WorkspaceDetail>("/workspace"));
 export const createWorkspace = (name: string): Promise<AccountList> => call("POST", "/workspaces", { body: { name } });
 export const renameWorkspace = (name: string): Promise<Workspace> => call("PATCH", "/workspace", { body: { name } });
-export const inviteMember = (input: { email: string; role: "admin" | "member" }): Promise<WorkspaceInvitation> => call("POST", "/workspace/invitations", { body: input });
+export const inviteMember = (input: { email: string | null; role: "admin" | "member" }): Promise<WorkspaceInvitation> => call("POST", "/workspace/invitations", { body: { role: input.role, ...(input.email === null ? {} : { email: input.email }) } });
 export const revokeInvitation = (id: string): Promise<boolean> => deleted(`/workspace/invitations/${at(id)}`);
 export const setMemberRole = (id: string, role: "admin" | "member"): Promise<WorkspaceMember> => call("PATCH", `/workspace/members/${at(id)}`, { body: { role } });
 export const removeMember = (id: string): Promise<boolean> => deleted(`/workspace/members/${at(id)}`);
@@ -237,6 +237,8 @@ export const library = ({ query = "", kind }: { query?: string; kind?: MediaKind
   return read(`/library${search.size > 0 ? `?${search}` : ""}`);
 };
 export const remove = (id: string): Promise<boolean> => deleted(`/library/${at(id)}`);
+/** Null for something that isn't theirs to share. */
+export const share = (id: string, shared: boolean): Promise<MediaItem | null> => maybe(call<MediaItem>("PATCH", `/library/${at(id)}`, { body: { shared } }));
 export const report = (id: string, reason: ReportReason, note: string | null): Promise<unknown> => call("POST", `/library/${at(id)}/report`, { body: { reason, ...(note ? { note } : {}) } });
 export const reportReply = ({ conversationId, messageId, text, asked }: ReplyToReport, reason: ReportReason, note: string | null): Promise<unknown> =>
   call("POST", `/conversations/${at(conversationId)}/messages/${at(messageId)}/report`, { body: { reason, text, ...(asked ? { asked } : {}), ...(note ? { note } : {}) } });

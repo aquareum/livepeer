@@ -273,7 +273,7 @@ async function outcome<T>(run: (api: Awaited<ReturnType<typeof client>>) => Prom
   }
 }
 
-/** Points the session at an account the person belongs to. Null is their personal account. */
+/** Points the session at a workspace the person belongs to. Null is the one they start in. */
 async function enter(workspaceId: string | null): Promise<void> {
   const session = await getSession();
   if (!session) redirect("/sign-in");
@@ -281,7 +281,7 @@ async function enter(workspaceId: string | null): Promise<void> {
   revalidatePath("/", "layout");
 }
 
-/** Switches the account the person is working in: their own, or a workspace they belong to (`listAccounts`). */
+/** Switches the workspace the person is working in (`listAccounts`). */
 export async function switchAccountAction(accountId: string): Promise<void> {
   const api = await client();
   const { accounts } = (await api.listAccounts()).data;
@@ -310,7 +310,7 @@ export async function renameWorkspaceAction(name: string): Promise<Outcome<strin
   return result;
 }
 
-export async function inviteMemberAction(input: { email: string; role: Exclude<WorkspaceRole, "owner"> }): Promise<Outcome<WorkspaceInvitation>> {
+export async function inviteMemberAction(input: { email: string | null; role: Exclude<WorkspaceRole, "owner"> }): Promise<Outcome<WorkspaceInvitation>> {
   const result = await outcome(async (api) => (await api.inviteMember(input)).data);
   if (result.ok) revalidateWorkspace();
   return result;
@@ -348,7 +348,7 @@ export async function removeMemberAction(userId: string): Promise<Outcome<boolea
   return result;
 }
 
-/** Leaves the current workspace and goes back to the personal account. */
+/** Leaves the current workspace and goes back to the person's own. */
 export async function leaveWorkspaceAction(): Promise<Outcome> {
   const left = await outcome(async (api) => (await api.leaveWorkspace()).data);
   if (!left.ok) return left;

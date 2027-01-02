@@ -844,6 +844,34 @@ const FLOWS = [
     },
   },
   {
+    name: "something is shared with a workspace, and taken back",
+    role: "operator",
+    async run(page) {
+      await page.context().addCookies([{ name: "lp_preview", value: "merchant-app", url: base }]);
+      await page.goto(`${base}/studio/library`);
+      const tile = page.getByRole("button", { name: /Tide pool, macro/ });
+      const part = (name) => page.getByRole("group", { name: "Who can see it" }).getByRole("button", { name });
+      const press = async (name, then) => {
+        await tile.click();
+        await page.getByRole("button", { name, exact: true }).click();
+        await page.getByRole("button", { name: then, exact: true }).waitFor();
+        await page.keyboard.press("Escape");
+        await page.getByRole("dialog").waitFor({ state: "detached" });
+      };
+      await settle(page);
+      // It is in one part or the other, and the page goes where it went.
+      await press("Share", "Stop sharing");
+      await tile.waitFor();
+      await part("Private").click();
+      await tile.waitFor({ state: "detached" });
+      await part("Shared").click();
+      await press("Stop sharing", "Share");
+      await tile.waitFor();
+      await part("Shared").click();
+      await tile.waitFor({ state: "detached" });
+    },
+  },
+  {
     name: "a reply is copied and reported, then read and closed",
     role: "user",
     async run(page) {

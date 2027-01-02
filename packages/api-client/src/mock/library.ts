@@ -16,22 +16,44 @@ const DESCRIPTIONS: Record<string, { description: string; tags: string[] }> = {
 
 const removed = shared("library.removed", () => new Set<string>());
 const added = shared("library.added", (): MediaItem[] => []);
-/** The workspace an added item belongs to. Items with no entry are in the personal library. */
-const homes = shared("library.homes", () => new Map<string, string>());
+/** The workspace an added item belongs to, and who added it. Items with no entry are in no workspace. */
+const homes = shared("library.homes", () => new Map<string, Owner>());
+/** What was shared with its workspace, and what was taken back, by item. Without an entry, a sample is as it was seeded. */
+const sharing = shared("library.sharing", () => new Map<string, boolean>());
 
 /** What the seeded workspace's people have already made, so its library isn't empty. */
-const WORKSPACE_SEED: Record<string, Array<[showcase: string, by: string]>> = {
-  wsp_northlight: [["sc_runner", "Inés Castellanos"], ["sc_poster", "Priya Raman"], ["sc_kitchen", "Jo Rivera"], ["sc_score", "Inés Castellanos"], ["sc_orchard", "Tomás Lindqvist"]],
+const WORKSPACE_SEED: Record<string, Array<[showcase: string, by: string, person: string, shared?: boolean]>> = {
+  wsp_company: [["sc_harbour", "Sam Whitfield", "usr_demo_sam", true], ["sc_poster", "Priya Raman", "usr_demo_priya", true], ["sc_tide", "Sam Whitfield", "usr_demo_sam"], ["sc_ceramics", "Sam Whitfield", "usr_demo_sam"], ["sc_orchard", "Priya Raman", "usr_demo_priya"]],
+  wsp_northlight: [
+    ["sc_runner", "Inés Castellanos", "usr_demo_ines", true],
+    ["sc_poster", "Priya Raman", "usr_demo_priya", true],
+    ["sc_kitchen", "Jo Rivera", "usr_demo_adam", true],
+    ["sc_harbour", "Jo Rivera", "usr_demo_adam"],
+    ["sc_score", "Inés Castellanos", "usr_demo_ines"],
+    ["sc_orchard", "Tomás Lindqvist", "usr_demo_tomas", true],
+  ],
 };
 
-function seeded(scope: string | null): MediaItem[] {
-  if (scope) {
-    const all = seeded(null);
-    return (WORKSPACE_SEED[scope] ?? []).flatMap(([showcase, by]) => {
-      const item = all.find((entry) => entry.id === `med_${showcase.slice(3)}`);
-      return item ? [{ ...item, id: `${item.id}_${scope.slice(4)}`, made_by: by }] : [];
-    });
-  }
+/** The one person whose own workspace starts with the whole showcase in it. */
+const SHOWN = { scope: "usr_demo_adam", by: "Jo Rivera", person: "usr_demo_adam" } satisfies Owner;
+
+/** An item with who made it, which decides who sees it. */
+interface Kept {
+  item: MediaItem;
+  person: string | null;
+}
+
+function seeded(scope: string | null): Kept[] {
+  if (scope === SHOWN.scope) return samples().map((item) => ({ item: { ...item, made_by: SHOWN.by }, person: SHOWN.person }));
+  if (scope === null) return samples().map((item) => ({ item, person: null }));
+  const all = samples();
+  return (WORKSPACE_SEED[scope] ?? []).flatMap(([showcase, by, person, shared = false]) => {
+    const item = all.find((entry) => entry.id === `med_${showcase.slice(3)}`);
+    return item ? [{ item: { ...item, id: `${item.id}_${scope.slice(4)}`, made_by: by, shared }, person }] : [];
+  });
+}
+
+function samples(): MediaItem[] {
   return MOCK_SHOWCASE.map((item, index) => ({
     id: `med_${item.id.slice(3)}`,
     kind: item.kind,
@@ -48,11 +70,13 @@ function seeded(scope: string | null): MediaItem[] {
     video: null,
     artwork: item.artwork,
     made_by: null,
+    mine: true,
+    shared: false,
   }));
 }
 
 function keep(item: MediaItem, owner: Owner | null): void {
-  if (owner) homes.set(item.id, owner.scope);
+  if (owner) homes.set(item.id, owner);
   added.unshift({ ...item, made_by: owner?.by ?? null });
 }
 
@@ -77,6 +101,8 @@ export function addGenerationToLibrary(generation: Generation, owner: Owner | nu
     video: generation.video,
     artwork: generation.artwork,
     made_by: null,
+    mine: true,
+    shared: false,
   }, owner);
 }
 
@@ -90,11 +116,32 @@ export interface MediaFilter {
   source?: MediaItem["source"];
   /** Searches titles, descriptions and tags: what is in the media, not only its name. */
   query?: string;
+  /** What the person made, or what is shared with everyone in the workspace, theirs included. Both, left out. */
+  whose?: "mine" | "shared";
 }
 
-/** The library of one account: a workspace's (`scope`), or the personal one. */
-export function listStoredMedia(filter: MediaFilter = {}, scope: string | null = null): MediaItem[] {
-  return [...added.filter((item) => (homes.get(item.id) ?? null) === scope), ...seeded(scope)].filter((item) => !removed.has(item.id) && matchesMedia(item, filter));
+/** An item as one member of its workspace has it, or null when it isn't theirs to see. */
+export function seenBy(item: MediaItem, maker: string | null, viewer: string | null): MediaItem | null {
+  const shared = sharing.get(item.id) ?? item.shared ?? false;
+  const mine = maker === null || maker === viewer;
+  return mine || shared ? { ...item, mine, shared } : null;
+}
+
+/**
+ * The library of one account as `viewer` sees it: what they made there, and what others shared. Without a viewer it is
+ * everything there, which is only for a report and for an API key of the workspace's own.
+ */
+export function listStoredMedia(filter: MediaFilter = {}, scope: string | null = null, viewer: string | null = null): MediaItem[] {
+  const here = added.filter((item) => (homes.get(item.id)?.scope ?? null) === scope).map((item): Kept => ({ item, person: homes.get(item.id)?.person ?? null }));
+  return [...here, ...seeded(scope)]
+    .filter(({ item }) => !removed.has(item.id))
+    .flatMap(({ item, person }) => (viewer === null ? { ...item, shared: sharing.get(item.id) ?? item.shared ?? false } : (seenBy(item, person, viewer) ?? [])))
+    .filter((item) => matchesMedia(item, filter));
+}
+
+/** Shares something with everyone in its workspace, or takes it back. Only who made it can (`mine`), which the caller checks. */
+export function setShared(id: string, shared: boolean): void {
+  sharing.set(id, shared);
 }
 
 /** Whether an item is what a filter asks for. */
@@ -102,12 +149,14 @@ export function matchesMedia(item: MediaItem, filter: MediaFilter = {}): boolean
   const query = filter.query?.trim().toLowerCase();
   if (filter.kind && item.kind !== filter.kind) return false;
   if (filter.source && item.source !== filter.source) return false;
+  if (filter.whose && !(filter.whose === "mine" ? item.mine : item.shared)) return false;
   if (!query) return true;
   return [item.title, item.description, ...item.tags].some((text) => text.toLowerCase().includes(query));
 }
 
-export function deleteStoredMedia(id: string, scope: string | null = null): boolean {
-  if (removed.has(id) || !listStoredMedia({}, scope).some((item) => item.id === id)) return false;
+/** Deletes an item of the viewer's own. One that someone else made is theirs to delete. */
+export function deleteStoredMedia(id: string, scope: string | null = null, viewer: string | null = null): boolean {
+  if (removed.has(id) || !listStoredMedia({}, scope, viewer).some((item) => item.id === id && item.mine)) return false;
   removed.add(id);
   return true;
 }

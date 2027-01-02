@@ -396,9 +396,10 @@ in several, and has keys that belong to a workspace and not a person.
   much is left.
 - With an email address given, only an account with that address, confirmed, can use the link. Without one, whoever
   holds the link can, so the members list shows each new person and who invited them.
-- Someone new to the instance can join by this link where sign-up is open or by invitation, and gets no second
-  workspace of their own. They can make one later, where sign-up is open. Where sign-up is closed, only the Team can let
-  new people in.
+- Someone new to the instance can join by this link where sign-up is open or by invitation. **They get a workspace of
+  their own too**, as everyone does, so what they make with their own money has a place the company can't see. An
+  instance that only serves its own company has no such place, since nobody there pays for themselves. Where sign-up is
+  closed, only the Team can let new people in.
 - The page a link opens says who pays, that what they make is theirs until they share it, and that their other
   workspaces stay as they are.
 - Removing someone lists their keys: their own stop, and shared keys they made carry on. Agents and apps they connected
@@ -418,9 +419,12 @@ These are requirements, each with a test:
 - **Membership is read on every request.** A removed member's next request is refused, in the interface, the API, MCP and
   the phone apps.
 - **A key, an agent's connection and a connected app each belong to one workspace,** chosen when they are made. An agent
-  never follows its owner from one to another.
+  never follows its owner from one to another. Where someone has more than one, connecting an agent asks which.
 - **Chats, memories and uploads stay where they were made,** including those kept in the browser. What Studio remembers
   from Acme is never used in the company's workspace.
+- **Characters are private until shared,** as everything else someone makes is.
+- **A member is never told the balance,** by a page or by the API. Out of credit, they are told who can add more, and the
+  owner and admins are warned before it runs out.
 - **An admin can't see what someone hasn't shared.** They see that a job ran, which model and what it cost, and not the
   prompt or the result. Whoever runs the instance sees the same for every workspace. The exception is a report, which
   shows the Team the thing reported, as now. None of this is a promise about someone with the instance's database.
@@ -435,17 +439,30 @@ These are requirements, each with a test:
 - The move is shown to whoever runs the instance before it happens: who moves, and how much money goes back. It needs
   their yes, and it can be run again safely if it stops partway. Money goes back last, once everything else has moved.
 
-### 11.6 What waits, and the order
+### 11.6 Connecting it to the real engine and clearinghouse, and the order
 
-A shared balance can't be turned on for real until the clearinghouse records who spent what and refuses a job past a
-limit (Q52, parts 1 and 2). Without that, one person or one script can spend it all.
+This doesn't wait on the clearinghouse, as this section first said. Read from the engine's and our code on 1 January
+2027, and not yet run against a live engine:
 
-1. On sample data: workspaces for everyone, the menu, the library's Yours and Shared, and invitations by link.
+- **A balance for each workspace.** The engine's account id (`actor_id`) can be any string, so a workspace gets an
+  allocation and a builder key of its own, as each shared API key has (Q48, `docs/api-keys.md` section 12).
+- **Who spent what.** The engine records a job against the workspace. Our server starts every job, so it notes the person
+  or key beside the job's id, as `customer_jobs` does for an app's customers. The cost is still read from the engine.
+- **Limits for a person.** Held by our server before a job starts, as spending limits on keys are
+  (`apps/web/lib/api-keys/spending.ts`). A model priced by the second can pass a limit by part of one job. Q52 asks the
+  clearinghouse to hold them itself, which would be exact, and can come later.
+
+Before real workspaces are turned on: limits for each person, since one person or one script could otherwise spend it
+all; the separation in 11.4; and the phone apps' update, so none of them shows a library by the old rule. One small paid
+test, which needs the owner's yes, shows that a workspace's own account works end to end.
+
+1. On sample data: workspaces for everyone, the menu, the library's Private and Shared, and invitations by link. **Built
+   (2 January 2027), section 11.8.**
 2. On sample data: Team as the company's one list, removing people and their keys, and the console's one Workspaces page.
 3. The separation in 11.4. What of it applies to accounts today goes live on its own.
-4. Limits for a person and a shared key, when the clearinghouse can enforce them.
-5. The move in 11.5, then turning it on: first for a company's own people, then for customers.
-6. The phone apps, which have the switcher already and need the library's two parts.
+4. The connection above, with limits for each person, and the paid test.
+5. The phone apps, which have the switcher already and need the library's two parts.
+6. The move in 11.5, then turning it on: first for a company's own people, then for customers.
 
 ### 11.7 Still to settle
 
@@ -453,3 +470,30 @@ limit (Q52, parts 1 and 2). Without that, one person or one script can spend it 
   deleted after 30 days. If the person is invited back within that time, they have them again.
 - **A customer closing their workspace with credit left** (Q23).
 - **Moving something from one workspace to another.** Not at first. Downloading and uploading does it.
+
+### 11.8 The first step, as built (2 January 2027)
+
+On sample data, on an instance that sells (`hasWorkspaces` in `apps/web/lib/api.ts`). Everywhere else each person keeps
+the one account they have. Before this, a real instance that sells offered "Create workspace" on sample data; it no
+longer does.
+
+- **Each person's own workspace has the person's id,** so 11.5 needs no copying. `openFor` in the provider interface makes
+  it the first time they are seen. Files and chats kept before there were workspaces name none, and are read as being in it
+  (`libraryOf` in `media.ts`), so they stay in view and go when the account does. Whoever runs the instance starts in the company's (`wsp_company`) instead.
+- **The menu** lists a person's workspaces under their name, each with how many people are in it. The one
+  they are in also says what is left, where they are shown it. The others don't: that is the money about to be spent,
+  and nobody picks a workspace by what is in it. With one workspace there is nothing to switch. Members and Create workspace are gone from it: both are on
+  the People tab in Settings.
+- **The library** is of one workspace at a time. With two or more people in it, it has Private and Shared, and a thing is
+  in one of them: pressing Share moves it. Only who made something can share it, take it back or
+  delete it (`shareMedia`, `share_media`). An API key of the workspace's own has no person behind it, and sees all of it.
+- **The company's workspace** shows dollars at the network's price, and refuses anything bought in it.
+- **The phone apps** go on calling the workspace with a person's own id their personal account (`seenBy`, `seen(by:)`), so the
+  chats a phone keeps are still found. An app from before this shows it as a workspace, and its kept chats apart from it.
+- **An invitation** is a link. With an address, only that account can use it. No email is sent.
+
+Left for the steps above: what is shared is kept in memory with the rest of the sample library, and needs a column beside
+`media_files`; a member's pages don't show the balance but the API still answers with it, since withholding it changes
+what the phone apps read; characters in a workspace are still everyone's there; agents are connected to the workspace
+someone is in, without asking; an instance that doesn't sell still has the accounts it had; and what someone who runs
+an instance kept before it had the company's workspace isn't shown there, and stays stored under their own id.

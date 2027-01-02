@@ -3,6 +3,7 @@ package org.livepeer.app
 import org.livepeer.app.InstanceStore.Availability
 import org.livepeer.app.account.AccountWords
 import org.livepeer.app.account.initials
+import org.livepeer.app.account.seenBy
 import org.livepeer.app.api.ApiTransport
 import org.livepeer.app.generated.AccountList
 import org.livepeer.app.generated.AccountSummaryKind
@@ -56,6 +57,15 @@ class AccountTest {
         assertEquals(inWorkspace.account.credits, inWorkspace.balance.credits, 0.0)
         assertTrue(inWorkspace.balance.credits != me.balance.credits)
         assertEquals("Northlight Studio", AccountWords.workspace(inWorkspace)?.name)
+    }
+
+    @Test
+    fun theWorkspaceSomeoneStartedInIsTheirOwnAccount() {
+        val me = fixture("get_me", Me.serializer())
+        val list = fixture("list_accounts", AccountList.serializer())
+        val workspaces = list.copy(accounts = list.accounts.map { it.copy(kind = AccountSummaryKind.Workspace) })
+        assertEquals(listOf(AccountSummaryKind.Personal, AccountSummaryKind.Workspace), workspaces.seenBy(me.id).accounts.map { it.kind })
+        assertEquals(workspaces, workspaces.seenBy(null))
     }
 
     @Test

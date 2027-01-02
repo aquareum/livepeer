@@ -1,13 +1,13 @@
 "use client";
 
 import type { Accounts } from "@livepeer/api-client";
-import { can } from "@livepeer/api-client/workspaces";
-import { Button, Field, Input, Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, Sheet, SIDEBAR, cn, useTheme } from "@livepeer/ui";
-import { Check, Coins, LogIn, LogOut, Moon, Plus, Server, Settings2, Sun, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
-import { useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { can, seesBalance } from "@livepeer/api-client/workspaces";
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, SIDEBAR, cn, useTheme } from "@livepeer/ui";
+import { Check, Coins, LogIn, LogOut, Moon, Server, Settings2, Sun, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { useState, useTransition, type ReactNode } from "react";
 
 import { useAccountBase } from "../settings/account-base";
-import { ROLE_LABEL, WorkspaceMark, type Outcome } from "../workspace/shared";
+import { ROLE_LABEL, WorkspaceMark } from "../workspace/shared";
 import { useAppAvailable } from "./app-available";
 import { useCredits } from "./credits";
 import { useLink } from "./link";
@@ -26,7 +26,6 @@ export interface AccountSwitching {
   /** Invitations waiting for the person, each with where it is answered. */
   invitations: ReadonlyArray<{ id: string; workspace_name: string; invited_by_name: string; href: string }>;
   switchAccount: (accountId: string) => Promise<void>;
-  createWorkspace: (name: string) => Promise<Outcome>;
 }
 
 /** The gateway someone is on, where they chose it. Their corner names it, and Settings changes it. */
@@ -97,6 +96,31 @@ function Item({ href, icon, children }: { href: string; icon: LucideIcon; childr
   );
 }
 
+/** Who is signed in, with a line under their name. */
+function Who({ account, children }: { account: Account | null; children: ReactNode }) {
+  return (
+    <div className="flex min-h-11 items-center gap-2.5 px-2 py-1">
+      <Avatar account={account} className={SLOT} />
+      <div className="min-w-0">
+        <p className="truncate text-body font-medium leading-[18px]">{account?.name ?? "Guest"}</p>
+        <p className="flex min-w-0 items-center gap-1 text-[11px] leading-[15px] text-subtle-foreground">{children}</p>
+      </div>
+    </div>
+  );
+}
+
+/** What is left in the account in use. */
+function Left() {
+  const { credits } = useCredits();
+  const { ownerPays, balance } = useMoney();
+  return (
+    <span className="flex items-center gap-1 font-mono">
+      {ownerPays ? null : <Coins className="size-3" aria-hidden />}
+      <RollingNumber value={credits} format={balance} /> {ownerPays ? "left" : "credits"}
+    </span>
+  );
+}
+
 const RULE = <div className="my-1 h-px bg-hairline" />;
 
 /**
@@ -114,13 +138,15 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
   const door = useSignInDoor();
   const [open, setOpen] = useState(false);
   const ahead = gateway?.ahead ?? null;
-  const [creating, setCreating] = useState(false);
-  const [workspaceName, setWorkspaceName] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [switchingTo, setSwitchingTo] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const current = switching?.accounts.accounts.find((entry) => entry.id === switching.accounts.current) ?? null;
-  const workspace = current?.kind === "workspace" ? current : null;
+  const all = switching?.accounts.accounts ?? [];
+  /** Only in their own workspace, still under their own name, and so with nothing to tell apart. */
+  const plain = all.length === 1 && all[0]!.name === name;
+  const balanceShown = !current || seesBalance(current);
+  // Under their own name there is nothing to add to it.
+  const workingIn = current && current.kind === "workspace" && current.name !== name ? current.name : null;
 
   const switchTo = (accountId: string) => {
     if (!switching || accountId === switching.accounts.current) return setOpen(false);
@@ -129,18 +155,6 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
       await switching.switchAccount(accountId);
       setSwitchingTo(null);
       setOpen(false);
-    });
-  };
-
-  const create = (event: FormEvent) => {
-    event.preventDefault();
-    if (!switching) return;
-    setError(null);
-    startTransition(async () => {
-      // On success the action moves to the new workspace's settings, so only a refusal comes back.
-      const result = await switching.createWorkspace(workspaceName);
-      if (result && !result.ok) setError(result.error);
-      else setCreating(false);
     });
   };
 
@@ -153,7 +167,6 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
     );
 
   const menu = (
-    <>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
@@ -175,9 +188,11 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                     {gateway ? <span className={cn("size-[7px] shrink-0 rounded-full transition-colors duration-400", gateway.offline ? "bg-destructive" : "bg-brand-fill")} aria-hidden /> : null}
                     {gateway ? <span className="min-w-0 truncate font-sans text-[12px]">{gateway.name} ·</span> : null}
                     {gateway?.offline ? <span className="font-sans text-[12px]">Offline</span> : <>
-                    {workspace ? <span className="min-w-0 truncate font-sans text-[12px]">{workspace.name} ·</span> : null}
+                    {workingIn ? <span className="min-w-0 truncate font-sans text-[12px]">{workingIn}{balanceShown ? " ·" : ""}</span> : null}
+                    {balanceShown ? <>
                     {(ahead?.money.ownerPays ?? ownerPays) ? null : <Coins className="size-3 shrink-0" aria-hidden />}
                     <RollingNumber value={ahead?.credits ?? credits} format={ahead ? (value) => balanceOf(value, ahead.money) : balance} />
+                    </> : workingIn ? null : <span className="font-sans text-[12px]">{ROLE_LABEL[current.role]}</span>}
                     </>}
                   </>
                 ) : (
@@ -191,27 +206,46 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
       <PopoverContent side={side} align="start" className="w-[272px]">
         {account && switching ? (
           <>
-            {/* The accounts are the top of the menu: the person's own first, so it also says who is signed in. */}
-            <ul aria-label="Working in">
-              {switching.accounts.accounts.map((entry) => {
-                const selected = entry.id === switching.accounts.current;
-                return (
-                  <li key={entry.id}>
-                    <button type="button" aria-current={selected ? "true" : undefined} disabled={pending} onClick={() => switchTo(entry.id)} className={cn(ROW, "h-11", switchingTo === entry.id && "opacity-60")}>
-                      {entry.kind === "workspace" ? <WorkspaceMark name={entry.name} className={SLOT} /> : <Avatar account={account} className={SLOT} />}
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium leading-[18px]">{entry.name}</span>
-                        <span className="block truncate text-[11px] leading-[15px] text-subtle-foreground">
-                          {entry.kind === "workspace" ? `${ROLE_LABEL[entry.role]}${entry.status === "paused" ? " · Suspended" : ""}` : "Personal"}
+            {/* Someone with only their own workspace has nothing to choose, so their name and balance say it all. */}
+            {plain ? (
+              <Who account={account}><Left /></Who>
+            ) : (
+              <>
+                <Who account={account}><span className="truncate">{account.email}</span></Who>
+                {RULE}
+                {all.length > 1 ? <p className="px-2 pb-1 pt-1.5 text-[11px] leading-[15px] text-subtle-foreground">Workspaces</p> : null}
+                <ul aria-label="Workspaces">
+                  {all.map((entry) => {
+                    const selected = entry.id === switching.accounts.current;
+                    const words = (
+                      <>
+                        <WorkspaceMark name={entry.name} className={SLOT} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium leading-[18px]">{entry.name}</span>
+                          <span className="block truncate text-[11px] leading-[15px] text-subtle-foreground">{entry.status === "paused" ? "Suspended" : <>
+                            {entry.member_count > 1 ? `${entry.member_count} people` : "Just you"}
+                            {/* Only where they are working: that is the money they are about to spend, and nobody picks a workspace by what is in it. */}
+                            {selected && seesBalance(entry) ? ` · ${balance(credits)} ${ownerPays ? "left" : Math.floor(credits) === 1 ? "credit" : "credits"}` : null}
+                          </>}</span>
                         </span>
-                      </span>
-                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">{balance(selected ? credits : entry.credits)}</span>
-                      <Check className={cn("size-3.5 shrink-0 text-foreground", selected ? "opacity-100" : "opacity-0")} strokeWidth={2.25} aria-hidden />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                      </>
+                    );
+                    return (
+                      <li key={entry.id}>
+                        {all.length === 1 ? (
+                          <div className="flex h-11 items-center gap-2.5 px-2 text-body">{words}</div>
+                        ) : (
+                          <button type="button" aria-current={selected ? "true" : undefined} disabled={pending} onClick={() => switchTo(entry.id)} className={cn(ROW, "h-11", switchingTo === entry.id && "opacity-60")}>
+                            {words}
+                            <Check className={cn("size-3.5 shrink-0 text-foreground", selected ? "opacity-100" : "opacity-0")} strokeWidth={2.25} aria-hidden />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
             {switching.invitations.map((invitation) => (
               <PopoverClose asChild key={invitation.id}>
                 <Link href={invitation.href} className={cn(ROW, "h-11")}>
@@ -227,37 +261,9 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                 </Link>
               </PopoverClose>
             ))}
-            <button
-              type="button"
-              className={cn(ROW, "text-muted-foreground hover:text-foreground")}
-              onClick={() => {
-                setOpen(false);
-                setError(null);
-                setWorkspaceName("");
-                setCreating(true);
-              }}
-            >
-              <Lead icon={Plus} />
-              Create workspace
-            </button>
           </>
         ) : (
-          <div className="flex min-h-11 items-center gap-2.5 px-2 py-1">
-            <Avatar account={account} className={SLOT} />
-            <div className="min-w-0">
-              <p className="truncate text-body font-medium leading-[18px]">{name}</p>
-              <p className="flex items-center gap-1 text-[11px] leading-[15px] text-subtle-foreground">
-                {account ? (
-                  <span className="flex items-center gap-1 font-mono">
-                    {ownerPays ? null : <Coins className="size-3" aria-hidden />}
-                    <RollingNumber value={credits} format={balance} /> {ownerPays ? "left" : "credits"}
-                  </span>
-                ) : (
-                  app ? "Sign in to generate and save your work" : "Sign in to make a key"
-                )}
-              </p>
-            </div>
-          </div>
+          <Who account={account}>{account ? <Left /> : app ? "Sign in to generate and save your work" : "Sign in to make a key"}</Who>
         )}
 
         {more.length > 0 ? (
@@ -270,9 +276,8 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
         {account ? (
           <>
             {RULE}
-            {/* One page holds both, so one row leads to it. Only someone who can buy is offered credits by name. */}
-            <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>
-            {workspace ? <Item href={`${settings}/workspace`} icon={Users}>Members</Item> : null}
+            {/* One page holds both, so one row leads to it. A member has no part in the money. */}
+            {!balanceShown ? null : <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>}
             <Item href={settings} icon={Settings2}>Settings</Item>
             {/* While its gateway is offline there is no console to open. */}
             {consoleAvailable && !gateway?.offline ? <Item href="/console" icon={Server}>Gateway console</Item> : null}
@@ -304,22 +309,6 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
         </div>
       </PopoverContent>
     </Popover>
-
-    <Sheet
-      open={creating}
-      onOpenChange={setCreating}
-      title="Create a workspace"
-      description={app ? "A shared account for a team: one credit balance, one library, and a role for each person. Your personal account stays as it is." : "A shared account for a team: one credit balance, and a role for each person. Your personal account stays as it is."}
-    >
-      <form onSubmit={create} className="flex flex-col gap-4">
-        <Field label="Name" hint="Usually your team's or company's name. You can change it later.">
-          <Input value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} placeholder="Northlight Studio" minLength={2} maxLength={48} autoFocus required />
-        </Field>
-        {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
-        <Button type="submit" variant="primary" disabled={pending || workspaceName.trim().length < 2}>{pending ? "Creating…" : "Create workspace"}</Button>
-      </form>
-    </Sheet>
-    </>
   );
 
   // Where a guest can look around, the way in is in plain sight and not a step inside the menu.

@@ -9,5 +9,8 @@ import { getSession } from "./auth/session";
  */
 export async function deviceAccount(): Promise<string> {
   const session = await getSession();
-  return session ? `${session.userId}:${(await workspaceOf(session)) ?? "personal"}` : "guest";
+  if (!session) return "guest";
+  // Their own workspace has their own id, and its conversations keep the name they had before there were workspaces.
+  const workspace = await workspaceOf(session);
+  return `${session.userId}:${workspace && workspace !== session.userId ? workspace : "personal"}`;
 }

@@ -11,7 +11,7 @@ const record = (id: string, userId: string, updatedAt: number, workspace: string
   id,
   title: `Chat ${id}`,
   updatedAt,
-  owner: { userId, workspace: workspace ? { scope: workspace, by: userId } : null },
+  owner: { userId, workspace: workspace ? { scope: workspace, by: userId, person: userId } : null },
   messages: [{ id: `${id}_m1`, role: "user", text: "What aspect ratio suits a phone?", cast: null, agent_model: null, created_at: new Date(updatedAt).toISOString() }],
   turns: {},
   asked: null,
@@ -34,6 +34,9 @@ describe("conversations in Postgres", () => {
     expect(await store.get("cnv_old")).toEqual(record("cnv_old", "usr_adam", 1_000));
     expect((await store.list({ userId: "usr_adam", workspaceId: null })).map((entry) => entry.id)).toEqual(["cnv_new", "cnv_old"]);
     expect((await store.list({ userId: "usr_adam", workspaceId: "wsp_harbour" })).map((entry) => entry.id)).toEqual(["cnv_team"]);
+    // Their own workspace has their id, and holds the chats from before there were workspaces.
+    await store.put(record("cnv_own", "usr_adam", 5_000, "usr_adam"));
+    expect((await store.list({ userId: "usr_adam", workspaceId: "usr_adam" })).map((entry) => entry.id)).toEqual(["cnv_own", "cnv_new", "cnv_old"]);
     expect(await store.get("cnv_missing")).toBeNull();
   });
 

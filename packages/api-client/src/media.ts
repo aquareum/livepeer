@@ -37,6 +37,12 @@ export interface MediaAccount {
   workspaceId: string | null;
 }
 
+/**
+ * The library a file or an account is of. Someone's own workspace has their own id, so what they sent before there
+ * were workspaces, which names none, is in it with what they send now.
+ */
+const libraryOf = (userId: string, workspaceId: string | null): string => workspaceId ?? userId;
+
 /** One upload as the instance records it: a ticket while `pending`, a file in the library once `stored`. */
 export interface UploadRecord {
   /** The ticket's id. */
@@ -76,7 +82,7 @@ export interface UploadRecords {
   markStored(id: string): Promise<UploadRecord | null>;
   /** Keeps what was read of a video. */
   setClip(id: string, clip: Clip): Promise<void>;
-  /** An account's stored files, newest first: a workspace's, or with none the person's own. Characters' pictures included. */
+  /** An account's stored files, newest first: a workspace's, or with none the person's own. Someone's own workspace has their id, and holds both. Characters' pictures included. */
   listStored(account: MediaAccount): Promise<UploadRecord[]>;
   /** Pending uploads that could no longer be completed at `now`, oldest first. */
   abandoned(now: Date, limit: number): Promise<UploadRecord[]>;
@@ -164,7 +170,7 @@ function titleFrom(prompt: string, kind: UploadRequest["kind"]): string {
 }
 
 const stored = (record: UploadRecord): StoredMedia => ({ id: record.media_id, kind: record.kind, title: record.title, aspect: record.aspect, content_type: record.content_type, size_bytes: record.size_bytes, source: record.source, app: record.app, prompt: record.prompt, clip: record.clip, created_at: record.created_at, added_by: record.user_id });
-const owns = (account: MediaAccount, record: UploadRecord): boolean => (account.workspaceId ? record.workspace_id === account.workspaceId : record.workspace_id === null && record.user_id === account.userId);
+const owns = (account: MediaAccount, record: UploadRecord): boolean => libraryOf(record.user_id, record.workspace_id) === libraryOf(account.userId, account.workspaceId);
 /** Told by name: the storage package is not loaded here, so this file stays safe to bundle for a browser. */
 const unavailable = (cause: unknown): boolean => cause instanceof Error && cause.name === "StorageUnavailable";
 
@@ -327,7 +333,7 @@ export function memoryUploadRecords(): UploadRecords {
     },
     async listStored(account) {
       return [...rows.values()]
-        .filter((row) => row.state === "stored" && (account.workspaceId ? row.workspace_id === account.workspaceId : row.workspace_id === null && row.user_id === account.userId))
+        .filter((row) => row.state === "stored" && owns(account, row))
         .sort(newestFirst)
         .map((row) => ({ ...row }));
     },

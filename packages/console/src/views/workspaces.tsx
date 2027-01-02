@@ -192,7 +192,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
             rowKey={(invitation) => invitation.id}
             empty="Nobody is waiting on an invitation."
             columns={[
-              { key: "email", header: "Email", sort: (invitation) => invitation.email, cell: (invitation) => invitation.email },
+              { key: "email", header: "Email", sort: (invitation) => invitation.email, cell: (invitation) => invitation.email ?? "Anyone with the link" },
               { key: "role", header: "Role", sort: (invitation) => invitation.role, cell: (invitation) => <span className="capitalize">{invitation.role}</span> },
               { key: "status", header: "Status", sort: (invitation) => invitation.status, cell: (invitation) => <Status value={invitation.status} /> },
               { key: "expires", header: "Expires", sort: (invitation) => moment(invitation.expires_at), cell: (invitation) => day(invitation.expires_at), mono: true, align: "right" },

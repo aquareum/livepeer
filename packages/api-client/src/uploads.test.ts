@@ -161,6 +161,24 @@ describe("uploads: straight to storage, then confirmed", () => {
     expect(storage.keys()).toEqual([`uploads/${ticket.id}`]);
   });
 
+  it("holds what someone sent before there were workspaces in their own, and removes both with the account", async () => {
+    const { media, storage } = setup();
+    const user = { id: "usr_demo_adam", name: "Jo Rivera" };
+    const add = async (api: ReturnType<typeof clientFor>) => {
+      const ticket = (await api.requestUpload(picture)).data;
+      storage.put(ticket.url, bytes, "image/jpeg");
+      return (await api.completeUpload(ticket.id)).data?.id;
+    };
+    // The workspace someone starts in has their own id.
+    const now = clientFor(media, user, user.id);
+    const [before, after, last] = [await add(clientFor(media, user)), await add(now), await add(now)];
+    expect((await now.listMedia({ source: "upload" })).data.map(({ id }) => id).sort()).toEqual([before, after, last].sort());
+    expect((await now.deleteMedia(before!)).data).toBe(true);
+    expect(await media.forget("usr_demo_tess")).toBe(0);
+    expect(await media.forget(user.id)).toBe(2);
+    expect(storage.keys()).toEqual([]);
+  });
+
   it("gives a caller with no person and no workspace behind it no files, and takes none from it", async () => {
     const { media, storage } = setup();
     const person = clientFor(media);

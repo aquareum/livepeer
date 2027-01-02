@@ -32,10 +32,12 @@ export function postgresConversationStore(db: Database): ConversationStore {
       });
     },
     async list({ userId, workspaceId, place = "studio" }) {
+      // Someone's own workspace has their id, and holds the chats from before there were workspaces too.
+      const account = workspaceId === null || workspaceId === userId ? or(isNull(conversations.workspaceId), eq(conversations.workspaceId, userId)) : eq(conversations.workspaceId, workspaceId);
       const rows = await db
         .select({ id: conversations.id, title: conversations.title, updatedAt: conversations.updatedAt })
         .from(conversations)
-        .where(and(eq(conversations.userId, userId), workspaceId ? eq(conversations.workspaceId, workspaceId) : isNull(conversations.workspaceId), place === "console" ? isNotNull(conversations.place) : or(isNull(conversations.place), ne(conversations.place, "console"))))
+        .where(and(eq(conversations.userId, userId), account, place === "console" ? isNotNull(conversations.place) : or(isNull(conversations.place), ne(conversations.place, "console"))))
         .orderBy(desc(conversations.updatedAt));
       return rows.map((entry) => ({ id: entry.id, title: entry.title, updated_at: entry.updatedAt.toISOString() }));
     },

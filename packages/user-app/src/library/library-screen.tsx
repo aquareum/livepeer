@@ -23,6 +23,8 @@ export interface LibraryScreenProps {
   mediaActions: ReadonlyArray<Offering>;
   search: (filter: { query: string; kind?: MediaKind }) => Promise<MediaItem[]>;
   remove: (id: string) => Promise<boolean>;
+  /** Shows something of theirs to everyone in the workspace, or takes it back. Absent where nothing can be shared. */
+  share?: (id: string, shared: boolean) => Promise<boolean>;
   onOpenInStudio: (item: MediaItem) => void;
   onUseInChat: (item: MediaItem) => void;
   onRunAction: (item: MediaItem, app: string) => void;
@@ -39,10 +41,12 @@ const KINDS: Array<{ value: MediaKind | "all"; label: string }> = [
 const KIND_ICON = { video: Play, image: ImageIcon, audio: AudioLines } as const;
 const ASPECT = { "16:9": "aspect-video", "9:16": "aspect-[9/16]", "1:1": "aspect-square" } as const;
 
-export function LibraryScreen({ initialItems, behind = false, openOn = null, mediaActions, search, remove, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryScreenProps) {
+export function LibraryScreen({ initialItems, behind = false, openOn = null, mediaActions, search, remove, share, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryScreenProps) {
   const account = useAccount();
-  // In a workspace the library is everyone's there, and the words say so.
-  const workspace = account?.kind === "workspace" ? account.name : null;
+  // A gateway that says who pays also keeps what someone makes to them until they share it. An older one shares it all.
+  // Someone alone in a workspace has nobody to share with, and isn't asked whose anything is.
+  const workspace = account?.kind === "workspace" && account.paid_by !== undefined && account.member_count > 1 && share ? account.name : null;
+  const [part, setPart] = useState<"private" | "shared">("private");
   const [items, setItems] = useState(initialItems);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<MediaKind | "all">("all");
@@ -100,18 +104,36 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
     };
   }, [query, kind]);
 
+  const shown = workspace ? items.filter((item) => (part === "shared" ? item.shared : item.mine && !item.shared)) : items;
   const discard = async (item: MediaItem): Promise<boolean> => {
     touched.current = true;
     if (!(await remove(item.id))) return false;
-    const at = items.findIndex(({ id }) => id === item.id);
-    setSelected(items[at + 1] ?? items[at - 1] ?? null);
+    const at = shown.findIndex(({ id }) => id === item.id);
+    setSelected(shown[at + 1] ?? shown[at - 1] ?? null);
     setItems((current) => current.filter(({ id }) => id !== item.id));
+    return true;
+  };
+  const pass = async (item: MediaItem): Promise<boolean> => {
+    touched.current = true;
+    const shared = !item.shared;
+    if (!share || !(await share(item.id, shared))) return false;
+    const now = { ...item, shared };
+    setItems((current) => current.map((entry) => (entry.id === item.id ? now : entry)));
+    setSelected((current) => (current?.id === item.id ? now : current));
+    // It is in one part or the other, so the page behind goes with it.
+    setPart(shared ? "shared" : "private");
     return true;
   };
   const filtered = query.trim() !== "" || kind !== "all";
 
   return (
     <Page {...LIBRARY_HEAD}>
+      {workspace ? (
+        <div className="mb-4 flex gap-1.5" role="group" aria-label="Who can see it">
+          <Chip selected={part === "private"} aria-pressed={part === "private"} onClick={() => setPart("private")}>Private</Chip>
+          <Chip selected={part === "shared"} aria-pressed={part === "shared"} onClick={() => setPart("shared")}>Shared</Chip>
+        </div>
+      ) : null}
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[240px] flex-1 sm:max-w-[420px]">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" aria-hidden />
@@ -135,18 +157,18 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
 
       {failed ? (
         <EmptyState icon={FolderOpen} title="The library didn't load" body="Check your connection and try the search again." action={<Button onClick={() => setQuery((value) => `${value} `.trimStart())}>Try again</Button>} />
-      ) : items.length === 0 ? (
+      ) : shown.length === 0 ? (
         filtered ? (
           <EmptyState icon={Search} title="Nothing matches" body="Try describing what's on screen: a place, an action, a colour, a time of day." />
         ) : (
           <LibraryEmpty
-            title={workspace ? `${workspace}'s library is empty` : "Your library is empty"}
-            body={workspace ? "Shots anyone here generates in Chat or Create are saved here for everyone in the workspace, along with anything uploaded." : "Shots you generate in Chat or Create are saved here, along with anything you upload."}
+            title={!workspace ? "Your library is empty" : part === "shared" ? "Nothing shared yet" : "Nothing private yet"}
+            body={!workspace ? "Shots you generate in Chat or Create are saved here, along with anything you upload." : part === "shared" ? `Open something of yours and press Share to show it to everyone in ${workspace}.` : `What you make in ${workspace} starts here. Only you see it until you share it.`}
           />
         )
       ) : (
         <ul className={cn("columns-2 gap-3 transition-opacity duration-200 md:columns-3 xl:columns-4 2xl:columns-5 [&>li]:mb-3", loading && "opacity-60")}>
-          {items.map((item) => {
+          {shown.map((item) => {
             const Icon = KIND_ICON[item.kind];
             return (
               <li key={item.id} className="break-inside-avoid">
@@ -161,7 +183,10 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
                     <Icon className="size-3" aria-hidden />
                     {item.duration_seconds ? `${item.duration_seconds}s` : item.kind}
                   </span>
-                  <span className="absolute inset-x-0 bottom-0 z-[2] p-3 text-body font-medium leading-5 text-white">{item.title}</span>
+                  <span className="absolute inset-x-0 bottom-0 z-[2] p-3 text-body font-medium leading-5 text-white">
+                    {item.title}
+                    {workspace && part === "shared" ? <span className="block truncate text-[12px] font-normal leading-4 text-white/70">{item.mine ? "You" : item.made_by}</span> : null}
+                  </span>
                 </button>
               </li>
             );
@@ -171,13 +196,13 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
 
       {selected ? (
         <LibraryRoom
-          items={items}
+          items={shown}
           item={selected}
           onLook={setSelected}
           onGone={() => setSelected(null)}
-          workspace={workspace}
           mediaActions={mediaActions}
           remove={discard}
+          share={workspace ? pass : undefined}
           onOpenInStudio={onOpenInStudio}
           onUseInChat={onUseInChat}
           onRunAction={onRunAction}

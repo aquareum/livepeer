@@ -52,9 +52,20 @@ const listed = async (kept: StoredKey): Promise<ApiKey> => {
 
 const newest = (some: StoredKey[]): StoredKey[] => [...some].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
+/** The company's workspace, and who has worked in it from the start. */
+const COMPANY = { id: "wsp_company", owner: "usr_demo_sam" };
+/** A person's own: in no workspace, in the one that is theirs alone, or in the company's, whose shared keys are the console's. */
+const isPersonal = (key: StoredKey) => key.scope === null || key.scope === key.person || key.scope === COMPANY.id;
+/** Whether a key is listed for someone in an account. The one they start in has the keys they made before there were workspaces. */
+const isOf = (key: StoredKey, scope: string | null, person: string): boolean => {
+  if (scope === null) return isPersonal(key) && key.person === person;
+  if (scope === COMPANY.id) return key.person === person && (key.scope === scope || (key.scope === null && person === COMPANY.owner));
+  return key.scope === scope || (key.scope === null && key.person === scope);
+};
+
 /** The keys of one account, newest first: a workspace's (`scope`), or one person's own. */
 export function listStoredKeys(scope: string | null, person: string): Promise<ApiKey[]> {
-  return Promise.all(newest(keys.filter((key) => key.scope === scope && (scope !== null || key.person === person))).map(listed));
+  return Promise.all(newest(keys.filter((key) => isOf(key, scope, person))).map(listed));
 }
 
 export async function createStoredKey(label: string, owner: Owner | null, person: string, { expiresAt, models, ...limits }: KeyChange = {}): Promise<CreatedApiKey> {
@@ -101,7 +112,7 @@ export function noteStoredFirstCall(id: string, call: FirstCall): void {
   if (key && tellsMore(call, key.first_call)) Object.assign(key, { first_call: call, last_used_at: call.at });
 }
 
-const ownKey = (id: string, scope: string | null, person: string) => keys.find((entry) => entry.id === id && entry.scope === scope && (scope !== null || entry.person === person));
+const ownKey = (id: string, scope: string | null, person: string) => keys.find((entry) => entry.id === id && isOf(entry, scope, person));
 
 export async function changeStoredKey(id: string, scope: string | null, person: string, { expiresAt, models, ...limits }: KeyChange): Promise<ApiKey | null> {
   const bounds = checkedBounds({ expiresAt, models });
@@ -121,12 +132,12 @@ export async function revokeStoredKey(id: string, scope: string | null, person: 
 
 /** The personal keys as the operator's console lists them, newest first. */
 export function listPeopleStoredKeys(): Promise<PersonApiKey[]> {
-  return Promise.all(newest(keys.filter((key) => key.scope === null)).map(async (key) => ({ ...(await listed(key)), user_id: key.person })));
+  return Promise.all(newest(keys.filter(isPersonal)).map(async (key) => ({ ...(await listed(key)), user_id: key.person })));
 }
 
 /** An operator revokes someone's personal key. */
 export async function revokePersonStoredKey(id: string): Promise<PersonApiKey | null> {
-  const key = keys.find((entry) => entry.id === id && entry.scope === null);
+  const key = keys.find((entry) => entry.id === id && isPersonal(entry));
   if (!key) return null;
   if (key.status !== "revoked") Object.assign(key, { status: "revoked", revoked_by: "operator" });
   return { ...(await listed(key)), user_id: key.person };

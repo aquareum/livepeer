@@ -46,7 +46,7 @@ export type Via = "guest" | "operator_token" | "browser" | "api_key" | "agent" |
 export interface DeviceAccess {
   redeemCode(input: { code: string; verifier: string; deviceName: string; platform: "ios" | "android" }): Promise<DeviceToken | null>;
   list(userId: string, currentId: string | null): Promise<DeviceSession[]>;
-  /** Points a device session at a workspace, or at the personal account with null. */
+  /** Points a device session at a workspace, or at the one the person starts in with null. */
   setWorkspace(id: string, workspaceId: string | null): Promise<boolean>;
   revoke(userId: string, id: string): Promise<boolean>;
   /** Ends every device session a user has. */
@@ -157,7 +157,7 @@ export interface AgentAccess {
   setLimit(userId: string, id: string, change: { limitCredits?: number | null; dailyLimitCredits?: number | null }): Promise<ConnectedAgent | null>;
   /** Stops a suspended person's agents (`held`), or lets them work again. */
   hold(userId: string, held: boolean): Promise<void>;
-  /** Points an owner's own app at a workspace, or at the personal account with null. */
+  /** Points an owner's own app at a workspace, or at the one the person starts in with null. */
   setWorkspace(id: string, workspaceId: string | null): Promise<boolean>;
   /** Disconnects every agent a person has. */
   endAll(userId: string): Promise<number>;
@@ -772,7 +772,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "list_accounts",
-    description: "The accounts the person can work in (their own, and the workspaces they belong to, each with their role and its balance), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.",
+    description: "The workspaces the person can work in (their own first, each with their role, its balance and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.",
     method: "GET",
     path: "/accounts",
     output: "AccountList",
@@ -813,7 +813,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "switch_account",
-    description: "From a native app or an app the owner runs: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's.",
+    description: "From a native app or an app the owner runs: work in another of the person's workspaces. Everything the app then reads and makes is in that one.",
     method: "POST",
     path: "/accounts/current",
     output: "AccountList",
@@ -1213,6 +1213,17 @@ export const OPERATIONS: Operation[] = [
       return { deleted: true };
     } },
   { name: "search_library", description: "Search the user's media by what is in it: subjects, places, actions, tags.", method: "GET", path: "/library", output: ["MediaItem"], input: object({ query: text("What to look for"), kind: { enum: ["video", "image", "audio"] } }), run: async ({ client }, input) => (await client.listMedia({ ...(input.query ? { query: str(input, "query") } : {}), ...(input.kind ? { kind: input.kind as "video" | "image" | "audio" } : {}) })).data },
+  {
+    name: "share_media",
+    description: "Show something the person made to everyone in their workspace, or take it back. Until it is shared only they can see it.",
+    method: "PATCH",
+    path: "/library/{id}",
+    output: "MediaItem",
+    // Who sees someone's work is theirs to decide, not an agent's.
+    mcp: false,
+    input: object({ id: text("Library item id"), shared: { type: "boolean", description: "True to share it, false to take it back" } }, ["id", "shared"]),
+    run: async (context, input) => found(await refusable(context.client.shareMedia(str(input, "id"), input.shared === true)), "Library item"),
+  },
   { name: "delete_media", description: "Delete an item from the library. This can't be undone.", method: "DELETE", path: "/library/{id}", output: "Deleted", input: object({ id: text("Library item id") }, ["id"]), run: async ({ client }, input) => ({ deleted: (await client.deleteMedia(str(input, "id"))).data }) },
   {
     name: "report_result",
@@ -1487,24 +1498,25 @@ export const OPERATIONS: Operation[] = [
   },
   { name: "get_workspace", description: "The workspace the person is working in: its members, each with their role and what they used, and invitations waiting, as the person's role lets them see it.", method: "GET", path: "/workspace", output: "WorkspaceDetail", mcp: false, input: object({}), run: async (context) => { signedIn(context); return found((await context.client.getWorkspace()).data, "Workspace"); } },
   { name: "rename_workspace", description: "Rename the workspace the person is working in.", method: "PATCH", path: "/workspace", output: "Workspace", mcp: false, input: object({ name: text("The new name") }, ["name"]), run: async (context, input) => { signedIn(context); return refusable(context.client.renameWorkspace(str(input, "name"))); } },
-  { name: "invite_member", description: "Invite someone to the workspace by email. Inviting an address that is already waiting renews its invitation.", method: "POST", path: "/workspace/invitations", output: "WorkspaceInvitation", mcp: false, input: object({ email: text("Their email address"), role: MEMBER_ROLE }, ["email", "role"]), run: async (context, input) => { signedIn(context); return refusable(context.client.inviteMember({ email: str(input, "email"), role: memberRole(input) })); } },
+  { name: "invite_member", description: "Make a link that lets someone join the workspace, once, within 7 days. With an email address, only an account with that address can use it, and asking again renews it.", method: "POST", path: "/workspace/invitations", output: "WorkspaceInvitation", mcp: false, input: object({ email: text("Their email address, so nobody else can use the link"), role: MEMBER_ROLE }, ["role"]), run: async (context, input) => { signedIn(context); return refusable(context.client.inviteMember({ email: input.email == null ? null : str(input, "email"), role: memberRole(input) })); } },
   { name: "revoke_invitation", description: "Withdraw an invitation to the workspace.", method: "DELETE", path: "/workspace/invitations/{id}", output: "Deleted", mcp: false, input: object({ id: text("Invitation id, from get_workspace") }, ["id"]), run: async (context, input) => { signedIn(context); return { deleted: await refusable(context.client.revokeInvitation(str(input, "id"))) }; } },
   { name: "set_member_role", description: "Make a member of the workspace an admin, or an admin a member.", method: "PATCH", path: "/workspace/members/{id}", output: "WorkspaceMember", mcp: false, input: object({ id: text("The member's user id, from get_workspace"), role: MEMBER_ROLE }, ["id", "role"]), run: async (context, input) => { signedIn(context); return refusable(context.client.setMemberRole(str(input, "id"), memberRole(input))); } },
   { name: "remove_member", description: "Remove someone from the workspace.", method: "DELETE", path: "/workspace/members/{id}", output: "Deleted", mcp: false, input: object({ id: text("The member's user id, from get_workspace") }, ["id"]), run: async (context, input) => { signedIn(context); return { deleted: await refusable(context.client.removeMember(str(input, "id"))) }; } },
   { name: "transfer_workspace", description: "Make another member the workspace's owner. The person becomes an admin.", method: "POST", path: "/workspace/transfer", output: "Workspace", mcp: false, input: object({ user_id: text("The new owner's user id, from get_workspace") }, ["user_id"]), run: async (context, input) => { signedIn(context); return refusable(context.client.transferOwnership(str(input, "user_id"))); } },
   {
     name: "leave_workspace",
-    description: "Leave the workspace the person is working in. An app goes back to their own account. Answers with their accounts as they now stand.",
+    description: "Leave the workspace the person is working in. An app goes back to their own. Answers with their accounts as they now stand.",
     method: "POST",
     path: "/workspace/leave",
     output: "AccountList",
     mcp: false,
     input: object({}),
     run: async (context) => {
-      const { user } = signedIn(context);
+      signedIn(context);
       await refusable(context.client.leaveWorkspace());
       await workIn(context, null);
-      return accountList({ ...(await context.client.listAccounts()).data, current: user.id });
+      // What they left is no longer theirs to be in, so the one they start in is current.
+      return accountList((await context.client.listAccounts()).data);
     },
   },
   { name: "get_member_usage", description: "What the workspace used, by member and by API key. For its owner and admins.", method: "GET", path: "/workspace/usage", output: ["MemberUsageRow"], mcp: false, input: object({}), run: async (context) => { signedIn(context); return refusable(context.client.getMemberUsage()); } },

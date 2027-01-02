@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Usage" };
 export default async function UsagePage() {
   const client = await api();
   const [usage, current] = await Promise.all([client.getUsage(), currentAccount()]);
-  const workspace = current?.kind === "workspace" ? current : null;
+  const workspace = current?.kind === "workspace" && current.member_count > 1 ? current : null;
   const everyone = workspace !== null && can(workspace.role, "view_all_usage");
   const byMember = everyone ? await client.getMemberUsage() : null;
   return (
