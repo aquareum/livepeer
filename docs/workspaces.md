@@ -456,7 +456,7 @@ Before real workspaces are turned on: limits for each person, since one person o
 all; the separation in 11.4; and the phone apps' update, so none of them shows a library by the old rule. One small paid
 test, which needs the owner's yes, shows that a workspace's own account works end to end.
 
-1. On sample data: workspaces for everyone, the menu, the library's Yours and Shared, and invitations by link. **Built
+1. On sample data: workspaces for everyone, the menu, the library's Private and Shared, and invitations by link. **Built
    (2 January 2027), section 11.8.**
 2. On sample data: Team as the company's one list, removing people and their keys, and the console's one Workspaces page.
 3. The separation in 11.4. What of it applies to accounts today goes live on its own.
@@ -482,7 +482,8 @@ longer does.
 - **The menu** lists a person's workspaces under their name, each with what is left, or with "Member" where they aren't
   shown that. With one workspace there is nothing to switch. Members and Create workspace are gone from it: both are on
   the People tab in Settings.
-- **The library** has Yours and Shared in a workspace of two or more. Only who made something can share it, take it back or
+- **The library** is of one workspace at a time. With two or more people in it, it has Private and Shared, and a thing is
+  in one of them: pressing Share moves it. Only who made something can share it, take it back or
   delete it (`shareMedia`, `share_media`). An API key of the workspace's own has no person behind it, and sees all of it.
 - **The company's workspace** shows dollars at the network's price, and refuses anything bought in it.
 - **The phone apps** go on calling the workspace with a person's own id their personal account (`seenBy`, `seen(by:)`), so the

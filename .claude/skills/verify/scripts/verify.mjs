@@ -850,7 +850,7 @@ const FLOWS = [
       await page.context().addCookies([{ name: "lp_preview", value: "merchant-app", url: base }]);
       await page.goto(`${base}/studio/library`);
       const tile = page.getByRole("button", { name: /Tide pool, macro/ });
-      const whose = (name) => page.getByRole("group", { name: "Whose" }).getByRole("button", { name });
+      const part = (name) => page.getByRole("group", { name: "Who can see it" }).getByRole("button", { name });
       const press = async (name, then) => {
         await tile.click();
         await page.getByRole("button", { name, exact: true }).click();
@@ -859,12 +859,15 @@ const FLOWS = [
         await page.getByRole("dialog").waitFor({ state: "detached" });
       };
       await settle(page);
+      // It is in one part or the other, and the page goes where it went.
       await press("Share", "Stop sharing");
-      await whose(/^Shared in/).click();
       await tile.waitFor();
-      await whose("Yours").click();
+      await part("Private").click();
+      await tile.waitFor({ state: "detached" });
+      await part("Shared").click();
       await press("Stop sharing", "Share");
-      await whose(/^Shared in/).click();
+      await tile.waitFor();
+      await part("Shared").click();
       await tile.waitFor({ state: "detached" });
     },
   },

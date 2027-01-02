@@ -2,7 +2,7 @@
 
 import type { MediaItem, MediaKind, Offering } from "@livepeer/api-client/types";
 import { Button, Chip, EmptyState, Input, Page, cn } from "@livepeer/ui";
-import { AudioLines, FolderOpen, Image as ImageIcon, Play, Search, Users } from "lucide-react";
+import { AudioLines, FolderOpen, Image as ImageIcon, Play, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Develops } from "../media/develops";
@@ -46,7 +46,7 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
   // A gateway that says who pays also keeps what someone makes to them until they share it. An older one shares it all.
   // Someone alone in a workspace has nobody to share with, and isn't asked whose anything is.
   const workspace = account?.kind === "workspace" && account.paid_by !== undefined && account.member_count > 1 && share ? account.name : null;
-  const [whose, setWhose] = useState<"mine" | "shared">("mine");
+  const [part, setPart] = useState<"private" | "shared">("private");
   const [items, setItems] = useState(initialItems);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<MediaKind | "all">("all");
@@ -104,7 +104,7 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
     };
   }, [query, kind]);
 
-  const shown = workspace ? items.filter((item) => (whose === "mine" ? item.mine : item.shared)) : items;
+  const shown = workspace ? items.filter((item) => (part === "shared" ? item.shared : item.mine && !item.shared)) : items;
   const discard = async (item: MediaItem): Promise<boolean> => {
     touched.current = true;
     if (!(await remove(item.id))) return false;
@@ -120,6 +120,8 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
     const now = { ...item, shared };
     setItems((current) => current.map((entry) => (entry.id === item.id ? now : entry)));
     setSelected((current) => (current?.id === item.id ? now : current));
+    // It is in one part or the other, so the page behind goes with it.
+    setPart(shared ? "shared" : "private");
     return true;
   };
   const filtered = query.trim() !== "" || kind !== "all";
@@ -127,9 +129,9 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
   return (
     <Page {...LIBRARY_HEAD}>
       {workspace ? (
-        <div className="mb-4 flex min-w-0 gap-1.5" role="group" aria-label="Whose">
-          <Chip selected={whose === "mine"} aria-pressed={whose === "mine"} onClick={() => setWhose("mine")}>Yours</Chip>
-          <Chip selected={whose === "shared"} aria-pressed={whose === "shared"} onClick={() => setWhose("shared")} className="min-w-0"><span className="truncate">Shared in {workspace}</span></Chip>
+        <div className="mb-4 flex gap-1.5" role="group" aria-label="Who can see it">
+          <Chip selected={part === "private"} aria-pressed={part === "private"} onClick={() => setPart("private")}>Private</Chip>
+          <Chip selected={part === "shared"} aria-pressed={part === "shared"} onClick={() => setPart("shared")}>Shared</Chip>
         </div>
       ) : null}
       <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -160,8 +162,8 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
           <EmptyState icon={Search} title="Nothing matches" body="Try describing what's on screen: a place, an action, a colour, a time of day." />
         ) : (
           <LibraryEmpty
-            title={workspace && whose === "shared" ? "Nothing shared yet" : "Your library is empty"}
-            body={workspace && whose === "shared" ? `Open something of yours and press Share to show it to everyone in ${workspace}.` : "Shots you generate in Chat or Create are saved here, along with anything you upload."}
+            title={!workspace ? "Your library is empty" : part === "shared" ? "Nothing shared yet" : "Nothing private yet"}
+            body={!workspace ? "Shots you generate in Chat or Create are saved here, along with anything you upload." : part === "shared" ? `Open something of yours and press Share to show it to everyone in ${workspace}.` : `What you make in ${workspace} starts here. Only you see it until you share it.`}
           />
         )
       ) : (
@@ -181,10 +183,9 @@ export function LibraryScreen({ initialItems, behind = false, openOn = null, med
                     <Icon className="size-3" aria-hidden />
                     {item.duration_seconds ? `${item.duration_seconds}s` : item.kind}
                   </span>
-                  {workspace && whose === "mine" && item.shared ? <span className="absolute right-2.5 top-2.5 z-[2] inline-flex h-6 items-center gap-1 rounded-full bg-black/45 px-2 text-[11px] text-white backdrop-blur-md"><Users className="size-3" aria-hidden />Shared</span> : null}
                   <span className="absolute inset-x-0 bottom-0 z-[2] p-3 text-body font-medium leading-5 text-white">
                     {item.title}
-                    {workspace && whose === "shared" ? <span className="block truncate text-[12px] font-normal leading-4 text-white/70">{item.mine ? "You" : item.made_by}</span> : null}
+                    {workspace && part === "shared" ? <span className="block truncate text-[12px] font-normal leading-4 text-white/70">{item.mine ? "You" : item.made_by}</span> : null}
                   </span>
                 </button>
               </li>
