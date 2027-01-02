@@ -43,6 +43,7 @@ export function withWorkspaces(provider: PaymentProvider): PaymentProvider {
         await jobs().forget(userId);
         // Their own is keyed as they are, and its key goes with the rest of theirs.
         for (const id of gone) if (id !== userId) await forgetBuilderKey(id);
+        return gone;
       },
     },
     usage: { ...provider.usage, getUsageByMember: (id, pricing = USUAL_PRICING) => jobs().byMember(id, retailRate(pricing) * pricing.creditsPerUsd) },

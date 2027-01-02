@@ -567,11 +567,20 @@ are given something to start with. The first of the team's own is opened once, w
 **An invitation for an address comes up by itself only once the sign-in says the address is theirs** (`email_verified`).
 Where it doesn't say, they join with the link they were sent.
 
-**Deleting an account takes their own workspaces with it**, and is refused while anyone else is in one they own.
+**Deleting an account takes their own workspaces with it**, and is refused while anyone else is in one they own. What they
+never shared in other workspaces goes too: files, what they asked for and chats. What they shared there stays. Characters are
+a person's own work under their name, so all of theirs go.
+
+**What is shared is kept in the database**: `shared_at` on a file and `shared` on a character. Only who made something can
+share it or take it back. A character belongs to the workspace it was made in, and is its maker's to change only there.
+
+**A key belongs to whoever pays.** In someone's own workspace, and in the team's, it is the person's: it acts as them, counts
+toward their limit, and stops when they leave. In anyone else's it is the workspace's, with nobody behind it: every owner
+and admin sees it, it works on after its maker leaves, and it sees only what was shared and what such keys made.
 
 **A person's limit is set where they are managed**: in Settings, People for a customer's workspace, by its owner or an
 admin, and on the workspace's page in the console for the team's own. Their row then says how much of it they have spent
-this month. The owner has none, and becoming the owner takes it away. At the limit, Create says so and whom to ask.
+this month. The owner has none, and becoming the owner takes it away. They see what they have left of it beside
+the workspace in their menu (`limit_left` in `list_accounts`), and never what the workspace has (the owner, 1 January 2027). At the limit, Create says so and whom to ask.
 
-Still to do, in order: what is shared, kept in the database, with what someone never shared
-going when their account does; API keys of a workspace; and the paid test.
+Still to do: the paid test. Sample data keeps the same rules in memory.

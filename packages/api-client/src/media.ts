@@ -66,6 +66,8 @@ export interface UploadRecord {
   prompt: string | null;
   /** A video's length, size and frame rate, read from the file. Null for a picture, and for one not read or that doesn't say. */
   clip: Clip | null;
+  /** When whoever added it shared it with everyone in its workspace. Null: it is theirs alone. */
+  shared_at: string | null;
   created_at: string;
   /** Until when a pending upload can be completed. */
   expires_at: string;
@@ -82,8 +84,12 @@ export interface UploadRecords {
   markStored(id: string): Promise<UploadRecord | null>;
   /** Keeps what was read of a video. */
   setClip(id: string, clip: Clip): Promise<void>;
+  /** Shares a stored file with its workspace (`at`), or takes it back (null). */
+  setShared(mediaId: string, at: string | null): Promise<void>;
   /** An account's stored files, newest first: a workspace's, or with none the person's own. Someone's own workspace has their id, and holds both. Characters' pictures included. */
   listStored(account: MediaAccount): Promise<UploadRecord[]>;
+  /** Everything a person added, in every library. */
+  listAddedBy(userId: string): Promise<UploadRecord[]>;
   /** Pending uploads that could no longer be completed at `now`, oldest first. */
   abandoned(now: Date, limit: number): Promise<UploadRecord[]>;
   /** How many files every account's library holds between them, and their size. */
@@ -107,6 +113,10 @@ export interface StoredMedia {
   created_at: string;
   /** The user who sent it, or made it, by the provider's id. */
   added_by: string;
+  /** The workspace it is in. Null: the person's own library. */
+  workspace_id: string | null;
+  /** Whether everyone in that workspace has it. */
+  shared: boolean;
 }
 
 /** A file a job made, for its account's library. */
@@ -145,8 +155,13 @@ export interface MediaStore {
   /** An address the file can be read from for a few minutes, or for as long as is asked. Null when there is no such file. */
   urlFor(mediaId: string, forSeconds?: number): Promise<string | null>;
   remove(account: MediaAccount, mediaId: string): Promise<boolean>;
-  /** Removes everything in a person's own library, when their account is deleted. A workspace's files stay. */
-  forget(userId: string): Promise<number>;
+  /** Shares a file with its workspace, or takes it back. False when it isn't in this account, or someone else added it. */
+  share(account: MediaAccount, mediaId: string, shared: boolean): Promise<boolean>;
+  /**
+   * Removes what goes with a person's account: their own library, what they never shared anywhere else, and the
+   * libraries of `workspaces`, which went with them. Answers with what they shared, which stays where it is.
+   */
+  forget(userId: string, workspaces?: ReadonlyArray<string>): Promise<{ removed: number; left: string[] }>;
   /** How many files the instance keeps in every library, and their size. */
   stored(): Promise<{ files: number; bytes: number }>;
   /** Removes uploads that were asked for and never completed. Answers with how many. */
@@ -169,7 +184,7 @@ function titleFrom(prompt: string, kind: UploadRequest["kind"]): string {
   return whole.length < prompt.trim().length ? `${whole}…` : whole;
 }
 
-const stored = (record: UploadRecord): StoredMedia => ({ id: record.media_id, kind: record.kind, title: record.title, aspect: record.aspect, content_type: record.content_type, size_bytes: record.size_bytes, source: record.source, app: record.app, prompt: record.prompt, clip: record.clip, created_at: record.created_at, added_by: record.user_id });
+const stored = (record: UploadRecord): StoredMedia => ({ id: record.media_id, kind: record.kind, title: record.title, aspect: record.aspect, content_type: record.content_type, size_bytes: record.size_bytes, source: record.source, app: record.app, prompt: record.prompt, clip: record.clip, created_at: record.created_at, added_by: record.user_id, workspace_id: record.workspace_id, shared: record.shared_at !== null });
 const owns = (account: MediaAccount, record: UploadRecord): boolean => libraryOf(record.user_id, record.workspace_id) === libraryOf(account.userId, account.workspaceId);
 /** Told by name: the storage package is not loaded here, so this file stays safe to bundle for a browser. */
 const unavailable = (cause: unknown): boolean => cause instanceof Error && cause.name === "StorageUnavailable";
@@ -227,7 +242,7 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
         if (unavailable(cause)) throw new UploadRefused("uploads_unavailable", "This service can't take files yet. Its operator needs to set up storage.");
         throw cause;
       }
-      await records.insert({ id, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: request.kind, content_type: type, size_bytes: request.size_bytes, title: titleFor(request.name, request.kind), aspect: request.aspect ?? "16:9", object_key: key, state: "pending", source: forCharacter ? "character" : "upload", app: null, prompt: null, clip: null, created_at: new Date(at).toISOString(), expires_at: new Date(at + COMPLETE_MS).toISOString() });
+      await records.insert({ id, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: request.kind, content_type: type, size_bytes: request.size_bytes, title: titleFor(request.name, request.kind), aspect: request.aspect ?? "16:9", object_key: key, state: "pending", source: forCharacter ? "character" : "upload", app: null, prompt: null, clip: null, shared_at: null, created_at: new Date(at).toISOString(), expires_at: new Date(at + COMPLETE_MS).toISOString() });
       return { id, url: leave.url, method: leave.method, headers: leave.headers, max_bytes: rules.maxBytes, expires_at: new Date(at + SEND_SECONDS * 1000).toISOString() };
     },
 
@@ -260,7 +275,7 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
       await storage.write(key, made.bytes, made.contentType);
       const at = new Date(now()).toISOString();
       const clip = made.kind === "video" ? await measureClip(async (start, end) => made.bytes.subarray(start, end + 1), made.bytes.byteLength) : null;
-      return stored(await records.insertOnce({ id: made.generationId, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: made.kind, content_type: made.contentType, size_bytes: made.bytes.byteLength, title: titleFrom(made.prompt, made.kind), aspect: clip ? shapeOf(clip) : made.aspect, object_key: key, state: "stored", source: "generation", app: made.app, prompt: made.prompt, clip, created_at: at, expires_at: at }));
+      return stored(await records.insertOnce({ id: made.generationId, media_id: `med_${token()}`, user_id: account.userId, workspace_id: account.workspaceId, kind: made.kind, content_type: made.contentType, size_bytes: made.bytes.byteLength, title: titleFrom(made.prompt, made.kind), aspect: clip ? shapeOf(clip) : made.aspect, object_key: key, state: "stored", source: "generation", app: made.app, prompt: made.prompt, clip, shared_at: null, created_at: at, expires_at: at }));
     },
 
     async list(account) {
@@ -289,10 +304,20 @@ export function createMediaStore(options: { records: UploadRecords; storage: Obj
       return true;
     },
 
-    async forget(userId) {
-      const own = await records.listStored({ userId, workspaceId: null });
-      for (const record of own) await discard(record);
-      return own.length;
+    async share(account, mediaId, shared) {
+      const record = await records.findStoredMedia(mediaId);
+      if (!record || !owns(account, record) || record.user_id !== account.userId) return false;
+      await records.setShared(mediaId, shared ? new Date(now()).toISOString() : null);
+      return true;
+    },
+
+    async forget(userId, workspaces = []) {
+      const gone = new Set([userId, ...workspaces]);
+      const libraries = await Promise.all([...gone].map((id) => records.listStored({ userId: id, workspaceId: id })));
+      const elsewhere = (await records.listAddedBy(userId)).filter((record) => !gone.has(libraryOf(record.user_id, record.workspace_id)));
+      const going = [...libraries.flat(), ...elsewhere.filter((record) => record.shared_at === null)];
+      for (const record of going) await discard(record);
+      return { removed: going.length, left: elsewhere.filter((record) => record.shared_at !== null).map((record) => record.media_id) };
     },
 
     stored: () => records.stored(),
@@ -330,6 +355,12 @@ export function memoryUploadRecords(): UploadRecords {
     async setClip(id, clip) {
       const row = rows.get(id);
       if (row) row.clip = clip;
+    },
+    async setShared(mediaId, at) {
+      for (const row of rows.values()) if (row.media_id === mediaId) row.shared_at = at;
+    },
+    async listAddedBy(userId) {
+      return [...rows.values()].filter((row) => row.state === "stored" && row.user_id === userId).map((row) => ({ ...row }));
     },
     async listStored(account) {
       return [...rows.values()]

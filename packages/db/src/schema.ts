@@ -565,8 +565,10 @@ export const characters = pgTable(
     id: text("id").primaryKey(),
     slug: text("slug").notNull(),
     ownerId: text("owner_id").notNull(),
-    /** Null: the person's own. A workspace's characters wait for workspaces to be real. */
+    /** The workspace it was made in. Null: the person's own. */
     workspaceId: text("workspace_id"),
+    /** Whether everyone in that workspace may use it. */
+    shared: boolean("shared").notNull().default(false),
     name: text("name").notNull(),
     tagline: text("tagline").notNull(),
     description: text("description").notNull(),
@@ -584,7 +586,7 @@ export const characters = pgTable(
     createdAt: time("created_at").notNull(),
     updatedAt: time("updated_at").notNull(),
   },
-  (table) => [uniqueIndex("characters_slug").on(table.slug), index("characters_owner_created").on(table.ownerId, table.createdAt), index("characters_visibility_created").on(table.visibility, table.createdAt)],
+  (table) => [uniqueIndex("characters_slug").on(table.slug), index("characters_owner_created").on(table.ownerId, table.createdAt), index("characters_visibility_created").on(table.visibility, table.createdAt), index("characters_workspace").on(table.workspaceId)],
 );
 
 /** A character the operator took off the instance. */
@@ -760,7 +762,7 @@ export const apiKeys = pgTable(
   {
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
-    /** Null: the person's own account. A workspace's keys wait for workspaces to be real. */
+    /** The workspace it spends from. Where `user_id` names it too, the key is the workspace's, with nobody behind it. Null: a person's own account, or a shared key. */
     workspaceId: text("workspace_id"),
     label: text("label").notNull(),
     prefix: text("prefix").notNull(),
@@ -772,7 +774,7 @@ export const apiKeys = pgTable(
     revokedBy: text("revoked_by", { enum: ["owner", "operator"] }),
     /** Set while the person is suspended. A held key is refused and comes back when they are resumed. */
     heldAt: time("held_at"),
-    /** Who made a shared key, whose `user_id` is an account of its own. Null for a person's own key. */
+    /** Who made a shared key or a workspace's, whose `user_id` is an account and not a person. Null for a person's own key. */
     madeBy: text("made_by"),
     /** The most it may spend in a calendar month and in a day (UTC), in credits. Null: no limit. A shared key has a budget instead. */
     limitCredits: integer("limit_credits"),
@@ -851,6 +853,8 @@ export const mediaFiles = pgTable(
     prompt: text("prompt"),
     /** A video's length, size and frame rate, read from the file. Null for a picture, and for one not read yet. */
     clip: jsonb("clip"),
+    /** When whoever added it shared it with everyone in its workspace. Null: it is theirs alone. */
+    sharedAt: time("shared_at"),
     createdAt: time("created_at").notNull(),
     expiresAt: time("expires_at").notNull(),
   },

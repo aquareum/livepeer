@@ -158,8 +158,9 @@ export function postgresGenerationStore(db: Database): GenerationStore {
     async deleteMade(mediaId) {
       await db.delete(rows).where(eq(rows.mediaId, mediaId));
     },
-    async forget(userId) {
-      return (await db.delete(rows).where(owned(userId, null)).returning({ id: rows.id })).length;
+    async forget(userId, workspaces = [], left = []) {
+      const unshared = or(isNull(rows.mediaId), notInArray(rows.mediaId, [...left]));
+      return (await db.delete(rows).where(or(inArray(payer, [userId, ...workspaces]), and(eq(rows.userId, userId), unshared))).returning({ id: rows.id })).length;
     },
     // Only these columns are read for the operator: never the request, what was sent, or whose it is.
     async outcomeOf(jobId) {

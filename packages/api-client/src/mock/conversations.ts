@@ -102,6 +102,8 @@ export interface ConversationStore {
   /** One person's conversations in one account that are shown in one place, newest first. Studio when none is named. */
   list(owner: { userId: string; workspaceId: string | null; place?: "studio" | "console" }): Promise<ConversationSummary[]>;
   delete(id: string): Promise<boolean>;
+  /** An account is being deleted: every chat of theirs goes, and everyone's in `workspaces`, which go with it. Answers with how many. */
+  forget(userId: string, workspaces?: ReadonlyArray<string>): Promise<number>;
   /** Deletes every conversation with no message since `before`, and says how many went. */
   forgetIdle(before: number): Promise<number>;
   /** How many conversations are kept, everyone's. */
@@ -121,6 +123,11 @@ export function memoryConversations(): ConversationStore {
     get: async (id) => {
       const record = kept.get(id);
       return record ? copy(record) : null;
+    },
+    forget: async (userId, workspaces = []) => {
+      const going = [...kept.values()].filter(({ owner }) => owner.userId === userId || workspaces.includes(accountOf(owner)));
+      for (const { id } of going) kept.delete(id);
+      return going.length;
     },
     put: async (record) => void kept.set(record.id, copy(record)),
     update: async (id, change) => {

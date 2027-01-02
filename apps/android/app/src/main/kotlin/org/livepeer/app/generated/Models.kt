@@ -90,6 +90,8 @@ data class AccountSummary(
     @SerialName("credits") val credits: Double,
     /** Set where the person is a member and isn't told what is left: `credits` is then zero and means nothing. */
     @SerialName("withheld") val withheld: Boolean? = null,
+    /** What they may still spend this month, where they have a limit of their own. Said only of the workspace they are in. */
+    @SerialName("limit_left") val limitLeft: Double? = null,
     /** Set for its owner and admins when a tenth or less of what was added is left. */
     @SerialName("low") val low: Boolean? = null,
     @SerialName("status") val status: AccountSummaryStatus,

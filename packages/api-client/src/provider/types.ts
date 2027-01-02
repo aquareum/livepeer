@@ -283,7 +283,8 @@ export interface PaymentProvider {
     setUserStatus(id: string, status: ProviderUser["status"]): Promise<ProviderUser>;
     setUserRole(id: string, role: ProviderUser["role"]): Promise<ProviderUser>;
     /** Deletes a user and closes their allocation, on their own request. App stores require it (engine question Q14). */
-    deleteUser(id: string): Promise<void>;
+    /** Answers with the ids of the workspaces that went with them. */
+    deleteUser(id: string): Promise<string[]>;
   };
 
   budgets: {

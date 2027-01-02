@@ -29,6 +29,8 @@ export interface CharacterRecord {
   greeting: string;
   look: string;
   visibility: "private" | "public";
+  /** Whether everyone in the workspace it was made in may use it. */
+  shared: boolean;
   mature: boolean;
   /** The files that are their pictures, in order. The first is the portrait. */
   pictureIds: string[];
@@ -40,7 +42,7 @@ export interface CharacterRecord {
   updatedAt: string;
 }
 
-export type CharacterChange = Partial<Pick<CharacterRecord, "name" | "tagline" | "description" | "greeting" | "look" | "visibility" | "mature" | "pictureIds" | "rightsConfirmedAt">>;
+export type CharacterChange = Partial<Pick<CharacterRecord, "name" | "tagline" | "description" | "greeting" | "look" | "visibility" | "shared" | "mature" | "pictureIds" | "rightsConfirmedAt">>;
 
 export interface CharacterStore {
   insert(record: CharacterRecord): Promise<void>;
@@ -49,6 +51,8 @@ export interface CharacterStore {
   listForOwner(ownerId: string): Promise<CharacterRecord[]>;
   /** Characters shared with everyone whose owner is not suspended, newest first. */
   listShared(limit: number): Promise<CharacterRecord[]>;
+  /** What people shared in a workspace, apart from those of someone suspended, newest first. */
+  listSharedIn(workspaceId: string, limit: number): Promise<CharacterRecord[]>;
   countForOwner(ownerId: string): Promise<number>;
   /** Changes a person's own character and answers with it as it now stands. Null when it isn't theirs. */
   update(slug: string, ownerId: string, change: CharacterChange, at: string): Promise<CharacterRecord | null>;
@@ -56,7 +60,8 @@ export interface CharacterStore {
   remove(slug: string, ownerId: string): Promise<boolean>;
   /** Holds every character of a person (`at`), or releases them (null). Answers with how many. */
   setHeld(ownerId: string, at: string | null): Promise<number>;
-  deleteOwner(ownerId: string): Promise<number>;
+  /** Deletes everything a person made, and everything made in `workspaces`. */
+  deleteOwner(ownerId: string, workspaces: ReadonlyArray<string>): Promise<number>;
   /** The slugs of everything these people made. */
   slugsOwnedBy(ownerIds: ReadonlyArray<string>): Promise<string[]>;
   /** Takes a file off every character of a person that has it as a picture. Answers with how many had it. */
@@ -99,7 +104,7 @@ export function picturesOver(media: MediaStore): CharacterPictures {
     url: pictureUrl,
     async discard(ownerId, id) {
       const file = await media.find(id);
-      if (file?.source === "character" && file.added_by === ownerId) await media.remove({ userId: ownerId, workspaceId: null }, id);
+      if (file?.source === "character" && file.added_by === ownerId) await media.remove({ userId: ownerId, workspaceId: file.workspace_id }, id);
     },
   };
 }
@@ -140,22 +145,25 @@ export interface CharacterListFilter {
 }
 
 export interface Characters {
-  /** What one person, or a guest with null, can see: their own first, then what others shared. */
-  list(viewer: string | null, filter?: CharacterListFilter): Promise<Character[]>;
+  /**
+   * What one person, or a guest with null, can see: their own first, then what others shared. `workspaceId`, here and
+   * below, is the workspace they are working in: a character is its maker's own only where it was made.
+   */
+  list(viewer: string | null, filter?: CharacterListFilter, workspaceId?: string | null): Promise<Character[]>;
   /** One character, if this person may see it: their own, or one shared by someone who is not suspended. */
-  get(viewer: string | null, slug: string): Promise<Character | null>;
+  get(viewer: string | null, slug: string, workspaceId?: string | null): Promise<Character | null>;
   /** `held` makes it for someone who is suspended: it is shown to others once they are resumed. */
-  create(ownerId: string, input: CharacterInput, options?: { held?: boolean }): Promise<Character>;
+  create(ownerId: string, input: CharacterInput, options?: { held?: boolean; workspaceId?: string | null }): Promise<Character>;
   /** Changes a person's own character. Null when it isn't theirs. */
-  update(ownerId: string, slug: string, change: Partial<CharacterInput>): Promise<Character | null>;
-  remove(ownerId: string, slug: string): Promise<boolean>;
+  update(ownerId: string, slug: string, change: Partial<CharacterInput>, workspaceId?: string | null): Promise<Character | null>;
+  remove(ownerId: string, slug: string, workspaceId?: string | null): Promise<boolean>;
   /** A file left a person's library: no character of theirs keeps it as a picture. */
   dropPicture(ownerId: string, pictureId: string): Promise<number>;
   /** A person was suspended: what they shared is hidden from everyone else until `release`. */
   hold(ownerId: string): Promise<number>;
   release(ownerId: string): Promise<number>;
-  /** An account is being deleted: every character of theirs goes. */
-  forget(ownerId: string): Promise<number>;
+  /** An account is being deleted: every character of theirs goes, and everyone's in `workspaces`, which go with it. */
+  forget(ownerId: string, workspaces?: ReadonlyArray<string>): Promise<number>;
   /** Who made a character, by their id. For moderation, never for showing. */
   ownerOf(slug: string): Promise<string | null>;
   slugsOwnedBy(ownerIds: ReadonlyArray<string>): Promise<string[]>;
@@ -198,7 +206,10 @@ export function castPrompt(character: Pick<Character, "name" | "look" | "descrip
   return look ? `${character.name}: ${look}\n\n${scene.trim()}` : scene.trim();
 }
 
-const shown = (record: CharacterRecord, viewer: string | null, url: (id: string) => string = pictureUrl): Character => ({
+/** Whether a person is where a character of theirs was made. Someone's own workspace has their id, and holds what names none. */
+const madeHere = (record: CharacterRecord, viewer: string | null, workspaceId: string | null): boolean => viewer !== null && record.ownerId === viewer && (record.workspaceId ?? viewer) === (workspaceId ?? viewer);
+
+const shown = (record: CharacterRecord, mine: boolean, url: (id: string) => string = pictureUrl): Character => ({
   slug: record.slug,
   name: record.name,
   tagline: record.tagline,
@@ -208,13 +219,14 @@ const shown = (record: CharacterRecord, viewer: string | null, url: (id: string)
   // The only name the instance could give is the person's own, which stays with sign-in.
   author: "",
   visibility: record.visibility,
+  shared: record.shared,
   mature: record.mature,
   // Calls wait for sessions on the engine, and nothing counts chats or ratings.
   calls: false,
   tags: [],
   rating: 0,
   chats: 0,
-  mine: viewer !== null && record.ownerId === viewer,
+  mine,
   image: record.pictureIds[0] ? url(record.pictureIds[0]) : null,
   pictures: record.pictureIds.map((id): CharacterPicture => ({ id, url: url(id) })),
   artwork: artworkFor(record.slug),
@@ -230,6 +242,7 @@ function cleaned(input: Partial<CharacterInput>, whole: boolean): CharacterChang
     change[key] = value;
   }
   if (input.visibility !== undefined) change.visibility = input.visibility === "public" ? "public" : "private";
+  if (input.shared !== undefined) change.shared = input.shared === true;
   if (input.mature !== undefined) change.mature = input.mature === true;
   const required = ["name", "description", "greeting"] as const;
   if (required.some((key) => (whole ? !change[key] : change[key] === ""))) {
@@ -242,34 +255,38 @@ const NO_PICTURES: CharacterPictures = { find: async () => null, url: pictureUrl
 
 export function createCharacters({ store, pictures = NO_PICTURES, now = Date.now }: CharactersOptions): Characters {
   const iso = () => new Date(now()).toISOString();
-  const show = (record: CharacterRecord, viewer: string | null): Character => shown(record, viewer, pictures.url);
+  const show = (record: CharacterRecord, mine = true): Character => shown(record, mine, pictures.url);
   /** Removes the files that were only ever a character's pictures, once nothing shows them. Best effort: a file left behind is in nobody's library. */
   const discard = async (ownerId: string, ids: ReadonlyArray<string>): Promise<void> => {
     await Promise.all(ids.map((id) => pictures.discard(ownerId, id).catch(() => undefined)));
   };
-  const sees = (record: CharacterRecord, viewer: string | null): boolean => record.ownerId === viewer || (record.visibility === "public" && record.heldAt === null);
+  const sees = (record: CharacterRecord, viewer: string | null, workspaceId: string | null): boolean =>
+    madeHere(record, viewer, workspaceId) || (record.heldAt === null && (record.visibility === "public" || (record.shared && workspaceId !== null && record.workspaceId === workspaceId)));
 
   return {
-    async list(viewer, filter = {}) {
-      const [mine, shared] = await Promise.all([
+    async list(viewer, filter = {}, workspaceId = null) {
+      const [all, everyones, here] = await Promise.all([
         viewer !== null && filter.scope !== "public" ? store.listForOwner(viewer) : [],
         filter.scope !== "mine" ? store.listShared(SHARED_LISTED) : [],
+        filter.scope !== "mine" && workspaceId !== null ? store.listSharedIn(workspaceId, SHARED_LISTED) : [],
       ]);
+      const mine = all.filter((record) => madeHere(record, viewer, workspaceId));
+      const shared = [...here, ...everyones.filter((record) => !here.some((other) => other.id === record.id))];
       // "public" lists what is shared, the person's own shared ones included, as the sample cast is listed.
       const own = filter.scope === "public" ? [] : mine;
-      const others = shared.filter((record) => filter.scope === "public" || record.ownerId !== viewer);
+      const others = shared.filter((record) => filter.scope === "public" || !madeHere(record, viewer, workspaceId));
       const query = filter.query?.trim().toLowerCase();
       return [...own, ...others]
         .filter((record) => (filter.includeMature || !record.mature) && (!query || [record.name, record.tagline, record.description].some((text) => text.toLowerCase().includes(query))))
-        .map((record) => show(record, viewer));
+        .map((record) => show(record, madeHere(record, viewer, workspaceId)));
     },
 
-    async get(viewer, slug) {
+    async get(viewer, slug, workspaceId = null) {
       const record = await store.findBySlug(slug);
-      return record && sees(record, viewer) ? show(record, viewer) : null;
+      return record && sees(record, viewer, workspaceId) ? show(record, madeHere(record, viewer, workspaceId)) : null;
     },
 
-    async create(ownerId, input, { held = false } = {}) {
+    async create(ownerId, input, { held = false, workspaceId = null } = {}) {
       const fields = cleaned(input, true);
       if ((await store.countForOwner(ownerId)) >= MAX_CHARACTERS) {
         throw new CharacterRefused("too_many", `You have ${MAX_CHARACTERS} characters, which is the most an account can have. Delete one to make another.`);
@@ -280,13 +297,14 @@ export function createCharacters({ store, pictures = NO_PICTURES, now = Date.now
         id: `chr_${crypto.randomUUID().replaceAll("-", "")}`,
         slug: slugFor(fields.name ?? ""),
         ownerId,
-        workspaceId: null,
+        workspaceId,
         name: fields.name ?? "",
         tagline: fields.tagline ?? "",
         description: fields.description ?? "",
         greeting: fields.greeting ?? "",
         look: fields.look ?? "",
         visibility: fields.visibility ?? "private",
+        shared: fields.shared ?? false,
         mature: fields.mature ?? false,
         pictureIds: files.map((file) => file.id),
         rightsConfirmedAt: files.length > 0 ? at : null,
@@ -295,17 +313,17 @@ export function createCharacters({ store, pictures = NO_PICTURES, now = Date.now
         updatedAt: at,
       };
       await store.insert(record);
-      return show(record, ownerId);
+      return show(record);
     },
 
-    async update(ownerId, slug, change) {
+    async update(ownerId, slug, change, workspaceId = null) {
+      const before = await store.findBySlug(slug);
+      if (!before || !madeHere(before, ownerId, workspaceId)) return null;
       const fields = cleaned(change, false);
       const at = iso();
       let dropped: string[] = [];
       // Pictures, sharing and "for adults only" are judged together, against the character as it will be.
       if (change.picture_ids !== undefined || fields.visibility !== undefined || fields.mature !== undefined) {
-        const before = await store.findBySlug(slug);
-        if (!before || before.ownerId !== ownerId) return null;
         const files = await allowedPictures({
           ids: change.picture_ids ?? before.pictureIds,
           visibility: fields.visibility ?? before.visibility,
@@ -319,19 +337,19 @@ export function createCharacters({ store, pictures = NO_PICTURES, now = Date.now
       }
       const record = await store.update(slug, ownerId, fields, at);
       if (record) await discard(ownerId, dropped);
-      return record ? show(record, ownerId) : null;
+      return record ? show(record) : null;
     },
 
-    async remove(ownerId, slug) {
+    async remove(ownerId, slug, workspaceId = null) {
       const record = await store.findBySlug(slug);
-      if (!record || record.ownerId !== ownerId || !(await store.remove(slug, ownerId))) return false;
+      if (!record || !madeHere(record, ownerId, workspaceId) || !(await store.remove(slug, ownerId))) return false;
       await discard(ownerId, record.pictureIds);
       return true;
     },
     dropPicture: (ownerId, pictureId) => store.dropPicture(ownerId, pictureId),
     hold: (ownerId) => store.setHeld(ownerId, iso()),
     release: (ownerId) => store.setHeld(ownerId, null),
-    forget: (ownerId) => store.deleteOwner(ownerId),
+    forget: (ownerId, workspaces = []) => store.deleteOwner(ownerId, workspaces),
     ownerOf: async (slug) => (await store.findBySlug(slug))?.ownerId ?? null,
     slugsOwnedBy: (ownerIds) => (ownerIds.length === 0 ? Promise.resolve([]) : store.slugsOwnedBy(ownerIds)),
   };
@@ -356,6 +374,9 @@ export function memoryCharacterStore(): CharacterStore {
     async listShared(limit) {
       return all().filter((row) => row.visibility === "public" && row.heldAt === null).slice(0, limit).map((row) => ({ ...row }));
     },
+    async listSharedIn(workspaceId, limit) {
+      return all().filter((row) => row.workspaceId === workspaceId && row.shared && row.heldAt === null).slice(0, limit).map((row) => ({ ...row }));
+    },
     async countForOwner(ownerId) {
       return all().filter((row) => row.ownerId === ownerId).length;
     },
@@ -375,8 +396,8 @@ export function memoryCharacterStore(): CharacterStore {
       for (const row of mine) row.heldAt = at;
       return mine.length;
     },
-    async deleteOwner(ownerId) {
-      const mine = all().filter((row) => row.ownerId === ownerId);
+    async deleteOwner(ownerId, workspaces) {
+      const mine = all().filter((row) => row.ownerId === ownerId || (row.workspaceId !== null && workspaces.includes(row.workspaceId)));
       for (const row of mine) rows.delete(row.slug);
       return mine.length;
     },

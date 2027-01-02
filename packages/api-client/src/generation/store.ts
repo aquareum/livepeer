@@ -125,8 +125,11 @@ export interface GenerationStore {
   discard(id: string): Promise<boolean>;
   /** Removes the one that became a library item, with the words it was asked for in, when the item is deleted. */
   deleteMade(mediaId: string): Promise<void>;
-  /** Removes a person's own generations. A workspace's stay. */
-  forget(userId: string): Promise<number>;
+  /**
+   * Removes what goes with a person's account: everything in their own workspace and in `workspaces`, which went with
+   * them, and what they started elsewhere. The ones behind what they shared there, `left`, stay.
+   */
+  forget(userId: string, workspaces?: ReadonlyArray<string>, left?: ReadonlyArray<string>): Promise<number>;
   /** What became of an engine job, for the operator: never what was asked for, what was made or whose it is. */
   outcomeOf(jobId: string): Promise<JobOutcome | null>;
   /** Across every account: how many the engine has finished that aren't copied yet, the first to be dropped, and how many have been lost since a moment. */
@@ -242,8 +245,9 @@ export function memoryGenerations(): GenerationStore {
     async deleteMade(mediaId) {
       for (const row of rows.values()) if (row.media_id === mediaId) rows.delete(row.id);
     },
-    async forget(userId) {
-      const own = [...rows.values()].filter((row) => madeBy({ userId, workspaceId: null }, row));
+    async forget(userId, workspaces = [], left = []) {
+      const gone = [userId, ...workspaces];
+      const own = [...rows.values()].filter((row) => gone.includes(payerOf(row)) || (row.user_id === userId && !(row.media_id !== null && left.includes(row.media_id))));
       for (const row of own) rows.delete(row.id);
       return own.length;
     },

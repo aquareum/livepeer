@@ -26,7 +26,8 @@ export const instanceMedia: MediaStore = {
   clipOf: (id) => media().clipOf(id),
   urlFor: (id, forSeconds) => media().urlFor(id, forSeconds),
   remove: (account, id) => media().remove(account, id),
-  forget: (userId) => media().forget(userId),
+  share: (account, id, shared) => media().share(account, id, shared),
+  forget: (userId, workspaces) => media().forget(userId, workspaces),
   stored: () => media().stored(),
   sweep: () => media().sweep(),
 };

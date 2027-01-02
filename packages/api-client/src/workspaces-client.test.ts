@@ -135,6 +135,9 @@ describe("what each role may do", () => {
     expect((await member.quoteGeneration(still)).data).toMatchObject({ affordable: false, limit_left: Math.ceil(spent) + 1 - spent });
     await expect(member.createGeneration(still)).rejects.toThrow("left to spend this month");
     expect((await owner.quoteGeneration(still)).data.limit_left).toBeUndefined();
+    // They are told what they may still spend where they are working, and never what the workspace has.
+    const current = (await member.listAccounts()).data;
+    expect(current.accounts.find(({ id }) => id === current.current)).toMatchObject({ withheld: true, limit_left: Math.ceil(spent) + 1 - spent });
 
     await admin.setMemberLimit("usr_demo_priya", null);
     expect([await limitOf(owner), (await member.quoteGeneration(still)).data.affordable]).toEqual([null, true]);

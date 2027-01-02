@@ -2,14 +2,17 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
 import { apiFor, workspaceOf } from "../api";
 import { emptyDatabase, useTestDatabase } from "../data/testing";
+import { instanceMedia } from "../media";
 import { paymentProvider } from "../operator/client";
 import { operators } from "../operators";
+import { authenticate } from "../public-api/auth";
 import { companyWorkspaces, openTeamFirst } from "../workspaces";
 import { keptWorkspaces } from "./index";
 
@@ -52,7 +55,7 @@ useTestDatabase();
 beforeAll(() => {
   const configFile = path.join(dir, "instance.config.json");
   writeFileSync(configFile, JSON.stringify({ name: "Test", surfaces: { app: true, console: true, api: true, mcp: false }, auth: { provider: "oidc", oidc: { issuer: "https://id.example.test", clientId: "web" } }, payments: { provider: "batteries", mode: "merchant" } }));
-  for (const [name, value] of Object.entries({ INSTANCE_CONFIG: configFile, MOCK_ONLY: "", WORKSPACES: "1", ENGINE_URL: "http://engine.test", ENGINE_READER_TOKEN: "reader", ENGINE_ADMIN_TOKEN: "admin", BUILDER_API_KEY: "", SESSION_SECRET: "a-session-secret-for-the-workspace-tests" })) vi.stubEnv(name, value);
+  for (const [name, value] of Object.entries({ INSTANCE_CONFIG: configFile, DATA_DIR: dir, MOCK_ONLY: "", WORKSPACES: "1", ENGINE_URL: "http://engine.test", ENGINE_READER_TOKEN: "reader", ENGINE_ADMIN_TOKEN: "admin", BUILDER_API_KEY: "", SESSION_SECRET: "a-session-secret-for-the-workspace-tests" })) vi.stubEnv(name, value);
   vi.stubGlobal("fetch", vi.fn(engineAnswers));
 });
 beforeEach(async () => {
@@ -99,5 +102,93 @@ describe("workspaces on a real instance", () => {
     await keptWorkspaces().removeMember(studio.id, "usr_sam");
     await client.deleteAccount();
     expect((await keptWorkspaces().list()).map(({ id }) => id)).toEqual(["usr_sam"]);
+  });
+
+  /** Jo's workspace, with Sam in it as an admin. */
+  async function studioOfTwo() {
+    await workspaceOf(jo);
+    await workspaceOf(sam);
+    const studio = await keptWorkspaces().create({ name: "Studio", ownerId: "usr_jo" });
+    await keptWorkspaces().acceptInvitation((await keptWorkspaces().invite(studio.id, { email: null, role: "admin", invitedBy: "usr_jo" })).token, "usr_sam");
+    return { id: studio.id, joIn: await apiFor({ id: "usr_jo", name: "Jo Rivera" }, "offered", studio.id), samIn: await apiFor({ id: "usr_sam", name: "Sam Whitfield" }, "offered", studio.id) };
+  }
+  const wren = { name: "Wren", tagline: "", description: "Rides the last tram.", greeting: "Where to?", visibility: "private" as const, mature: false };
+  const asked = (token: string) => new NextRequest("http://instance.test/api/v1/balance", { headers: { authorization: `Bearer ${token}` } });
+
+  it("keeps what someone makes to themselves until they share it, and only they can", async () => {
+    const { id, joIn, samIn } = await studioOfTwo();
+    const file = await instanceMedia.keepMade({ userId: "usr_jo", workspaceId: id }, { generationId: "gen_1", kind: "image", app: "text-to-image", prompt: "A tram at night", aspect: "1:1", bytes: new Uint8Array([1]), contentType: "image/png" });
+    const made = (await joIn.createCharacter(wren)).data;
+    const sees = async () => [(await samIn.listMedia()).data.length, (await samIn.listCharacters()).data.length];
+    expect(await sees()).toEqual([0, 0]);
+    expect((await samIn.shareMedia(file.id, true)).data).toBeNull();
+
+    expect(await joIn.shareMedia(file.id, true)).toMatchObject({ source: "live", data: { mine: true, shared: true } });
+    expect((await joIn.updateCharacter(made.slug, { shared: true })).data).toMatchObject({ mine: true, shared: true });
+    expect(await sees()).toEqual([1, 1]);
+    expect((await samIn.listMedia()).data[0]).toMatchObject({ mine: false, shared: true, made_by: "Jo Rivera" });
+    expect((await samIn.updateCharacter(made.slug, { name: "Mine" })).data).toBeNull();
+    expect((await samIn.deleteMedia(file.id)).data).toBe(false);
+    // It is the workspace's, and not in Jo's own or Sam's.
+    for (const person of [{ id: "usr_jo", name: "Jo" }, { id: "usr_sam", name: "Sam" }]) {
+      const own = await apiFor(person, "offered", person.id);
+      expect([(await own.listMedia()).data, (await own.listCharacters()).data]).toEqual([[], []]);
+    }
+
+    await joIn.shareMedia(file.id, false);
+    await joIn.updateCharacter(made.slug, { shared: false });
+    expect(await sees()).toEqual([0, 0]);
+  });
+
+  it("leaves what someone shared when their account goes, and nothing else of theirs", async () => {
+    const { id, joIn, samIn } = await studioOfTwo();
+    const keep = (generationId: string, workspaceId: string) => instanceMedia.keepMade({ userId: "usr_sam", workspaceId }, { generationId, kind: "image", app: "text-to-image", prompt: generationId, aspect: "1:1", bytes: new Uint8Array([1]), contentType: "image/png" });
+    const [shared, unshared, own] = [await keep("gen_a", id), await keep("gen_b", id), await keep("gen_c", "usr_sam")];
+    await samIn.shareMedia(shared.id, true);
+    await samIn.deleteAccount();
+    expect((await joIn.listMedia()).data.map((item) => item.id)).toEqual([shared.id]);
+    expect([await instanceMedia.find(unshared.id), await instanceMedia.find(own.id)]).toEqual([null, null]);
+  });
+
+  it("gives a workspace keys with nobody behind them, which spend from it and go with it", async () => {
+    const { id, joIn, samIn } = await studioOfTwo();
+    const made = (await samIn.createApiKey("Render queue")).data;
+    expect(made.created_by).toBe("Sam Whitfield");
+    // Everyone who manages it has it. It is on nobody's own list.
+    expect((await joIn.listApiKeys()).data.map((key) => key.id)).toEqual([made.id]);
+    expect((await (await apiFor({ id: "usr_sam", name: "Sam" }, "offered", "usr_sam")).listApiKeys()).data).toEqual([]);
+
+    engine.sentWith.length = 0;
+    const caller = await authenticate(asked(made.secret));
+    expect(caller?.sender).toMatchObject({ workspaceId: id });
+    // This engine has no jobs to list. Whose key it was asked with is what counts.
+    await caller!.client.listJobs().catch(() => null);
+    expect(new Set(engine.sentWith)).toEqual(new Set([`lpk_${id}`]));
+    await expect(caller!.client.shareMedia("med_any", true)).rejects.toThrow("Only the person who made something");
+    await expect(caller!.client.createApiKey("Another")).rejects.toThrow();
+
+    // Whoever made it can leave and it works on. It goes when the workspace does.
+    await keptWorkspaces().removeMember(id, "usr_sam");
+    expect(await authenticate(asked(made.secret))).not.toBeNull();
+    await joIn.deleteAccount();
+    expect(await authenticate(asked(made.secret))).toBeNull();
+  });
+
+  it("stops someone's key for the team's workspace once they have left it, and never spends elsewhere", async () => {
+    // Opened by itself once for each server, which an earlier test has used up.
+    await keptWorkspaces().openTeam({ id: "usr_sam", name: sam.name, email: sam.email });
+    const team = (await companyWorkspaces())[0]!.id;
+    await workspaceOf(jo);
+    await keptWorkspaces().acceptInvitation((await keptWorkspaces().invite(team, { email: null, role: "admin", invitedBy: "usr_sam" })).token, "usr_jo");
+    const inTeam = await apiFor({ id: "usr_jo", name: "Jo Rivera" }, "offered", team);
+    const forTeam = (await inTeam.createApiKey("Captions")).data;
+    const forSelf = (await (await apiFor({ id: "usr_jo", name: "Jo Rivera" }, "offered", "usr_jo")).createApiKey("My script")).data;
+    expect((await inTeam.listApiKeys()).data.map((key) => key.id)).toEqual([forTeam.id]);
+    expect((await (await apiFor({ id: "usr_sam", name: "Sam" }, "offered", team)).listApiKeys()).data).toEqual([]);
+    expect((await authenticate(asked(forTeam.secret)))?.sender).toMatchObject({ id: "usr_jo", workspaceId: team });
+    expect((await authenticate(asked(forSelf.secret)))?.sender).toMatchObject({ id: "usr_jo", workspaceId: "usr_jo" });
+    await keptWorkspaces().removeMember(team, "usr_jo");
+    await expect(authenticate(asked(forTeam.secret))).rejects.toMatchObject({ status: 403, code: "workspace_left" });
+    expect(await authenticate(asked(forSelf.secret))).not.toBeNull();
   });
 });

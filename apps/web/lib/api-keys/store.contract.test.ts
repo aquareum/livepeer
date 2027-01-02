@@ -116,7 +116,7 @@ describe.each(implementations)("the API key store over %s", (_name, open) => {
     await opened.store.insert(key({ id: "key_2", tokenHash: "hash-2", createdAt: at(2000) }));
     await opened.store.insert(key({ id: "key_3", tokenHash: "hash-3", userId: "usr_sam", createdAt: at(1000) }));
     await opened.store.insert(key({ id: "key_4", tokenHash: "hash-4", workspaceId: "wsp_northlight", createdAt: at(3000) }));
-    expect((await opened.store.listForUser("usr_adam")).map((row) => row.id)).toEqual(["key_2", "key_1"]);
+    expect((await opened.store.listForUser("usr_adam")).map((row) => row.id)).toEqual(["key_4", "key_2", "key_1"]);
     expect((await opened.store.listAll(10)).map((row) => row.id)).toEqual(["key_4", "key_2", "key_3", "key_1"]);
     expect(await opened.store.listAll(2)).toHaveLength(2);
   });

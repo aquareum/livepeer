@@ -134,7 +134,7 @@ export async function revokeStoredKey(id: string, scope: string | null, person: 
 
 /** The personal keys as the operator's console lists them, newest first: everyone's, or those that spend from one workspace. */
 export function listPeopleStoredKeys(workspaceId?: string): Promise<PersonApiKey[]> {
-  return Promise.all(newest(keys.filter((key) => isPersonal(key) && (workspaceId === undefined || isOf(key, workspaceId, key.person)))).map(async (key) => ({ ...(await listed(key)), user_id: key.person })));
+  return Promise.all(newest(keys.filter((key) => isPersonal(key) && (workspaceId === undefined || isOf(key, workspaceId, key.person)))).map(async (key) => ({ ...(await listed(key)), user_id: key.person, workspace_id: key.scope })));
 }
 
 /** An operator revokes someone's personal key. */
@@ -142,7 +142,7 @@ export async function revokePersonStoredKey(id: string): Promise<PersonApiKey | 
   const key = keys.find((entry) => entry.id === id && isPersonal(entry));
   if (!key) return null;
   if (key.status !== "revoked") Object.assign(key, { status: "revoked", revoked_by: "operator" });
-  return { ...(await listed(key)), user_id: key.person };
+  return { ...(await listed(key)), user_id: key.person, workspace_id: key.scope };
 }
 
 /**

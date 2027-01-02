@@ -71,4 +71,14 @@ describe("conversations in Postgres", () => {
     expect(await store.delete("cnv_fresh")).toBe(true);
     expect(await store.delete("cnv_fresh")).toBe(false);
   });
+
+  it("deletes everyone's in a workspace that goes, and all of one person's, with their account", async () => {
+    const store = postgresConversationStore(opened.db);
+    await store.put(record("cnv_own", "usr_adam", 1_000));
+    await store.put(record("cnv_team", "usr_adam", 2_000, "wsp_harbour"));
+    await store.put(record("cnv_gone", "usr_sam", 3_000, "wsp_gone"));
+    await store.put(record("cnv_sam", "usr_sam", 4_000, "wsp_harbour"));
+    expect(await store.forget("usr_adam", ["wsp_gone"])).toBe(3);
+    expect(await store.get("cnv_sam")).not.toBeNull();
+  });
 });

@@ -20,8 +20,7 @@ export async function WorkspacePage({ id }: { id: string }) {
   // Everyone on the Team is in the first of the company's, so there is nobody to add to it.
   const first = await companyWorkspace();
   const team = workspace.data.paid_by === "instance" && first && first.id !== id ? ((await client.getWorkspace(first.id)).data?.members ?? []) : null;
-  // In the company's, a key is the person's who made it. In a customer's it is the workspace's.
-  const people = workspace.data.paid_by === "instance" ? (await client.listPeopleApiKeys(id)).data.map((key) => ({ id: key.id, label: key.label, created: key.created_at, revoked: key.status === "revoked" })) : [];
+  const people = (await client.listPeopleApiKeys(id)).data.map((key) => ({ id: key.id, label: key.label, created: key.created_at, revoked: key.status === "revoked" }));
   return (
     <WorkspaceDetailView
       workspace={workspace.data}

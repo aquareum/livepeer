@@ -281,6 +281,7 @@ export function createMockProvider(): PaymentProvider {
         state.allocations = state.allocations.filter((entry) => entry.user_id !== userId);
         state.assignments.delete(userId);
         state.members = state.members.filter((entry) => entry.user_id !== userId);
+        return [userId];
       },
     },
 

@@ -151,14 +151,20 @@ describe("uploads: straight to storage, then confirmed", () => {
     const item = (await inWorkspace.completeUpload(ticket.id)).data;
     expect(item?.made_by).toBe("Jo Rivera");
     expect((await inWorkspace.listMedia({ source: "upload" })).data).toMatchObject([{ id: item?.id, made_by: "Jo Rivera" }]);
-    // Not in the same person's own library, and not gone when their account is.
+    // Not in the same person's own library. Gone with their account unless it was shared.
     const personal = clientFor(media);
     expect((await personal.listMedia({ source: "upload" })).data).toEqual([]);
     const own = (await personal.requestUpload(picture)).data;
     storage.put(own.url, bytes, "image/jpeg");
     await personal.completeUpload(own.id);
-    expect(await media.forget("usr_demo_adam")).toBe(1);
+    const unshared = (await inWorkspace.requestUpload(picture)).data;
+    storage.put(unshared.url, bytes, "image/jpeg");
+    await inWorkspace.completeUpload(unshared.id);
+    expect((await inWorkspace.shareMedia(item!.id, true)).data).toMatchObject({ id: item!.id, shared: true });
+    expect(await media.forget("usr_demo_adam")).toEqual({ removed: 2, left: [item!.id] });
     expect(storage.keys()).toEqual([`uploads/${ticket.id}`]);
+    // A workspace that goes takes everyone's with it.
+    expect(await media.forget("usr_demo_tess", [workspace.id])).toEqual({ removed: 1, left: [] });
   });
 
   it("holds what someone sent before there were workspaces in their own, and removes both with the account", async () => {
@@ -174,8 +180,8 @@ describe("uploads: straight to storage, then confirmed", () => {
     const [before, after, last] = [await add(clientFor(media, user)), await add(now), await add(now)];
     expect((await now.listMedia({ source: "upload" })).data.map(({ id }) => id).sort()).toEqual([before, after, last].sort());
     expect((await now.deleteMedia(before!)).data).toBe(true);
-    expect(await media.forget("usr_demo_tess")).toBe(0);
-    expect(await media.forget(user.id)).toBe(2);
+    expect(await media.forget("usr_demo_tess")).toEqual({ removed: 0, left: [] });
+    expect(await media.forget(user.id)).toEqual({ removed: 2, left: [] });
     expect(storage.keys()).toEqual([]);
   });
 

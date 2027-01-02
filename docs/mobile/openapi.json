@@ -7069,6 +7069,10 @@
             "const": true,
             "description": "Set where the person is a member and isn't told what is left: `credits` is then zero and means nothing."
           },
+          "limit_left": {
+            "type": "number",
+            "description": "What they may still spend this month, where they have a limit of their own. Said only of the workspace they are in."
+          },
           "low": {
             "type": "boolean",
             "const": true,

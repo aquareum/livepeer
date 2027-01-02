@@ -761,16 +761,26 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
    */
   const castOf = async (slug: string | undefined): Promise<Character | null> => {
     if (!kept || !slug) return null;
-    const character = await kept.get(viewer, slug);
+    const character = await kept.get(viewer, slug, workspaceId);
     const taken = character && !character.mine ? ((await options.charactersTakenDown?.()) ?? []).includes(slug) : false;
     if (!character || taken) throw new NotAvailable("characters", "That character isn't available any more, so nothing was sent or made.");
     return character;
   };
-  /** Whose keys a call is about. A key is a person's, so a caller who is nobody has none. */
-  const keyOwner = (): string => {
+  /**
+   * Whose keys a call is about, and where they spend from. In someone's own workspace, and in the team's, a key is the
+   * person's. In anyone else's it is the workspace's, with nobody behind it. A caller who is nobody has none.
+   */
+  const keyPlace = async (): Promise<{ userId: string; workspaceId: string | null; madeBy: string | null }> => {
     if (!options.user) throw new NotAllowed("Sign in to make and see API keys.");
-    return user.id;
+    if (workspaceId === null || workspaceId === user.id) return { userId: user.id, workspaceId: null, madeBy: null };
+    return (await companyPays()) ? { userId: user.id, workspaceId, madeBy: null } : { userId: workspaceId, workspaceId, madeBy: user.id };
   };
+  /** A workspace's key says who made it by their id. Here it is said by name, while they are still in it. */
+  const namedKeys = async <Key extends ApiKey>(some: Key[]): Promise<Key[]> => {
+    const names = some.some((key) => key.created_by) ? await memberNames() : null;
+    return some.map((key) => ({ ...key, created_by: (key.created_by && names?.get(key.created_by)) || null }));
+  };
+  const namedKey = async <Key extends ApiKey>(key: Key | null): Promise<Key | null> => (key && (await namedKeys([key]))[0]) ?? null;
   const media = options.media ?? shared("media.store", () => createMediaStore({ records: memoryUploadRecords(), storage: memoryStorage() }));
   /**
    * Whose library a file goes to: the person's own, or the workspace's. A caller with neither (a guest, or an
@@ -781,7 +791,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   /** A stored file as a library item. `by` is who added it, by name, in a workspace's library. */
   const uploaded = (file: StoredMedia, by: string | null): MediaItem => ({
     mine: true,
-    shared: false,
+    // What a workspace's own key made has no maker to keep it to.
+    shared: file.shared || file.added_by === WORKSPACE_KEY,
     id: file.id,
     kind: file.kind,
     // A character's own picture is a file from a device, like any upload.
@@ -825,8 +836,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     const files = mediaAccount ? await media.list(mediaAccount) : [];
     if (files.length === 0) return [];
     const names = await memberNames();
-    const items = files.map((file) => ({ item: uploaded(file, names.get(file.added_by) ?? null), by: file.added_by }));
-    return workspaceId ? items.flatMap(({ item, by }) => seenBy(item, by, looking) ?? []) : items.map(({ item }) => item);
+    return files.flatMap((file) => {
+      const item = uploaded(file, names.get(file.added_by) ?? null);
+      return workspaceId ? (seenBy(item, file.added_by, looking) ?? []) : item;
+    });
   };
   /**
    * How long the video a request changes is, once it is known that its model takes it. A model refuses one that is
@@ -1156,6 +1169,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await pause(80, 160);
       const supported = provider.features.workspaces;
       const [memberships, invitations] = supported ? await Promise.all([provider.workspaces.listForUser(user.id), provider.workspaces.listInvitationsForUser(user.id)]) : [[], []];
+      const mayStill = supported ? await leftToSpend() : null;
       const workspaces = await Promise.all(
         memberships.map(async ({ workspace, role: mine }): Promise<AccountSummary> => ({
           id: workspace.id,
@@ -1164,6 +1178,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           role: mine,
           paid_by: workspace.paid_by ?? "customer",
           ...(await leftIn(workspace.id, mine)),
+          ...(workspace.id === workspaceId && mayStill !== null ? { limit_left: mayStill } : {}),
           status: workspace.status,
           member_count: workspace.member_count,
         })),
@@ -1526,8 +1541,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (!workspaceId) throw new UnsupportedByProvider(provider.name, "sharing in a workspace");
       // What someone made is theirs to show, and a workspace's own key stands for nobody.
       if (options.viaApiKey) throw new NotAllowed("Only the person who made something can share it.");
+      if (mediaAccount && (await media.share(mediaAccount, id, shared))) {
+        const kept = (await uploads()).find((entry) => entry.id === id) ?? null;
+        return { data: kept, source: onTheNetwork ? "live" : "mock" };
+      }
+      if (onTheNetwork) return { data: null, source: "live" };
       await latency(80, 160);
-      const item = [...(await uploads()), ...samples()].find((entry) => entry.id === id);
+      const item = samples().find((entry) => entry.id === id);
       // Something they can't see and something that isn't theirs are answered alike, so an id tells nobody anything.
       if (!item?.mine) return mock(null);
       setShared(id, shared);
@@ -1558,24 +1578,24 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
 
     async listCharacters(filter) {
-      if (kept) return { data: await kept.list(viewer, filter), source: "live" };
+      if (kept) return { data: await kept.list(viewer, filter, workspaceId), source: "live" };
       await latency(120, 260);
       return mock(listStoredCharacters(filter, casting));
     },
     async getCharacter(slug) {
-      if (kept) return { data: await kept.get(viewer, slug), source: "live" };
+      if (kept) return { data: await kept.get(viewer, slug, workspaceId), source: "live" };
       await latency(80, 160);
       return mock(readStoredCharacter(slug, casting));
     },
     async createCharacter(input) {
-      if (kept) return { data: await kept.create(characterOwner(), input, { held: (await options.charactersHeld?.()) ?? false }), source: "live" };
+      if (kept) return { data: await kept.create(characterOwner(), input, { held: (await options.charactersHeld?.()) ?? false, workspaceId }), source: "live" };
       await latency(200, 380);
       const { picture_ids: ids = [], rights_confirmed: rights = false, ...words } = input;
       const files = await allowedPictures({ ids, visibility: words.visibility, mature: words.mature, rights, find: (id) => samplePictures.find(user.id, id) });
       return mock(createStoredCharacter(words, user.name, casting, files.map(({ id, url }) => ({ id, url }))));
     },
     async updateCharacter(slug, change) {
-      if (kept) return { data: await kept.update(characterOwner(), slug, change), source: "live" };
+      if (kept) return { data: await kept.update(characterOwner(), slug, change, workspaceId), source: "live" };
       await latency(200, 380);
       const before = readStoredCharacter(slug, casting);
       if (!before?.mine) return mock(null);
@@ -1589,7 +1609,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return mock(after);
     },
     async deleteCharacter(slug) {
-      if (kept) return { data: await kept.remove(characterOwner(), slug), source: "live" };
+      if (kept) return { data: await kept.remove(characterOwner(), slug, workspaceId), source: "live" };
       await latency(120, 240);
       const had = readStoredCharacter(slug, casting)?.pictures.map((picture) => picture.id) ?? [];
       const removed = deleteStoredCharacter(slug, casting);
@@ -1745,8 +1765,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async listApiKeys() {
       await allow("manage_keys");
       if (keys) {
-        // A workspace's keys wait for workspaces to be real: it has none.
-        return { data: workspaceId ? [] : await keys.list(keyOwner()), source: "live" };
+        const { userId, workspaceId: place } = await keyPlace();
+        return { data: await namedKeys(await keys.list(userId, place)), source: "live" };
       }
       await latency(100, 200);
       return mock(await listStoredKeys(workspaceId, user.id));
@@ -1759,27 +1779,36 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async createApiKey(label, limits = {}) {
       await allow("manage_keys");
       if (keys) {
-        if (workspaceId) throw new NotAllowed("Keys for a workspace aren't available here yet. Switch to your personal account to make one.");
-        return { data: await keys.create({ userId: keyOwner(), label, ...limits, held: (await options.apiKeysHeld?.()) ?? false }), source: "live" };
+        const made = await keys.create({ ...(await keyPlace()), label, ...limits, held: (await options.apiKeysHeld?.()) ?? false });
+        return { data: (await namedKeys([made]))[0]!, source: "live" };
       }
       await latency(250, 450);
       return mock(await createStoredKey(label, owner, user.id, limits));
     },
     async changeApiKey(id, change) {
       await allow("manage_keys");
-      if (keys) return { data: workspaceId ? null : await keys.change(keyOwner(), id, change), source: "live" };
+      if (keys) {
+        const { userId, workspaceId: place } = await keyPlace();
+        return { data: await namedKey(await keys.change(userId, id, change, place)), source: "live" };
+      }
       await latency(150, 300);
       return mock(await changeStoredKey(id, workspaceId, user.id, change));
     },
     async replaceApiKey(id, keepOld) {
       await allow("manage_keys");
-      if (keys) return { data: workspaceId ? null : await keys.replace(keyOwner(), id, keepOld), source: "live" };
+      if (keys) {
+        const { userId, workspaceId: place } = await keyPlace();
+        return { data: await namedKey(await keys.replace(userId, id, keepOld, place)), source: "live" };
+      }
       await latency(250, 450);
       return mock(await replaceStoredKey(id, workspaceId, user.id, keepOld));
     },
     async revokeApiKey(id) {
       await allow("manage_keys");
-      if (keys) return { data: workspaceId ? null : await keys.revoke(keyOwner(), id), source: "live" };
+      if (keys) {
+        const { userId, workspaceId: place } = await keyPlace();
+        return { data: await namedKey(await keys.revoke(userId, id, place)), source: "live" };
+      }
       await latency(200, 350);
       return mock(await revokeStoredKey(id, workspaceId, user.id));
     },
@@ -1792,7 +1821,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }
       if (keys) {
         const key = await keys.verify(secret);
-        return { data: key ? { ...key, workspace_id: null } : null, source: "live" };
+        return { data: key && { ...key, user_id: key.workspace_id === key.user_id ? null : key.user_id }, source: "live" };
       }
       const shared = await mockSharedKeys().verify(secret);
       return mock((await verifyStoredKey(secret)) ?? (shared && { ...shared, workspace_id: null }));
@@ -1800,12 +1829,15 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
     async deleteAccount() {
       await latency(300, 500);
-      await provider.identity.deleteUser(user.id);
-      // Their own files go with them. What they added to a workspace is the workspace's.
+      // The workspaces that were only theirs go with them.
+      const gone = await provider.identity.deleteUser(user.id);
+      // So does what they never shared. What they shared in a workspace that stays is the workspace's.
       if (options.user) {
-        await options.generations?.forget(user.id);
-        await media.forget(user.id);
-        await kept?.forget(user.id);
+        const { left } = await media.forget(user.id, gone);
+        await options.generations?.forget(user.id, gone, left);
+        await kept?.forget(user.id, gone);
+        await chats.store.forget(user.id, gone);
+        for (const id of gone) await keys?.forget(id);
         await (keptPreferences ?? storedPreferences).forget(user.id);
       }
       return mock(true);

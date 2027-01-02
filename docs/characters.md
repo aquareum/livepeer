@@ -84,7 +84,7 @@ no job was run.
 | C1 | Where does a character's record live? | In the instance's Postgres, a new `characters` table behind a `CharacterStore` in the API client. Postgres in the app, memory in `MOCK_ONLY` and in the package's tests, as generations and API keys are done. It holds the character's own words and its owner's opaque id. No name or email of a person. |
 | C2 | Where do its pictures live? | In the instance's storage, through the upload steps that exist. Each picture is a `media_files` row with a new `source`, `character`, so it stays out of the library. A self-hoster sets up nothing new. Every way of running the instance already has storage. |
 | C3 | What does a character gain? | Up to four pictures, the first of which is the portrait. And one new field, "How they look", up to 400 characters, which is what a model is told when it draws them. The description stays for who they are. No voice in this work (section 9). |
-| C4 | Who owns a character, and can a workspace share one? | The person who made it. On a live instance there are no workspaces, so the table has a `workspace_id` column that stays empty, as `api_keys` does (A9). Mock-only mode keeps today's behaviour, where a private character made in a workspace is the workspace's. |
+| C4 | Who owns a character, and can a workspace share one? | The person who made it. `workspace_id` says where it was made and `shared` whether everyone there may use it, once a live instance has workspaces (`docs/workspaces.md`, section 11.11). Mock-only mode keeps today's behaviour, where a private character made in a workspace is the workspace's. |
 | C5 | Can a character still be shared with everyone on the instance? | Yes, private by default, with reports and blocks as now. Other people are not shown who made it. `author` becomes empty on a live instance, because the only name the instance could show is the person's real one from the identity provider. The operator sees the maker in the Reports queue, read from the identity provider when the page is drawn. Blocking "everything by its author" works on the owner's id. |
 | C6 | What happens to the six sample characters on a live instance? | They go, as other sample results did (G3). A live instance lists what its own people made. Mock-only mode keeps them. `rating` and `chats` become empty on a live instance, since nothing counts them, and `calls` is false until sessions exist. |
 | C7 | Create, edit, rename, delete. | Add `updateCharacter` and `deleteCharacter`. The slug is set once, from the name and six random characters, so a rename keeps every link and a slug never shows that another person used the name. Deleting removes the record and its pictures at once and asks first. What was made with the character stays in the library. |
@@ -106,7 +106,7 @@ A new table, `characters` (migration `0016_characters`, renumbered if the usage 
 | --- | --- |
 | `id` | The character's id. Never shown |
 | `slug` | The public handle, unique on the instance. `mara-k3f9q2` |
-| `owner_id`, `workspace_id` | Whose it is, as opaque ids. `workspace_id` is empty on a live instance |
+| `owner_id`, `workspace_id` | Whose it is, as opaque ids. `workspace_id` is where it was made, and empty without workspaces. `shared` is whether everyone there may use it |
 | `name`, `tagline`, `description`, `greeting`, `look` | The character's words |
 | `visibility` | `private` or `public` |
 | `mature` | For adults only |
@@ -258,7 +258,6 @@ database. A picture added in mock-only mode is a real file in storage, as every 
 - Look inside a picture, as section 7 says.
 - Train or tune anything on a character's pictures. A character is pictures and words handed to a model each
   time, so how alike two shots look depends on the model.
-- Share a character with a workspace on a live instance (C4).
 - Let an operator feature or seed characters for a live instance.
 - Count chats or ratings.
 - Voice, calls or in-character conversation (section 9).

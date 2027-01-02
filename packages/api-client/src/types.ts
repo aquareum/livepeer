@@ -918,6 +918,8 @@ export interface AccountSummary {
   credits: number;
   /** Set where the person is a member and isn't told what is left: `credits` is then zero and means nothing. */
   withheld?: true;
+  /** What they may still spend this month, where they have a limit of their own. Said only of the workspace they are in. */
+  limit_left?: number;
   /** Set for its owner and admins when a tenth or less of what was added is left. */
   low?: true;
   status: "active" | "paused";

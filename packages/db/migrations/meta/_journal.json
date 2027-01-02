@@ -414,6 +414,13 @@
       "when": 1798862227017,
       "tag": "0058_workspace_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798863530180,
+      "tag": "0059_workspace_shared",
+      "breakpoints": true
     }
   ]
 }

@@ -68,6 +68,8 @@ struct AccountSummary: Codable, Sendable, Hashable {
     var credits: Double
     /// Set where the person is a member and isn't told what is left: `credits` is then zero and means nothing.
     var withheld: Bool?
+    /// What they may still spend this month, where they have a limit of their own. Said only of the workspace they are in.
+    var limitLeft: Double?
     /// Set for its owner and admins when a tenth or less of what was added is left.
     var low: Bool?
     var status: AccountSummaryStatus
@@ -81,6 +83,7 @@ struct AccountSummary: Codable, Sendable, Hashable {
         case role
         case credits
         case withheld
+        case limitLeft = "limit_left"
         case low
         case status
         case memberCount = "member_count"

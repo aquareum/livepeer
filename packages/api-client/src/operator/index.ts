@@ -785,7 +785,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       return mock(mockRevokeKey(keyId));
     },
     async listPeopleApiKeys(workspaceId) {
-      if (peopleKeys) return { data: await peopleKeys.listAll(), source: "live" };
+      if (peopleKeys) return { data: (await peopleKeys.listAll()).filter((key) => (workspaceId === undefined ? key.workspace_id !== key.user_id : (key.workspace_id ?? key.user_id) === workspaceId)), source: "live" };
       await latency(100, 200);
       return mock(await listPeopleStoredKeys(workspaceId));
     },

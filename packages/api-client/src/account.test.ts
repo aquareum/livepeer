@@ -271,12 +271,16 @@ describe("keys on an instance that keeps them", () => {
     expect((await api.verifyApiKey(created.secret)).data).toMatchObject({ status: "suspended" });
   });
 
-  it("makes no key for nobody, and none in a workspace yet", async () => {
+  it("makes no key for nobody, and keeps a workspace's apart from its maker's own", async () => {
     const apiKeys = kept();
     await expect(createApiClient({ env: {}, provider: createMockProvider(), apiKeys }).createApiKey("CI")).rejects.toBeInstanceOf(NotAllowed);
     const inWorkspace = createApiClient({ env: {}, provider: createMockProvider(), user: { id: "usr_demo_adam", name: "Jo Rivera" }, workspaceId: "wsp_northlight", apiKeys });
-    await expect(inWorkspace.createApiKey("CI")).rejects.toThrow(/workspace/);
-    expect((await inWorkspace.listApiKeys()).data).toEqual([]);
-    expect(await apiKeys.listAll()).toEqual([]);
+    const made = (await inWorkspace.createApiKey("CI")).data;
+    expect((await inWorkspace.listApiKeys()).data.map(({ id }) => id)).toEqual([made.id]);
+    const own = createApiClient({ env: {}, provider: createMockProvider(), user: { id: "usr_demo_adam", name: "Jo Rivera" }, apiKeys });
+    expect((await own.listApiKeys()).data).toEqual([]);
+    expect((await own.revokeApiKey(made.id)).data).toBeNull();
+    // Nobody is behind it, so only the workspace is named.
+    expect((await own.verifyApiKey(made.secret)).data).toMatchObject({ user_id: null, workspace_id: "wsp_northlight" });
   });
 });

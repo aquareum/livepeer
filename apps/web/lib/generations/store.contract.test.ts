@@ -226,12 +226,16 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     expect((await store.list(mine, { limit: 9 })).map((row) => row.id)).toEqual(["gen_2"]);
   });
 
-  it("forgets a person's own and leaves a workspace's", async () => {
+  it("forgets a person's own, what they didn't share elsewhere, and workspaces that went with them", async () => {
     await store.insert(made("gen_1"), 4);
-    await store.insert(made("gen_team", { workspace_id: "wsp_north" }), 4);
-    expect(await store.forget("usr_adam")).toBe(1);
-    expect(await store.get("gen_1")).toBeNull();
-    expect(await store.get("gen_team")).not.toBeNull();
+    await store.insert(made("gen_own", { workspace_id: "usr_adam" }), 4);
+    await store.insert(made("gen_shared", { workspace_id: "wsp_north", state: "succeeded", media_id: "med_shared" }), 4);
+    await store.insert(made("gen_kept", { workspace_id: "wsp_north", state: "succeeded", media_id: "med_kept" }), 4);
+    await store.insert(made("gen_theirs", { workspace_id: "wsp_north", user_id: "usr_ana" }), 4);
+    await store.insert(made("gen_gone", { workspace_id: "wsp_gone", user_id: "usr_ana" }), 4);
+    expect(await store.forget("usr_adam", ["wsp_gone"], ["med_shared"])).toBe(4);
+    for (const id of ["gen_1", "gen_own", "gen_kept", "gen_gone"]) expect(await store.get(id)).toBeNull();
+    for (const id of ["gen_shared", "gen_theirs"]) expect(await store.get(id)).not.toBeNull();
   });
 
   it("tells the operator what became of a job, and nothing of what was asked for or whose it is", async () => {
