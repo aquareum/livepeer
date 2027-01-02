@@ -40,20 +40,29 @@ const characters: Character[] = [
   base("vesper", "Vesper", "A late-night companion with a dry sense of humour.", "Vesper keeps you company, remembers what you said earlier in the conversation, and doesn't take either of you too seriously.", "You're up late. Good. So am I.", "after-hours", ["companion"], [270, 330, 240], { mature: true, rating: 4.4, chats: 31000 }),
 ];
 
-/** The workspace a made character belongs to. Characters with no entry are personal, or the seeded public cast. */
-const homes = new Map<string, string>();
+/** Where a character was made, and by whom. Characters with no entry are personal, or the seeded public cast. */
+const homes = new Map<string, { scope: string; person: string }>();
+
+/** Who is looking, and from which workspace. Null where there are none. */
+export type CharacterViewer = { scope: string; person: string } | null;
 
 /**
- * A character as one account sees it. A private one exists only in the account it was made in; a public one is
- * everyone's, and "mine" only where it was made.
+ * A character as one person sees it. A private one is its maker's alone, in the workspace it was made in, until they share
+ * it with everyone there. A public one is everyone's, and "mine" only where it was made.
  */
-function seenFrom(scope: string | null) {
+function seenFrom(viewer: CharacterViewer) {
   return (entry: Character): Character | null => {
-    const home = homes.get(entry.slug) ?? null;
-    const here = home === scope;
-    if (entry.mine && !here) return entry.visibility === "public" ? { ...entry, mine: false } : null;
-    return entry;
+    if (!entry.mine || madeBy(entry.slug, viewer)) return entry;
+    const home = homes.get(entry.slug);
+    const sharedHere = entry.shared === true && home !== undefined && home.scope === viewer?.scope;
+    return entry.visibility === "public" || sharedHere ? { ...entry, mine: false } : null;
   };
+}
+
+/** Whether this is where a character was made, and who made it. */
+function madeBy(slug: string, viewer: CharacterViewer): boolean {
+  const home = homes.get(slug);
+  return home ? home.scope === viewer?.scope && home.person === viewer.person : viewer === null;
 }
 
 function slugify(name: string): string {
@@ -70,25 +79,25 @@ export interface CharacterFilter {
   includeMature?: boolean;
 }
 
-export function listStoredCharacters(filter: CharacterFilter = {}, scope: string | null = null): Character[] {
+export function listStoredCharacters(filter: CharacterFilter = {}, viewer: CharacterViewer = null): Character[] {
   const query = filter.query?.trim().toLowerCase();
-  const see = seenFrom(scope);
+  const see = seenFrom(viewer);
   return characters.flatMap((entry) => see(entry) ?? []).filter((entry) => {
     if (filter.scope === "mine" && !entry.mine) return false;
-    if (filter.scope === "public" && entry.visibility !== "public") return false;
+    if (filter.scope === "public" && entry.visibility !== "public" && !entry.shared) return false;
     if (entry.mature && !filter.includeMature) return false;
     if (!query) return true;
     return [entry.name, entry.tagline, entry.description, ...entry.tags].some((text) => text.toLowerCase().includes(query));
   });
 }
 
-export function readStoredCharacter(slug: string, scope: string | null = null): Character | null {
+export function readStoredCharacter(slug: string, viewer: CharacterViewer = null): Character | null {
   const entry = characters.find((candidate) => candidate.slug === slug);
-  return entry ? seenFrom(scope)(entry) : null;
+  return entry ? seenFrom(viewer)(entry) : null;
 }
 
 /** `pictures` are the files the client's rules allowed (`allowedPictures`), the portrait first. */
-export function createStoredCharacter(input: Omit<CharacterInput, "picture_ids" | "rights_confirmed">, author: string, scope: string | null = null, pictures: CharacterPicture[] = []): Character {
+export function createStoredCharacter(input: Omit<CharacterInput, "picture_ids" | "rights_confirmed">, author: string, home: CharacterViewer = null, pictures: CharacterPicture[] = []): Character {
   let hash = 0;
   for (const char of input.name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   const character: Character = {
@@ -106,19 +115,19 @@ export function createStoredCharacter(input: Omit<CharacterInput, "picture_ids" 
     artwork: { hues: [hash % 360, (hash + 60) % 360, (hash + 210) % 360], seed: hash % 97 },
   };
   characters.unshift(character);
-  if (scope) homes.set(character.slug, scope);
+  if (home) homes.set(character.slug, home);
   return character;
 }
 
-/** A character made in this account, which is what can be changed or deleted there. */
-function madeHere(slug: string, scope: string | null): Character | null {
+/** A character this person made here, which is what they can change or delete. */
+function madeHere(slug: string, viewer: CharacterViewer): Character | null {
   const entry = characters.find((candidate) => candidate.slug === slug);
-  return entry && entry.mine && (homes.get(slug) ?? null) === scope ? entry : null;
+  return entry && entry.mine && madeBy(slug, viewer) ? entry : null;
 }
 
 /** With `pictures`, they replace the ones it had. */
-export function updateStoredCharacter(slug: string, change: Partial<Omit<CharacterInput, "picture_ids" | "rights_confirmed">>, scope: string | null = null, pictures?: CharacterPicture[]): Character | null {
-  const entry = madeHere(slug, scope);
+export function updateStoredCharacter(slug: string, change: Partial<Omit<CharacterInput, "picture_ids" | "rights_confirmed">>, viewer: CharacterViewer = null, pictures?: CharacterPicture[]): Character | null {
+  const entry = madeHere(slug, viewer);
   if (!entry) return null;
   const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined));
   Object.assign(entry, given, pictures ? { pictures, image: pictures[0]?.url ?? null } : {});
@@ -134,8 +143,8 @@ export function dropStoredCharacterPicture(pictureId: string): void {
   }
 }
 
-export function deleteStoredCharacter(slug: string, scope: string | null = null): boolean {
-  const entry = madeHere(slug, scope);
+export function deleteStoredCharacter(slug: string, viewer: CharacterViewer = null): boolean {
+  const entry = madeHere(slug, viewer);
   if (!entry) return false;
   characters.splice(characters.indexOf(entry), 1);
   homes.delete(slug);

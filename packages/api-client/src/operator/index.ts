@@ -19,7 +19,7 @@ import { EngineError } from "../live/engine";
 import { SESSION_FOR_S } from "../generation/session";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
-import { USUAL_PRICING, type MarkupRule, type Money, type PaymentProvider, type Workspace } from "../provider/types";
+import { USUAL_PRICING, type MarkupRule, type Money, type PaymentProvider, type Workspace, type WorkspaceMember, type WorkspaceRole } from "../provider/types";
 import type { DataSource, NewPersonInvitation, Offering, PersonInvitation } from "../types";
 import { tellApart, type Customers } from "./costs";
 import { ranMs, wasCancelled } from "./jobs";
@@ -153,6 +153,9 @@ export const OPERATOR_DATA_SOURCES = {
   listWorkspaces: "mock",
   getWorkspace: "mock",
   setWorkspaceStatus: "mock",
+  createCompanyWorkspace: "mock",
+  addToWorkspace: "mock",
+  removeFromWorkspace: "mock",
 } as const;
 
 /** How many of the newest jobs and sessions are looked through for those being made. */
@@ -295,6 +298,11 @@ export interface OperatorClient {
   getWorkspace(id: string): Promise<Sourced<OperatorWorkspaceDetail | null>>;
   /** Suspends or resumes a workspace. Its members' own accounts are untouched. */
   setWorkspaceStatus(id: string, status: Workspace["status"]): Promise<Sourced<OperatorWorkspace>>;
+  /** Another workspace of the company's own, which the instance pays for. It starts with nothing to spend. */
+  createCompanyWorkspace(name: string, ownerId: string): Promise<Sourced<Workspace>>;
+  /** Puts someone on the team in one of the company's workspaces, or changes their part in it. */
+  addToWorkspace(id: string, person: { id: string; name: string; email?: string | null }, role: WorkspaceRole): Promise<Sourced<WorkspaceMember>>;
+  removeFromWorkspace(id: string, userId: string): Promise<Sourced<true>>;
 }
 
 /**
@@ -570,7 +578,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       const all = await provider.workspaces.list();
       const wanted = needle ? await Promise.all(all.map(matches)) : null;
       const rows = await Promise.all(all.filter((_, index) => wanted?.[index] ?? true).map(describeWorkspace));
-      return mock(rows.map(({ plan_id: _planId, ...row }) => row).sort((a, b) => Number(b.paid_by === "instance") - Number(a.paid_by === "instance") || a.name.localeCompare(b.name)));
+      return mock(rows.map(({ plan_id: _planId, ...row }) => row).sort((a, b) => Number(b.paid_by === "instance") - Number(a.paid_by === "instance") || (a.paid_by === "instance" ? a.created_at.localeCompare(b.created_at) : 0) || a.name.localeCompare(b.name)));
     },
     async getWorkspace(id) {
       if (!provider.features.workspaces) return mock(null);
@@ -601,6 +609,20 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       await latency(200, 400);
       const { plan_id: _planId, ...row } = await describeWorkspace(await provider.workspaces.setStatus(id, status));
       return mock(row);
+    },
+    async createCompanyWorkspace(name, ownerId) {
+      await latency(200, 400);
+      return mock(await provider.workspaces.create({ name, ownerId, paidBy: "instance" }));
+    },
+    async addToWorkspace(id, person, role) {
+      await latency(120, 260);
+      return mock(await provider.workspaces.seat(id, person, role));
+    },
+    async removeFromWorkspace(id, userId) {
+      await latency(120, 260);
+      if ((await provider.workspaces.get(id))?.paid_by !== "instance") throw new Error("A customer's workspace is its owner's to manage.");
+      await provider.workspaces.removeMember(id, userId);
+      return mock(true as const);
     },
     getEngineHealth: () => fromEngine(read.health, mockHealth),
     async listOfferings() {

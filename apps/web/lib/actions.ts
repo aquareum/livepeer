@@ -27,7 +27,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { ACCOUNT_PATH, settingsPath } from "./admin-paths";
-import { api } from "./api";
+import { api, workspaceOf } from "./api";
 import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
 import { agentConnections } from "./agents";
@@ -194,10 +194,18 @@ export async function revokeApiKeyAction(id: string): Promise<ApiKey | null> {
   return (await (await client()).revokeApiKey(id)).data;
 }
 
+/** Whether someone has moved to another workspace since the page they are on was drawn, in another tab. */
+async function movedFrom(workspace: string | null): Promise<boolean> {
+  const session = await getSession();
+  return session !== null && workspace !== null && (await workspaceOf(session)) !== workspace;
+}
+const MOVED = { refused: "You moved to another workspace in another tab. Reload this page to go on." };
+
 /** A capability's answer, or the words to show when it wasn't run. */
 type CapabilityRunOutcome = { run: CapabilityRun } | { refused: string };
 
-export async function runCapabilityAction(app: string, request: unknown): Promise<CapabilityRunOutcome> {
+export async function runCapabilityAction(workspace: string | null, app: string, request: unknown): Promise<CapabilityRunOutcome> {
+  if (await movedFrom(workspace)) return MOVED;
   try {
     return { run: (await (await client()).runCapability(app, request)).data };
   } catch (cause) {
@@ -210,7 +218,8 @@ export async function getRunCostAction(jobId: string): Promise<RunCost | null> {
 }
 
 /** The same for a picture or a video, which is started here and followed until it is made. */
-export async function makeInPlaygroundAction(app: string, kind: "image" | "video", request: Record<string, unknown>): Promise<GenerationOutcome> {
+export async function makeInPlaygroundAction(workspace: string | null, app: string, kind: "image" | "video", request: Record<string, unknown>): Promise<GenerationOutcome> {
+  if (await movedFrom(workspace)) return MOVED;
   return createGenerationAction(askedFor(app, kind, request));
 }
 

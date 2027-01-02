@@ -464,7 +464,7 @@ export function createMockProvider(): PaymentProvider {
         return state.members
           .filter((entry) => entry.user_id === userId)
           .map((entry) => ({ workspace: toWorkspace(workspaceOf(entry.workspace_id)), role: entry.role }))
-          .sort((a, b) => Number(isOwn(b.workspace, userId)) - Number(isOwn(a.workspace, userId)) || a.workspace.name.localeCompare(b.workspace.name));
+          .sort((a, b) => Number(isOwn(b.workspace, userId)) - Number(isOwn(a.workspace, userId)) || (isOwn(a.workspace, userId) ? a.workspace.created_at.localeCompare(b.workspace.created_at) : 0) || a.workspace.name.localeCompare(b.workspace.name));
       },
       async openFor({ id: userId, name, email = null }) {
         // Someone first seen through a key has no address here until they come in themselves, and is invited by it.
@@ -482,10 +482,10 @@ export function createMockProvider(): PaymentProvider {
         const workspace = state.workspaces.find((entry) => entry.id === workspaceId);
         return workspace ? toWorkspace(workspace) : null;
       },
-      async create({ name, ownerId }) {
+      async create({ name, ownerId, paidBy = "customer" }) {
         must(state.users.find((entry) => entry.id === ownerId), "user");
         const created_at = new Date().toISOString();
-        const workspace = { id: id("wsp"), name: cleanName(name), status: "active" as const, owner_id: ownerId, paid_by: "customer" as const, created_at };
+        const workspace = { id: id("wsp"), name: cleanName(name), status: "active" as const, owner_id: ownerId, paid_by: paidBy, created_at };
         state.workspaces.push(workspace);
         state.members.push({ workspace_id: workspace.id, user_id: ownerId, role: "owner", joined_at: created_at });
         // A new workspace has a budget of its own from the start, with nothing in it.
@@ -519,7 +519,7 @@ export function createMockProvider(): PaymentProvider {
       },
       async seat(workspaceId, { id: userId, name, email = null }, role) {
         const workspace = workspaceOf(workspaceId);
-        if (workspace.paid_by !== "instance") throw new Error("Only the company's own workspace takes its people from the Team.");
+        if (workspace.paid_by !== "instance") throw new Error("Only the company's own workspaces take their people from the Team.");
         if (!state.users.some((entry) => entry.id === userId)) state.users.push({ id: userId, name, email, role: "user", status: "active", created_at: new Date().toISOString() });
         const existing = membersOf(workspaceId).find((entry) => entry.user_id === userId);
         const member = existing ?? { workspace_id: workspaceId, user_id: userId, role, joined_at: new Date().toISOString() };

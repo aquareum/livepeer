@@ -174,6 +174,7 @@ export const ACTIVITY_WORDS: Readonly<Record<string, Words>> = {
   revokeCustomerKey: { kind: "keys", say: ({ it }) => ({ did: ["revoked", "revoke"], rest: ["a key of ", it("a customer")] }) },
 
   setUserStatus: standing("someone"), operator_set_user_status: standing("someone"), setWorkspaceStatus: standing("a workspace"),
+  createCompanyWorkspace: simple("people", "made", "make", "a workspace"), addToWorkspace: simple("people", "added someone to", "add someone to", "a workspace"), removeFromWorkspace: simple("people", "took someone out of", "take someone out of", "a workspace"),
   createCustomer: simple("people", "added", "add", "a customer"),
   setCustomerStatus: { kind: "people", say: ({ it, detail }) => ({ did: ["made", "make"], rest: [it("a customer"), detail === null ? " active or inactive" : paused(detail) ? " inactive" : " active"] }) },
   createPersonInvitation: letIn, operator_create_person_invitation: letIn, revokePersonInvitation: stopLettingIn, operator_revoke_person_invitation: stopLettingIn,

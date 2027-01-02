@@ -29,7 +29,7 @@ import { UploadRefused, createMediaStore, memoryUploadRecords, type MediaStore, 
 import { InputRefused, resolveInputs } from "./generation-inputs";
 import { clipProblem, type Clip } from "./clip";
 import { addGenerationToLibrary, addMediaToLibrary, deleteStoredMedia, listStoredMedia, matchesMedia, seenBy, setShared, type MediaFilter } from "./mock/library";
-import { shared } from "./mock/shared";
+import { WORKSPACE_KEY, shared } from "./mock/shared";
 import {
   addStoredDestination,
   analyseStoredVideo,
@@ -87,7 +87,7 @@ import {
   type WorkspaceMember,
   type WorkspaceRole,
 } from "./provider/types";
-import { NotAllowed, can, canChangeRole, canLeave, canRemoveMember, type AccountAction } from "./workspaces";
+import { LOW_SHARE, NotAllowed, can, canChangeRole, canLeave, canRemoveMember, seesBalance, type AccountAction } from "./workspaces";
 import type {
   AccountSummary,
   AgentModel,
@@ -472,10 +472,10 @@ export interface ApiClientOptions {
    */
   workspaceId?: string | null;
   /**
-   * Takes the person out of the company's own workspace, with their place on the Team. Its people are the Team's, so
-   * the client changes nobody's place in it. Without this, leaving it is refused.
+   * Takes the person out of one of the company's own workspaces: the first with their place on the Team, which is who is
+   * in it, and another on its own. The client changes nobody's place in them. Without this, leaving it is refused.
    */
-  leaveCompany?: () => Promise<void>;
+  leaveCompany?: (workspaceId: string) => Promise<void>;
   /**
    * The caller is an API key, not a person. A workspace's key spends its credit and does nothing else, so it
    * is held to what a member may do without being looked up as one.
@@ -652,18 +652,29 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const companyPays = async (): Promise<boolean> => workspaceId !== null && (await provider.workspaces.get(workspaceId))?.paid_by === "instance";
   /** The company's people are on one list, the Team in the console, so they are added and removed there. */
   const notCompany = async (): Promise<void> => {
-    if (await companyPays()) throw new NotAllowed("The company's people are managed on Team, in the console.");
+    if (await companyPays()) throw new NotAllowed("The company's people are managed in the console.");
   };
   const mustBuy = async (): Promise<void> => {
     await allow("manage_billing");
     if (await companyPays()) throw new NotAllowed("The company pays for what is made in this workspace, so there is nothing to buy here.");
   };
   /** Whose the things made here are: the workspace's, by this person. Null where there are no workspaces. */
-  const owner: Owner | null = workspaceId ? { scope: workspaceId, by: user.name, person: user.id } : null;
-  /** Who is looking, for what is private to its maker. An API key of a workspace's own has no person behind it, and sees what the workspace has. */
-  const looking = options.viaApiKey ? null : user.id;
+  const owner: Owner | null = workspaceId ? (options.viaApiKey ? { scope: workspaceId, by: "API key", person: WORKSPACE_KEY } : { scope: workspaceId, by: user.name, person: user.id }) : null;
+  /** Who is looking, for what is private to its maker. An API key of a workspace's own sees what was shared and what such keys made. */
+  const looking = options.viaApiKey ? WORKSPACE_KEY : user.id;
+  /** The same, for characters. */
+  const casting = owner && { scope: owner.scope, person: owner.person };
+  /** Whether the caller isn't told what is left in the workspace: its members, and its own API keys. */
+  const balanceWithheld = async (): Promise<boolean> => workspaceId !== null && !seesBalance({ kind: "workspace", role: await role() });
+  /** Why something wasn't started, when there isn't enough left. A member can't add any, so they are told who can. */
+  const tooLittle = async (credits: number): Promise<GenerationRefused> => {
+    if (!workspaceId || !(await balanceWithheld())) return new GenerationRefused("insufficient_credits", `This costs ${amountWords(credits, pricing)} and the balance doesn't cover it. Nothing was started.`);
+    const [workspace, members] = await Promise.all([provider.workspaces.get(workspaceId), provider.workspaces.listMembers(workspaceId)]);
+    const who = members.find((member) => member.role === "owner")?.name ?? "its owner";
+    return new GenerationRefused("insufficient_credits", `${workspace?.name ?? "This workspace"} doesn't have enough left for this. Ask ${who} to add more. Nothing was started.`);
+  };
   /** Whether something being made is theirs to follow or stop: in the account they are in, and made by them. */
-  const isTheirs = (made: Owner | null): boolean => (made?.scope ?? null) === workspaceId && (made === null || looking === null || made.person === looking);
+  const isTheirs = (made: Owner | null): boolean => (made?.scope ?? null) === workspaceId && (made === null || made.person === looking);
   /** The sample library of the account, as the person sees it. */
   const samples = (filter?: MediaFilter): MediaItem[] => listStoredMedia(filter, workspaceId, looking);
   /** Chats are each person's own, in the account they were started in. */
@@ -725,7 +736,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
    * API key of a personal account, which no person stands behind yet) has no library of files: it is shown
    * none and can add none, so nobody's files are ever the default account's.
    */
-  const mediaAccount = options.user || workspaceId ? { userId: user.id, workspaceId } : null;
+  const mediaAccount = options.user || workspaceId ? { userId: looking, workspaceId } : null;
   /** A stored file as a library item. `by` is who added it, by name, in a workspace's library. */
   const uploaded = (file: StoredMedia, by: string | null): MediaItem => ({
     mine: true,
@@ -774,7 +785,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (files.length === 0) return [];
     const names = await memberNames();
     const items = files.map((file) => ({ item: uploaded(file, names.get(file.added_by) ?? null), by: file.added_by }));
-    return workspaceId && looking ? items.flatMap(({ item, by }) => seenBy(item, by, looking) ?? []) : items.map(({ item }) => item);
+    return workspaceId ? items.flatMap(({ item, by }) => seenBy(item, by, looking) ?? []) : items.map(({ item }) => item);
   };
   /**
    * How long the video a request changes is, once it is known that its model takes it. A model refuses one that is
@@ -821,7 +832,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     onTheNetwork && engine && options.generations && options.describeProfile && resolveSource("createGeneration", env) === "live"
       ? createLiveGenerations({
           engine: { url: engine.url, ...(options.builderKey ? { token: options.builderKey } : {}) },
-          account: mediaAccount ?? { userId: user.id, workspaceId },
+          account: mediaAccount ?? { userId: looking, workspaceId },
           apiKeyId: options.apiKeyId ?? null,
           ...(options.openLimit ? { openLimit: options.openLimit } : {}),
           newWork: options.newWork,
@@ -1049,8 +1060,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     const allocation = await provider.budgets.getAllocation(id);
     return allocation ? balanceInCredits(allocation, pricing) : 0;
   };
+  /** What is left in one of a person's workspaces, as far as their part in it lets them know. */
+  const leftIn = async (id: string, mine: WorkspaceRole): Promise<Pick<AccountSummary, "credits" | "withheld" | "low">> => {
+    if (!seesBalance({ kind: "workspace", role: mine })) return { credits: 0, withheld: true };
+    const allocation = await provider.budgets.getAllocation(id);
+    if (!allocation) return { credits: 0 };
+    const granted = Number(allocation.granted.amount);
+    return { credits: balanceInCredits(allocation, pricing), ...(granted > 0 && Number(allocation.available.amount) <= granted * LOW_SHARE ? { low: true as const } : {}) };
+  };
 
   const balance = async (): Promise<CreditBalance> => {
+    if (await balanceWithheld()) return { credits: 0, withheld: true, allowance: { granted: "0", spent: "0", available: "0", currency: "USD" } };
     const allocation = await provider.budgets.getAllocation(accountId);
     if (!allocation) {
       return { credits: 0, allowance: { granted: "0", spent: "0", available: "0", currency: "USD" } };
@@ -1078,7 +1098,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           name: workspace.name,
           role: mine,
           paid_by: workspace.paid_by ?? "customer",
-          credits: await creditsOf(workspace.id),
+          ...(await leftIn(workspace.id, mine)),
           status: workspace.status,
           member_count: workspace.member_count,
         })),
@@ -1183,7 +1203,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (await companyPays()) {
         await role();
         if (!options.leaveCompany) throw new NotAllowed("Ask whoever runs this instance to take you off the Team.");
-        await options.leaveCompany();
+        await options.leaveCompany(id);
         return mock(true);
       }
       if (!canLeave(await role())) throw new NotAllowed("Transfer the workspace to someone else before you leave it.");
@@ -1303,7 +1323,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // An account with no allocation at all is the engine's to refuse; one that is short is told the price.
       const allocation = await provider.budgets.getAllocation(accountId);
       if (allocation && balanceInCredits(allocation, pricing) < credits) {
-        throw new GenerationRefused("insufficient_credits", `This costs ${amountWords(credits, pricing)} and the balance doesn't cover it. Nothing was started.`);
+        throw await tooLittle(credits);
       }
       await latency(240, 480);
       // Looked for again: the same reference may have arrived twice at once.
@@ -1417,6 +1437,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     async shareMedia(id, shared) {
       if (!workspaceId) throw new UnsupportedByProvider(provider.name, "sharing in a workspace");
+      // What someone made is theirs to show, and a workspace's own key stands for nobody.
+      if (options.viaApiKey) throw new NotAllowed("Only the person who made something can share it.");
       await latency(80, 160);
       const item = [...(await uploads()), ...samples()].find((entry) => entry.id === id);
       // Something they can't see and something that isn't theirs are answered alike, so an id tells nobody anything.
@@ -1426,7 +1448,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     async deleteMedia(id) {
       // In a workspace, what someone made is theirs to delete and nobody else's.
-      if (workspaceId && looking && !(await uploads()).concat(samples()).some((item) => item.id === id && item.mine)) return mock(false);
+      if (workspaceId && !(await uploads()).concat(samples()).some((item) => item.id === id && item.mine)) return mock(false);
       const removed = mediaAccount ? await media.remove(mediaAccount, id) : false;
       if (removed) await options.generations?.deleteMade(id);
       // A file that is gone is no character's picture any more.
@@ -1451,39 +1473,39 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async listCharacters(filter) {
       if (kept) return { data: await kept.list(viewer, filter), source: "live" };
       await latency(120, 260);
-      return mock(listStoredCharacters(filter, workspaceId));
+      return mock(listStoredCharacters(filter, casting));
     },
     async getCharacter(slug) {
       if (kept) return { data: await kept.get(viewer, slug), source: "live" };
       await latency(80, 160);
-      return mock(readStoredCharacter(slug, workspaceId));
+      return mock(readStoredCharacter(slug, casting));
     },
     async createCharacter(input) {
       if (kept) return { data: await kept.create(characterOwner(), input, { held: (await options.charactersHeld?.()) ?? false }), source: "live" };
       await latency(200, 380);
       const { picture_ids: ids = [], rights_confirmed: rights = false, ...words } = input;
       const files = await allowedPictures({ ids, visibility: words.visibility, mature: words.mature, rights, find: (id) => samplePictures.find(user.id, id) });
-      return mock(createStoredCharacter(words, user.name, workspaceId, files.map(({ id, url }) => ({ id, url }))));
+      return mock(createStoredCharacter(words, user.name, casting, files.map(({ id, url }) => ({ id, url }))));
     },
     async updateCharacter(slug, change) {
       if (kept) return { data: await kept.update(characterOwner(), slug, change), source: "live" };
       await latency(200, 380);
-      const before = readStoredCharacter(slug, workspaceId);
+      const before = readStoredCharacter(slug, casting);
       if (!before?.mine) return mock(null);
       const { picture_ids: ids, rights_confirmed: rights = false, ...words } = change;
-      if (ids === undefined && words.visibility === undefined && words.mature === undefined) return mock(updateStoredCharacter(slug, words, workspaceId));
+      if (ids === undefined && words.visibility === undefined && words.mature === undefined) return mock(updateStoredCharacter(slug, words, casting));
       // Read before the change: the mock hands back the character itself, which the change then alters.
       const had = before.pictures.map((picture) => picture.id);
       const files = await allowedPictures({ ids: ids ?? had, visibility: words.visibility ?? before.visibility, mature: words.mature ?? before.mature, rights: rights || had.length > 0, find: (id) => samplePictures.find(user.id, id) });
-      const after = updateStoredCharacter(slug, words, workspaceId, files.map(({ id, url }) => ({ id, url })));
+      const after = updateStoredCharacter(slug, words, casting, files.map(({ id, url }) => ({ id, url })));
       if (after) await Promise.all(had.filter((id) => !files.some((file) => file.id === id)).map((id) => samplePictures.discard(user.id, id)));
       return mock(after);
     },
     async deleteCharacter(slug) {
       if (kept) return { data: await kept.remove(characterOwner(), slug), source: "live" };
       await latency(120, 240);
-      const had = readStoredCharacter(slug, workspaceId)?.pictures.map((picture) => picture.id) ?? [];
-      const removed = deleteStoredCharacter(slug, workspaceId);
+      const had = readStoredCharacter(slug, casting)?.pictures.map((picture) => picture.id) ?? [];
+      const removed = deleteStoredCharacter(slug, casting);
       if (removed) await Promise.all(had.map((id) => samplePictures.discard(user.id, id)));
       return mock(removed);
     },

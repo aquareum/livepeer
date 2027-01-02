@@ -11,7 +11,6 @@ import { createCustomerKeyAction, revokeCustomerKeyAction, setCustomerLimitActio
 import { operatorApi } from "@/lib/operator/client";
 import { customerTitle } from "@/lib/operator/page-titles";
 import { operators } from "@/lib/operators";
-import { consoleListsWorkspaces } from "@/lib/workspaces";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -21,7 +20,7 @@ export default async function CustomerPage({ params }: Props) {
   const id = decodeURIComponent((await params).id);
   const config = await instance();
   const { provider } = await operatorApi();
-  const back = modeOf(config) !== "merchant" ? { href: COSTS_BY_CUSTOMER, label: "Costs" } : consoleListsWorkspaces(config) ? { href: ADMIN_PATHS.workspaces, label: "Workspaces" } : { href: ADMIN_PATHS.customers, label: "Customers" };
+  const back = modeOf(config) !== "merchant" ? { href: COSTS_BY_CUSTOMER, label: "Costs" } : { href: ADMIN_PATHS.customers, label: "Customers" };
   const customer = provider.features.customers ? await provider.customers.get(id) : null;
   if (!customer) {
     // Anyone else with an account signs in here. If they aren't a customer, their page is under Team.

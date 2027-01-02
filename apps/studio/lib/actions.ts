@@ -71,13 +71,13 @@ async function orRefusal<T extends object>(work: Promise<T>): Promise<T | Refusa
   }
 }
 
-export async function createGenerationAction(request: GenerationRequest): Promise<{ generation: Generation } | Refusal> {
-  return orRefusal(api.createGeneration(request).then((generation) => ({ generation })));
+export async function createGenerationAction(workspace: string | null, request: GenerationRequest): Promise<{ generation: Generation } | Refusal> {
+  return orRefusal(api.createGeneration(request, workspace).then((generation) => ({ generation })));
 }
 
 /** Runs a model with a request as it was written. */
-export async function runCapabilityAction(app: string, request: Record<string, unknown>): Promise<{ run: CapabilityRun } | Refusal> {
-  return orRefusal(api.runCapability(app, request).then((run) => ({ run })));
+export async function runCapabilityAction(workspace: string | null, app: string, request: Record<string, unknown>): Promise<{ run: CapabilityRun } | Refusal> {
+  return orRefusal(api.runCapability(app, request, workspace).then((run) => ({ run })));
 }
 
 export async function getRunCostAction(jobId: string): Promise<RunCost | null> {
@@ -119,16 +119,16 @@ export async function completeUploadAction(id: string): Promise<{ item: MediaIte
   return { item: done.item };
 }
 
-export async function createConversationAction(input: SendMessageInput): Promise<Conversation> {
-  return forPerson(api.createConversation(input));
+export async function createConversationAction(workspace: string | null, input: SendMessageInput): Promise<Conversation> {
+  return forPerson(api.createConversation(input, workspace));
 }
 
 export async function getConversationAction(id: string): Promise<Conversation | null> {
   return forPerson(api.conversation(id));
 }
 
-export async function sendMessageAction(id: string, input: SendMessageInput): Promise<Conversation | null> {
-  return forPerson(api.sendMessage(id, input));
+export async function sendMessageAction(workspace: string | null, id: string, input: SendMessageInput): Promise<Conversation | null> {
+  return forPerson(api.sendMessage(id, input, workspace));
 }
 
 /** Writes memories from the end of a conversation, for the device to keep. Null when it can't be done right now, and the device keeps nothing. */
@@ -214,8 +214,8 @@ export async function blockCharacterAction(slug: string): Promise<void> {
   revalidatePath("/studio/characters");
 }
 
-export async function startCallAction(slug: string, mode: CharacterCall["mode"]): Promise<CharacterCall> {
-  return forPerson(api.startCall(slug, mode));
+export async function startCallAction(workspace: string | null, slug: string, mode: CharacterCall["mode"]): Promise<CharacterCall> {
+  return forPerson(api.startCall(slug, mode, workspace));
 }
 
 export async function endCallAction(id: string): Promise<CharacterCall | null> {
@@ -234,8 +234,8 @@ export async function removeLiveDestinationAction(id: string): Promise<boolean> 
   return forPerson(api.removeDestination(id));
 }
 
-export async function startLiveSessionAction(input: LiveSessionInput): Promise<LiveSession> {
-  return forPerson(api.openSession(input));
+export async function startLiveSessionAction(workspace: string | null, input: LiveSessionInput): Promise<LiveSession> {
+  return forPerson(api.openSession(input, workspace));
 }
 
 export async function updateLiveSessionAction(id: string, prompt: string): Promise<LiveSession | null> {

@@ -14,6 +14,7 @@ import { uploadFile } from "@/lib/upload";
 import { useConversations } from "./conversations";
 import { useCopy } from "./page-copies";
 import { resultReporting } from "./reporting";
+import { useSpending } from "./spending";
 
 interface ChatProps {
   offerings: Offering[];
@@ -35,6 +36,7 @@ interface ChatProps {
 
 function Screen({ conversation, generations, offerings, agentModels, chatUnavailable, models, characters, reportTo, deviceAccount, defaults, memory, behind = false }: ChatProps & { conversation: Conversation; generations?: Record<string, Generation> }) {
   const router = useRouter();
+  const spend = useSpending();
   return (
     <ChatScreen
       conversation={conversation}
@@ -44,7 +46,7 @@ function Screen({ conversation, generations, offerings, agentModels, chatUnavail
       chatUnavailable={chatUnavailable}
       models={models}
       getConversation={getConversationAction}
-      sendMessage={sendMessageAction}
+      sendMessage={spend(sendMessageAction)}
       getGeneration={getGenerationAction}
       cancelGeneration={cancelGenerationAction}
       loadLibrary={listMediaAction}

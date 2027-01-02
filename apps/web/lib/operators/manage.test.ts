@@ -11,7 +11,7 @@ vi.mock("../agents", () => ({ agentConnections: () => ({ endOwn }) }));
 vi.mock("../operator/client", () => ({ buildOperatorClient: async () => client }));
 
 import { openTestDatabase } from "../data/testing";
-import { leaveTeam, teamManagement } from "./manage";
+import { leaveCompany, teamManagement } from "./manage";
 
 const client = createOperatorClient({ provider: mockProvider(), env: { MOCK_ONLY: "1" }, pricing: { creditsPerUsd: 100, default: 1.3 } });
 await openTestDatabase();
@@ -44,6 +44,31 @@ describe("the team, where the company has a workspace", () => {
     expect(endOwn).not.toHaveBeenCalled();
   });
 
+  it("keeps owners in every workspace of the company's, others only where they were added, and lets those leave one alone", async () => {
+    const { workspaces } = mockProvider();
+    const { id } = await workspaces.create({ name: "Marketing", ownerId: sam.userId, paidBy: "instance" });
+    const there = async (who: string) => (await workspaces.listMembers(id)).find((member) => member.user_id === who)?.role ?? null;
+    await team.add(sam, priya, "member");
+    expect(await there(priya.userId)).toBeNull();
+    await client.addToWorkspace(id, { id: priya.userId, name: priya.name }, "admin");
+    await team.takeRole(sam, priya.userId);
+    expect(await there(priya.userId)).toBe("member");
+
+    await leaveCompany(priya, id);
+    expect([await there(priya.userId), await part(priya.userId)]).toEqual([null, "member"]);
+    expect(endOwn).toHaveBeenCalledWith(priya.userId, id);
+    await expect(leaveCompany(sam, id)).rejects.toThrow("Owners");
+
+    await team.add(sam, priya, "owner");
+    expect(await there(priya.userId)).toBe("owner");
+    await team.setRole(sam, priya.userId, "member");
+    await team.remove(sam, priya.userId);
+    expect([await there(priya.userId), await part(priya.userId)]).toEqual([null, null]);
+    await team.add(sam, priya, "viewer");
+    await team.takeRole(sam, priya.userId);
+    endOwn.mockClear();
+  });
+
   it("takes someone out once, role or none, and stops the keys that spend from it and no others", async () => {
     expect(await team.remove(sam, priya.userId)).toBe("done");
     expect(await part(priya.userId)).toBeNull();
@@ -56,7 +81,7 @@ describe("the team, where the company has a workspace", () => {
 
   it("keeps its last owner, with their keys", async () => {
     const before = await working(sam.userId);
-    await expect(leaveTeam(sam)).rejects.toThrow("needs an owner");
+    await expect(leaveCompany(sam, "wsp_company")).rejects.toThrow("needs an owner");
     expect([await part(sam.userId), await working(sam.userId)]).toEqual(["owner", before]);
   });
 

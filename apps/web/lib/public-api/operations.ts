@@ -662,6 +662,8 @@ function memoryError(cause: unknown): unknown {
   return cause instanceof MemoryRefused ? new ApiError(400, cause.message, "invalid_memory_request") : cause;
 }
 
+const SHARED = { type: "boolean", description: "Whether everyone in the workspace can use them" };
+
 /** The words a character is made of, as `create_character` and `update_character` take them. */
 const CHARACTER_FIELDS = {
   name: { type: "string", maxLength: CHARACTER_LIMITS.name, description: "Their name" },
@@ -773,7 +775,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "list_accounts",
-    description: "The workspaces the person can work in (their own first, each with their role, its balance and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.",
+    description: "The workspaces the person can work in (their own first, each with their role, its balance where they may see it, and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.",
     method: "GET",
     path: "/accounts",
     output: "AccountList",
@@ -1330,18 +1332,18 @@ export const OPERATIONS: Operation[] = [
   {
     name: "create_character",
     characters: true,
-    description: "Create a character to cast in scenes. It is private unless shared with everyone on the instance.",
+    description: "Create a character to cast in scenes. It is private unless shared with everyone in the workspace, or made public to everyone on the instance.",
     method: "POST",
     path: "/characters",
     output: "Character",
-    input: object({ ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"], default: "private" }, mature: MATURE, ...CHARACTER_PICTURES }, ["name", "description", "greeting"]),
+    input: object({ ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"], default: "private" }, shared: SHARED, mature: MATURE, ...CHARACTER_PICTURES }, ["name", "description", "greeting"]),
     run: async (context, input) => {
       const { client } = context;
       const fields = characterFields(input);
       const { mature = false } = await matureIn(context, input);
       if (!fields.name || !fields.description || !fields.greeting) throw new ApiError(400, "A character needs a name, who they are and how they open.");
       try {
-        return (await client.createCharacter({ name: fields.name, tagline: fields.tagline ?? "", description: fields.description, greeting: fields.greeting, look: fields.look ?? "", visibility: input.visibility === "public" ? "public" : "private", mature, ...characterPictures(input) })).data;
+        return (await client.createCharacter({ name: fields.name, tagline: fields.tagline ?? "", description: fields.description, greeting: fields.greeting, look: fields.look ?? "", visibility: input.visibility === "public" ? "public" : "private", ...(input.shared === true ? { shared: true } : {}), mature, ...characterPictures(input) })).data;
       } catch (cause) {
         throw characterError(cause);
       }
@@ -1354,12 +1356,12 @@ export const OPERATIONS: Operation[] = [
     method: "PATCH",
     path: "/characters/{slug}",
     output: "Character",
-    input: object({ slug: text("The character's slug"), ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"] }, mature: MATURE, ...CHARACTER_PICTURES }, ["slug"]),
+    input: object({ slug: text("The character's slug"), ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"] }, shared: SHARED, mature: MATURE, ...CHARACTER_PICTURES }, ["slug"]),
     run: async (context, input) => {
       const { client } = context;
       const mature = await matureIn(context, input);
       try {
-        return found((await client.updateCharacter(str(input, "slug"), { ...characterFields(input), ...mature, ...(input.visibility === "public" || input.visibility === "private" ? { visibility: input.visibility } : {}), ...characterPictures(input) })).data, "Character");
+        return found((await client.updateCharacter(str(input, "slug"), { ...characterFields(input), ...mature, ...(input.visibility === "public" || input.visibility === "private" ? { visibility: input.visibility } : {}), ...(typeof input.shared === "boolean" ? { shared: input.shared } : {}), ...characterPictures(input) })).data, "Character");
       } catch (cause) {
         throw characterError(cause);
       }
@@ -1569,7 +1571,7 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "get_privacy", description: "Who can see a job on this instance: the instance operator and the compute operator, for each way of running it.", method: "GET", path: "/privacy", output: "PrivacyDescription", public: true, input: object({}), run: async ({ privacy }) => privacy() },
-  { name: "get_balance", description: "The user's balance and budget: what they were given, what they have used and what is left.", method: "GET", path: "/balance", output: "CreditBalance", input: object({}), run: async ({ client }) => (await client.getCreditBalance()).data },
+  { name: "get_balance", description: "The user's balance and budget: what they were given, what they have used and what is left. Only the owner and admins of a workspace are told. For anyone else `withheld` is true and the amounts are zero.", method: "GET", path: "/balance", output: "CreditBalance", input: object({}), run: async ({ client }) => (await client.getCreditBalance()).data },
   {
     name: "list_jobs",
     description: "The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100.",

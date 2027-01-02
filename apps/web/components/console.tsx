@@ -1,6 +1,6 @@
 "use client";
 
-import { ActivityView, ConsoleShell, type ConsoleChatProps, JobsView, UsersView, WorkspacesView, type ActivityViewProps, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps, type WorkspacesViewProps } from "@livepeer/console";
+import { ActivityView, ConsoleShell, type ConsoleChatProps, JobsView, UsersView, WorkspacesView, type WorkspacesViewProps, type ActivityViewProps, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import { GenerationTile, downloadName } from "@livepeer/user-app";
 import type { Brand } from "@livepeer/ui";
@@ -10,7 +10,7 @@ import { useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 
 import { askChatAction, declineChatChangeAction, deleteChatAction, sendChatChangeAction } from "@/lib/console-chat/actions";
 import { activityHref, jobHref, jobsHref } from "@/lib/operator/list-href";
-import { approveProposalAction, closeFindingAction, createPersonInvitationAction, makeChatChangeAction, revokePersonInvitationAction } from "@/lib/operator/actions";
+import { approveProposalAction, closeFindingAction, createCompanyWorkspaceAction, createPersonInvitationAction, makeChatChangeAction, revokePersonInvitationAction } from "@/lib/operator/actions";
 import { sayZone } from "@/lib/zone-cookie";
 
 export function ConsoleLink({ href, scroll = true, ...props }: ConsoleLinkProps) {
@@ -96,9 +96,10 @@ export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Li
   return <UsersView {...props} {...useSearched("/console/customers")} invitations={{ ...invitations, ...INVITING }} Link={ConsoleLink} />;
 }
 
-/** Everyone's workspaces. */
-export function ConsoleWorkspaces({ invitations, ...props }: Omit<WorkspacesViewProps, "Link" | "onSearch" | "searching" | "invitations"> & Invitations) {
-  return <WorkspacesView {...props} {...useSearched("/console/workspaces")} invitations={{ ...invitations, ...INVITING }} Link={ConsoleLink} />;
+/** Every workspace: the company's own, and everyone else's. */
+export function ConsoleWorkspaces(props: Omit<WorkspacesViewProps, "Link" | "onSearch" | "searching" | "create" | "open">) {
+  const router = useRouter();
+  return <WorkspacesView {...props} {...useSearched("/console/workspaces")} create={createCompanyWorkspaceAction} open={(id) => router.push(`/console/workspaces/${encodeURIComponent(id)}`)} Link={ConsoleLink} />;
 }
 
 /** Where a list is narrowed and added to: what is chosen shows at once, and the list follows. `more` is how many to show next, when there are more. */

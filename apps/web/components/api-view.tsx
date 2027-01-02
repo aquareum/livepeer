@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 
 import { createApiKeyAction, makeInPlaygroundAction, quoteInPlaygroundAction, changeApiKeyAction, readApiKeyAction, replaceApiKeyAction, revokeApiKeyAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
 import { ADMIN_PATHS } from "@/lib/admin-paths";
-import { api, currentAccount, personPricing } from "@/lib/api";
+import { api, currentAccount, personPricing, workspaceOf } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
@@ -130,6 +130,7 @@ const madeKinds = (made: Generation[]): Array<"image" | "video"> =>
 /** Run a model and copy the code for it. `jobs` is where the reader's jobs are listed. */
 export async function ApiPlayground({ model, jobs }: { model: string | string[] | undefined; jobs: { href: string; label: string } }) {
   const [{ surfaces }, session, client] = await Promise.all([instance(), getSession(), api()]);
+  const workspace = session && (await workspaceOf(session));
   const [offerings, made] = await Promise.all([client.listOfferings(), session ? client.listGenerations().catch(() => null) : null]);
   return (
     <>
@@ -138,9 +139,9 @@ export async function ApiPlayground({ model, jobs }: { model: string | string[] 
         initial={typeof model === "string" ? model : null}
         origin={await origin()}
         api={surfaces.api}
-        run={runCapabilityAction}
+        run={runCapabilityAction.bind(null, workspace)}
         getRunCost={getRunCostAction}
-        make={makeInPlaygroundAction}
+        make={makeInPlaygroundAction.bind(null, workspace)}
         generationsAt="/api/generations"
         // When it can't be read, nothing is called someone's first.
         madeBefore={session && !made ? ["image", "video"] : madeKinds(made?.data ?? [])}

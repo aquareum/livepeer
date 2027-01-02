@@ -25,7 +25,7 @@ export default async function TeamPage() {
   const team = await teamManagement().view(role);
   const client = await operatorApi();
   const workspace = await companyWorkspace();
-  if (workspace) await seatTeam(workspace, team.operators);
+  await seatTeam(team.operators);
   const [company, keys] = await Promise.all([workspace ? companyOf(client, workspace) : null, role === "owner" ? keysMade(client, workspace?.id) : {}]);
   // Not waited for: the page is the same without it, and it is asked of another service. Only an owner is told.
   const methods = role === "owner" ? signInMethodsOfAll(team.operators.map((operator) => operator.user_id)) : null;

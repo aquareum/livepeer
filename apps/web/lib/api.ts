@@ -138,7 +138,7 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     ...(user ? { user } : {}),
     workspaceId: at,
     // Loaded when it is needed: the Team's changes are made with the console's client, which most requests never do.
-    ...(user ? { leaveCompany: async () => (await import("./operators/manage")).leaveTeam({ userId: user.id, name: user.name }) } : {}),
+    ...(user ? { leaveCompany: async (from: string) => (await import("./operators/manage")).leaveCompany({ userId: user.id, name: user.name }, from) } : {}),
     provider,
     viaApiKey,
     // Files are kept for real whatever else is mocked: in object storage, or on this instance's disk.

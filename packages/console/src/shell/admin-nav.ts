@@ -10,8 +10,8 @@ const GROUPS = [MAIN, "Build", "Money", "Network", "Instance"] as const;
 const ENTRIES = {
   home: { label: "Home", icon: House, group: MAIN },
   chat: { label: "Chat", icon: MessageCircle, group: MAIN },
-  customers: { label: "Customers", icon: Users, group: MAIN },
   workspaces: { label: "Workspaces", icon: Building2, group: MAIN },
+  customers: { label: "Customers", icon: Users, group: MAIN },
   jobs: { label: "Jobs", icon: Activity, group: MAIN },
   reports: { label: "Reports", icon: Flag, group: MAIN },
   connect: { label: "Connect", icon: Plug, group: "Build" },

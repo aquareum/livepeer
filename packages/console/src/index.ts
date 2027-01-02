@@ -15,7 +15,7 @@ export { OwnJobsView } from "./views/own-jobs";
 export { CustomerDetailView, CustomersView, type CustomerChanged, type CustomerDetailProps, type CustomersViewProps } from "./views/customers";
 export type { PeopleNames, SignInConsole } from "./components/names-note";
 export { UserDetailView, UsersView, type UserDetailProps, type UserRow, type UsersViewProps } from "./views/users";
-export { WorkspaceDetailView, WorkspacesView, type WorkspaceDetailProps, type WorkspaceRow, type WorkspacesViewProps } from "./views/workspaces";
+export { WorkspaceDetailView, WorkspacesView, type WorkspacesViewProps, type WorkspaceDetailProps, type WorkspaceRow } from "./views/workspaces";
 export { ConsoleLoading } from "./components/loading";
 export { JobsView, type CancelJobResult, type JobsViewProps } from "./views/jobs";
 export { CostsTable, CostsTableLoading, NameYourCustomers, CostsView, VIEWS as COSTS_VIEWS, type CostsBy, type CostsTableProps, type CostsViewProps } from "./views/costs";

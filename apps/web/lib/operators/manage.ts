@@ -5,7 +5,7 @@ import { NotAllowed, mockProvider, type NewOperatorInvitation, type OperatorRole
 import { agentConnections } from "../agents";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { buildOperatorClient } from "../operator/client";
-import { companyWorkspace, seatTeam } from "../workspaces";
+import { companyWorkspaces, seatTeam } from "../workspaces";
 import { operators } from "./index";
 import type { Person, TeamChange } from "./store";
 
@@ -33,7 +33,7 @@ export interface TeamManagement {
   /** Takes only the console away: they stay on the team with no role. */
   takeRole(actor: TeamActor, userId: string): Promise<TeamChange>;
   /**
-   * Takes someone off the team: the console, the company's workspace, and the keys and agents that are their own. The
+   * Takes someone off the team: the console, the company's workspaces, and the keys and agents that are their own. The
    * instance's shared keys go on working, whoever made them, and so does their account.
    */
   remove(actor: TeamActor, userId: string): Promise<TeamChange>;
@@ -46,9 +46,8 @@ export function teamManagement(): TeamManagement {
 
   /** After a change to who has which role. */
   const reseat = async () => {
-    const company = await companyWorkspace();
-    if (company) await seatTeam(company, await team.operators());
-    return company;
+    await seatTeam(await team.operators());
+    return companyWorkspaces();
   };
   /** Takes the role, and with it the console on their phones. */
   const takeConsole = async (userId: string, why: string): Promise<TeamChange> => {
@@ -99,24 +98,40 @@ export function teamManagement(): TeamManagement {
     async remove(actor, userId) {
       const leaving = actor.userId === userId;
       const change = await takeConsole(userId, leaving ? "left the team" : "removed from the team");
-      const company = await reseat();
+      const [company, ...others] = await reseat();
       const { workspaces } = mockProvider();
-      const member = company !== null && (await workspaces.listMembers(company.id)).some((entry) => entry.user_id === userId);
+      const member = company !== undefined && (await workspaces.listMembers(company.id)).some((entry) => entry.user_id === userId);
       // Someone with no role is on the team all the same, where it is the people in the company's workspace.
       if (change !== "done" && !(change === "missing" && member)) return change;
       await wrote(actor, "operator_remove_operator", userId, leaving ? "left" : "removed");
-      if (member) await workspaces.removeMember(company.id, userId);
-      const client = await buildOperatorClient();
-      const own = (await client.listPeopleApiKeys(company?.id)).data.filter((key) => key.user_id === userId && key.status !== "revoked");
-      for (const { id } of own) await client.revokePersonApiKey(id);
-      await agentConnections().endOwn(userId, company?.id ?? null);
+      for (const workspace of company ? [company, ...others] : [null]) await takeOut(workspace?.id ?? null, userId);
       return "done";
     },
   };
 }
 
-/** Someone takes themselves off the team from their own settings. Refused in words when they can't. */
-export async function leaveTeam(person: TeamActor): Promise<void> {
+/**
+ * Takes someone out of one of the company's workspaces, with the keys and agents of theirs that spend from it. Null is
+ * the instance where it has no workspaces, and everyone has one account.
+ */
+export async function takeOut(workspaceId: string | null, userId: string): Promise<void> {
+  const client = await buildOperatorClient();
+  if (workspaceId && (await mockProvider().workspaces.listMembers(workspaceId)).some((member) => member.user_id === userId)) await client.removeFromWorkspace(workspaceId, userId);
+  const own = (await client.listPeopleApiKeys(workspaceId ?? undefined)).data.filter((key) => key.user_id === userId && key.status !== "revoked");
+  for (const { id } of own) await client.revokePersonApiKey(id);
+  await agentConnections().endOwn(userId, workspaceId);
+}
+
+/**
+ * Someone leaves one of the company's workspaces from their own settings. The first is the team itself, so leaving it
+ * is leaving the team. Refused in words when they can't.
+ */
+export async function leaveCompany(person: TeamActor, workspaceId: string): Promise<void> {
+  const [first] = await companyWorkspaces();
+  if (first && first.id !== workspaceId) {
+    if ((await operators().role(person.userId)) === "owner") throw new NotAllowed("Owners of this instance are in every workspace of its own.");
+    return takeOut(workspaceId, person.userId);
+  }
   const change = await teamManagement().remove(person, person.userId);
   if (change !== "done") throw new NotAllowed(TEAM_REFUSALS[change]);
 }

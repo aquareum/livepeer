@@ -16,26 +16,49 @@ export const hasWorkspaces = (config: InstanceConfig): boolean => mockMode() && 
 /** Whether the console lists workspaces, the company's own and its customers', where it otherwise lists customers. */
 export const consoleListsWorkspaces = (config: InstanceConfig): boolean => hasWorkspaces(config) && config.surfaces.app;
 
-/** The company's own workspace, whose people are the Team. Null where there is none, and the Team is those who run the instance. */
-export async function companyWorkspace(): Promise<Workspace | null> {
-  if (!consoleListsWorkspaces(await instance())) return null;
-  return (await mockProvider().workspaces.list()).find((workspace) => workspace.paid_by === "instance") ?? null;
+/** The company's own workspaces, which the instance pays for. The first is the one everyone on the Team is in. */
+export async function companyWorkspaces(): Promise<Workspace[]> {
+  if (!consoleListsWorkspaces(await instance())) return [];
+  return (await mockProvider().workspaces.list()).filter((workspace) => workspace.paid_by === "instance").sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
-/** Someone's part in the company's workspace, from what they may do in the console. */
+/** The one whose people are the Team. Null where there is none, and the Team is those who run the instance. */
+export const companyWorkspace = async (): Promise<Workspace | null> => (await companyWorkspaces())[0] ?? null;
+
+/** Someone's part in the company's workspaces, from what they may do in the console. */
 export const partOf = (role: OperatorRole | null): WorkspaceRole => (role === "owner" ? "owner" : role && operatorCan(role, "invite_people") ? "admin" : "member");
 
 /**
- * Brings the company's workspace in line with the Team: whoever has a role in the console is in it with the part that
- * goes with the role, and whoever has none there is a member.
+ * Brings the company's workspaces in line with the Team. Everyone with a role in the console is in the first, and every
+ * owner is in all of them. Wherever someone is, their part goes with their role, and with none they are a member.
  */
-export async function seatTeam(company: Workspace, team: ReadonlyArray<TeamOperator>): Promise<void> {
+export async function seatTeam(team: ReadonlyArray<TeamOperator>): Promise<void> {
   const { workspaces } = mockProvider();
-  const members = await workspaces.listMembers(company.id);
-  for (const { user_id: id, name, email, role } of team) {
-    if (members.find((member) => member.user_id === id)?.role !== partOf(role)) await workspaces.seat(company.id, { id, name, email }, partOf(role));
+  for (const [index, { id: workspace }] of (await companyWorkspaces()).entries()) {
+    const members = await workspaces.listMembers(workspace);
+    for (const { user_id: id, name, email, role } of team) {
+      const now = members.find((member) => member.user_id === id)?.role;
+      if (now !== partOf(role) && (now !== undefined || index === 0 || role === "owner")) await workspaces.seat(workspace, { id, name, email }, partOf(role));
+    }
+    for (const { user_id: id, name, role } of members) {
+      if (role !== "member" && !team.some((operator) => operator.user_id === id)) await workspaces.seat(workspace, { id, name }, "member");
+    }
   }
-  for (const { user_id: id, name, role } of members) {
-    if (role !== "member" && !team.some((operator) => operator.user_id === id)) await workspaces.seat(company.id, { id, name }, "member");
-  }
+}
+
+/**
+ * The customers among some people, each with the workspaces they are in that the company doesn't pay for. Someone on the
+ * team is one of them when they have such a workspace, and says so. Their own goes by what it is, as it has their name.
+ */
+export async function workspacesOfEach<Row extends { id: string }>(people: ReadonlyArray<Row>): Promise<Array<Row & { workspaces: string[]; teammate: boolean }>> {
+  const { workspaces } = mockProvider();
+  const company = await companyWorkspace();
+  const team = new Set(company ? (await workspaces.listMembers(company.id)).map((member) => member.user_id) : []);
+  const rows = await Promise.all(
+    people.map(async (person) => {
+      const theirs = (await workspaces.listForUser(person.id)).map(({ workspace }) => workspace).filter((workspace) => workspace.paid_by !== "instance");
+      return { ...person, workspaces: theirs.map((workspace) => (workspace.id === person.id ? "Their own" : workspace.name)), teammate: team.has(person.id) };
+    }),
+  );
+  return rows.filter((row) => !row.teammate || row.workspaces.length > 0);
 }

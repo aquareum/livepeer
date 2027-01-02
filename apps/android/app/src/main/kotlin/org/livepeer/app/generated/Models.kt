@@ -88,6 +88,10 @@ data class AccountSummary(
     /** The person's role in it. They own the one they start in. */
     @SerialName("role") val role: WorkspaceRole,
     @SerialName("credits") val credits: Double,
+    /** Set where the person is a member and isn't told what is left: `credits` is then zero and means nothing. */
+    @SerialName("withheld") val withheld: Boolean? = null,
+    /** Set for its owner and admins when a tenth or less of what was added is left. */
+    @SerialName("low") val low: Boolean? = null,
     @SerialName("status") val status: AccountSummaryStatus,
     @SerialName("member_count") val memberCount: Double,
 )
@@ -419,6 +423,8 @@ data class Character(
     /** The handle it was shared under. Empty on an instance that keeps characters, where the maker isn't shown. */
     @SerialName("author") val author: String,
     @SerialName("visibility") val visibility: CharacterVisibility,
+    /** In a workspace, whether everyone in it may use them. A public one is everyone's already. */
+    @SerialName("shared") val shared: Boolean? = null,
     @SerialName("mature") val mature: Boolean,
     /** Can take a live voice or video call. */
     @SerialName("calls") val calls: Boolean,
@@ -1066,6 +1072,8 @@ data class CreatedApiKey(
 @Serializable
 data class CreditBalance(
     @SerialName("credits") val credits: Double,
+    /** Set for a member of a workspace, who isn't told what is left: every amount here is then zero and means nothing. */
+    @SerialName("withheld") val withheld: Boolean? = null,
     @SerialName("allowance") val allowance: BudgetSummary,
 )
 
@@ -2896,7 +2904,7 @@ enum class WorkspaceStatus(val value: String) {
     }
 }
 
-/** Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version. */
+/** Whose money it spends: the instance's own, for the company's workspaces, or its customer's. Absent from an instance of an earlier version. */
 @Serializable(with = WorkspacePaidBy.Serializer::class)
 enum class WorkspacePaidBy(val value: String) {
     Instance("instance"),
@@ -2920,7 +2928,7 @@ data class Workspace(
     /** Paused by the operator: nobody can spend from it. Its members' own accounts are untouched. */
     @SerialName("status") val status: WorkspaceStatus,
     @SerialName("owner_id") val ownerId: String,
-    /** Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version. */
+    /** Whose money it spends: the instance's own, for the company's workspaces, or its customer's. Absent from an instance of an earlier version. */
     @SerialName("paid_by") val paidBy: WorkspacePaidBy? = null,
     @SerialName("member_count") val memberCount: Double,
     @SerialName("created_at") val createdAt: String,

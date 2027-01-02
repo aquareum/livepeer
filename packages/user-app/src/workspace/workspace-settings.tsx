@@ -135,7 +135,7 @@ export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, se
           <div>
             <h2 className="text-body font-semibold">People</h2>
             <p className="mt-1 max-w-[52ch] text-caption text-muted-foreground">
-              Everyone here spends from one balance. What you make is yours alone until you share it.{company && can(role, "manage_members") ? " Add and remove people on Team, in the console." : ""}
+              Everyone here spends from one balance. What you make is yours alone until you share it.{company && can(role, "manage_members") ? " People are added and removed in the console." : ""}
             </p>
           </div>
           {can(role, "manage_members") && !company ? <Button variant="primary" className="shrink-0" onClick={() => setSheet("invite")}><UserPlus />Invite</Button> : null}

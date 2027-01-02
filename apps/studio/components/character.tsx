@@ -9,6 +9,7 @@ import { signInHref } from "@/lib/paths";
 import { uploadFile } from "@/lib/upload";
 
 import { useConversations } from "./conversations";
+import { useSpending } from "./spending";
 
 export function CharacterDetail({ character, castable, signedIn, instanceName }: { character: Character; /** Create can start a shot from a picture. */ castable: boolean; signedIn: boolean; instanceName: string }) {
   const router = useRouter();
@@ -68,7 +69,7 @@ export function EditCharacter({ character, matureAllowed }: { character: Charact
   return (
     <CharacterForm
       matureAllowed={matureAllowed || character.mature}
-      editing={{ name: character.name, tagline: character.tagline, description: character.description, greeting: character.greeting, look: character.look, visibility: character.visibility, mature: character.mature, pictures: character.pictures }}
+      editing={{ name: character.name, tagline: character.tagline, description: character.description, greeting: character.greeting, look: character.look, visibility: character.visibility, shared: character.shared ?? false, mature: character.mature, pictures: character.pictures }}
       pictures={PICTURES}
       cancelHref={page}
       onSave={async (input: CharacterInput) => {
@@ -84,5 +85,6 @@ export function EditCharacter({ character, matureAllowed }: { character: Charact
 
 export function CharacterCallView({ character, mode }: { character: Character; mode: "voice" | "video" }) {
   const router = useRouter();
-  return <CallScreen character={character} mode={mode} start={startCallAction} end={endCallAction} onLeave={() => router.push(`/studio/characters/${character.slug}`)} />;
+  const spend = useSpending();
+  return <CallScreen character={character} mode={mode} start={spend(startCallAction)} end={endCallAction} onLeave={() => router.push(`/studio/characters/${character.slug}`)} />;
 }

@@ -34,10 +34,12 @@ describe("the admin's pages", () => {
   it("keeps a customer's page under Costs where nothing is sold, and under Customers where it is", () => {
     const lit = (preview: PreviewCase) => adminNav(as(preview), true).filter((item) => isCurrent("/console/customers/cus_1", item)).map(({ page }) => page);
     expect(["owner", "owner-app", "merchant", "merchant-app"].map((preview) => lit(preview as PreviewCase))).toEqual([["costs"], ["costs"], ["customers"], ["customers"]]);
-    // Where everyone works in a workspace, customers are on that page with the company's own.
-    const workspaces = adminNav(as("merchant-app"), true, true);
-    expect(workspaces.map(({ page }) => page).slice(0, 4)).toEqual(["home", "chat", "workspaces", "jobs"]);
-    expect(workspaces.filter((item) => isCurrent("/console/customers/cus_1", item)).map(({ page }) => page)).toEqual(["workspaces"]);
+    // Customers are people, and every workspace is on Workspaces, just above them.
+    const nav = adminNav(as("merchant-app"), true, true);
+    const at = (path: string) => nav.filter((item) => isCurrent(path, item)).map(({ page }) => page);
+    expect(at("/console/customers/usr_1")).toEqual(["customers"]);
+    expect(at("/console/workspaces/wsp_2")).toEqual(["workspaces"]);
+    expect(grouped(nav).find(({ group }) => group === "Main")?.items.map(({ page }) => page)).toEqual(["home", "chat", "workspaces", "customers", "jobs", "reports"]);
     expect(mayOpenAdmin("/console/customers/cus_1", as("owner"), true)).toBe(true);
     expect(mayOpenAdmin("/console/customers/cus_1", as("owner"), false)).toBe(false);
   });

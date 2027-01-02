@@ -1,7 +1,7 @@
 "use client";
 
 import { OPERATOR_ROLE_COPY, type DataSource, type PersonApiKey, type Plan, type TeamOperator, type UsageEntry } from "@livepeer/api-client";
-import { answered, Button, Chip, Sheet, cn, useOperationRefs } from "@livepeer/ui";
+import { answered, Badge, Button, Chip, Sheet, cn, useOperationRefs } from "@livepeer/ui";
 import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
@@ -10,7 +10,7 @@ import { ago, count, day, label, moment, usd } from "../components/format";
 import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
 import { ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
 import { SearchField } from "../components/search-field";
-import { Table } from "../components/table";
+import { Table, type Column } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
 import { NamesNote, type PeopleNames, type SignInConsole } from "../components/names-note";
@@ -34,10 +34,16 @@ export interface UserRow {
   lastSeen: string | null;
   /** Made by an owner's backend, so they never sign in here. */
   madeByBackend?: boolean;
+  /** Where everyone works in a workspace, the ones they are in, which hold the money. */
+  workspaces?: string[];
+  /** Whether they are on the team too, and pay for a workspace of their own. */
+  teammate?: boolean;
 }
 
 export interface UsersViewProps {
   users: UserRow[];
+  /** Whether everyone works in a workspace. What they spend is then on Workspaces, and not here. */
+  byWorkspace?: boolean;
   /** What the list was searched for, or empty. */
   search: string;
   /** The most one page shows. */
@@ -57,7 +63,15 @@ export interface UsersViewProps {
   invitations: Omit<PeopleInvitationsProps, "Link">;
 }
 
-export function UsersView({ users, search, shownAtMost, names, signIn = null, searching = false, onSearch, unlinkedAccounts, Link, sources, invitations }: UsersViewProps) {
+/** What someone has to spend, where it is theirs and not a workspace's. */
+const MONEY: ReadonlyArray<Column<UserRow>> = [
+  { key: "plan", header: "Plan", sort: (user) => user.plan, cell: (user) => user.plan ?? "—", wide: true },
+  { key: "budget", header: "Budget", sort: (user) => user.budget, cell: (user) => (user.budget === null ? "—" : usd(user.budget)), mono: true, align: "right", wide: true },
+  { key: "spent", header: "Spent", sort: (user) => user.spent, cell: (user) => (user.spent === null ? "—" : usd(user.spent)), mono: true, align: "right" },
+  { key: "left", header: "Remaining", sort: (user) => user.remaining, cell: (user) => (user.remaining === null ? "—" : usd(user.remaining)), mono: true, align: "right" },
+];
+
+export function UsersView({ users, byWorkspace = false, search, shownAtMost, names, signIn = null, searching = false, onSearch, unlinkedAccounts, Link, sources, invitations }: UsersViewProps) {
   const invite = usePeopleInvitations({ ...invitations, Link });
   return (
     <ConsolePage title="Customers" description="Everyone this instance serves: people who signed up here, and those your own backend made." sources={sources} actions={invite.action}>
@@ -70,14 +84,12 @@ export function UsersView({ users, search, shownAtMost, names, signIn = null, se
           rowKey={(user) => user.id}
           empty={search ? `Nobody matches “${search}”.` : "No customers yet. They appear here when they sign up, or when your backend makes them."}
           columns={[
-            { key: "name", header: "Customer", sort: (user) => user.name, cell: (user) => <Link href={`/console/customers/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link> },
+            { key: "name", header: "Customer", sort: (user) => user.name, cell: (user) => <><Link href={`/console/customers/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link>{user.teammate ? <Badge className="ml-2">On your team</Badge> : null}</> },
             { key: "email", header: "Email", sort: (user) => user.email, cell: (user) => <span className="whitespace-nowrap text-muted-foreground">{user.email ?? "—"}</span>, wide: true },
             { key: "status", header: "Status", sort: (user) => user.status, cell: (user) => <Status value={user.status} /> },
             { key: "signin", header: "Signs in", sort: (user) => (user.madeByBackend ? "No" : "Yes"), cell: (user) => <span className="text-muted-foreground">{user.madeByBackend ? "No" : "Yes"}</span>, wide: true },
-            { key: "plan", header: "Plan", sort: (user) => user.plan, cell: (user) => user.plan ?? "—", wide: true },
-            { key: "budget", header: "Budget", sort: (user) => user.budget, cell: (user) => (user.budget === null ? "—" : usd(user.budget)), mono: true, align: "right", wide: true },
-            { key: "spent", header: "Spent", sort: (user) => user.spent, cell: (user) => (user.spent === null ? "—" : usd(user.spent)), mono: true, align: "right" },
-            { key: "left", header: "Remaining", sort: (user) => user.remaining, cell: (user) => (user.remaining === null ? "—" : usd(user.remaining)), mono: true, align: "right" },
+            ...(byWorkspace ? [{ key: "workspaces", header: "Workspaces", sort: (user: UserRow) => user.workspaces?.length ?? 0, cell: (user: UserRow) => <span className="text-muted-foreground">{user.workspaces?.length ? user.workspaces.join(", ") : "—"}</span>, wide: true }] : []),
+            ...(byWorkspace ? [] : MONEY),
             { key: "seen", header: "Last seen", sort: (user) => moment(user.lastSeen), cell: (user) => ago(user.lastSeen), mono: true, align: "right", wide: true },
           ]}
         />

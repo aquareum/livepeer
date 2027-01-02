@@ -168,6 +168,8 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       // As with a key: it acts as its person, in the workspace it was connected to, and manages nothing about the account.
       const user = { id: agent.userId, name: await nameBehindKey(agent.userId) };
       const workspaceId = await workspaceOf({ ...user, userId: agent.userId, workspaceId: agent.workspaceId });
+      // It was let into one workspace. Where its person has left that, it doesn't follow them to another.
+      if (agent.workspaceId !== null && workspaceId !== null && workspaceId !== agent.workspaceId) throw new ApiError(403, "The person who connected this agent has left the workspace it worked in. They can connect it again in another.", "workspace_left");
       return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits, dailyLimitCredits: agent.dailyLimitCredits }, client: await apiFor(user, "offered", workspaceId, false, await lateBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;

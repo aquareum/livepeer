@@ -225,7 +225,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                           <span className="block truncate text-[11px] leading-[15px] text-subtle-foreground">{entry.status === "paused" ? "Suspended" : <>
                             {entry.member_count > 1 ? `${entry.member_count} people` : "Just you"}
                             {/* Only where they are working: that is the money they are about to spend, and nobody picks a workspace by what is in it. */}
-                            {selected && seesBalance(entry) ? ` · ${balance(credits)} ${ownerPays ? "left" : Math.floor(credits) === 1 ? "credit" : "credits"}` : null}
+                            {selected && seesBalance(entry) ? <span className={cn(entry.low && "text-caution")}>{` · ${balance(credits)} ${ownerPays ? "left" : Math.floor(credits) === 1 ? "credit" : "credits"}`}</span> : null}
                           </>}</span>
                         </span>
                       </>

@@ -115,6 +115,8 @@ export interface BudgetSummary {
 /** A user's balance in credits: their allocation's available amount after the instance's markup rule. */
 export interface CreditBalance {
   credits: number;
+  /** Set for a member of a workspace, who isn't told what is left: every amount here is then zero and means nothing. */
+  withheld?: true;
   allowance: BudgetSummary;
 }
 
@@ -511,6 +513,8 @@ export interface Character {
   /** The handle it was shared under. Empty on an instance that keeps characters, where the maker isn't shown. */
   author: string;
   visibility: "private" | "public";
+  /** In a workspace, whether everyone in it may use them. A public one is everyone's already. */
+  shared?: boolean;
   mature: boolean;
   /** Can take a live voice or video call. */
   calls: boolean;
@@ -541,6 +545,8 @@ export interface CharacterInput {
   greeting: string;
   look?: string;
   visibility: "private" | "public";
+  /** In a workspace, whether everyone in it may use them. */
+  shared?: boolean;
   mature: boolean;
   /** The files that are their pictures, in order, the portrait first. Each is a picture of the person's own. */
   picture_ids?: string[];
@@ -910,6 +916,10 @@ export interface AccountSummary {
   /** The person's role in it. They own the one they start in. */
   role: WorkspaceRole;
   credits: number;
+  /** Set where the person is a member and isn't told what is left: `credits` is then zero and means nothing. */
+  withheld?: true;
+  /** Set for its owner and admins when a tenth or less of what was added is left. */
+  low?: true;
   status: "active" | "paused";
   member_count: number;
 }

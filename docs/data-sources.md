@@ -83,7 +83,7 @@ In a workspace the existing account functions act on the workspace's account id 
 `getCreditBalance`, `getAccount`, `buyCreditPack`, `buyCredits`, `changePlan` (owner only), `getUsage` (a
 member sees their own entries), and `listApiKeys`, `createApiKey`, `revokeApiKey` (owner and admins). The mock
 library, characters, conversations and keys are kept per workspace: what someone makes is theirs there until they
-share it, a private character is every member's, and chats are each member's own. Where there are no workspaces each
+share it, characters too, and chats are each member's own. Where there are no workspaces each
 person has one account (`hasWorkspaces` in `apps/web/lib/api.ts`). An API
 key made in a workspace calls the instance API in that workspace (`verifyApiKey` answers with its
 `workspace_id`).
@@ -147,6 +147,7 @@ Reads use `ENGINE_READER_TOKEN`; writes use `ENGINE_ADMIN_TOKEN`.
 | `listPayments`, `refundPayment`, `getBillingSettings`, `updateBillingSettings` | mock | provider or card processor | — | Who collects payment is open question Q2. |
 | `getCapabilitySetting`, `updateCapabilitySetting`, `resetCapabilitySettings` | live (the instance's own state) | What the console saved, laid over the config the instance was deployed with (`capability_settings`), through the `CapabilityStore`; reset forgets it. In the effective config: switched off is an exact entry in `capabilities.block`, markup is `pricing.markup.perApp[app]` | — | Users are served and priced from the same file, so a change applies on their next request. |
 | Provider: grants, allocations, plans, credit packs (list, create, edit), usage, users | per `payments.provider` | see the provider interface | reader / admin | `mock` by default; `batteries` reads allocations and grants through the engine. |
+| `createCompanyWorkspace`, `addToWorkspace`, `removeFromWorkspace` | mock | `provider.workspaces.create` (`paidBy: "instance"`), `seat`, `removeMember` | admin | Real workspaces (`docs/workspaces.md`, section 11.6) |
 | `listWorkspaces`, `getWorkspace`, `setWorkspaceStatus` | mock | `provider.workspaces.list`, `get`, `listMembers`, `listInvitations`, `setStatus`, with `budgets.getAllocation`, `plans.getUserPlan` and `usage.getUsageByMember` for each | reader / admin | Blocked by Q18 to Q24. A workspace's plan and top-up use the same provider functions as a user's, given the workspace's id. Invitation links are never sent to the console. |
 | Instance settings | real | writes `instance.config.json`, validated | — | Read-only when the file is mounted read-only (the Compose bundle). |
 | Doctor | real | probes engine and tokens | reader, admin | Same checks as `livepeer doctor`. |

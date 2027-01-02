@@ -215,8 +215,8 @@ function openerKind(input: SendMessageInput): string | null {
 }
 
 /** The character a request puts on screen, if it names one that exists. */
-function castFor(input: SendMessageInput, scope: string | null): CharacterCast | null {
-  const character = input.character_slug ? readStoredCharacter(input.character_slug, scope) : null;
+function castFor(input: SendMessageInput, owner: Owner | null): CharacterCast | null {
+  const character = input.character_slug ? readStoredCharacter(input.character_slug, owner && { scope: owner.scope, person: owner.person }) : null;
   return character ? { slug: character.slug, name: character.name, image: character.image } : null;
 }
 
@@ -750,7 +750,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   const input = sent.app === null && asked && /-to-video$/.test(asked.app) ? { ...sent, app: asked.app } : sent;
   const scope = record.owner.workspace?.scope ?? null;
   const worded = agent.cast !== undefined;
-  const cast = agent.cast !== undefined ? agent.cast && { slug: agent.cast.slug, name: agent.cast.name, image: agent.cast.image } : castFor(input, scope);
+  const cast = agent.cast !== undefined ? agent.cast && { slug: agent.cast.slug, name: agent.cast.name, image: agent.cast.image } : castFor(input, record.owner.workspace);
   const within = agent.think ? uploads : [...uploads, ...listStoredMedia({}, scope, record.owner.userId)];
   const attachments = agent.desk ? [] : (input.attachment_ids ?? []).flatMap((wanted) => within.find((item) => item.id === wanted) ?? []);
   record.messages.push({ id: id("msg"), role: "user", text: input.text, ...(attachments.length > 0 ? { attachments: attachments.map(asAttached) } : {}), cast, agent_model: input.agent_model ?? null, created_at: now });

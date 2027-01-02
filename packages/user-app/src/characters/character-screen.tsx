@@ -58,7 +58,7 @@ export function CharacterScreen({ character, onStartChat, callHref, castHref, vi
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-title font-semibold tracking-[-0.01em]">{character.name}</h1>
               {character.mature ? <Badge tone="warn">18+</Badge> : null}
-              {character.mine && character.visibility === "private" ? <Badge>Private</Badge> : null}
+              {character.mine && character.visibility === "private" && !character.shared ? <Badge>Private</Badge> : null}
               {moderation && !character.mine ? <span className="ml-auto"><CharacterModeration character={character} {...moderation} /></span> : null}
               {owner && character.mine ? <span className="ml-auto"><CharacterOwnerMenu character={character} {...owner} /></span> : null}
             </div>

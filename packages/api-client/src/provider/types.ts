@@ -120,7 +120,7 @@ export interface Workspace {
   /** Paused by the operator: nobody can spend from it. Its members' own accounts are untouched. */
   status: "active" | "paused";
   owner_id: string;
-  /** Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version. */
+  /** Whose money it spends: the instance's own, for the company's workspaces, or its customer's. Absent from an instance of an earlier version. */
   paid_by?: "instance" | "customer";
   member_count: number;
   created_at: string;
@@ -372,8 +372,8 @@ export interface PaymentProvider {
      */
     openFor(person: { id: string; name: string; email?: string | null }): Promise<WorkspaceMembership[]>;
     get(id: string): Promise<Workspace | null>;
-    /** Opens a workspace with the owner as its only member and an empty allocation. */
-    create(input: { name: string; ownerId: string }): Promise<Workspace>;
+    /** Opens a workspace with the owner as its only member and an empty allocation. `paidBy` is "instance" for the company's own, and its customer otherwise. */
+    create(input: { name: string; ownerId: string; paidBy?: NonNullable<Workspace["paid_by"]> }): Promise<Workspace>;
     rename(id: string, name: string): Promise<Workspace>;
     /** Pausing a workspace pauses its allocation. */
     setStatus(id: string, status: Workspace["status"]): Promise<Workspace>;

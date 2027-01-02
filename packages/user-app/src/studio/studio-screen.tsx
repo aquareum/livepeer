@@ -8,6 +8,7 @@ import { MotionConfig } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ResultReporting } from "../reporting/result-report";
+import { useAccount } from "../shell/account";
 import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
 import { changeRequest, changedFrom, changerOf, takesOf } from "./changes";
@@ -66,6 +67,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   const guest = signInHref !== undefined;
   const spec = MEDIUMS[medium];
   const { credits, charge } = useCredits();
+  const account = useAccount();
   const { shots, ready: finished, follow, update, forget, watch, hasSeen } = useShots();
   const modes = studioModes(medium, withdrawn);
   const firstMode = modes[0] as ModeSpec;
@@ -277,6 +279,11 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
       {short && cost !== null ? (
         <p id="generate-short" role="status" className={NOTE}>
           <Shortfall cost={cost} />
+        </p>
+      ) : account?.low ? (
+        <p role="status" className={NOTE}>
+          <span className="text-caution">{account.name} is running low.</span>{" "}
+          <Link href="/studio/settings/plan" className="font-medium text-foreground underline underline-offset-2">{account.paid_by === "instance" ? "Budget" : "Plan and credits"}</Link>
         </p>
       ) : null}
       {available && !guest && (sending > 0 || missing.length > 0) ? (

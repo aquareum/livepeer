@@ -34,6 +34,12 @@ export function seesBalance({ kind, role }: { kind: "personal" | "workspace"; ro
   return kind === "personal" || role !== "member";
 }
 
+/** What someone may set out to spend, as far as they are told. A member isn't, so nothing is held back here and the instance has the last word. */
+export const spendable = ({ credits, withheld }: { credits: number; withheld?: true }): number => (withheld ? Number.POSITIVE_INFINITY : credits);
+
+/** At this much of what was added, or less, its owner and admins are told a workspace is running low. */
+export const LOW_SHARE = 0.1;
+
 /** Whether someone may remove another member. Nobody removes the owner, and leaving is not removing. */
 export function canRemoveMember(actor: WorkspaceRole, target: WorkspaceRole): boolean {
   return can(actor, "manage_members") && target !== "owner";

@@ -66,6 +66,10 @@ struct AccountSummary: Codable, Sendable, Hashable {
     /// The person's role in it. They own the one they start in.
     var role: WorkspaceRole
     var credits: Double
+    /// Set where the person is a member and isn't told what is left: `credits` is then zero and means nothing.
+    var withheld: Bool?
+    /// Set for its owner and admins when a tenth or less of what was added is left.
+    var low: Bool?
     var status: AccountSummaryStatus
     var memberCount: Double
 
@@ -76,6 +80,8 @@ struct AccountSummary: Codable, Sendable, Hashable {
         case paidBy = "paid_by"
         case role
         case credits
+        case withheld
+        case low
         case status
         case memberCount = "member_count"
     }
@@ -453,6 +459,8 @@ struct Character: Codable, Sendable, Hashable {
     /// The handle it was shared under. Empty on an instance that keeps characters, where the maker isn't shown.
     var author: String
     var visibility: CharacterVisibility
+    /// In a workspace, whether everyone in it may use them. A public one is everyone's already.
+    var shared: Bool?
     var mature: Bool
     /// Can take a live voice or video call.
     var calls: Bool
@@ -1138,6 +1146,8 @@ struct CreatedApiKey: Codable, Sendable, Hashable {
 /// A user's balance in credits: their allocation's available amount after the instance's markup rule.
 struct CreditBalance: Codable, Sendable, Hashable {
     var credits: Double
+    /// Set for a member of a workspace, who isn't told what is left: every amount here is then zero and means nothing.
+    var withheld: Bool?
     var allowance: BudgetSummary
 }
 
@@ -3289,7 +3299,7 @@ enum WorkspaceStatus: String, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version.
+/// Whose money it spends: the instance's own, for the company's workspaces, or its customer's. Absent from an instance of an earlier version.
 enum WorkspacePaidBy: String, Codable, Sendable, Hashable, CaseIterable {
     case instance = "instance"
     case customer = "customer"
@@ -3308,7 +3318,7 @@ struct Workspace: Codable, Sendable, Hashable {
     /// Paused by the operator: nobody can spend from it. Its members' own accounts are untouched.
     var status: WorkspaceStatus
     var ownerId: String
-    /// Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version.
+    /// Whose money it spends: the instance's own, for the company's workspaces, or its customer's. Absent from an instance of an earlier version.
     var paidBy: WorkspacePaidBy?
     var memberCount: Double
     var createdAt: String

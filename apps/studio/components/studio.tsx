@@ -8,6 +8,7 @@ import { signInHref } from "@/lib/paths";
 import { uploadFile } from "@/lib/upload";
 
 import { resultReporting } from "./reporting";
+import { useSpending } from "./spending";
 
 export interface StudioProps {
   medium: Medium;
@@ -23,6 +24,7 @@ export interface StudioProps {
 }
 
 export function Studio({ medium, onTabChange, offerings, withdrawn, models, initialPrompt, cast, signedIn, instanceName, defaults }: StudioProps) {
+  const spend = useSpending();
   return (
     <StudioScreen
       key={medium}
@@ -36,7 +38,7 @@ export function Studio({ medium, onTabChange, offerings, withdrawn, models, init
       {...(cast ? { cast } : {})}
       defaults={defaults}
       quote={quoteGenerationAction}
-      createGeneration={createGenerationAction}
+      createGeneration={spend(createGenerationAction)}
       cancelGeneration={cancelGenerationAction}
       {...(signedIn ? { listOpenGenerations: listOpenGenerationsAction, reporting: resultReporting(instanceName) } : {})}
     />

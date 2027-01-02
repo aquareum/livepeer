@@ -25,7 +25,7 @@ import { moderation, resultReports } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { agentFindings } from "../team-agents/findings";
 import { operators } from "../operators";
-import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
+import { TEAM_REFUSALS, takeOut, teamManagement } from "../operators/manage";
 import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
 import { addMoney, carryOut, explain, setAccountStatus } from "./carry-out";
@@ -51,7 +51,7 @@ import { currentSettings, resetSettings, saveSettings, settingsChange } from "./
 import { settingsStore } from "./settings-store";
 import { sharedKeyRows } from "./shared-keys";
 import { userRows } from "./users";
-import { companyWorkspace, seatTeam } from "../workspaces";
+import { companyWorkspace, companyWorkspaces, partOf, seatTeam } from "../workspaces";
 
 const usd = (amount: number) => ({ amount: amount.toFixed(2), currency: "USD" });
 /** An amount as an operator reads it. */
@@ -149,19 +149,19 @@ export const setWorkspaceStatusAction = change("setWorkspaceStatus", { doing: "U
   } catch (error) {
     throw new Error(explain(error));
   }
-  revalidatePath("/console/workspaces", "layout");
+  revalidatePath("/console", "layout");
 });
 
 /** A workspace is an account like a person's: its plan is assigned the same way. */
 export const assignWorkspacePlanAction = change("assignWorkspacePlan", { doing: "Changing the plan", done: "Plan changed.", record: (_id, planId) => (planId ? `Plan changed to ${planId}.` : "Plan taken away.") }, async (workspaceId: string, planId: string | null): Promise<void> => {
   await (await operatorApi("adjust_account")).provider.plans.assignPlan(workspaceId, planId);
-  revalidatePath("/console/workspaces", "layout");
+  revalidatePath("/console", "layout");
 });
 
 export const topUpWorkspaceAction = change("topUpWorkspace", { doing: (_id, amountUsd) => `Adding ${dollars(amountUsd)} of credit`, done: (_id, amountUsd) => `${dollars(amountUsd)} of credit added.` }, async (workspaceId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
   const { budgets } = (await operatorApi("adjust_account")).provider;
   const result = await addMoney(amountUsd, operationRef, (amount) => budgets.topUpAllocation(workspaceId, amount, operationRef));
-  revalidatePath("/console/workspaces", "layout");
+  revalidatePath("/console", "layout");
   return result.ok ? { ok: true, value: undefined } : result;
 });
 
@@ -765,10 +765,49 @@ export const inviteToCompanyAction = change("inviteToCompany", { doing: "Making 
   const { session } = await requireOperator("invite_people");
   const company = await companyWorkspace();
   if (!company) return { ok: false, error: "This instance has no workspace of its own." };
-  await seatTeam(company, await operators().operators());
+  await seatTeam(await operators().operators());
   const { id, token, expires_at } = await mockProvider().workspaces.invite(company.id, { email: null, role: "member", invitedBy: session.userId });
   revalidatePath("/console/team");
   return { ok: true, invitation: { id, path: `/join/${token}`, expires_at } };
+});
+
+/** Another workspace for the company, with a budget of its own. Whoever makes it is in it, with the other owners. */
+export const createCompanyWorkspaceAction = change("createCompanyWorkspace", { doing: "Making the workspace", done: "Workspace made." }, async (name: string, amountUsd: number, operationRef: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> => {
+  const { session } = await requireOperator("manage_team");
+  const client = await operatorApi("manage_team");
+  if (!(await companyWorkspace())) return { ok: false, error: "This instance has no workspace of its own." };
+  const made = await client.createCompanyWorkspace(name, session.userId).catch((cause: unknown) => (cause instanceof Error ? cause.message : "That workspace wasn't made."));
+  if (typeof made === "string") return { ok: false, error: made };
+  await seatTeam(await operators().operators());
+  // It is there whether or not its budget was set aside. Its page shows what it has, and adds more.
+  await addMoney(amountUsd, operationRef, (amount) => client.provider.budgets.topUpAllocation(made.data.id, amount, operationRef));
+  revalidatePath("/console", "layout");
+  return { ok: true, id: made.data.id };
+});
+
+/** The workspace of the company's that people are added to and taken out of: any but the first, which is everyone's. */
+async function otherCompanyWorkspace(id: string): Promise<boolean> {
+  return (await companyWorkspaces()).slice(1).some((workspace) => workspace.id === id);
+}
+
+export const addToWorkspaceAction = change("addToWorkspace", { doing: "Adding them", done: "Added." }, async (workspaceId: string, userId: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+  const client = await operatorApi("manage_team");
+  const company = await companyWorkspace();
+  const person = company && (await client.getWorkspace(company.id)).data?.members.find((member) => member.user_id === userId);
+  if (!person || !(await otherCompanyWorkspace(workspaceId))) return { ok: false, error: "Only someone on the Team can be added." };
+  await client.addToWorkspace(workspaceId, { id: userId, name: person.name, email: person.email }, partOf(await operators().role(userId)));
+  revalidatePath("/console", "layout");
+  return { ok: true };
+});
+
+/** Takes someone out of one of the company's workspaces. They stay on the team. */
+export const removeFromWorkspaceAction = change("removeFromWorkspace", { doing: "Taking them out", done: "Taken out of the workspace." }, async (workspaceId: string, userId: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+  await operatorApi("manage_team");
+  if (!(await otherCompanyWorkspace(workspaceId))) return { ok: false, error: "Everyone on the Team is in this workspace." };
+  if ((await operators().role(userId)) === "owner") return { ok: false, error: "Owners are in every workspace." };
+  await takeOut(workspaceId, userId);
+  revalidatePath("/console", "layout");
+  return { ok: true };
 });
 
 /** Withdraws one. */

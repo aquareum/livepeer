@@ -223,7 +223,7 @@
     "/accounts": {
       "get": {
         "operationId": "list_accounts",
-        "summary": "The workspaces the person can work in (their own first, each with their role, its balance and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.",
+        "summary": "The workspaces the person can work in (their own first, each with their role, its balance where they may see it, and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -3493,7 +3493,7 @@
       },
       "post": {
         "operationId": "create_character",
-        "summary": "Create a character to cast in scenes. It is private unless shared with everyone on the instance.",
+        "summary": "Create a character to cast in scenes. It is private unless shared with everyone in the workspace, or made public to everyone on the instance.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3532,6 +3532,10 @@
                       "public"
                     ],
                     "default": "private"
+                  },
+                  "shared": {
+                    "type": "boolean",
+                    "description": "Whether everyone in the workspace can use them"
                   },
                   "mature": {
                     "type": "boolean",
@@ -3684,6 +3688,10 @@
                       "private",
                       "public"
                     ]
+                  },
+                  "shared": {
+                    "type": "boolean",
+                    "description": "Whether everyone in the workspace can use them"
                   },
                   "mature": {
                     "type": "boolean",
@@ -5108,7 +5116,7 @@
     "/balance": {
       "get": {
         "operationId": "get_balance",
-        "summary": "The user's balance and budget: what they were given, what they have used and what is left.",
+        "summary": "The user's balance and budget: what they were given, what they have used and what is left. Only the owner and admins of a workspace are told. For anyone else `withheld` is true and the amounts are zero.",
         "responses": {
           "200": {
             "description": "The result.",
@@ -6984,6 +6992,16 @@
           "credits": {
             "type": "number"
           },
+          "withheld": {
+            "type": "boolean",
+            "const": true,
+            "description": "Set where the person is a member and isn't told what is left: `credits` is then zero and means nothing."
+          },
+          "low": {
+            "type": "boolean",
+            "const": true,
+            "description": "Set for its owner and admins when a tenth or less of what was added is left."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -7672,6 +7690,10 @@
               "private",
               "public"
             ]
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "In a workspace, whether everyone in it may use them. A public one is everyone's already."
           },
           "mature": {
             "type": "boolean"
@@ -8858,6 +8880,11 @@
         "properties": {
           "credits": {
             "type": "number"
+          },
+          "withheld": {
+            "type": "boolean",
+            "const": true,
+            "description": "Set for a member of a workspace, who isn't told what is left: every amount here is then zero and means nothing."
           },
           "allowance": {
             "$ref": "#/components/schemas/BudgetSummary"
@@ -12597,7 +12624,7 @@
               "instance",
               "customer"
             ],
-            "description": "Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version."
+            "description": "Whose money it spends: the instance's own, for the company's workspaces, or its customer's. Absent from an instance of an earlier version."
           },
           "member_count": {
             "type": "number"

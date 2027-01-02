@@ -35,7 +35,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun deleteAccount(): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/me", query = emptyMap(), body = null)
 
-    /** The workspaces the person can work in (their own first, each with their role, its balance and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation. */
+    /** The workspaces the person can work in (their own first, each with their role, its balance where they may see it, and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation. */
     suspend fun listAccounts(): AccountList =
         transport.send(AccountList.serializer(), "GET", "/accounts", query = emptyMap(), body = null)
 
@@ -247,17 +247,17 @@ class Api(private val transport: ApiTransport) {
     suspend fun listCharacters(query: String? = null, scope: String? = null): List<Character> =
         transport.send(ListSerializer(Character.serializer()), "GET", "/characters", query = mapOf("query" to query?.let { JsonPrimitive(it) }, "scope" to scope?.let { JsonPrimitive(it) }), body = null)
 
-    /** Create a character to cast in scenes. It is private unless shared with everyone on the instance. */
-    suspend fun createCharacter(name: String, description: String, greeting: String, tagline: String? = null, look: String? = null, visibility: String? = null, mature: Boolean? = null, pictureIds: List<String>? = null, rightsConfirmed: Boolean? = null): Character =
-        transport.send(Character.serializer(), "POST", "/characters", query = emptyMap(), body = mapOf("name" to JsonPrimitive(name), "description" to JsonPrimitive(description), "greeting" to JsonPrimitive(greeting), "tagline" to tagline?.let { JsonPrimitive(it) }, "look" to look?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }, "mature" to mature?.let { JsonPrimitive(it) }, "picture_ids" to pictureIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "rights_confirmed" to rightsConfirmed?.let { JsonPrimitive(it) }))
+    /** Create a character to cast in scenes. It is private unless shared with everyone in the workspace, or made public to everyone on the instance. */
+    suspend fun createCharacter(name: String, description: String, greeting: String, tagline: String? = null, look: String? = null, visibility: String? = null, shared: Boolean? = null, mature: Boolean? = null, pictureIds: List<String>? = null, rightsConfirmed: Boolean? = null): Character =
+        transport.send(Character.serializer(), "POST", "/characters", query = emptyMap(), body = mapOf("name" to JsonPrimitive(name), "description" to JsonPrimitive(description), "greeting" to JsonPrimitive(greeting), "tagline" to tagline?.let { JsonPrimitive(it) }, "look" to look?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }, "shared" to shared?.let { JsonPrimitive(it) }, "mature" to mature?.let { JsonPrimitive(it) }, "picture_ids" to pictureIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "rights_confirmed" to rightsConfirmed?.let { JsonPrimitive(it) }))
 
     /** One character: who they are, how they open and who made them. Open to guests. */
     suspend fun getCharacter(slug: String): Character =
         transport.send(Character.serializer(), "GET", "/characters/${ApiTransport.escape(slug)}", query = emptyMap(), body = null)
 
     /** Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working. */
-    suspend fun updateCharacter(slug: String, name: String? = null, tagline: String? = null, description: String? = null, greeting: String? = null, look: String? = null, visibility: String? = null, mature: Boolean? = null, pictureIds: List<String>? = null, rightsConfirmed: Boolean? = null): Character =
-        transport.send(Character.serializer(), "PATCH", "/characters/${ApiTransport.escape(slug)}", query = emptyMap(), body = mapOf("name" to name?.let { JsonPrimitive(it) }, "tagline" to tagline?.let { JsonPrimitive(it) }, "description" to description?.let { JsonPrimitive(it) }, "greeting" to greeting?.let { JsonPrimitive(it) }, "look" to look?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }, "mature" to mature?.let { JsonPrimitive(it) }, "picture_ids" to pictureIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "rights_confirmed" to rightsConfirmed?.let { JsonPrimitive(it) }))
+    suspend fun updateCharacter(slug: String, name: String? = null, tagline: String? = null, description: String? = null, greeting: String? = null, look: String? = null, visibility: String? = null, shared: Boolean? = null, mature: Boolean? = null, pictureIds: List<String>? = null, rightsConfirmed: Boolean? = null): Character =
+        transport.send(Character.serializer(), "PATCH", "/characters/${ApiTransport.escape(slug)}", query = emptyMap(), body = mapOf("name" to name?.let { JsonPrimitive(it) }, "tagline" to tagline?.let { JsonPrimitive(it) }, "description" to description?.let { JsonPrimitive(it) }, "greeting" to greeting?.let { JsonPrimitive(it) }, "look" to look?.let { JsonPrimitive(it) }, "visibility" to visibility?.let { JsonPrimitive(it) }, "shared" to shared?.let { JsonPrimitive(it) }, "mature" to mature?.let { JsonPrimitive(it) }, "picture_ids" to pictureIds?.let { JsonArray(it.map(::JsonPrimitive)) }, "rights_confirmed" to rightsConfirmed?.let { JsonPrimitive(it) }))
 
     /** Delete one of the person's own characters. What was made with it stays in the library. This can't be undone. */
     suspend fun deleteCharacter(slug: String): Deleted =
@@ -359,7 +359,7 @@ class Api(private val transport: ApiTransport) {
     suspend fun getPrivacy(): PrivacyDescription =
         transport.send(PrivacyDescription.serializer(), "GET", "/privacy", query = emptyMap(), body = null)
 
-    /** The user's balance and budget: what they were given, what they have used and what is left. */
+    /** The user's balance and budget: what they were given, what they have used and what is left. Only the owner and admins of a workspace are told. For anyone else `withheld` is true and the amounts are zero. */
     suspend fun getBalance(): CreditBalance =
         transport.send(CreditBalance.serializer(), "GET", "/balance", query = emptyMap(), body = null)
 

@@ -87,7 +87,7 @@ signed in belong to the instance. On a merchant instance with the app, a custome
 |-------|-------|------|--------|------|
 | None | `/console`, `?range=` | Home: getting started, money over time, what is left, today, recent jobs | always | live + mock (revenue) |
 | None | `/console/customers`, `/[id]` | Customers: people who sign in here on a merchant instance with the app, and customers a backend makes. On an owner instance the list is Costs' Customer view, and `/[id]` opens from there | a role | live (accounts) + mock (customers) |
-| None | `/console/workspaces`, `/[id]` | Workspaces: the company's and its customers'. In the menu in place of Customers, on sample data | merchant, app on | mock (provider) |
+| None | `/console/workspaces`, `/[id]` | Workspaces: the company's own and everyone else's. In the menu above Customers, on sample data | merchant, app on | mock (provider) |
 | None | `/console/chat`, `?chat=` (a conversation) | Chat: ask how the instance is doing, or make a video. `/console/chat/read`, `/earlier` and `/week` are what it reads; each answers 404 to anyone without a role | a role | live + mock (as its lookups are) |
 | None | `/console/jobs`, `?q=`, `?status=`, `?person=` and `?model=` (each as often as needed), `?when=` or `?from=` and `?to=`, `?show=` (how many) | Jobs: everyone's with a role, else the person's own | always | live (jobs) + mock (sessions, retry) |
 | None | `/console/reports` | Reports of what people made and of the characters they share | a role; Studio, the API or the MCP server on | instance |

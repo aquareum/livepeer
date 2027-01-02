@@ -1,3 +1,4 @@
+import { spendable } from "@livepeer/api-client/workspaces";
 import { adminOpenToAll, hasOwnBrand, modeOf } from "@livepeer/config";
 import { SIDEBAR_COOKIE, sidebarOpenFrom } from "@livepeer/ui";
 import { CreditsProvider } from "@livepeer/user-app";
@@ -29,7 +30,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const client = await api();
   const [credits, recents, list] = session
     ? await Promise.all([
-        client.getCreditBalance().then((result) => result.data.credits),
+        client.getCreditBalance().then((result) => spendable(result.data)),
         // Conversations belong to the user app: with no app there is nowhere to list them.
         surfaces.app ? client.listConversations().then((result) => result.data.slice(0, 12)) : [],
         accounts(),

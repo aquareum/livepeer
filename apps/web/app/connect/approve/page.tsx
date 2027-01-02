@@ -1,5 +1,5 @@
 import { BrandSymbol, Button } from "@livepeer/ui";
-import { AgentLimitFields } from "@livepeer/user-app";
+import { AgentWorkspaceFields } from "@livepeer/user-app";
 import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -17,7 +17,8 @@ import { signInMethods } from "@/lib/auth/methods";
 import { getSession, sessionSecret } from "@/lib/auth/session";
 import { ALLOW_STUDIO_PATH, hostedStudio, mayAllowStudio } from "@/lib/hosted-studio";
 import { brandOf, instance } from "@/lib/instance";
-import { moneyShown } from "@/lib/money";
+import { accounts } from "@/lib/api";
+import { moneyIn, moneyShown } from "@/lib/money";
 import { origin } from "@/lib/origin";
 
 // The address holds the agent's request, so no other site is told it. This one has to be: with no referrer at all
@@ -95,6 +96,11 @@ export default async function ApprovePage({ searchParams }: Props) {
   const { kind, name: place } = destination(redirectUri);
   const money = moneyShown(config);
   const { ownerPays } = money;
+  const list = await accounts();
+  const places = (list?.accounts ?? []).filter(({ status }) => status === "active").map(({ id, name, paid_by }) => {
+    const there = moneyIn(paid_by, money);
+    return { id, name, month: String(usualLimit(there)), ownerPays: there.ownerPays };
+  });
   const may = [`Make and edit video and images as you, with your ${ownerPays ? "budget" : "credits"}`, ...(config.surfaces.app ? ["See and change what’s in your library"] : [])];
   return (
     <Frame symbol={symbol} title={`Connect ${client.name} to ${config.name}?`}>
@@ -107,7 +113,7 @@ export default async function ApprovePage({ searchParams }: Props) {
       </ul>
       <form action="/api/oauth/approve" method="post" className="mt-6">
         <input type="hidden" name="ticket" value={ticketFor(read.request, session.userId, sessionSecret())} />
-        <AgentLimitFields month={String(usualLimit(money))} ownerPays={ownerPays} creditsPerUsd={money.creditsPerUsd} />
+        <AgentWorkspaceFields workspaces={places} current={list?.current ?? ""} creditsPerUsd={money.creditsPerUsd} />
         <div className="mt-6 flex gap-2">
           <Button type="submit" name="decision" value="deny" formNoValidate size="lg" className="flex-1">Cancel</Button>
           <Button type="submit" name="decision" value="approve" variant="primary" size="lg" className="flex-1">Connect</Button>

@@ -458,9 +458,10 @@ test, which needs the owner's yes, shows that a workspace's own account works en
 
 1. On sample data: workspaces for everyone, the menu, the library's Private and Shared, and invitations by link. **Built
    (2 January 2027), section 11.8.**
-2. On sample data: Team as the company's one list, removing people and their keys, and the console's one Workspaces page.
+2. On sample data: Team as the company's one list, removing people and their keys, several workspaces for the company,
+   and the console's Workspaces and Customers.
    **Built (2 January 2027), section 11.9.** That removing someone stops their keys is live everywhere.
-3. The separation in 11.4. What of it applies to accounts today goes live on its own.
+3. The separation in 11.4. **Built on sample data (2 January 2027), section 11.10.**
 4. The connection above, with limits for each person, and the paid test.
 5. The phone apps, which have the switcher already and need the library's two parts.
 6. The move in 11.5, then turning it on: first for a company's own people, then for customers.
@@ -512,8 +513,30 @@ an instance kept before it had the company's workspace isn't shown there, and st
 - **On an instance with no workspaces, live ones included,** there is nowhere else for a teammate's keys to spend from, so
   all of their own keys and connected agents stop. Their account stays, and an owner can suspend it.
 - **None, as a role,** takes only the console away. Keys and the workspace stay.
-- **Workspaces is the console's one page for whoever has money here.** The company's is first and marked Yours, then the
-  customers', with who pays, people, spent and left. Search finds a workspace by its people too. Customers is gone from
-  the menu there. A live instance that sells still has Customers, and no longer shows an empty Workspaces page.
+- **A company may have several workspaces** (the owner, 1 January 2027), such as Marketing and Product, each with its own
+  budget, library and people. The first is the Team itself. Another is made on Workspaces with a name and a budget, and
+  takes people from the Team. Owners are in all of them, and someone's part in one still goes with their console role
+  (`companyWorkspaces` and `seatTeam` in `apps/web/lib/workspaces.ts`). Leaving one of these leaves only it. Leaving the
+  team leaves them all, and someone's own keys and agents in each stop.
+- **Workspaces lists them all, and Customers lists people** (the owner, 1 January 2027). Workspaces has All, Yours and
+  Everyone else's: yours are the company's, and everyone else's may be a customer's or a teammate's, since a teammate can
+  be both. In All, yours come first and are marked. Search finds a workspace by its people. Customers has each person with
+  the workspaces they are in and no money, which the workspaces hold, then the customers an owner's own backend made, who
+  work in none. Someone on the Team is there only when they are in a workspace the company doesn't pay for, marked On your
+  team (`workspacesOfEach`). A live instance that sells has Customers as before, and no Workspaces page.
 
 Still on sample data only: everything about the workspace itself. What changed on live instances is the keys.
+
+### 11.10 The third step, as built (2 January 2027)
+
+- **Characters are private until shared,** as everything else is. Someone making or editing one in a workspace of two or
+  more chooses who can use it: only them, the workspace, or the whole instance where that is on.
+- **Only owners and admins see what is left.** The API tells a member the balance is withheld and not how much it is
+  (`withheld` in `get_balance`), and whether what they asked for can be paid for. A member who is out is told whom to ask.
+  Owners and admins see the amount turn amber, and a line under Generate, once it is low (`LOW_SHARE`).
+- **An API key of the workspace's own can't share** what its members made, since there is no person behind it.
+- **Connecting an agent asks which workspace it spends from.** Only the person's own choices are offered, and the server
+  checks the answer. Once the person leaves that workspace, the agent is refused and told why (`workspace_left`).
+- **Two tabs.** Studio says which workspace its page was opened in with each request (`Livepeer-Workspace`), and the API
+  refuses one from a page whose person has since switched (`workspace_changed`), before anything is spent. The page then
+  offers to go on in the workspace now in use.

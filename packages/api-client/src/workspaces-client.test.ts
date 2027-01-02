@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { NotAllowed, createApiClient, createMockProvider, type PaymentProvider } from "./index";
 
@@ -83,9 +83,9 @@ describe("the company's workspace", () => {
   it("has its people on Team, so nobody is added, changed or removed here, and leaving it is leaving the Team", async () => {
     const provider = createMockProvider();
     const owner = as(provider, "sam", null);
-    await expect(owner.inviteMember({ email: null, role: "member" })).rejects.toThrow("managed on Team");
-    await expect(owner.setMemberRole("usr_demo_priya", "admin")).rejects.toThrow("managed on Team");
-    await expect(owner.removeMember("usr_demo_priya")).rejects.toThrow("managed on Team");
+    await expect(owner.inviteMember({ email: null, role: "member" })).rejects.toThrow("managed in the console");
+    await expect(owner.setMemberRole("usr_demo_priya", "admin")).rejects.toThrow("managed in the console");
+    await expect(owner.removeMember("usr_demo_priya")).rejects.toThrow("managed in the console");
     await expect(as(provider, "priya", "wsp_company").leaveWorkspace()).rejects.toThrow("whoever runs this instance");
     let left = 0;
     const leaving = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: PEOPLE.priya, workspaceId: "wsp_company", leaveCompany: async () => void (left += 1) });
@@ -244,11 +244,18 @@ describe("what belongs to the workspace", () => {
     expect((await as(provider, "adam").deleteConversation(chat.id)).data).toBe(false);
   });
 
-  it("a private character lives in the workspace it was made in; a public one is everyone's", async () => {
+  it("a private character is its maker's until they share it with the workspace; a public one is everyone's", async () => {
     const provider = createMockProvider();
     const input = { name: "Quay Foreman", tagline: "Runs the harbour set.", description: "Keeps a shoot on schedule.", greeting: "What's first up?", mature: false };
     const kept = (await as(provider, "priya").createCharacter({ ...input, visibility: "private" } as Parameters<ReturnType<typeof createApiClient>["createCharacter"]>[0])).data;
-    expect((await as(provider, "adam").getCharacter(kept.slug)).data).toMatchObject({ mine: true, author: "Priya Raman" });
+    expect((await as(provider, "priya").getCharacter(kept.slug)).data).toMatchObject({ mine: true, author: "Priya Raman" });
+    expect((await as(provider, "adam").getCharacter(kept.slug)).data).toBeNull();
+    expect((await as(provider, "adam").updateCharacter(kept.slug, { shared: true })).data).toBeNull();
+
+    await as(provider, "priya").updateCharacter(kept.slug, { shared: true });
+    expect((await as(provider, "adam").getCharacter(kept.slug)).data).toMatchObject({ mine: false, author: "Priya Raman" });
+    expect((await as(provider, "adam").updateCharacter(kept.slug, { name: "Mine now" })).data).toBeNull();
+    expect((await as(provider, "adam", null).getCharacter(kept.slug)).data).toBeNull();
     expect((await as(provider, "priya", null).getCharacter(kept.slug)).data).toBeNull();
     expect((await as(provider, "priya", null).listCharacters({ scope: "mine" })).data.map((entry) => entry.slug)).not.toContain(kept.slug);
 
@@ -268,9 +275,40 @@ describe("what belongs to the workspace", () => {
 
     // The key itself works in the workspace with no person behind it, and only to make things.
     const viaKey = createApiClient({ env: { MOCK_ONLY: "1" }, provider, workspaceId: NORTHLIGHT, viaApiKey: true });
-    expect((await viaKey.getCreditBalance()).data.credits).toBe(36660);
+    expect((await viaKey.getCreditBalance()).data).toMatchObject({ credits: 0, withheld: true });
     expect((await viaKey.createGeneration(shot)).data.id).toBeTruthy();
     await expect(viaKey.createApiKey("Another")).rejects.toBeInstanceOf(NotAllowed);
+  });
+
+  it("a workspace's key sees what was shared and what it made, and shares nothing of anyone's", async () => {
+    const provider = createMockProvider();
+    const viaKey = createApiClient({ env: { MOCK_ONLY: "1" }, provider, workspaceId: NORTHLIGHT, viaApiKey: true });
+    const input = { name: "Key Grip", tagline: "", description: "Rigs the lights.", greeting: "Where do you want it?", look: "", visibility: "private", mature: false } as const;
+    const { slug } = (await as(provider, "priya").createCharacter(input)).data;
+    expect((await viaKey.getCharacter(slug)).data).toBeNull();
+    await as(provider, "priya").updateCharacter(slug, { shared: true });
+    expect((await viaKey.getCharacter(slug)).data).toMatchObject({ mine: false });
+    expect((await viaKey.listMedia()).data.every((item) => item.shared || item.mine)).toBe(true);
+    await expect(viaKey.shareMedia("med_any", true)).rejects.toBeInstanceOf(NotAllowed);
+  });
+
+  it("tells only its owner and admins what is left, and warns them when that is low", async () => {
+    const provider = createMockProvider();
+    const members = await provider.workspaces.listMembers(NORTHLIGHT);
+    const plain = members.find(({ role }) => role === "member")!;
+    const member = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: { id: plain.user_id, name: plain.name }, workspaceId: NORTHLIGHT });
+    const here = async (client: typeof member) => (await client.listAccounts()).data.accounts.find(({ id }) => id === NORTHLIGHT);
+    expect((await member.getCreditBalance()).data).toMatchObject({ credits: 0, withheld: true, allowance: { available: "0" } });
+    expect(await here(member)).toMatchObject({ credits: 0, withheld: true });
+    expect(await here(as(provider, "adam"))).toMatchObject({ credits: 36660 });
+    expect((await here(as(provider, "adam")))?.low).toBeUndefined();
+
+    const allocation = (await provider.budgets.getAllocation(NORTHLIGHT))!;
+    vi.spyOn(provider.budgets, "getAllocation").mockResolvedValue({ ...allocation, available: { ...allocation.available, amount: "0.01" } });
+    expect(await here(as(provider, "adam"))).toMatchObject({ low: true });
+    expect((await here(member))?.low).toBeUndefined();
+    await expect(member.createGeneration(shot)).rejects.toThrow(/Northlight Studio doesn't have enough left for this. Ask .+ to add more/);
+    await expect(as(provider, "adam").createGeneration(shot)).rejects.toThrow(/the balance doesn't cover it/);
   });
 });
 
