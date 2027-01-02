@@ -22,6 +22,7 @@ import { operatorRoleOf } from "@/lib/operator/client";
 import { firstOwnerOpen } from "@/lib/operators/first-owner";
 import { SETUP_PATH } from "@/lib/operators/links";
 import { developerConsole } from "@/lib/surfaces";
+import { consoleListsWorkspaces } from "@/lib/workspaces";
 
 /**
  * The admin's shell, around every page in it and, on an instance with no app, around a workspace's invitation
@@ -47,7 +48,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
   if (marked.length > 0) marks[ADMIN_PATHS.system] = marked.length === 1 ? "a phone was added in the last two days" : `${marked.length} phones were added in the last two days`;
   const [credits, account] = await Promise.all([(await api()).getCreditBalance().then((result) => result.data.credits, () => 0), currentAccount()]);
   const elsewhere = surfaces.app ? { href: "/studio", label: "Back to Studio" } : !adminOpenToAll(config) && developerConsole(surfaces) ? { href: "/developers", label: "What people see" } : null;
-  const nav = adminNav(config, role !== null);
+  const nav = adminNav(config, role !== null, consoleListsWorkspaces(config));
   return (
     <CreditsProvider key={account?.id ?? session.userId} initial={credits}>
       <AccountBaseProvider base="/console/account">

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { ConsoleLink, ConsoleUsers } from "@/components/console";
 import { signInConsole } from "@/lib/auth/people";
-import { COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
+import { ADMIN_PATHS, COSTS_BY_CUSTOMER } from "@/lib/admin-paths";
 import { instance } from "@/lib/instance";
 import { createCustomerAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
@@ -13,6 +13,7 @@ import { personInvitationRows } from "@/lib/operator/invitations";
 import { customerRow } from "@/lib/operator/user-rows";
 import { USERS_SHOWN, userRows } from "@/lib/operator/users";
 import { operators } from "@/lib/operators";
+import { consoleListsWorkspaces } from "@/lib/workspaces";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -21,6 +22,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const config = await instance();
   // With nothing sold, what a customer comes to is a cost, and Costs lists them.
   if (modeOf(config) !== "merchant") redirect(COSTS_BY_CUSTOMER);
+  if (consoleListsWorkspaces(config)) redirect(ADMIN_PATHS.workspaces);
   const { provider } = client;
   const made = provider.features.customers ? await provider.customers.list() : [];
   // Nobody signs up here, so the only customers are those a backend made. The people who sign in are on Team.

@@ -359,7 +359,7 @@ export interface PaymentProvider {
   /**
    * Shared accounts, in the shape PymtHouse is expected to expose (docs/workspaces.md; questions Q18 to Q24).
    * The provider holds membership and invitations, so the app stores neither. It keeps the invariants: one
-   * owner, who can't be removed or demoted; who may ask for what is the app's rule (`can` in workspaces.ts).
+   * owner, who can't be removed or demoted, but for the company's, where owners come from the Team; who may ask for what is the app's rule (`can` in workspaces.ts).
    */
   workspaces: {
     /** Every workspace, for the operator. */
@@ -379,7 +379,12 @@ export interface PaymentProvider {
     setStatus(id: string, status: Workspace["status"]): Promise<Workspace>;
     listMembers(id: string): Promise<WorkspaceMember[]>;
     setMemberRole(id: string, userId: string, role: Exclude<WorkspaceRole, "owner">): Promise<WorkspaceMember>;
-    /** Also how a member leaves. */
+    /**
+     * Puts someone in the company's own workspace, or changes their part in it. Its people are the Team's and their parts
+     * follow the roles there, so unlike a customer's it can have several owners (docs/workspaces.md, section 11).
+     */
+    seat(id: string, person: { id: string; name: string; email?: string | null }, role: WorkspaceRole): Promise<WorkspaceMember>;
+    /** Also how a member leaves. An owner can't go, except from the company's, whose last owner the Team keeps. */
     removeMember(id: string, userId: string): Promise<void>;
     /** The new owner must already be a member; the old owner becomes an admin. */
     transferOwnership(id: string, toUserId: string): Promise<Workspace>;

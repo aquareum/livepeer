@@ -104,7 +104,7 @@ export interface UserDetailProps {
   /** The API keys this person made on the Developers page. */
   apiKeys: PersonApiKey[];
   revokeApiKey: (id: string) => Promise<PersonApiKey | null>;
-  /** The workspaces the person belongs to, with their role in each. */
+  /** The workspaces the person belongs to, with their role in each. They hold the money, so with any the page shows none. */
   workspaces: Array<{ id: string; name: string; role: string; status: string }>;
   Link: LinkType;
   setStatus: (status: "active" | "paused") => Promise<void>;
@@ -132,6 +132,8 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
   // A plan changes what someone is billed, so picking one asks before it saves.
   const [choosing, setChoosing] = useState<PlanChoice>(null);
   const paused = user.status === "paused";
+  // What they spend, and from what, is on each workspace's own page.
+  const pays = workspaces.length === 0;
 
   const run = async (name: string, action: () => Promise<void>) => {
     setBusy(name);
@@ -164,7 +166,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
       sources={sources}
       actions={
         <>
-          {can("adjust_account") ? <Button size="sm" onClick={() => setAdding(true)}>{selling ? "Add credit" : "Add to budget"}</Button> : null}
+          {can("adjust_account") && pays ? <Button size="sm" onClick={() => setAdding(true)}>{selling ? "Add credit" : "Add to budget"}</Button> : null}
           {can("suspend_account") ? (
             <Button size="sm" variant={paused ? "primary" : "outline"} disabled={busy !== null} onClick={() => (paused ? run("status", () => setStatus("active")) : setSuspending(true))}>
               {paused ? "Resume" : "Suspend"}
@@ -178,14 +180,15 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
       </Link>
       {error ? <p role="alert" className="mb-4 text-[13px] text-destructive">{error}</p> : null}
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {!pays && paused ? <GapNote className="mb-6">Suspended. They can sign in and run nothing, in any workspace, until you resume them.</GapNote> : null}
+      {pays ? <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Budget" value={user.budget === null ? "—" : usd(user.budget)} hint={selling ? "credit granted" : "given so far"} />
         <Stat label="Spent" value={user.spent === null ? "—" : usd(user.spent)} />
         <Stat label="Remaining" value={user.remaining === null ? "—" : usd(user.remaining)} tone={user.remaining !== null && user.remaining <= 0 ? "negative" : undefined} />
         <Stat label="Status" value={<Status value={user.status} />} hint={`last seen ${ago(user.lastSeen)}`} />
-      </div>
+      </div> : null}
 
-      {selling ? <Panel title="Plan" description={plansSupported ? "Assigning a plan takes effect on their next billing period." : undefined}>
+      {selling && pays ? <Panel title="Plan" description={plansSupported ? "Assigning a plan takes effect on their next billing period." : undefined}>
         {plansSupported ? (
           <div className="flex flex-wrap gap-1.5 rounded-card border border-hairline bg-card p-3">
             <Chip selected={user.plan === null} aria-pressed={user.plan === null} disabled={busy !== null || !can("adjust_account")} onClick={() => user.plan !== null && setChoosing("none")}>No plan</Chip>
@@ -200,8 +203,8 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
         )}
       </Panel> : null}
 
-      {workspaces.length > 0 ? (
-        <Panel title="Workspaces" description="Shared accounts this person belongs to. Suspending the person stops them in all of them.">
+      {!pays ? (
+        <Panel title="Workspaces">
           <Table
             caption="Workspaces"
             rows={workspaces}
@@ -235,10 +238,11 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
         keys={apiKeys.map((key) => ({ ...key, person: user.name }))}
         revoke={revokeApiKey}
         title="API keys"
-        description="Made by this person. Each calls this instance as them and spends their budget."
+        description={pays ? "Made by this person. Each calls this instance as them and spends their budget." : "Made by this person. Each spends from the workspace it was made in."}
         empty="This person has made no API keys."
       />
 
+      {pays ? <>
       <Panel title="Engine keys" description="The keys the engine holds for this account. The instance issues one at sign-in.">
         <Table
           caption="Engine keys"
@@ -268,6 +272,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
           ]}
         />
       </Panel>
+      </> : null}
 
       <Sheet open={suspending} onOpenChange={setSuspending} title={`Suspend ${user.name}?`} description="Their budget is paused: they can sign in but can't run anything until you resume them.">
         <div className="flex gap-2">

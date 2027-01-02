@@ -261,6 +261,13 @@ describe("operator client, mock data", () => {
     expect((await mockClient().getWorkspace("wsp_nope")).data).toBeNull();
   });
 
+  it("lists the company's workspace first, and finds a workspace by the people in it", async () => {
+    const client = mockClient();
+    expect((await client.listWorkspaces()).data[0]).toMatchObject({ id: "wsp_company", paid_by: "instance" });
+    expect((await client.listWorkspaces("ines@example.test")).data.map(({ id }) => id).sort()).toEqual(["usr_demo_ines", "wsp_northlight"]);
+    expect((await client.listPeopleApiKeys("wsp_company")).data.map(({ id, user_id }) => [id, user_id]).sort()).toEqual([["key_edit_suite", "usr_demo_sam"], ["key_trailer_script", "usr_demo_priya"]]);
+  });
+
   it("suspending a workspace pauses its allocation and leaves its members alone", async () => {
     const client = mockClient();
     expect((await client.setWorkspaceStatus("wsp_northlight", "paused")).data.status).toBe("paused");

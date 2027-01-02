@@ -146,7 +146,10 @@ extra defence.
 - What an agent posts may repeat that stranger's words. The console shows it as plain text under the agent's name, with
   no links. Only its title is emailed or sent to the webhook, always as the agent's own words, and one that holds a web address
   is refused. It never goes to a phone. An agent posts up to 10 in 24 hours.
-- Someone removed from the team loses the console on their next request, not at their next sign-in.
+- Someone removed from the team loses the console on their next request, not at their next sign-in. Their own API keys
+  and the agents they connected stop then too: all of them where the team has no workspace, and those that spend from the
+  company's workspace where it has one. Shared keys they made keep working, since other systems depend on them, so replace
+  one they may have copied. Changing their role to None takes only the console.
 
 **How recent a sign-in must be**
 

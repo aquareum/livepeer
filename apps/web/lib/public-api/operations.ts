@@ -190,6 +190,7 @@ export interface TeamAccess {
   revokeInvitation(actor: { userId: string; name: string }, id: string): Promise<boolean>;
   add(actor: { userId: string; name: string }, person: { userId: string; name: string; email: string | null }, role: OperatorRole): Promise<TeamOperator>;
   setRole(actor: { userId: string; name: string }, userId: string, role: OperatorRole): Promise<"done" | "missing" | "last_owner" | "from_provider">;
+  takeRole(actor: { userId: string; name: string }, userId: string): Promise<"done" | "missing" | "last_owner" | "from_provider">;
   remove(actor: { userId: string; name: string }, userId: string): Promise<"done" | "missing" | "last_owner" | "from_provider">;
 }
 
@@ -2389,22 +2390,23 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_set_operator_role",
-    description: "Operator: change someone's role on the team. Refused for the last owner, and for someone the identity provider makes an operator.",
+    description: "Operator: change someone's role on the team. `none` takes the console away from them and nothing else. Refused for the last owner, and for someone the identity provider makes an operator.",
     method: "PATCH",
     path: "/operator/team/{user_id}",
     output: "Done",
-    input: object({ user_id: text("The person's id, from operator_list_team"), role: { enum: [...TEAM_ROLES] } }, ["user_id", "role"]),
+    input: object({ user_id: text("The person's id, from operator_list_team"), role: { enum: [...TEAM_ROLES, "none"] } }, ["user_id", "role"]),
     operator: true,
     needs: "manage_team",
     run: async (context, input) => {
       operator(context);
-      teamChanged(await context.team.setRole(changedBy(context), str(input, "user_id"), teamRole(input)));
+      const userId = str(input, "user_id");
+      teamChanged(input.role === "none" ? await context.team.takeRole(changedBy(context), userId) : await context.team.setRole(changedBy(context), userId, teamRole(input)));
       return { ok: true };
     },
   },
   {
     name: "operator_remove_operator",
-    description: "Operator: take someone off the team, or leave it yourself. Their console stops on their next request, on the web and on their phones; their account stays. Refused for the last owner.",
+    description: "Operator: take someone off the team, or leave it yourself. Their console stops on their next request, on the web and on their phones, and so do the API keys they made for themselves and the agents they connected. Shared keys go on working, and their account stays. Refused for the last owner.",
     method: "DELETE",
     path: "/operator/team/{user_id}",
     output: "Deleted",

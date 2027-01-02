@@ -126,6 +126,8 @@ export interface CustomerDetailProps {
   usage: UsageEntry[];
   keys: CustomerKey[];
   selling: boolean;
+  /** The list they are on. */
+  back: { href: string; label: string };
   setStatus: (status: Customer["status"]) => Promise<CustomerChanged>;
   /** Null takes the limit away. */
   setLimit: (limitUsd: number | null) => Promise<CustomerChanged>;
@@ -135,7 +137,7 @@ export interface CustomerDetailProps {
   sources: ReadonlyArray<{ name: string; source: DataSource }>;
 }
 
-export function CustomerDetailView({ customer: initial, usage, keys: initialKeys, selling, setStatus, setLimit, createKey, revokeKey, Link, sources }: CustomerDetailProps) {
+export function CustomerDetailView({ customer: initial, usage, keys: initialKeys, selling, back, setStatus, setLimit, createKey, revokeKey, Link, sources }: CustomerDetailProps) {
   const can = useOperatorCan();
   const [customer, setCustomer] = useState(initial);
   const [keys, setKeys] = useState(initialKeys);
@@ -183,7 +185,7 @@ export function CustomerDetailView({ customer: initial, usage, keys: initialKeys
         ) : null
       }
     >
-      <Link href={selling ? "/console/customers" : "/console/costs?by=customer"} className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />{selling ? "Customers" : "Costs"}</Link>
+      <Link href={back.href} className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />{back.label}</Link>
       {error && sheet === null ? <p role="alert" className="mb-4 text-[13px] text-destructive">{error}</p> : null}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Spent" value={usd(customer.spent.amount)} hint={`${count(customer.jobs)} ${customer.jobs === 1 ? "job" : "jobs"}`} />

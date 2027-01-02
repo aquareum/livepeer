@@ -459,6 +459,7 @@ test, which needs the owner's yes, shows that a workspace's own account works en
 1. On sample data: workspaces for everyone, the menu, the library's Private and Shared, and invitations by link. **Built
    (2 January 2027), section 11.8.**
 2. On sample data: Team as the company's one list, removing people and their keys, and the console's one Workspaces page.
+   **Built (2 January 2027), section 11.9.** That removing someone stops their keys is live everywhere.
 3. The separation in 11.4. What of it applies to accounts today goes live on its own.
 4. The connection above, with limits for each person, and the paid test.
 5. The phone apps, which have the switcher already and need the library's two parts.
@@ -497,3 +498,22 @@ Left for the steps above: what is shared is kept in memory with the rest of the 
 what the phone apps read; characters in a workspace are still everyone's there; agents are connected to the workspace
 someone is in, without asking; an instance that doesn't sell still has the accounts it had; and what someone who runs
 an instance kept before it had the company's workspace isn't shown there, and stays stored under their own id.
+
+### 11.9 The second step, as built (2 January 2027)
+
+- **Team is the company's one list.** It has everyone in the company's workspace, each with a console role or None, and
+  everyone it adds, removes or gives a role is put in the workspace to match (`seatTeam` in `apps/web/lib/workspaces.ts`):
+  an owner is an owner there, a member is an admin, since they may invite people, and a viewer or someone with no role is
+  a member. The workspace may have several owners and keeps at least one. Studio and the API refuse to invite, remove or
+  change the company's people and say where it is done. Leaving that workspace is leaving the team.
+- **Removing someone** shows their keys first, each with Stops working or Keeps working. Their own keys and connected
+  agents that spend from the company's workspace stop, they leave the workspace, and the console is closed to them. Their
+  account, other workspaces and shared keys stay.
+- **On an instance with no workspaces, live ones included,** there is nowhere else for a teammate's keys to spend from, so
+  all of their own keys and connected agents stop. Their account stays, and an owner can suspend it.
+- **None, as a role,** takes only the console away. Keys and the workspace stay.
+- **Workspaces is the console's one page for whoever has money here.** The company's is first and marked Yours, then the
+  customers', with who pays, people, spent and left. Search finds a workspace by its people too. Customers is gone from
+  the menu there. A live instance that sells still has Customers, and no longer shows an empty Workspaces page.
+
+Still on sample data only: everything about the workspace itself. What changed on live instances is the keys.

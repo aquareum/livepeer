@@ -8,19 +8,21 @@ import { assignPlanAction, revokePersonApiKeyAction, setUserStatusAction, topUpU
 import { operatorApi } from "@/lib/operator/client";
 import { operators } from "@/lib/operators";
 import { userRows } from "@/lib/operator/users";
+import { consoleListsWorkspaces } from "@/lib/workspaces";
 
 /** Someone who signs in here: a customer where the instance sells, or a teammate where its owner pays. */
 export async function PersonDetail({ id, back }: { id: string; back: { href: string; label: string } }) {
   const client = await operatorApi();
   const { provider } = client;
-  const selling = modeOf(await instance()) === "merchant";
+  const config = await instance();
+  const selling = modeOf(config) === "merchant";
   const [{ people, unlinked, sources }, keys, apiKeys, plans] = await Promise.all([userRows(client, { only: id }), client.listAccessKeys(), client.listPeopleApiKeys(), provider.plans.listPlans()]);
   const user = [...people, ...unlinked].find((row) => row.id === id);
   if (!user) notFound();
   const onTeam = (await operators().operators()).find((operator) => operator.user_id === id) ?? null;
   const [usage, memberships] = await Promise.all([
     provider.usage.listUsage({ userId: id, limit: 20 }).catch(() => []),
-    selling && provider.features.workspaces ? provider.workspaces.listForUser(id) : [],
+    consoleListsWorkspaces(config) ? provider.workspaces.listForUser(id) : [],
   ]);
   return (
     <UserDetailView
@@ -44,7 +46,7 @@ export async function PersonDetail({ id, back }: { id: string; back: { href: str
         { name: "listAccessKeys", source: keys.source },
         { name: "listPeopleApiKeys", source: apiKeys.source },
         { name: "usage.listUsage", source: "mock" },
-        ...(selling && provider.features.workspaces ? [{ name: "workspaces.listForUser", source: "mock" as const }] : []),
+        ...(consoleListsWorkspaces(config) ? [{ name: "workspaces.listForUser", source: "mock" as const }] : []),
       ]}
     />
   );

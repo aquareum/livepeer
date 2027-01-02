@@ -258,6 +258,17 @@ describe("workspaces in the mock provider", () => {
     expect(Object.values(roles).filter((role) => role === "owner")).toHaveLength(1);
   });
 
+  it("gives the company's workspace several owners, from the Team, and hands it on when one goes", async () => {
+    const { workspaces } = createMockProvider();
+    await expect(workspaces.seat(NORTHLIGHT, { id: "usr_demo_priya", name: "Priya Raman" }, "admin")).rejects.toThrow();
+    await expect(workspaces.removeMember("wsp_company", "usr_demo_sam")).rejects.toThrow();
+    expect(await workspaces.seat("wsp_company", { id: "usr_demo_priya", name: "Priya Raman" }, "owner")).toMatchObject({ role: "owner" });
+    await workspaces.seat("wsp_company", { id: "usr_new", name: "Noor" }, "admin");
+    expect((await workspaces.listMembers("wsp_company")).map(({ user_id, role }) => [user_id, role])).toEqual([["usr_demo_priya", "owner"], ["usr_demo_sam", "owner"], ["usr_new", "admin"]]);
+    await workspaces.removeMember("wsp_company", "usr_demo_sam");
+    expect(await workspaces.get("wsp_company")).toMatchObject({ owner_id: "usr_demo_priya", member_count: 2 });
+  });
+
   it("changes a role and removes a member", async () => {
     const { workspaces } = createMockProvider();
     expect(await workspaces.setMemberRole(NORTHLIGHT, "usr_demo_priya", "admin")).toMatchObject({ role: "admin" });

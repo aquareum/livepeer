@@ -74,10 +74,23 @@ describe("the company's workspace", () => {
 
   it("is one of a customer's workspaces when they are invited, beside their own", async () => {
     const provider = createMockProvider();
-    const { token } = (await as(provider, "sam", null).inviteMember({ email: null, role: "member" })).data;
+    const { token } = await provider.workspaces.invite("wsp_company", { email: null, role: "member", invitedBy: "usr_demo_sam" });
     await as(provider, "adam", null).acceptInvitation(token);
     const { accounts } = (await as(provider, "adam", "wsp_company").listAccounts()).data;
     expect(accounts.map(({ id, role, paid_by }) => [id, role, paid_by])).toEqual([["usr_demo_adam", "owner", "customer"], ["wsp_company", "member", "instance"], ["wsp_northlight", "admin", "customer"]]);
+  });
+
+  it("has its people on Team, so nobody is added, changed or removed here, and leaving it is leaving the Team", async () => {
+    const provider = createMockProvider();
+    const owner = as(provider, "sam", null);
+    await expect(owner.inviteMember({ email: null, role: "member" })).rejects.toThrow("managed on Team");
+    await expect(owner.setMemberRole("usr_demo_priya", "admin")).rejects.toThrow("managed on Team");
+    await expect(owner.removeMember("usr_demo_priya")).rejects.toThrow("managed on Team");
+    await expect(as(provider, "priya", "wsp_company").leaveWorkspace()).rejects.toThrow("whoever runs this instance");
+    let left = 0;
+    const leaving = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: PEOPLE.priya, workspaceId: "wsp_company", leaveCompany: async () => void (left += 1) });
+    expect((await leaving.leaveWorkspace()).data).toBe(true);
+    expect(left).toBe(1);
   });
 });
 

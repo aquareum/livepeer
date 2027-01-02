@@ -517,8 +517,23 @@ export function createMockProvider(): PaymentProvider {
         member.role = role;
         return toMember(member);
       },
+      async seat(workspaceId, { id: userId, name, email = null }, role) {
+        const workspace = workspaceOf(workspaceId);
+        if (workspace.paid_by !== "instance") throw new Error("Only the company's own workspace takes its people from the Team.");
+        if (!state.users.some((entry) => entry.id === userId)) state.users.push({ id: userId, name, email, role: "user", status: "active", created_at: new Date().toISOString() });
+        const existing = membersOf(workspaceId).find((entry) => entry.user_id === userId);
+        const member = existing ?? { workspace_id: workspaceId, user_id: userId, role, joined_at: new Date().toISOString() };
+        member.role = role;
+        if (!existing) state.members.push(member);
+        return toMember(member);
+      },
       async removeMember(workspaceId, userId) {
-        if (memberOf(workspaceId, userId).role === "owner") throw new Error("The owner can't leave a workspace without transferring it.");
+        const workspace = workspaceOf(workspaceId);
+        if (memberOf(workspaceId, userId).role === "owner") {
+          const next = workspace.paid_by === "instance" ? membersOf(workspaceId).find((entry) => entry.role === "owner" && entry.user_id !== userId) : undefined;
+          if (!next) throw new Error("The owner can't leave a workspace without transferring it.");
+          if (workspace.owner_id === userId) workspace.owner_id = next.user_id;
+        }
         state.members = state.members.filter((entry) => !(entry.workspace_id === workspaceId && entry.user_id === userId));
       },
       async transferOwnership(workspaceId, toUserId) {

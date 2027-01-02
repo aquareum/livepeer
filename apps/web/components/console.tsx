@@ -1,6 +1,6 @@
 "use client";
 
-import { ActivityView, ConsoleShell, type ConsoleChatProps, JobsView, UsersView, type ActivityViewProps, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps } from "@livepeer/console";
+import { ActivityView, ConsoleShell, type ConsoleChatProps, JobsView, UsersView, WorkspacesView, type ActivityViewProps, type AdminNavItem, type ConsoleAccount, type ConsoleAlert, type ConsoleLinkProps, type JobsViewProps, type UsersViewProps, type WorkspacesViewProps } from "@livepeer/console";
 import type { OperatorRole, SpendStanding } from "@livepeer/api-client";
 import { GenerationTile, downloadName } from "@livepeer/user-app";
 import type { Brand } from "@livepeer/ui";
@@ -80,12 +80,25 @@ export function Console({ brand, nav, elsewhere, back, marks, balanceAt, role, a
   );
 }
 
-/** The customers who sign up here, searched by changing the page's address, so a search can be kept, shared and come back to. */
-export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Link" | "onSearch" | "searching" | "invitations"> & { invitations: Pick<UsersViewProps["invitations"], "invitations" | "signUp" | "origin"> }) {
+/** A list searched by changing the page's address, so a search can be kept, shared and come back to. */
+function useSearched(path: string): { searching: boolean; onSearch: (query: string) => void } {
   const router = useRouter();
   const [searching, start] = useTransition();
-  const search = (query: string) => start(() => router.replace(query ? `/console/customers?q=${encodeURIComponent(query)}` : "/console/customers", { scroll: false }));
-  return <UsersView {...props} invitations={{ ...invitations, create: createPersonInvitationAction, revoke: revokePersonInvitationAction }} Link={ConsoleLink} searching={searching} onSearch={search} />;
+  return { searching, onSearch: (query) => start(() => router.replace(query ? `${path}?q=${encodeURIComponent(query)}` : path, { scroll: false })) };
+}
+
+/** The links that let new people in, which a page reads and the actions change. */
+type Invitations = { invitations: Pick<UsersViewProps["invitations"], "invitations" | "signUp" | "origin"> };
+const INVITING = { create: createPersonInvitationAction, revoke: revokePersonInvitationAction };
+
+/** The customers who sign up here. */
+export function ConsoleUsers({ invitations, ...props }: Omit<UsersViewProps, "Link" | "onSearch" | "searching" | "invitations"> & Invitations) {
+  return <UsersView {...props} {...useSearched("/console/customers")} invitations={{ ...invitations, ...INVITING }} Link={ConsoleLink} />;
+}
+
+/** Everyone's workspaces. */
+export function ConsoleWorkspaces({ invitations, ...props }: Omit<WorkspacesViewProps, "Link" | "onSearch" | "searching" | "invitations"> & Invitations) {
+  return <WorkspacesView {...props} {...useSearched("/console/workspaces")} invitations={{ ...invitations, ...INVITING }} Link={ConsoleLink} />;
 }
 
 /** Where a list is narrowed and added to: what is chosen shows at once, and the list follows. `more` is how many to show next, when there are more. */

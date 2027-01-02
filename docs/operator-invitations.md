@@ -229,8 +229,8 @@ tables) and `docs/ui-actions.md`:
 | `operator_create_invitation` | `POST /operator/team/invitations` | A role → the link, once. Owner. |
 | `operator_revoke_invitation` | `DELETE /operator/team/invitations/{id}` | Owner. |
 | `operator_add_operator` | `POST /operator/team` | An existing user's id and a role. No screen offers it since the review of the build (section 13); it remains for the API. Owner. |
-| `operator_set_operator_role` | `PATCH /operator/team/{userId}` | Owner. Refused for the last owner and for a `claim` row. |
-| `operator_remove_operator` | `DELETE /operator/team/{userId}` | Ends their console phone sessions. Owner, or anyone for themselves. Refused for the last owner and for a `claim` row. |
+| `operator_set_operator_role` | `PATCH /operator/team/{userId}` | Owner. `none` takes the role away and leaves the rest. Refused for the last owner and for a `claim` row. |
+| `operator_remove_operator` | `DELETE /operator/team/{userId}` | Ends their console phone sessions, their own API keys and the agents they connected. Shared keys they made keep working. Owner, or anyone for themselves. Refused for the last owner and for a `claim` row. |
 | `operator_set_capability_enabled` | `PATCH /operator/capabilities/enabled` | Member. Split from `operator_set_capability`, which becomes owner-only (section 4). |
 | `operator_status` (changed) | — | Gains the caller's operator role, for the phones. |
 

@@ -472,6 +472,11 @@ export interface ApiClientOptions {
    */
   workspaceId?: string | null;
   /**
+   * Takes the person out of the company's own workspace, with their place on the Team. Its people are the Team's, so
+   * the client changes nobody's place in it. Without this, leaving it is refused.
+   */
+  leaveCompany?: () => Promise<void>;
+  /**
    * The caller is an API key, not a person. A workspace's key spends its credit and does nothing else, so it
    * is held to what a member may do without being looked up as one.
    */
@@ -645,6 +650,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   };
   /** Whether the instance's own money pays here, so nobody buys anything in this workspace. */
   const companyPays = async (): Promise<boolean> => workspaceId !== null && (await provider.workspaces.get(workspaceId))?.paid_by === "instance";
+  /** The company's people are on one list, the Team in the console, so they are added and removed there. */
+  const notCompany = async (): Promise<void> => {
+    if (await companyPays()) throw new NotAllowed("The company's people are managed on Team, in the console.");
+  };
   const mustBuy = async (): Promise<void> => {
     await allow("manage_billing");
     if (await companyPays()) throw new NotAllowed("The company pays for what is made in this workspace, so there is nothing to buy here.");
@@ -1121,6 +1130,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async inviteMember({ email, role: invitedRole }) {
       const id = inWorkspace();
       await allow("manage_members");
+      await notCompany();
       await latency(300, 500);
       return mock(await provider.workspaces.invite(id, { email, role: invitedRole, invitedBy: user.id }));
     },
@@ -1152,6 +1162,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const target = (await provider.workspaces.listMembers(id)).find((entry) => entry.user_id === userId);
       if (!target) throw new Error("That person isn't a member of this workspace.");
       if (!canChangeRole(mine, target.role)) throw new NotAllowed();
+      await notCompany();
       await latency(200, 350);
       return mock(await provider.workspaces.setMemberRole(id, userId, nextRole));
     },
@@ -1162,12 +1173,19 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const target = (await provider.workspaces.listMembers(id)).find((entry) => entry.user_id === userId);
       if (!target) return mock(false);
       if (!canRemoveMember(mine, target.role)) throw new NotAllowed();
+      await notCompany();
       await latency(200, 350);
       await provider.workspaces.removeMember(id, userId);
       return mock(true);
     },
     async leaveWorkspace() {
       const id = inWorkspace();
+      if (await companyPays()) {
+        await role();
+        if (!options.leaveCompany) throw new NotAllowed("Ask whoever runs this instance to take you off the Team.");
+        await options.leaveCompany();
+        return mock(true);
+      }
       if (!canLeave(await role())) throw new NotAllowed("Transfer the workspace to someone else before you leave it.");
       await latency(200, 350);
       await provider.workspaces.removeMember(id, user.id);

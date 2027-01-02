@@ -74,6 +74,8 @@ export interface AgentConnections {
   spending: Spending;
   hold(userId: string, held: boolean): Promise<void>;
   endAll(userId: string): Promise<number>;
+  /** Ends the agents someone connected themselves, in one workspace or, with null, wherever. An owner's trusted apps, Studio among them, are left. */
+  endOwn(userId: string, workspaceId: string | null): Promise<number>;
 }
 
 interface Access {
@@ -188,6 +190,11 @@ export function agentConnections(store: AgentStore, secret: string, now: () => n
 
     revoke: async (userId, id) => (await store.remove({ id, userId })) > 0,
     hold: (userId, held) => store.setHeld(userId, held ? iso(now()) : null),
+    async endOwn(userId, workspaceId) {
+      const own = (await store.listForUser(userId)).filter((record) => workspaceId === null || record.workspaceId === workspaceId);
+      for (const { id } of own) await store.remove({ id, userId });
+      return own.length;
+    },
     endAll: (userId) => store.remove({ userId }),
   };
 }

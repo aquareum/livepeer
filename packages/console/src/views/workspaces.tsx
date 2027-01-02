@@ -1,18 +1,19 @@
 "use client";
 
-import type { DataSource, OperatorWorkspace, OperatorWorkspaceDetail, Plan, UsageEntry } from "@livepeer/api-client";
-import { answered, Button, Chip, Sheet, useOperationRefs } from "@livepeer/ui";
+import type { DataSource, OperatorWorkspaceDetail, Plan, UsageEntry } from "@livepeer/api-client";
+import { answered, Badge, Button, Chip, Sheet, cn, useOperationRefs } from "@livepeer/ui";
 import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
 import { ago, count, day, label, moment, usd } from "../components/format";
-import { Nothing } from "../components/nothing";
 import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
 import { ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
+import { SearchField } from "../components/search-field";
 import { Table } from "../components/table";
 import { When } from "../components/when";
 import { useOperatorCan } from "../shell/role";
+import { usePeopleInvitations, type PeopleInvitationsProps } from "./people-invitations";
 
 type LinkType = ComponentType<{ href: string; className?: string; children: ReactNode }>;
 type Sources = ReadonlyArray<{ name: string; source: DataSource }>;
@@ -20,43 +21,65 @@ type Sources = ReadonlyArray<{ name: string; source: DataSource }>;
 const LINK = "whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline";
 const userHref = (id: string) => `/console/customers/${encodeURIComponent(id)}`;
 
+/** One line of the list: a workspace, or someone an owner's own backend made, who works nowhere here. */
+export interface WorkspaceRow {
+  id: string;
+  name: string;
+  href: string;
+  /** The company's own, which the instance pays for. */
+  company: boolean;
+  paused: boolean;
+  /** How many people are in it. Null for a customer of the owner's product, who never signs in here. */
+  people: number | null;
+  spent: number | null;
+  left: number | null;
+}
+
 export interface WorkspacesViewProps {
-  workspaces: OperatorWorkspace[];
-  /** Whether the connected payment provider has shared accounts at all. */
-  supported: boolean;
+  rows: WorkspaceRow[];
+  /** What the list was searched for, or empty. */
+  search: string;
+  searching?: boolean;
+  onSearch?: (query: string) => void;
+  /** The links that let new people make an account, each with a workspace of their own. */
+  invitations: Omit<PeopleInvitationsProps, "Link">;
   Link: LinkType;
   sources: Sources;
 }
 
-export function WorkspacesView({ workspaces, supported, Link, sources }: WorkspacesViewProps) {
+const amount = (value: number | null) => (value === null ? "—" : usd(value));
+
+/** Everyone who makes things here, by the workspace that pays: the company's first, then its customers'. */
+export function WorkspacesView({ rows, search, searching = false, onSearch, invitations, Link, sources }: WorkspacesViewProps) {
+  const invite = usePeopleInvitations({ ...invitations, Link });
   return (
-    <ConsolePage title="Workspaces" description="Shared accounts: several people, each with a role, spending from one budget on one plan." {...(supported ? { sources } : {})}>
-      {supported ? (
+    <ConsolePage title="Workspaces" description="Everyone works in a workspace, and it pays for what they make." sources={sources} actions={invite.action}>
+      <div className="mb-4"><SearchField label="Search workspaces" search={search} placeholder="Search by workspace, name or email" searching={searching} onSearch={onSearch} /></div>
+      <div aria-busy={searching} className={cn("transition-opacity duration-200", searching && "opacity-60")}>
         <Table
           caption="Workspaces"
-          rows={workspaces}
-          rowKey={(workspace) => workspace.id}
-          empty="No workspaces yet. One appears here when someone creates it from their account menu."
+          rows={rows}
+          rowKey={(row) => row.id}
+          empty={search ? `Nothing matches “${search}”.` : "No workspaces yet. Everyone who signs up gets one."}
           columns={[
-            { key: "name", header: "Workspace", sort: (workspace) => workspace.name, cell: (workspace) => <Link href={`/console/workspaces/${encodeURIComponent(workspace.id)}`} className={LINK}>{workspace.name}</Link> },
-            { key: "owner", header: "Owner", sort: (workspace) => workspace.owner_name, cell: (workspace) => <Link href={userHref(workspace.owner_id)} className="whitespace-nowrap text-muted-foreground underline-offset-2 hover:underline">{workspace.owner_name}</Link>, wide: true },
-            { key: "members", header: "Members", sort: (workspace) => workspace.member_count, cell: (workspace) => count(workspace.member_count), mono: true, align: "right" },
-            { key: "status", header: "Status", sort: (workspace) => workspace.status, cell: (workspace) => <Status value={workspace.status} /> },
-            { key: "plan", header: "Plan", sort: (workspace) => workspace.plan, cell: (workspace) => workspace.plan ?? "—", wide: true },
-            { key: "budget", header: "Budget", sort: (workspace) => workspace.budget, cell: (workspace) => (workspace.budget === null ? "—" : usd(workspace.budget)), mono: true, align: "right", wide: true },
-            { key: "spent", header: "Spent", sort: (workspace) => workspace.spent, cell: (workspace) => (workspace.spent === null ? "—" : usd(workspace.spent)), mono: true, align: "right" },
-            { key: "left", header: "Remaining", sort: (workspace) => workspace.remaining, cell: (workspace) => (workspace.remaining === null ? "—" : usd(workspace.remaining)), mono: true, align: "right" },
+            {
+              key: "name", header: "Workspace", sort: (row) => row.name,
+              cell: (row) => (
+                <span className="flex items-center gap-2">
+                  <Link href={row.href} className={LINK}>{row.name}</Link>
+                  {row.company ? <Badge>Yours</Badge> : null}
+                  {row.paused ? <Badge tone="warn">Suspended</Badge> : null}
+                </span>
+              ),
+            },
+            { key: "pays", header: "Who pays", sort: (row) => (row.company ? 0 : 1), cell: (row) => <span className="text-muted-foreground">{row.company ? "You" : "They do"}</span>, wide: true },
+            { key: "people", header: "People", sort: (row) => row.people, cell: (row) => (row.people === null ? "—" : count(row.people)), mono: true, align: "right", wide: true },
+            { key: "spent", header: "Spent", sort: (row) => row.spent, cell: (row) => amount(row.spent), mono: true, align: "right", wide: true },
+            { key: "left", header: "Left", sort: (row) => row.left, cell: (row) => amount(row.left), mono: true, align: "right" },
           ]}
         />
-      ) : (
-        // Not a caption under the description: with nothing else on the page it has to read as the page's own empty state.
-        <Nothing ahead>
-          <p className="font-medium text-foreground">No workspaces</p>
-          <p className="mx-auto mt-1 max-w-[52ch]">
-            The connected payment provider has no shared accounts, so every budget belongs to one person. Find them on <Link href="/console/customers" className={LINK}>Users</Link>.
-          </p>
-        </Nothing>
-      )}
+      </div>
+      {invite.panel}
     </ConsolePage>
   );
 }
@@ -87,6 +110,9 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
   // A plan changes what the workspace is billed, so picking one asks before it saves.
   const [choosing, setChoosing] = useState<PlanChoice>(null);
   const paused = workspace.status === "paused";
+  // The company's own: the instance pays, so it has no plan, and its people are the Team's.
+  const company = workspace.paid_by === "instance";
+  const used = (credits: number) => (company ? usd(credits / 100) : count(credits));
   const names = new Map(workspace.members.map((member) => [member.user_id, member.name]));
   const keyLabels = new Map(keys.map((key) => [key.id, key.label]));
   /** Who an entry was run by: a member, a key, or someone who has left. */
@@ -119,12 +145,12 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
   return (
     <ConsolePage
       title={workspace.name}
-      detail={`Owned by ${workspace.owner_name} · opened ${day(workspace.created_at)}`}
+      detail={company ? "Your company’s own. You pay for what is made in it." : `Owned by ${workspace.owner_name} · opened ${day(workspace.created_at)}`}
       sources={sources}
       actions={
         <>
-          {can("adjust_account") ? <Button size="sm" onClick={() => setAdding(true)}>Add credit</Button> : null}
-          {can("suspend_account") ? (
+          {can("adjust_account") ? <Button size="sm" onClick={() => setAdding(true)}>{company ? "Add to budget" : "Add credit"}</Button> : null}
+          {can("suspend_account") && !company ? (
             <Button size="sm" variant={paused ? "primary" : "outline"} disabled={busy !== null} onClick={() => (paused ? run("status", () => setStatus("active")) : setSuspending(true))}>
               {paused ? "Resume" : "Suspend"}
             </Button>
@@ -138,23 +164,28 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
       {error ? <p role="alert" className="mb-4 text-[13px] text-destructive">{error}</p> : null}
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Budget" value={workspace.budget === null ? "—" : usd(workspace.budget)} hint="allocation granted" />
+        <Stat label="Budget" value={workspace.budget === null ? "—" : usd(workspace.budget)} />
         <Stat label="Spent" value={workspace.spent === null ? "—" : usd(workspace.spent)} />
         <Stat label="Remaining" value={workspace.remaining === null ? "—" : usd(workspace.remaining)} tone={workspace.remaining !== null && workspace.remaining <= 0 && workspace.budget !== 0 ? "negative" : undefined} />
-        <Stat label="Status" value={<Status value={workspace.status} />} hint={`${workspace.member_count} ${workspace.member_count === 1 ? "member" : "members"}`} />
+        <Stat label="Status" value={<Status value={workspace.status} />} hint={`${workspace.member_count} ${workspace.member_count === 1 ? "person" : "people"}`} />
       </div>
 
-      <Panel title="Members" description="Roles are the workspace's own: its owner handles the plan and credit, admins handle people and keys. Changing them is the workspace owner's to do, and can't be done from here.">
+      <Panel
+        title="People"
+        description={company ? undefined : "The workspace’s owner decides who is in it, and each person’s role."}
+        actions={company ? <Link href="/console/team" className="shrink-0 text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">{can("manage_team") ? "Manage on Team" : "See the team"}</Link> : null}
+      >
         <Table
-          caption="Members"
+          caption="People"
           rows={workspace.members}
           rowKey={(member) => member.user_id}
-          empty="This workspace has no members."
+          empty="Nobody is in this workspace."
           columns={[
-            { key: "name", header: "Member", sort: (member) => member.name, cell: (member) => <Link href={userHref(member.user_id)} className={LINK}>{member.name}</Link> },
+            { key: "name", header: "Person", sort: (member) => member.name, cell: (member) => <Link href={company ? `/console/team/${encodeURIComponent(member.user_id)}` : userHref(member.user_id)} className={LINK}>{member.name}</Link> },
             { key: "email", header: "Email", sort: (member) => member.email, cell: (member) => <span className="whitespace-nowrap text-muted-foreground">{member.email ?? "—"}</span>, wide: true },
-            { key: "role", header: "Role", sort: (member) => member.role, cell: (member) => <span className="capitalize">{member.role}</span> },
-            { key: "credits", header: "Credits used", sort: (member) => member.credits, cell: (member) => count(member.credits), mono: true, align: "right" },
+            // A role in the company's is the one on Team, and is shown there.
+            ...(company ? [] : [{ key: "role", header: "Role", sort: (member: OperatorWorkspaceDetail["members"][number]) => member.role, cell: (member: OperatorWorkspaceDetail["members"][number]) => <span className="capitalize">{member.role}</span> }]),
+            { key: "credits", header: company ? "Spent" : "Credits used", sort: (member) => member.credits, cell: (member) => used(member.credits), mono: true, align: "right" },
             { key: "jobs", header: "Jobs", sort: (member) => member.jobs, cell: (member) => count(member.jobs), mono: true, align: "right", wide: true },
             { key: "active", header: "Last active", sort: (member) => moment(member.last_used_at), cell: (member) => ago(member.last_used_at), mono: true, align: "right", wide: true },
           ]}
@@ -163,14 +194,14 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
           <p className="mt-3 text-[13px] text-muted-foreground">
             Also charged here:{" "}
             {workspace.other_usage
-              .map((row) => `${row.kind === "key" ? `${keyLabels.get(row.id) ?? row.id} (API key)` : "a former member"}, ${count(row.credits)} credits over ${count(row.jobs)} ${row.jobs === 1 ? "job" : "jobs"}`)
+              .map((row) => `${row.kind === "key" ? `${keyLabels.get(row.id) ?? row.id} (API key)` : "a former member"}, ${used(row.credits)}${company ? "" : " credits"} over ${count(row.jobs)} ${row.jobs === 1 ? "job" : "jobs"}`)
               .join("; ")}
             .
           </p>
         ) : null}
       </Panel>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {company ? null : <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Plan" description={plansSupported ? "One plan for the whole workspace. It takes effect on its next billing period." : undefined}>
           {plansSupported ? (
             <div className="flex flex-wrap gap-1.5 rounded-card border border-hairline bg-card p-3">
@@ -199,7 +230,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
             ]}
           />
         </Panel>
-      </div>
+      </div>}
 
       <Panel title="API keys" description="Keys made for this workspace. They spend its budget.">
         <Table
@@ -225,8 +256,8 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
             { key: "app", header: "Capability", sort: (entry) => label(entry.app), cell: (entry) => <ModelName app={entry.app} /> },
             { key: "by", header: "Run by", sort: (entry) => ranBy(entry), cell: (entry) => <span className="whitespace-nowrap text-muted-foreground">{ranBy(entry)}</span> },
             { key: "status", header: "Status", sort: (entry) => entry.status, cell: (entry) => <Status value={entry.status} />, wide: true },
-            { key: "cost", header: "Network cost", sort: (entry) => Number(entry.wholesale.amount), cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: true },
-            { key: "credits", header: "Credits", sort: (entry) => entry.credits, cell: (entry) => count(entry.credits), mono: true, align: "right" },
+            { key: "cost", header: company ? "Cost" : "Network cost", sort: (entry) => Number(entry.wholesale.amount), cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: !company },
+            ...(company ? [] : [{ key: "credits", header: "Credits", sort: (entry: UsageEntry) => entry.credits, cell: (entry: UsageEntry) => count(entry.credits), mono: true, align: "right" as const }]),
             { key: "when", header: "When", sort: (entry) => moment(entry.created_at), cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
           ]}
         />
@@ -236,7 +267,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
         open={suspending}
         onOpenChange={setSuspending}
         title={`Suspend ${workspace.name}?`}
-        description="Its allocation is paused: nobody can make anything in it and its API keys stop working, until you resume it. Its members can still sign in and use their own accounts."
+        description="Its allocation is paused: nobody can make anything in it and its API keys stop working, until you resume it. Its people can still sign in and work in their other workspaces."
       >
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => setSuspending(false)}>Cancel</Button>
@@ -246,7 +277,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
 
       <PlanChangeSheet choice={choosing} name={workspace.name} kind="workspace" current={plans.find((plan) => plan.id === workspace.plan_id)?.name ?? null} busy={busy !== null} onClose={() => setChoosing(null)} onConfirm={(planId) => { setChoosing(null); void run("plan", () => assignPlan(planId)); }} />
 
-      <Sheet open={adding} onOpenChange={setAdding} title="Add credit" description={`A one-off top-up of ${workspace.name}'s allocation, as a manual adjustment.`}>
+      <Sheet open={adding} onOpenChange={setAdding} title={company ? "Add to budget" : "Add credit"} description={`A one-off addition to what ${workspace.name} may spend, set aside from your funding.`}>
         <div className="mb-4 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Amount">
           {TOP_UPS.map((value) => (
             <Chip key={value} role="radio" aria-checked={amount === value} selected={amount === value} onClick={() => setAmount(value)} className="font-mono">{usd(value, 0)}</Chip>

@@ -3,10 +3,9 @@ import "server-only";
 import { createApiClient, isSharedAccount, mockProvider, type AccountSummary, type Accounts, type ApiClient, type Desk, type MarkupRule, type PaymentProvider } from "@livepeer/api-client";
 import { after } from "next/server";
 import { cache } from "react";
-import { isCapabilityEnabled, modeOf, sharedKeyLimits, type InstanceConfig } from "@livepeer/config";
+import { isCapabilityEnabled, sharedKeyLimits, type InstanceConfig } from "@livepeer/config";
 
 import { apiKeys, suspended } from "./api-keys";
-import { mockMode } from "./auth/secret";
 import { customerJobStore } from "./customer-jobs";
 import { getSession } from "./auth/session";
 import { lateBuilderKey } from "./builder-keys";
@@ -25,6 +24,7 @@ import { generationStore } from "./generations";
 import { embedderFor } from "./embeddings";
 import { describeApps, describeProfile } from "./models";
 import { newWork } from "./updates/new-work";
+import { hasWorkspaces } from "./workspaces";
 
 /**
  * The API client for the signed-in user. Discovery is public, so it is read without a
@@ -47,12 +47,6 @@ function keepAlive(work: Promise<void>): void {
     // Not in a request: a script or a test. The process is there until the work is done.
   }
 }
-
-/**
- * Whether everyone here works in a workspace. On sample data where the instance sells; a real instance keeps one account
- * for each person until its workspaces have a balance of their own (docs/workspaces.md, section 11).
- */
-const hasWorkspaces = (config: InstanceConfig): boolean => mockMode() && modeOf(config) === "merchant";
 
 /** The provider people's accounts are read from, which says whether there are workspaces here. */
 function accountsProvider(config: InstanceConfig): PaymentProvider {
@@ -143,6 +137,8 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     ...(scope === "offered" ? { offers: (app: string) => isCapabilityEnabled(app, config.capabilities) } : {}),
     ...(user ? { user } : {}),
     workspaceId: at,
+    // Loaded when it is needed: the Team's changes are made with the console's client, which most requests never do.
+    ...(user ? { leaveCompany: async () => (await import("./operators/manage")).leaveTeam({ userId: user.id, name: user.name }) } : {}),
     provider,
     viaApiKey,
     // Files are kept for real whatever else is mocked: in object storage, or on this instance's disk.

@@ -100,7 +100,7 @@ const letIn: Words = {
   },
 };
 const stopLettingIn: Words = { kind: "people", say: ({ it }) => { const link = it("an invitation for new people"); return { did: ["withdrew", "withdraw"], rest: typeof link === "string" ? [link] : ["the invitation ", link], things: "invitations" }; } };
-const setRole: Words = { kind: "people", say: ({ it, detail }) => (role(detail) ? { did: ["made", "make"], rest: [it("someone"), ` ${role(detail)}`] } : { did: ["changed", "change"], rest: ["the role of ", it("someone")] }) };
+const setRole: Words = { kind: "people", say: ({ it, detail }) => (detail === "none" ? { did: ["took", "take"], rest: ["the console away from ", it("someone")] } : role(detail) ? { did: ["made", "make"], rest: [it("someone"), ` ${role(detail)}`] } : { did: ["changed", "change"], rest: ["the role of ", it("someone")] }) };
 const removed: Words = { kind: "people", say: ({ it, detail }) => (detail === "left" ? { did: ["left", "leave"], rest: ["the team"] } : { did: ["removed", "remove"], rest: [it("someone"), " from the team"] }) };
 const phone: Words = { kind: "people", say: () => ({ did: ["revoked", "revoke"], rest: ["a console phone"], things: "console phones" }) };
 const everyPhone = simple("people", "revoked", "revoke", "every console phone");
@@ -177,6 +177,7 @@ export const ACTIVITY_WORDS: Readonly<Record<string, Words>> = {
   createCustomer: simple("people", "added", "add", "a customer"),
   setCustomerStatus: { kind: "people", say: ({ it, detail }) => ({ did: ["made", "make"], rest: [it("a customer"), detail === null ? " active or inactive" : paused(detail) ? " inactive" : " active"] }) },
   createPersonInvitation: letIn, operator_create_person_invitation: letIn, revokePersonInvitation: stopLettingIn, operator_revoke_person_invitation: stopLettingIn,
+  inviteToCompany: invited, revokeCompanyInvitation: withdrew,
   inviteOperator: invited, operator_create_invitation: invited, revokeInvitation: withdrew, operator_revoke_invitation: withdrew,
   accept_operator_invitation: { kind: "people", say: ({ detail }) => ({ did: ["joined", "join"], rest: [`the team${asRole(detail)}`] }) },
   claim_instance: simple("people", "set up", "set up", "this instance, as its first owner"),

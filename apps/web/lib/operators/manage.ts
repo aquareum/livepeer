@@ -1,8 +1,11 @@
 import "server-only";
 
-import type { NewOperatorInvitation, OperatorRole, OperatorTeam, TeamOperator } from "@livepeer/api-client";
+import { NotAllowed, mockProvider, type NewOperatorInvitation, type OperatorRole, type OperatorTeam, type TeamOperator } from "@livepeer/api-client";
 
+import { agentConnections } from "../agents";
 import { operatorAudit, operatorDevices } from "../operator-devices";
+import { buildOperatorClient } from "../operator/client";
+import { companyWorkspace, seatTeam } from "../workspaces";
 import { operators } from "./index";
 import type { Person, TeamChange } from "./store";
 
@@ -14,7 +17,8 @@ export interface TeamActor {
 
 /**
  * Changes to the team as the console and the API make them: each is written to the audit log, and taking
- * someone off the team ends the console on their phones in the same breath. Whether the caller may make the
+ * someone off the team ends the console on their phones and the keys they made in the same breath. Where the company
+ * has a workspace, the team is the people in it, and their part there follows their role. Whether the caller may make the
  * change is decided before this is reached.
  */
 export interface TeamManagement {
@@ -26,6 +30,12 @@ export interface TeamManagement {
   revokeInvitation(actor: TeamActor, id: string): Promise<boolean>;
   add(actor: TeamActor, person: Person, role: OperatorRole): Promise<TeamOperator>;
   setRole(actor: TeamActor, userId: string, role: OperatorRole): Promise<TeamChange>;
+  /** Takes only the console away: they stay on the team with no role. */
+  takeRole(actor: TeamActor, userId: string): Promise<TeamChange>;
+  /**
+   * Takes someone off the team: the console, the company's workspace, and the keys and agents that are their own. The
+   * instance's shared keys go on working, whoever made them, and so does their account.
+   */
   remove(actor: TeamActor, userId: string): Promise<TeamChange>;
 }
 
@@ -33,6 +43,19 @@ export function teamManagement(): TeamManagement {
   const team = operators();
   const audit = operatorAudit();
   const wrote = (actor: TeamActor, operation: string, target: string, detail: string) => audit.write("change", { ...actor, deviceId: null, deviceName: null }, { operation, target, detail });
+
+  /** After a change to who has which role. */
+  const reseat = async () => {
+    const company = await companyWorkspace();
+    if (company) await seatTeam(company, await team.operators());
+    return company;
+  };
+  /** Takes the role, and with it the console on their phones. */
+  const takeConsole = async (userId: string, why: string): Promise<TeamChange> => {
+    const change = await team.remove(userId);
+    if (change === "done") await operatorDevices().revokeUser(userId, why);
+    return change;
+  };
 
   return {
     async view(role) {
@@ -52,24 +75,50 @@ export function teamManagement(): TeamManagement {
     async add(actor, person, role) {
       const added = await team.add(person, role, actor.userId);
       await wrote(actor, "operator_add_operator", person.userId, added.role);
+      await reseat();
       const listed = (await team.operators()).find((operator) => operator.user_id === person.userId);
       if (!listed) throw new Error("The person was added to the team but is no longer on it.");
       return listed;
     },
     async setRole(actor, userId, role) {
       const change = await team.setRole(userId, role);
-      if (change === "done") await wrote(actor, "operator_set_operator_role", userId, role);
-      return change;
-    },
-    async remove(actor, userId) {
-      const change = await team.remove(userId);
       if (change === "done") {
-        await wrote(actor, "operator_remove_operator", userId, actor.userId === userId ? "left" : "removed");
-        await operatorDevices().revokeUser(userId, actor.userId === userId ? "left the team" : "removed from the team");
+        await wrote(actor, "operator_set_operator_role", userId, role);
+        await reseat();
       }
       return change;
     },
+    async takeRole(actor, userId) {
+      const change = await takeConsole(userId, "operator role removed");
+      if (change === "done") {
+        await wrote(actor, "operator_set_operator_role", userId, "none");
+        await reseat();
+      }
+      return change;
+    },
+    async remove(actor, userId) {
+      const leaving = actor.userId === userId;
+      const change = await takeConsole(userId, leaving ? "left the team" : "removed from the team");
+      const company = await reseat();
+      const { workspaces } = mockProvider();
+      const member = company !== null && (await workspaces.listMembers(company.id)).some((entry) => entry.user_id === userId);
+      // Someone with no role is on the team all the same, where it is the people in the company's workspace.
+      if (change !== "done" && !(change === "missing" && member)) return change;
+      await wrote(actor, "operator_remove_operator", userId, leaving ? "left" : "removed");
+      if (member) await workspaces.removeMember(company.id, userId);
+      const client = await buildOperatorClient();
+      const own = (await client.listPeopleApiKeys(company?.id)).data.filter((key) => key.user_id === userId && key.status !== "revoked");
+      for (const { id } of own) await client.revokePersonApiKey(id);
+      await agentConnections().endOwn(userId, company?.id ?? null);
+      return "done";
+    },
   };
+}
+
+/** Someone takes themselves off the team from their own settings. Refused in words when they can't. */
+export async function leaveTeam(person: TeamActor): Promise<void> {
+  const change = await teamManagement().remove(person, person.userId);
+  if (change !== "done") throw new NotAllowed(TEAM_REFUSALS[change]);
 }
 
 /** Why a change to someone's place on the team was refused, for whoever asked. */

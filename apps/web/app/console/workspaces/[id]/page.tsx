@@ -22,6 +22,8 @@ export default async function WorkspacePage({ params }: Props) {
     provider.usage.listUsage({ userId: id, limit: 20 }).catch(() => []),
   ]);
   if (!workspace.data) notFound();
+  // In the company's, a key is the person's who made it. In a customer's it is the workspace's.
+  const people = workspace.data.paid_by === "instance" ? (await client.listPeopleApiKeys(id)).data.map((key) => ({ id: key.id, label: key.label, created: key.created_at, revoked: key.status === "revoked" })) : [];
   return (
     <WorkspaceDetailView
       workspace={workspace.data}
@@ -29,7 +31,7 @@ export default async function WorkspacePage({ params }: Props) {
       plansSupported={provider.features.plans}
       usage={usage}
       // A workspace is one account on the engine, so its keys are that account's.
-      keys={keys.data.filter((key) => key.actor_id === id).map((key) => ({ id: key.key_id, label: key.label, created: key.created_at, revoked: key.revoked_at !== null }))}
+      keys={[...people, ...keys.data.filter((key) => key.actor_id === id).map((key) => ({ id: key.key_id, label: key.label, created: key.created_at, revoked: key.revoked_at !== null }))]}
       Link={ConsoleLink}
       setStatus={setWorkspaceStatusAction.bind(null, id)}
       assignPlan={assignWorkspacePlanAction.bind(null, id)}

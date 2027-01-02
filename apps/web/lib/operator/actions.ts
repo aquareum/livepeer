@@ -1,6 +1,6 @@
 "use server";
 
-import { OPERATOR_ROLES, PROPOSALS, buyerContact, madeInPublic, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
+import { OPERATOR_ROLES, PROPOSALS, buyerContact, madeInPublic, mockProvider, proposalInPublic, readClearinghouseFunds } from "@livepeer/api-client";
 import type { KeyNoticesState, UpdateProgress, NewOperatorInvitation, NoticeResult, OperatorRole, OperatorTeam, AccessKey, BillingSettings, BuyerChecks, BuyerContact, EthQuote, CapabilitySetting, CardPayment, ClearinghouseFunds, ClearinghouseTakingBack, ClearinghouseSetup, EthTopUp, CreditPack, Grant, IssuableKeyKind, NewAccounts, PersonApiKey, OperatorJobDetail, OperatorPhone, Payment, Plan, TopUpRange, AgentPermission, TeamAgent, TeamAgentKeyDays, TrustedApp } from "@livepeer/api-client";
 import type { Customer, CustomerKey, KeyRules } from "@livepeer/api-client";
 import type { KeyTerms, SharedKeyRow, TypedKeyRules } from "@livepeer/user-app";
@@ -24,6 +24,7 @@ import { afterLeavingTeam } from "../surfaces";
 import { moderation, resultReports } from "../moderation";
 import { operatorAudit, operatorDevices } from "../operator-devices";
 import { agentFindings } from "../team-agents/findings";
+import { operators } from "../operators";
 import { TEAM_REFUSALS, teamManagement } from "../operators/manage";
 import { kindsOf, ownEmail, teamDestinations } from "./alert-views";
 import { capabilityRows } from "./capability-rows";
@@ -49,6 +50,8 @@ import { FAILED, noteDetail } from "../operator-devices/recording";
 import { currentSettings, resetSettings, saveSettings, settingsChange } from "./settings";
 import { settingsStore } from "./settings-store";
 import { sharedKeyRows } from "./shared-keys";
+import { userRows } from "./users";
+import { companyWorkspace, seatTeam } from "../workspaces";
 
 const usd = (amount: number) => ({ amount: amount.toFixed(2), currency: "USD" });
 /** An amount as an operator reads it. */
@@ -738,14 +741,45 @@ export const revokeInvitationAction = change("revokeInvitation", { doing: "Withd
   return teamNow(standing.role);
 });
 
-export const setOperatorRoleAction = change("setOperatorRole", { doing: "Changing the role", done: "Role changed." }, async (userId: string, role: OperatorRole): Promise<TeamResult> => {
+/** Gives someone on the team a role in the console, changes it, or with "none" takes the console away and leaves the rest. */
+export const setOperatorRoleAction = change("setOperatorRole", { doing: "Changing the role", done: "Role changed." }, async (userId: string, role: OperatorRole | "none"): Promise<TeamResult> => {
   const standing = await requireOperator("manage_team");
-  if (!OPERATOR_ROLES.includes(role)) return { ok: false, error: "Choose a role." };
-  const change = await teamManagement().setRole(actorOf(standing.session), userId, role);
-  if (change !== "done") return { ok: false, error: TEAM_REFUSALS[change] };
+  if (role !== "none" && !OPERATOR_ROLES.includes(role)) return { ok: false, error: "Choose a role." };
+  const team = teamManagement();
+  const actor = actorOf(standing.session);
+  if (role !== "none" && (await team.roleOf(userId)) === null) {
+    const person = (await userRows(await operatorApi("manage_team"), { only: userId })).people.find(({ id }) => id === userId);
+    if (!person) return { ok: false, error: TEAM_REFUSALS.missing };
+    await team.add(actor, { userId, name: person.name, email: person.email }, role);
+  } else {
+    const change = role === "none" ? await team.takeRole(actor, userId) : await team.setRole(actor, userId, role);
+    if (change !== "done") return { ok: false, error: TEAM_REFUSALS[change] };
+  }
   revalidatePath("/console", "layout");
   // Their own role may be the one that changed.
   return teamNow((await requireOperator()).role);
+});
+
+/** Makes a link that lets one person work in the company's workspace, with no role in the console. */
+export const inviteToCompanyAction = change("inviteToCompany", { doing: "Making the invitation", done: "Invitation made.", shown: (result) => (result.ok ? { title: "Copy the link now", description: "Whoever opens it and signs in joins the team.", value: result.invitation.path, kind: "path" } : null) }, async (): Promise<{ ok: true; invitation: { id: string; path: string; expires_at: string } } | { ok: false; error: string }> => {
+  const { session } = await requireOperator("invite_people");
+  const company = await companyWorkspace();
+  if (!company) return { ok: false, error: "This instance has no workspace of its own." };
+  await seatTeam(company, await operators().operators());
+  const { id, token, expires_at } = await mockProvider().workspaces.invite(company.id, { email: null, role: "member", invitedBy: session.userId });
+  revalidatePath("/console/team");
+  return { ok: true, invitation: { id, path: `/join/${token}`, expires_at } };
+});
+
+/** Withdraws one. */
+export const revokeCompanyInvitationAction = change("revokeCompanyInvitation", { doing: "Withdrawing the invitation", done: "Invitation withdrawn." }, async (id: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+  await requireOperator("invite_people");
+  const company = await companyWorkspace();
+  const { workspaces } = mockProvider();
+  if (!company || !(await workspaces.listInvitations(company.id)).some((invitation) => invitation.id === id)) return { ok: false, error: "That invitation is no longer waiting." };
+  await workspaces.revokeInvitation(id);
+  revalidatePath("/console/team");
+  return { ok: true };
 });
 
 /**

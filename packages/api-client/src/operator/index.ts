@@ -19,7 +19,7 @@ import { EngineError } from "../live/engine";
 import { SESSION_FOR_S } from "../generation/session";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
-import type { MarkupRule, Money, PaymentProvider, Workspace } from "../provider/types";
+import { USUAL_PRICING, type MarkupRule, type Money, type PaymentProvider, type Workspace } from "../provider/types";
 import type { DataSource, NewPersonInvitation, Offering, PersonInvitation } from "../types";
 import { tellApart, type Customers } from "./costs";
 import { ranMs, wasCancelled } from "./jobs";
@@ -223,7 +223,8 @@ export interface OperatorClient {
    * the instance's own and not the engine's, so no engine token is used. Never the key itself, which the
    * instance doesn't have.
    */
-  listPeopleApiKeys(): Promise<Sourced<PersonApiKey[]>>;
+  /** With `workspaceId`, only those that spend from that workspace. */
+  listPeopleApiKeys(workspaceId?: string): Promise<Sourced<PersonApiKey[]>>;
   /** Revokes a key someone made. Null when there is no such key. */
   revokePersonApiKey(id: string): Promise<Sourced<PersonApiKey | null>>;
   /** What everyone's own keys are held to, those there are and those to come. Shared keys aren't. Refuses with `ApiKeyRefused`. */
@@ -289,7 +290,8 @@ export interface OperatorClient {
   /** Puts every capability back as the instance was deployed with it: what the console changed is forgotten. */
   resetCapabilitySettings(): Promise<Sourced<boolean>>;
   /** Every workspace with its owner, plan and budget. Empty when the provider has no workspaces. */
-  listWorkspaces(): Promise<Sourced<OperatorWorkspace[]>>;
+  /** The company's own first, then by name. `search` matches a workspace's name and id, and its people's names and emails. */
+  listWorkspaces(search?: string): Promise<Sourced<OperatorWorkspace[]>>;
   getWorkspace(id: string): Promise<Sourced<OperatorWorkspaceDetail | null>>;
   /** Suspends or resumes a workspace. Its members' own accounts are untouched. */
   setWorkspaceStatus(id: string, status: Workspace["status"]): Promise<Sourced<OperatorWorkspace>>;
@@ -546,6 +548,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       status: workspace.status,
       owner_id: workspace.owner_id,
       owner_name: owner?.name ?? workspace.owner_id,
+      paid_by: workspace.paid_by ?? "customer",
       member_count: workspace.member_count,
       plan: plan?.name ?? null,
       plan_id: plan?.id ?? null,
@@ -558,11 +561,16 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
 
   const client: OperatorClient = {
     provider,
-    async listWorkspaces() {
+    async listWorkspaces(search = "") {
       if (!provider.features.workspaces) return mock([]);
       await latency(120, 260);
-      const rows = await Promise.all((await provider.workspaces.list()).map(describeWorkspace));
-      return mock(rows.map(({ plan_id: _planId, ...row }) => row).sort((a, b) => a.name.localeCompare(b.name)));
+      const needle = search.trim().toLowerCase();
+      const matches = async ({ id, name }: Workspace): Promise<boolean> =>
+        [id, name, ...(await provider.workspaces.listMembers(id)).flatMap((member) => [member.name, member.email])].some((value) => value?.toLowerCase().includes(needle));
+      const all = await provider.workspaces.list();
+      const wanted = needle ? await Promise.all(all.map(matches)) : null;
+      const rows = await Promise.all(all.filter((_, index) => wanted?.[index] ?? true).map(describeWorkspace));
+      return mock(rows.map(({ plan_id: _planId, ...row }) => row).sort((a, b) => Number(b.paid_by === "instance") - Number(a.paid_by === "instance") || a.name.localeCompare(b.name)));
     },
     async getWorkspace(id) {
       if (!provider.features.workspaces) return mock(null);
@@ -573,7 +581,8 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
         describeWorkspace(workspace),
         provider.workspaces.listMembers(id),
         provider.workspaces.listInvitations(id),
-        provider.usage.getUsageByMember(id),
+        // The company pays what the network charges, with no markup to itself.
+        provider.usage.getUsageByMember(id, workspace.paid_by === "instance" ? { ...USUAL_PRICING, default: 1 } : undefined),
       ]);
       const belongs = new Set(members.map((member) => member.user_id));
       return mock({
@@ -727,10 +736,10 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       await latency(200, 400);
       return mock(mockRevokeKey(keyId));
     },
-    async listPeopleApiKeys() {
+    async listPeopleApiKeys(workspaceId) {
       if (peopleKeys) return { data: await peopleKeys.listAll(), source: "live" };
       await latency(100, 200);
-      return mock(await listPeopleStoredKeys());
+      return mock(await listPeopleStoredKeys(workspaceId));
     },
     async revokePersonApiKey(id) {
       if (peopleKeys) return { data: await peopleKeys.revokeAsOperator(id), source: "live" };

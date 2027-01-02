@@ -106,7 +106,7 @@ export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, se
   };
 
   const usage = (member: WorkspaceMemberRow) => (member.credits === null ? null : member.jobs ? `${amount(member.credits)} · ${count(member.jobs)} ${member.jobs === 1 ? "job" : "jobs"}` : "Nothing used yet");
-  const manageable = (member: WorkspaceMemberRow) => member.user_id !== viewer_id && (canChangeRole(role, member.role) || canRemoveMember(role, member.role));
+  const manageable = (member: WorkspaceMemberRow) => !company && member.user_id !== viewer_id && (canChangeRole(role, member.role) || canRemoveMember(role, member.role));
 
   return (
     <>
@@ -135,10 +135,10 @@ export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, se
           <div>
             <h2 className="text-body font-semibold">People</h2>
             <p className="mt-1 max-w-[52ch] text-caption text-muted-foreground">
-              Everyone here spends from one balance. What you make is yours alone until you share it.
+              Everyone here spends from one balance. What you make is yours alone until you share it.{company && can(role, "manage_members") ? " Add and remove people on Team, in the console." : ""}
             </p>
           </div>
-          {can(role, "manage_members") ? <Button variant="primary" className="shrink-0" onClick={() => setSheet("invite")}><UserPlus />Invite</Button> : null}
+          {can(role, "manage_members") && !company ? <Button variant="primary" className="shrink-0" onClick={() => setSheet("invite")}><UserPlus />Invite</Button> : null}
         </div>
         <Card className="divide-y divide-hairline">
           {members.map((member) => (
@@ -173,7 +173,7 @@ export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, se
         </Card>
       </section>
 
-      {can(role, "manage_members") && invitations.length > 0 ? (
+      {can(role, "manage_members") && !company && invitations.length > 0 ? (
         <section className="mb-8">
           <h2 className="mb-1 text-body font-semibold">Invitations</h2>
           <p className="mb-3 max-w-[64ch] text-caption text-muted-foreground">Links nobody has used yet. Each works once, for 7 days.</p>
