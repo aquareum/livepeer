@@ -179,6 +179,15 @@ describe("workspaces in the mock provider", () => {
     expect((await workspaces.openFor({ id: "usr_demo_sam", name: "Sam Whitfield", email: null }))[0]?.workspace.id).toBe("wsp_company");
   });
 
+  it("knows someone first seen through a key by their address once they come in", async () => {
+    const { workspaces } = createMockProvider();
+    await workspaces.openFor({ id: "usr_new_kit", name: "API key", email: null });
+    await workspaces.openFor({ id: "usr_new_kit", name: "Kit Moss", email: "kit@example.test" });
+    const { token } = await workspaces.invite(NORTHLIGHT, { email: "kit@example.test", role: "member", invitedBy: "usr_demo_ines" });
+    await workspaces.acceptInvitation(token, "usr_new_kit");
+    expect((await workspaces.listMembers(NORTHLIGHT)).find((entry) => entry.user_id === "usr_new_kit")).toMatchObject({ name: "Kit Moss", email: "kit@example.test" });
+  });
+
   it("a link for nobody in particular works once, and one with an address only for that address", async () => {
     const { workspaces } = createMockProvider();
     const open = await workspaces.invite(NORTHLIGHT, { email: null, role: "member", invitedBy: "usr_demo_ines" });

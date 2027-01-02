@@ -467,6 +467,9 @@ export function createMockProvider(): PaymentProvider {
           .sort((a, b) => Number(isOwn(b.workspace, userId)) - Number(isOwn(a.workspace, userId)) || a.workspace.name.localeCompare(b.workspace.name));
       },
       async openFor({ id: userId, name, email = null }) {
+        // Someone first seen through a key has no address here until they come in themselves, and is invited by it.
+        const known = state.users.find((entry) => entry.id === userId);
+        if (known && !known.email && email) Object.assign(known, { name, email });
         if (!state.members.some((entry) => entry.user_id === userId && isOwn(workspaceOf(entry.workspace_id), userId))) {
           const created_at = new Date().toISOString();
           if (!state.users.some((entry) => entry.id === userId)) state.users.push({ id: userId, name, email, role: "user", status: "active", created_at });

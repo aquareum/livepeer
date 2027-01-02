@@ -191,7 +191,7 @@ export const changePlan = (planId: string | null): Promise<PlanAndCredits> => ca
 export const workspace = (): Promise<WorkspaceDetail | null> => maybe(read<WorkspaceDetail>("/workspace"));
 export const createWorkspace = (name: string): Promise<AccountList> => call("POST", "/workspaces", { body: { name } });
 export const renameWorkspace = (name: string): Promise<Workspace> => call("PATCH", "/workspace", { body: { name } });
-export const inviteMember = (input: { email: string | null; role: "admin" | "member" }): Promise<WorkspaceInvitation> => call("POST", "/workspace/invitations", { body: { role: input.role, ...(input.email ? { email: input.email } : {}) } });
+export const inviteMember = (input: { email: string | null; role: "admin" | "member" }): Promise<WorkspaceInvitation> => call("POST", "/workspace/invitations", { body: { role: input.role, ...(input.email === null ? {} : { email: input.email }) } });
 export const revokeInvitation = (id: string): Promise<boolean> => deleted(`/workspace/invitations/${at(id)}`);
 export const setMemberRole = (id: string, role: "admin" | "member"): Promise<WorkspaceMember> => call("PATCH", `/workspace/members/${at(id)}`, { body: { role } });
 export const removeMember = (id: string): Promise<boolean> => deleted(`/workspace/members/${at(id)}`);

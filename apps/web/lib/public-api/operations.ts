@@ -1219,6 +1219,8 @@ export const OPERATIONS: Operation[] = [
     method: "PATCH",
     path: "/library/{id}",
     output: "MediaItem",
+    // Who sees someone's work is theirs to decide, not an agent's.
+    mcp: false,
     input: object({ id: text("Library item id"), shared: { type: "boolean", description: "True to share it, false to take it back" } }, ["id", "shared"]),
     run: async (context, input) => found(await refusable(context.client.shareMedia(str(input, "id"), input.shared === true)), "Library item"),
   },
