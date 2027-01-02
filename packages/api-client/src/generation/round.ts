@@ -4,7 +4,7 @@ import type { MediaStore } from "../media";
 import { OutcomeUnknown, type PaymentProvider } from "../provider/types";
 import { createFollower, ended } from "./follow";
 import { opensSession } from "./session";
-import type { GenerationRecord, GenerationStore } from "./store";
+import { payerOf, type GenerationRecord, type GenerationStore } from "./store";
 
 /** One someone has asked about this recently is being watched, and left to them. */
 const WATCHED_MS = 30_000;
@@ -89,7 +89,7 @@ export async function runGenerationRound(options: GenerationRoundOptions): Promi
   const soon = (ms: number): string => new Date(now() + ms).toISOString();
 
   const follow = async (record: GenerationRecord): Promise<void> => {
-    const token = await options.keyOf(record.user_id);
+    const token = await options.keyOf(payerOf(record));
     const { follow: ask, fail } = createFollower({ engine: { url: options.engineUrl, ...(token ? { token } : {}) }, store, media: options.media, now });
     // Asked about even without a key to ask with, so it takes its turn and doesn't hold up the others.
     const latest = token ? await ask(record) : ((await store.change(record.id, { checked_at: soon(0) })) ?? record);
@@ -123,7 +123,7 @@ export async function runGenerationRound(options: GenerationRoundOptions): Promi
     }
     try {
       // Named by the generation, so however often it is sent the engine adds it once.
-      await topUp(record.user_id, { amount, currency: "USD" }, `giveback-${record.id}`);
+      await topUp(payerOf(record), { amount, currency: "USD" }, `giveback-${record.id}`);
     } catch (cause) {
       // Already given back under this name, before the engine corrected the fee.
       const already = cause instanceof EngineError && cause.code === "operation_conflict";

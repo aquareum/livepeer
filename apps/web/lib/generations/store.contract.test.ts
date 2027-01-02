@@ -83,7 +83,23 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     expect((await store.list(mine, { limit: 10 })).map((row) => row.id)).toEqual(["gen_new", "gen_old"]);
     expect((await store.list(mine, { limit: 1 })).map((row) => row.id)).toEqual(["gen_new"]);
     expect((await store.list(mine, { open: true, limit: 10 })).map((row) => row.id)).toEqual(["gen_new"]);
-    expect((await store.list({ userId: "usr_rae", workspaceId: "wsp_north" }, { limit: 10 })).map((row) => row.id)).toEqual(["gen_team"]);
+    expect((await store.list({ userId: "usr_adam", workspaceId: "wsp_north" }, { limit: 10 })).map((row) => row.id)).toEqual(["gen_team"]);
+    // What someone asked for in a workspace is theirs to follow, and not the others'.
+    expect(await store.list({ userId: "usr_rae", workspaceId: "wsp_north" }, { limit: 10 })).toEqual([]);
+  });
+
+  it("keeps what someone made before there were workspaces in their own, which has their id", async () => {
+    await store.insert(made("gen_before"), 4);
+    await store.insert(made("gen_since", { workspace_id: "usr_adam", created_at: at(5) }), 4);
+    expect((await store.list({ userId: "usr_adam", workspaceId: "usr_adam" }, { limit: 10 })).map((row) => row.id)).toEqual(["gen_since", "gen_before"]);
+    expect(await store.forget("usr_adam")).toBe(2);
+  });
+
+  it("counts what is open for each person in a workspace, and passes over those one balance can't pay for", async () => {
+    await store.insert(made("gen_ada", { workspace_id: "wsp_north", held_at: at(1) }), 1);
+    expect(await store.insert(made("gen_rae", { workspace_id: "wsp_north", user_id: "usr_rae", held_at: at(2) }), 1)).toBe("placed");
+    await store.insert(made("gen_own", { held_at: at(3) }), 1);
+    expect((await store.takeFromLine(new Date(at(9)), { exceptPayers: ["wsp_north"] }))?.id).toBe("gen_own");
   });
 
   it("never passes the limit, even when several are asked for at once", async () => {
@@ -253,7 +269,7 @@ describe.each(implementations)("generations over %s", (_kind, open) => {
     expect((await store.unattended(new Date(at(50)), 9)).map(({ id }) => id)).toEqual(["gen_sent"]);
     expect([await store.underWay(new Date(at(0))), await store.underWay(new Date(at(0)), "sessions")]).toEqual([1, 1]);
 
-    const both = await Promise.all([store.takeFromLine(new Date(at(30))), store.takeFromLine(new Date(at(30)), { exceptUsers: ["usr_adam"] })]);
+    const both = await Promise.all([store.takeFromLine(new Date(at(30))), store.takeFromLine(new Date(at(30)), { exceptPayers: ["usr_adam"] })]);
     expect(both).toMatchObject([{ id: "gen_1", held_at: null, sent_at: at(30), checked_at: at(30) }, { id: "gen_3" }]);
     expect(await store.takeFromLine(new Date(at(30)), { id: "gen_1" })).toBeNull();
     // Counted from when it was sent, however long it waited.

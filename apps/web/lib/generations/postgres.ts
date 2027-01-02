@@ -1,6 +1,6 @@
 import "server-only";
 
-import { TYPICAL_OF, middle, type GenerationChange, type GenerationRecord, type GenerationStore } from "@livepeer/api-client";
+import { TYPICAL_OF, middle, payerOf, type GenerationChange, type GenerationRecord, type GenerationStore } from "@livepeer/api-client";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, min, notInArray, or, schema, sql, type Database } from "@livepeer/db";
 
 const { generations: rows } = schema;
@@ -66,14 +66,17 @@ const sentAt = sql`coalesce(${rows.sentAt}, ${rows.createdAt})`;
 const sentSince = (since: Date) => sql`${sentAt} >= ${since.toISOString()}::timestamptz`;
 const holdsSession = sql`jsonb_exists(${rows.submission}, 'max_duration_s')`;
 
+/** `payerOf`, as the database works it out. */
+const payer = sql<string>`coalesce(${rows.workspaceId}, ${rows.userId})`;
+
 /** Generations in Postgres: one started on one server is followed, and its result copied, by any other. */
 export function postgresGenerationStore(db: Database): GenerationStore {
-  const owned = (userId: string, workspaceId: string | null) => (workspaceId ? eq(rows.workspaceId, workspaceId) : and(isNull(rows.workspaceId), eq(rows.userId, userId)));
+  const owned = (userId: string, workspaceId: string | null) => and(eq(rows.userId, userId), eq(payer, workspaceId ?? userId));
   return {
     async insert(entry, limit) {
       return db.transaction(async (tx) => {
-        // One account's starts are taken one after the other, so two at once can't both be the last allowed.
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`generations:${entry.workspace_id ?? entry.user_id}`}, 0))`);
+        // One person’s starts in an account are taken one after the other, so two at once can't both be the last allowed.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`generations:${payerOf(entry)}:${entry.user_id}`}, 0))`);
         const [same] = await tx.select({ id: rows.id }).from(rows).where(eq(rows.id, entry.id));
         if (same) return "taken";
         const [held] = await tx.select({ total: count() }).from(rows).where(and(open, owned(entry.user_id, entry.workspace_id)));
@@ -100,7 +103,7 @@ export function postgresGenerationStore(db: Database): GenerationStore {
       return (await db.update(rows).set({ collectingUntil: until }).where(and(eq(rows.id, id), open, free)).returning({ id: rows.id })).length > 0;
     },
     async takeFromLine(now, which) {
-      const chosen = !which ? undefined : "id" in which ? eq(rows.id, which.id) : which.exceptUsers.length > 0 ? notInArray(rows.userId, [...which.exceptUsers]) : undefined;
+      const chosen = !which ? undefined : "id" in which ? eq(rows.id, which.id) : which.exceptPayers.length > 0 ? notInArray(payer, [...which.exceptPayers]) : undefined;
       // `skip locked`, so two taking at once never take the same one.
       const next = db.select({ id: rows.id }).from(rows).where(and(inLine, chosen)).orderBy(asc(rows.heldAt)).limit(1).for("update", { skipLocked: true });
       const [taken] = await db.update(rows).set({ heldAt: null, sentAt: now, checkedAt: now }).where(inArray(rows.id, next)).returning();
@@ -156,7 +159,7 @@ export function postgresGenerationStore(db: Database): GenerationStore {
       await db.delete(rows).where(eq(rows.mediaId, mediaId));
     },
     async forget(userId) {
-      return (await db.delete(rows).where(and(eq(rows.userId, userId), isNull(rows.workspaceId))).returning({ id: rows.id })).length;
+      return (await db.delete(rows).where(owned(userId, null)).returning({ id: rows.id })).length;
     },
     // Only these columns are read for the operator: never the request, what was sent, or whose it is.
     async outcomeOf(jobId) {

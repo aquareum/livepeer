@@ -45,13 +45,20 @@ export interface CustomerCosts {
   since: string | null;
 }
 
-export interface CustomerJobStore {
+/** What becomes of a job as the engine settles it. */
+export type JobChange = Partial<Pick<CustomerJob, "job_id" | "cost_usd" | "failed_usd" | "check_at">>;
+
+/** Jobs kept with what they cost, whoever they were for. The cost round fills it in. */
+export interface CostedJobs {
+  /** The ones whose cost is due to be asked for, the longest due first. */
+  due(now: Date, limit: number): Promise<Array<Pick<CustomerJob, "id" | "job_id" | "created_at" | "check_at">>>;
+  change(id: string, change: JobChange): Promise<void>;
+  remove(id: string): Promise<void>;
+}
+
+export interface CustomerJobStore extends CostedJobs {
   /** Adds one, unless it is there already. */
   add(job: CustomerJob): Promise<void>;
-  /** The ones whose cost is due to be asked for, the longest due first. */
-  due(now: Date, limit: number): Promise<CustomerJob[]>;
-  change(id: string, change: Partial<Pick<CustomerJob, "job_id" | "cost_usd" | "failed_usd" | "check_at">>): Promise<void>;
-  remove(id: string): Promise<void>;
   /** Costs by key and customer, of jobs made from one moment and before another. With `accountId`, one key's alone. */
   costs(filter: { from: Date; until: Date; accountId?: string }): Promise<CustomerCosts>;
   /** Who each of these jobs was for, by the engine's id. One that named nobody is left out. */
@@ -61,7 +68,7 @@ export interface CustomerJobStore {
 }
 
 /** How soon a new job's cost is first asked for. */
-const FIRST_LOOK_MS = 30_000;
+export const FIRST_LOOK_MS = 30_000;
 const SLOWEST_MS = 3600_000;
 /** After this long the engine isn't asked again, and the job stays among those not counted. */
 const GIVE_UP_MS = 30 * 24 * 3600_000;
@@ -82,7 +89,7 @@ export function settledCost(cost: EngineJobCost): Pick<CustomerJob, "cost_usd" |
 }
 
 export interface CustomerCostRoundOptions {
-  store: CustomerJobStore;
+  store: CostedJobs;
   /** Reads with the reader token. */
   engine: OperatorEngine;
   /** The engine's job behind a generation: null while it has none, and undefined when the generation is gone. */
@@ -98,7 +105,7 @@ const AT_ONCE = 8;
 /** Asks the engine what the jobs that are due have cost, and keeps each figure once it is final. Safe to run on several servers at once. */
 export async function runCustomerCostRound({ store, engine, jobBehind, report, now = Date.now }: CustomerCostRoundOptions): Promise<void> {
   const due = await store.due(new Date(now()), A_ROUND);
-  const look = async (job: CustomerJob): Promise<void> => {
+  const look = async (job: Pick<CustomerJob, "id" | "job_id" | "created_at">): Promise<void> => {
     const jobId = job.job_id ?? (await jobBehind(job.id));
     // The generation is gone and never had a job: nothing was started.
     if (jobId === undefined) return store.remove(job.id);
