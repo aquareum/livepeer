@@ -1,4 +1,4 @@
-import { isSharedAccount, spendStanding, type Grant } from "@livepeer/api-client";
+import { isMadeWorkspace, isSharedAccount, spendStanding, type Grant } from "@livepeer/api-client";
 import { adminOpenToAll } from "@livepeer/config";
 import { closedRunsHere, HomeView, rangeOf, RUNS_HERE_COOKIE, TeammateHomeView } from "@livepeer/console";
 import type { Metadata } from "next";
@@ -21,7 +21,7 @@ import { keptMoney } from "@/lib/operator/money";
 import { actorNames } from "@/lib/operator/names";
 import { knowsSales } from "@/lib/operator/sales";
 import { adminViewer } from "@/lib/operator/standing";
-import { operators } from "@/lib/operators";
+import { teamAccounts } from "@/lib/workspaces";
 import { runsHere } from "@/lib/origin";
 import { previewAvailable } from "@/lib/preview";
 import { readerZone } from "@/lib/reader-zone";
@@ -48,10 +48,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     payingWallet(),
     readerZone(),
   ]);
-  const team = adminOpenToAll(config) ? null : (await operators().operators()).map((operator) => operator.user_id);
+  const team = adminOpenToAll(config) ? null : await teamAccounts();
   // Where customers sign in they are whoever isn't on the team, shared keys aside; elsewhere, those a backend made.
   const made = client.provider.features.customers ? await client.provider.customers.list() : [];
-  const customers = team ? actors.data.filter((actor) => !team.includes(actor.actor_id) && !isSharedAccount(actor.actor_id)).length : made.length;
+  const customers = team ? actors.data.filter((actor) => !team.includes(actor.actor_id) && !isSharedAccount(actor.actor_id) && !isMadeWorkspace(actor.actor_id)).length : made.length;
   const sold = selling ? customers > 0 : null;
   // Sample data has always been in use. Until something pays for jobs none of it is this instance's, so none of it is
   // shown; and a local server can be asked for the same, to see Home as a new instance has it.

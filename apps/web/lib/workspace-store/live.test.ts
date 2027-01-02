@@ -13,7 +13,7 @@ import { instanceMedia } from "../media";
 import { paymentProvider } from "../operator/client";
 import { operators } from "../operators";
 import { authenticate } from "../public-api/auth";
-import { companyWorkspaces, openTeamFirst } from "../workspaces";
+import { companyWorkspaces, openTeamFirst, teamAccounts } from "../workspaces";
 import { keptWorkspaces } from "./index";
 
 /** A real instance with `WORKSPACES=1`, against an engine that answers the few things asked of it here. */
@@ -83,6 +83,8 @@ describe("workspaces on a real instance", () => {
 
     await openTeamFirst();
     const [team] = await companyWorkspaces();
+    // Its account is open, with nothing in it.
+    expect(engine.allocations.get(team!.id)).toBe(0);
     expect(team).toMatchObject({ name: "My team", owner_id: "usr_sam", paid_by: "instance" });
     for (const person of [sam, jo]) {
       expect(await workspaceOf(person)).toBe(person.userId);
@@ -93,6 +95,8 @@ describe("workspaces on a real instance", () => {
     expect((await now.listCharacters({ scope: "mine" })).data).toHaveLength(1);
     expect((await now.listApiKeys()).data.map(({ id }) => id)).toEqual([key.id]);
     expect((await authenticate(new NextRequest("http://instance.test/api/v1/balance", { headers: { authorization: `Bearer ${key.secret}` } })))?.sender).toMatchObject({ workspaceId: "usr_sam" });
+    // Sales are what everyone else's accounts came to.
+    expect(await teamAccounts()).toEqual(["usr_sam", team!.id]);
     // $40 at the network's price, in what it pays for here.
     expect((await now.getCreditBalance()).data.allowance.available).toBe("52");
     // The team's has nothing of theirs, and nothing was moved there.
@@ -111,6 +115,15 @@ describe("workspaces on a real instance", () => {
     // $25 at the network's price, in what a customer pays here.
     expect(await inside.getCreditBalance()).toMatchObject({ source: "live", data: { allowance: { granted: "32.5", available: "32.5" } } });
     expect(new Set(engine.sentWith)).toEqual(new Set([`lpk_${made.id}`]));
+  });
+
+  it("opens a workspace's account before adding money to it, where that failed when it was made", async () => {
+    await workspaceOf(jo);
+    const { id } = await keptWorkspaces().create({ name: "Studio", ownerId: "usr_jo" });
+    expect(engine.allocations.has(id)).toBe(false);
+    await (await paymentProvider()).budgets.topUpAllocation(id, { amount: "10", currency: "USD" }, crypto.randomUUID());
+    expect([...engine.keys.values()]).toContain(id);
+    expect(engine.allocations.get(id)).toBe(10);
   });
 
   it("lets nobody delete their account out from under people they work with", async () => {

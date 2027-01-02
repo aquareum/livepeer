@@ -183,7 +183,7 @@ export { NO_KEY_RULES, readKeyRules, type KeyRules, type KeyRulesStore, type Sav
 export { noteStoredFirstCall, storedKeySpending } from "./mock/account";
 export { mockSharedKeys } from "./mock/shared-keys";
 export { API_KEY_PREFIX, ApiKeyRefused, KEY_OVERLAP_MS, MAX_REFUSED_WORDS, isNew, keyMayRun, tellsMore, type BoundsChange, type KeyBounds, type KeyChange, MAX_ACTIVE_API_KEYS, MAX_API_KEY_LABEL, createApiKeys, memoryApiKeyStore, type ApiKeyRecord, type ApiKeyRefusal, type ApiKeyStore, type ApiKeys, type ApiKeysOptions, type PersonApiKey, CONSOLE_CHAT_ACCOUNT, type SharedApiKey } from "./api-keys";
-export { CUSTOMER_ID, SHARED_ACCOUNT_PREFIX, isSharedAccount } from "./shared-account";
+export { CUSTOMER_ID, SHARED_ACCOUNT_PREFIX, isMadeWorkspace, isSharedAccount } from "./shared-account";
 export { createBuilderAccess, memoryBuilderKeys, type BuilderAccess, type BuilderAccessProblem, type BuilderAccessResult, type BuilderKeyStore, type KeptBuilderKey, type NewAccounts } from "./builder-access";
 export * from "./workspaces";
 export type { CharacterFilter } from "./mock/characters";

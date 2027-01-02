@@ -589,3 +589,19 @@ this month. The owner has none, and becoming the owner takes it away. They see w
 the workspace in their menu (`limit_left` in `list_accounts`), and never what the workspace has (the owner, 1 January 2027). At the limit, Create says so and whom to ask.
 
 Still to do: the paid test. Sample data keeps the same rules in memory.
+
+### 11.12 Tried with everything on (2 January 2027)
+
+`WORKSPACES=1` on a development server, against a stand-in for the engine that answers balances, keys and accounts and
+runs nothing. Two people signed in: one made a workspace, invited the other by link, and both switched between theirs; an
+owner added money to the team's. What it turned up, now fixed:
+
+- **The team's workspace was listed under Customers, and what it used would have counted as sales.** An account a
+  workspace was made with (`isMadeWorkspace`) is no person's, and `teamAccounts` says which accounts sold nothing.
+- **Its account wasn't open until someone worked in it,** so the console couldn't say what it held or add to it.
+- **A workspace's page said nothing had been made in it,** because the clearinghouse can't list an account's jobs. The
+  list is left out there. Each person's jobs are counted beside their name, and Jobs has them all.
+- **Every teammate would have been a customer,** since everyone has a workspace of their own. One is listed only once
+  they have spent in theirs or share a customer's.
+
+Not tried: a paid job on a live engine.

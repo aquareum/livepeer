@@ -6,7 +6,7 @@ import { modeOf, type InstanceConfig } from "@livepeer/config";
 
 import { mockMode } from "./auth/secret";
 import { instance } from "./instance";
-import { withWorkspaces, workspaceJobs, workspacesAreReal, keptWorkspaces } from "./workspace-store";
+import { withWorkspaces, workspaceJobs, workspaceKey, workspacesAreReal, keptWorkspaces } from "./workspace-store";
 
 /**
  * Whether everyone here works in a workspace. On sample data where the instance sells; a real instance keeps one account
@@ -28,6 +28,13 @@ export async function companyWorkspaces(): Promise<Workspace[]> {
 
 /** The one whose people are the Team. Null where there is none, and the Team is those who run the instance. */
 export const companyWorkspace = async (): Promise<Workspace | null> => (await companyWorkspaces())[0] ?? null;
+
+/** The accounts that are the team's and not a customer's: each person's who runs the instance, and its workspaces. Nothing used in one was sold. */
+export async function teamAccounts(): Promise<string[]> {
+  const { operators } = await import("./operators");
+  const [team, workspaces] = await Promise.all([operators().operators(), companyWorkspaces()]);
+  return [...team.map(({ user_id: id }) => id), ...workspaces.map(({ id }) => id)];
+}
 
 /** Someone's part in the company's workspaces, from what they may do in the console. */
 export const partOf = (role: OperatorRole | null): WorkspaceRole => (role === "owner" ? "owner" : role && operatorCan(role, "invite_people") ? "admin" : "member");
@@ -52,7 +59,11 @@ export async function openTeamFirst(): Promise<void> {
 export async function seatTeam(team: ReadonlyArray<TeamOperator>): Promise<void> {
   const workspaces = workspaceStore();
   const owner = team.find(({ role }) => role === "owner");
-  if (owner && workspacesAreReal() && consoleListsWorkspaces(await instance()) && (await companyWorkspaces()).length === 0) await keptWorkspaces().openTeam({ id: owner.user_id, name: owner.name, email: owner.email });
+  if (owner && workspacesAreReal() && consoleListsWorkspaces(await instance()) && (await companyWorkspaces()).length === 0) {
+    await keptWorkspaces().openTeam({ id: owner.user_id, name: owner.name, email: owner.email });
+    // Given its account now, so the console can say what is in it and add to it.
+    for (const { id } of await companyWorkspaces()) await workspaceKey(id);
+  }
   for (const [index, { id: workspace }] of (await companyWorkspaces()).entries()) {
     const members = await workspaces.listMembers(workspace);
     for (const { user_id: id, name, email, role } of team) {
@@ -73,7 +84,7 @@ async function spentIn(workspaceId: string, userId: string): Promise<number> {
 
 /**
  * The customers among some people, each with the workspaces they share with others. Everyone has one of their own, so it
- * isn't named. What they spent is what they spent in all of them. Someone on the team is a customer too when they are in any the company doesn't pay for, and says so.
+ * isn't named. What they spent is what they spent in all of them. Someone on the team is a customer too when they share any the company doesn't pay for or have spent in their own, and says so.
  */
 export async function workspacesOfEach<Row extends { id: string; spent: number | null }>(people: ReadonlyArray<Row>): Promise<Array<Row & { workspaces: Array<{ id: string; name: string }>; teammate: boolean }>> {
   const workspaces = workspaceStore();
@@ -89,6 +100,8 @@ export async function workspacesOfEach<Row extends { id: string; spent: number |
       const alone = theirs.some(({ id, member_count }) => id === person.id && member_count === 1);
       const there = await Promise.all((alone ? shared : theirs).map(({ id }) => spentIn(id, person.id)));
       const spent = there.reduce((sum, each) => sum + each, alone ? (person.spent ?? 0) : 0);
+      // Everyone has one of their own, so a teammate who has never used theirs isn't a customer for it.
+      if (teammate && shared.length === 0 && spent === 0) return [];
       return [{ ...person, spent, workspaces: shared.map(({ id, name }) => ({ id, name })), teammate }];
     }),
   );

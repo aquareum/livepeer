@@ -141,7 +141,8 @@ export interface WorkspaceDetailProps {
   workspace: OperatorWorkspaceDetail;
   plans: Plan[];
   plansSupported: boolean;
-  usage: UsageEntry[];
+  /** What was made in it lately. Null where that can't be listed, and is left out. */
+  usage: UsageEntry[] | null;
   keys: Array<{ id: string; label: string; created: string; revoked: boolean }>;
   Link: LinkType;
   setStatus: (status: "active" | "paused") => Promise<void>;
@@ -324,7 +325,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
         />
       </Panel>
 
-      <Panel title="Usage">
+      {usage ? <Panel title="Usage">
         <Table
           caption="Usage"
           rows={usage}
@@ -339,7 +340,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
             { key: "when", header: "When", sort: (entry) => moment(entry.created_at), cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
           ]}
         />
-      </Panel>
+      </Panel> : null}
 
       <Sheet open={limiting !== null} onOpenChange={(open) => !open && setLimiting(null)} title={`Limit what ${limiting?.name ?? ""} spends`} description="It counts what they make in this workspace, and starts again on the 1st.">
         {limiting && setLimit ? (

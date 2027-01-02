@@ -195,7 +195,7 @@ private fun Tile(item: MediaItem, maker: String?, open: () -> Unit) {
             BasicText(item.durationSeconds?.let { "${it.toInt()}s" } ?: item.kind.value, style = TypeSize.Caption.style(mono = true).copy(color = Color.White))
         }
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
-            BasicText(item.title, style = TypeSize.Body.style(FontWeight.Medium).copy(color = Color.White), maxLines = if (LocalDensity.current.fontScale > 1.3f) 1 else 2, overflow = TextOverflow.Ellipsis)
+            BasicText(item.title, style = TypeSize.Body.style(FontWeight.Medium).copy(color = Color.White), maxLines = if (maker != null || LocalDensity.current.fontScale > 1.3f) 1 else 2, overflow = TextOverflow.Ellipsis)
             if (maker != null) BasicText(maker, style = TypeSize.Caption.style().copy(color = Color.White.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { PaymentProvider, WorkspaceJobStore } from "@livepeer/api-client";
-import { USUAL_PRICING, retailRate, runCustomerCostRound } from "@livepeer/api-client";
+import { USUAL_PRICING, isMadeWorkspace, retailRate, runCustomerCostRound } from "@livepeer/api-client";
 
 import { mockMode, sessionSecret } from "../auth/secret";
 import { builderAccess, forgetBuilderKey, keptBuilderKey } from "../builder-keys";
@@ -36,6 +36,15 @@ export function withWorkspaces(provider: PaymentProvider): PaymentProvider {
   return {
     ...provider,
     features: { ...provider.features, workspaces: true },
+    budgets: {
+      ...provider.budgets,
+      async topUpAllocation(accountId, amount, operationRef) {
+        // Money can only be added to an account that is open, and opening this one may have failed before.
+        const workspace = isMadeWorkspace(accountId) ? await kept.get(accountId) : null;
+        if (workspace) await workspaceKey(accountId);
+        return provider.budgets.topUpAllocation(accountId, amount, operationRef);
+      },
+    },
     identity: {
       ...provider.identity,
       async deleteUser(userId) {

@@ -175,7 +175,7 @@ private struct LibraryGrid: View {
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title).text(.body, weight: .medium).foregroundStyle(.white).multilineTextAlignment(.leading)
+                    Text(item.title).text(.body, weight: .medium).foregroundStyle(.white).multilineTextAlignment(.leading).lineLimit(maker(of: item) == nil ? nil : 1)
                     if let maker = maker(of: item) { Text(maker).text(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
                 }
                 .padding(10)
