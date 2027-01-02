@@ -2,9 +2,10 @@
 
 Status: **approved by the project owner on 23 November 2026. The first build (section 8, slices 1 to 5) is
 done on mocked data: the web user app and the web operator console.** Section 9 says what was built and where
-it differs from the plan. **Section 10, agreed on 25 December 2026, is the plan from here and isn't built.** It adds
-instances that don't sell, and changes who makes keys, what happens to them when someone leaves, limits and
-invitations. Where it differs from an earlier section, section 10 wins.
+it differs from the plan. Section 10, agreed on
+25 December 2026 and not built, added instances that don't sell. **Section 11, proposed on 2 January 2027 and waiting
+for the project owner's yes, is the plan from here: one kind of workspace for a company and its customers, side by
+side on one instance. Where it differs from an earlier section, section 11 wins.**
 
 A workspace is a shared account that several people belong to, each with a role, spending from one credit
 balance. This plan settles what it is, then lists what gets built and in what order. It replaces the sketch in
@@ -335,3 +336,117 @@ This changes section 5, where the provider sends the email and "Copy link" is be
   into the shared workspace, and what happens to an unspent budget, needs a plan.
 - **Whether this can change without restarting the engine.**
 - **What happens to things a person never shared, after they leave** (10.5).
+
+## 11. One kind of workspace, for a company and its customers (proposed 2 January 2027, not built)
+
+Section 10 made a workspace either a company's own or a customer's, by whether the instance sells. An instance that
+sells needs both at once: the company's own people make things too, and a customer may also work for the company. So
+there is one kind of workspace, and everyone who signs in belongs to at least one.
+
+The examples below are an instance run by Adam. Sam is a coworker. Dana works at Acme, a customer, and is later
+invited to do some work for Adam's company.
+
+### 11.1 The rules
+
+1. **Everyone works in a workspace, and it pays.** There is no separate personal account. Someone who signs up gets a
+   workspace of their own with one person in it. Inviting a second person is all it takes to make it a team's.
+2. **One workspace is the company's.** Every instance has exactly one, made at setup. The instance's own funds pay for
+   it. Customers pay for all the others. That is the only difference between them, and it is a field on the workspace
+   (`paid_by: instance | customer`), not a second kind.
+3. **A person can be in several, with a role in each.** Being in the company's workspace doesn't open the console.
+4. **The console is for the Team, as now.** Everyone on the Team is in the company's workspace. Not everyone in the
+   company's workspace is on the Team. Agents on the Team aren't members of a workspace.
+5. **Nobody learns of a workspace they aren't in.** The interface, the API and MCP answer for it as they do for one that
+   doesn't exist.
+
+With one workspace there is no switcher. The menu under the person's name shows which it is. With two or more, that
+menu lists them.
+
+| | Adam | Sam | Dana, at first | Dana, once invited |
+|---|---|---|---|---|
+| Workspaces | My company | My company | Acme | Acme and My company |
+| Who pays | The instance | The instance | Acme | Whichever she is working in |
+| Console | Yes, on the Team | No | No | No |
+
+### 11.2 What changes from sections 1 to 10
+
+| Before | Now | Why |
+|---|---|---|
+| A personal account sits beside workspaces (1) | It is a workspace with one person in it | One idea to learn. Nobody has to choose between personal and team, or move things when a team starts |
+| `payments.mode` decides what every workspace is (10.1) | `paid_by` on each workspace | A company and its customers share an instance |
+| Customers' libraries are shared, a company's is private (2, 10.5) | In every workspace, what someone makes is theirs until they share it | Dana is in one of each. A rule that changes as she switches is how something gets seen by mistake |
+| Members see the balance (3) | Owners and admins see it. A member sees what they have spent, and what is left of their own limit if they have one | A customer invited to help shouldn't read the company's funds |
+| Money is shown one way across an instance | In dollars at the network's price where the instance pays, and in credits where a customer does | The company doesn't buy its own credits or pay its own markup |
+| Customers and Workspaces are two console pages (6) | One page, Workspaces: the company's first, then customers' | A customer is a workspace. People are listed inside it |
+
+Roles (3), keys (10.3), limits (10.2) and links (10.4) stay as planned. In the company's workspace, the owner's part
+belongs to the owners on the Team, since they are the ones who add money in Funding.
+
+Comparable products: Runway keeps what someone makes in their own space until it is moved to the workspace's, and its
+members share one pool of credits. OpenRouter puts everyone in an organisation into a default workspace, lets someone be
+in several, and has keys that belong to a workspace and not a person.
+
+### 11.3 Inviting and removing
+
+- An owner or admin makes a link (10.4). The sheet says whose money the person will spend and, to an admin or owner, how
+  much is left.
+- With an email address given, only an account with that address, confirmed, can use the link. Without one, whoever
+  holds the link can, so the members list shows each new person and who invited them.
+- Someone new to the instance can join by this link where sign-up is open or by invitation, and gets no second
+  workspace of their own. They can make one later, where sign-up is open. Where sign-up is closed, only the Team can let
+  new people in.
+- The page a link opens says who pays, that what they make is theirs until they share it, and that their other
+  workspaces stay as they are.
+- Removing someone lists their keys: their own stop, and shared keys they made carry on. Agents and apps they connected
+  to this workspace stop too. Their other workspaces aren't touched.
+- **Taking someone off the Team** closes the console to them and asks whether to remove them from the company's
+  workspace as well. Today their personal keys go on working after they leave the Team. Removing them from the workspace
+  is what stops them.
+- Whoever has no workspace left sees a page that says so, with a way to make one where sign-up is open.
+
+### 11.4 Keeping workspaces apart
+
+These are requirements, each with a test:
+
+- **A request says which workspace it is for.** The session remembers one, so two tabs can disagree: a tab still showing
+  Acme could spend the company's money after a switch in another. Each page sends the workspace it was drawn for, and a
+  request that spends is refused when that isn't the session's. The page then offers to reload.
+- **A job belongs to the workspace it was started in.** Switching doesn't stop it, move it or change who pays.
+- **Membership is read on every request.** A removed member's next request is refused, in the interface, the API, MCP and
+  the phone apps.
+- **A key, an agent's connection and a connected app each belong to one workspace,** chosen when they are made. An agent
+  never follows its owner from one to another.
+- **Chats, memories and uploads stay where they were made,** including those kept in the browser. What Studio remembers
+  from Acme is never used in the company's workspace.
+- **An admin can't see what someone hasn't shared.** They see that a job ran, which model and what it cost, and not the
+  prompt or the result. Whoever runs the instance sees the same for every workspace. The exception is a report, which
+  shows the Team the thing reported, as now. None of this is a promise about someone with the instance's database.
+
+### 11.5 Moving what exists
+
+- **A customer's account becomes a workspace with the same id,** so its balance, plan, keys, library and chats stay where
+  they are and nothing is copied. It takes the person's name until they change it.
+- **People on a company's own instance move into its one workspace.** Their things come with them, unshared. Their keys
+  keep working and now spend from the company's balance. What was left of each person's own budget goes back to the
+  company's, and that amount is offered as their limit.
+- The move is shown to whoever runs the instance before it happens: who moves, and how much money goes back. It needs
+  their yes, and it can be run again safely if it stops partway. Money goes back last, once everything else has moved.
+
+### 11.6 What waits, and the order
+
+A shared balance can't be turned on for real until the clearinghouse records who spent what and refuses a job past a
+limit (Q52, parts 1 and 2). Without that, one person or one script can spend it all.
+
+1. On sample data: workspaces for everyone, the menu, the library's Yours and Shared, and invitations by link.
+2. On sample data: removing people and their keys, and the console's one Workspaces page.
+3. The separation in 11.4. What of it applies to accounts today goes live on its own.
+4. Limits for a person and a shared key, when the clearinghouse can enforce them.
+5. The move in 11.5, then turning it on: first for a company's own people, then for customers.
+6. The phone apps, which have the switcher already and need the library's two parts.
+
+### 11.7 Still to settle
+
+- **What happens to things someone never shared, after they leave.** Proposed: nobody can open them, and they are
+  deleted after 30 days. If the person is invited back within that time, they have them again.
+- **A customer closing their workspace with credit left** (Q23).
+- **Moving something from one workspace to another.** Not at first. Downloading and uploading does it.
