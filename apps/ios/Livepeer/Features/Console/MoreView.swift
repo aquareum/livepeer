@@ -324,6 +324,7 @@ struct GrantsView: View {
 /// The provider's plans, as users are offered them. Changing one is done at the provider.
 struct PlansView: View {
     let model: ConsoleRead<[Plan]>
+    @Environment(InstanceStore.self) private var instance
 
     var body: some View {
         ConsoleReadPage(title: "Plans", model: model) { plans in
