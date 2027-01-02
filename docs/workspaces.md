@@ -3,8 +3,8 @@
 Status: **approved by the project owner on 23 November 2026. The first build (section 8, slices 1 to 5) is
 done on mocked data: the web user app and the web operator console.** Section 9 says what was built and where
 it differs from the plan. Section 10, agreed on
-25 December 2026 and not built, added instances that don't sell. **Section 11, proposed on 2 January 2027 and waiting
-for the project owner's yes, is the plan from here: one kind of workspace for a company and its customers, side by
+25 December 2026 and not built, added instances that don't sell. **Section 11, agreed on 1 January 2027
+and being built on sample data, is the plan from here: one kind of workspace for a company and its customers, side by
 side on one instance. Where it differs from an earlier section, section 11 wins.**
 
 A workspace is a shared account that several people belong to, each with a role, spending from one credit
@@ -337,7 +337,7 @@ This changes section 5, where the provider sends the email and "Copy link" is be
 - **Whether this can change without restarting the engine.**
 - **What happens to things a person never shared, after they leave** (10.5).
 
-## 11. One kind of workspace, for a company and its customers (proposed 2 January 2027, not built)
+## 11. One kind of workspace, for a company and its customers (agreed 1 January 2027)
 
 Section 10 made a workspace either a company's own or a customer's, by whether the instance sells. An instance that
 sells needs both at once: the company's own people make things too, and a customer may also work for the company. So
@@ -354,8 +354,9 @@ invited to do some work for Adam's company.
    it. Customers pay for all the others. That is the only difference between them, and it is a field on the workspace
    (`paid_by: instance | customer`), not a second kind.
 3. **A person can be in several, with a role in each.** Being in the company's workspace doesn't open the console.
-4. **The console is for the Team, as now.** Everyone on the Team is in the company's workspace. Not everyone in the
-   company's workspace is on the Team. Agents on the Team aren't members of a workspace.
+4. **The Team is the people in the company's workspace.** It is one list, in the console. Each person has a console role
+   (owner, admin or the others there are now) or none. Removing someone once closes the console to them, takes them out
+   of the workspace and stops their own keys. Agents on the Team stay listed there and aren't members of a workspace.
 5. **Nobody learns of a workspace they aren't in.** The interface, the API and MCP answer for it as they do for one that
    doesn't exist.
 
@@ -366,7 +367,7 @@ menu lists them.
 |---|---|---|---|---|
 | Workspaces | My company | My company | Acme | Acme and My company |
 | Who pays | The instance | The instance | Acme | Whichever she is working in |
-| Console | Yes, on the Team | No | No | No |
+| Console | Yes, as owner | No | No | No |
 
 ### 11.2 What changes from sections 1 to 10
 
@@ -377,10 +378,13 @@ menu lists them.
 | Customers' libraries are shared, a company's is private (2, 10.5) | In every workspace, what someone makes is theirs until they share it | Dana is in one of each. A rule that changes as she switches is how something gets seen by mistake |
 | Members see the balance (3) | Owners and admins see it. A member sees what they have spent, and what is left of their own limit if they have one | A customer invited to help shouldn't read the company's funds |
 | Money is shown one way across an instance | In dollars at the network's price where the instance pays, and in credits where a customer does | The company doesn't buy its own credits or pay its own markup |
+| A company's people are listed twice, on Team and as members (6, 10) | Team is that list, and each person's console role is on it, or none | One place to add or remove someone. An instance that doesn't sell works this way already |
+| Members has a row in the menu under a person's name | It is the People tab in Settings, for a customer's workspace. The company's people are managed on Team | Inviting is rare, and a member has nothing to do there |
 | Customers and Workspaces are two console pages (6) | One page, Workspaces: the company's first, then customers' | A customer is a workspace. People are listed inside it |
 
-Roles (3), keys (10.3), limits (10.2) and links (10.4) stay as planned. In the company's workspace, the owner's part
-belongs to the owners on the Team, since they are the ones who add money in Funding.
+Roles (3), keys (10.3), limits (10.2) and links (10.4) stay as planned for a customer's workspace. In the company's, the
+console role decides: owners on the Team have the owner's part, since they add money in Funding; anyone who may invite
+people to the instance has the admin's; everyone else is a member.
 
 Comparable products: Runway keeps what someone makes in their own space until it is moved to the workspace's, and its
 members share one pool of credits. OpenRouter puts everyone in an organisation into a default workspace, lets someone be
@@ -399,9 +403,8 @@ in several, and has keys that belong to a workspace and not a person.
   workspaces stay as they are.
 - Removing someone lists their keys: their own stop, and shared keys they made carry on. Agents and apps they connected
   to this workspace stop too. Their other workspaces aren't touched.
-- **Taking someone off the Team** closes the console to them and asks whether to remove them from the company's
-  workspace as well. Today their personal keys go on working after they leave the Team. Removing them from the workspace
-  is what stops them.
+- **In the company's workspace this is done on Team, once.** Today, taking someone off the Team leaves their personal keys
+  working. With one list, removing them stops those too. Taking away only the console is changing their role to none.
 - Whoever has no workspace left sees a page that says so, with a way to make one where sign-up is open.
 
 ### 11.4 Keeping workspaces apart
@@ -438,7 +441,7 @@ A shared balance can't be turned on for real until the clearinghouse records who
 limit (Q52, parts 1 and 2). Without that, one person or one script can spend it all.
 
 1. On sample data: workspaces for everyone, the menu, the library's Yours and Shared, and invitations by link.
-2. On sample data: removing people and their keys, and the console's one Workspaces page.
+2. On sample data: Team as the company's one list, removing people and their keys, and the console's one Workspaces page.
 3. The separation in 11.4. What of it applies to accounts today goes live on its own.
 4. Limits for a person and a shared key, when the clearinghouse can enforce them.
 5. The move in 11.5, then turning it on: first for a company's own people, then for customers.
