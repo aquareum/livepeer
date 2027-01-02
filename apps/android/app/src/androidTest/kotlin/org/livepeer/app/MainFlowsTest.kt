@@ -160,13 +160,13 @@ class MainFlowsTest {
     }
 
     @Test
-    fun settingsShowThePlanAndCredits() {
+    fun settingsShowThePlanAndBalance() {
         launch(signedIn = true)
         waitFor(hasContentDescription("Account, ", substring = true))
         compose.onNode(hasContentDescription("Account, ", substring = true)).performClick()
         waitFor(hasText("Settings"), 5)
         compose.onNode(hasText("Settings")).performClick()
-        waitFor(hasText("credits", substring = true, ignoreCase = true), 10)
+        waitFor(hasText("Plan and balance", substring = true, ignoreCase = true), 10)
     }
 
     @Test

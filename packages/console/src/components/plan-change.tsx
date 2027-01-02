@@ -3,13 +3,14 @@
 import type { Plan } from "@livepeer/api-client";
 import { Button, Sheet } from "@livepeer/ui";
 
-import { count, usd } from "./format";
+import { usd } from "./format";
 
 /** The plan someone has picked and not yet confirmed: a plan, "none" to remove the plan, or null for nothing picked. */
 export type PlanChoice = Plan | "none" | null;
 
 /** Asks before a plan changes. A plan sets what an account is billed, so a click on a chip alone never saves it. */
-export function PlanChangeSheet({ choice, name, kind, current, busy, onClose, onConfirm }: {
+export function PlanChangeSheet({ choice, name, kind, current, busy, creditsPerUsd, onClose, onConfirm }: {
+  creditsPerUsd: number;
   choice: PlanChoice;
   /** Whose plan it is: a person's name or a workspace's. */
   name: string;
@@ -41,7 +42,7 @@ export function PlanChangeSheet({ choice, name, kind, current, busy, onClose, on
           </div>
           <div className="flex justify-between gap-4 px-4 py-2.5">
             <dt className="text-muted-foreground">Allowance</dt>
-            <dd className="font-mono">{count(plan.allowance.credits)} credits / {plan.allowance.period}</dd>
+            <dd className="font-mono">{usd(plan.allowance.credits / creditsPerUsd)} / {plan.allowance.period}</dd>
           </div>
           <div className="flex justify-between gap-4 px-4 py-2.5">
             <dt className="text-muted-foreground">Now on</dt>

@@ -20,7 +20,7 @@ function sellingSteps(config: InstanceConfig, customers: boolean, takesCards: bo
   const { default: markup, perApp = {}, keptBack } = pricingFor(config);
   return [
     { done: joined || markup !== USUAL_MARKUP || Object.keys(perApp).length > 0, title: "Set your prices", about: `Customers pay the network's price times ${markup}, unless you change it.`, ...(keptBack ? { href: ADMIN_PATHS.pricing, action: "Open Pricing" } : { href: ADMIN_PATHS.models, action: "Open Models" }) },
-    ...(keptBack ? [{ done: takesCards, title: "Take cards", about: "Connect your Stripe account, so customers can buy credits.", href: ADMIN_PATHS.pricing, action: "Open Pricing" }] : []),
+    ...(keptBack ? [{ done: takesCards, title: "Take cards", about: "Connect your Stripe account, so customers can add money.", href: ADMIN_PATHS.pricing, action: "Open Pricing" }] : []),
     signInHere
       ? { done: joined, title: "Let people join", about: "Invite the first few, or let anyone sign up in Settings.", href: ADMIN_PATHS.customers, action: "Invite someone" }
       : { done: joined, title: "Add your first customer", about: "Your app's backend can add them too.", href: ADMIN_PATHS.customers, action: "Open Customers" },

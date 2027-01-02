@@ -112,7 +112,7 @@ describe("public API operations", () => {
     expect(await runOperation(named("list_characters"), base, {}, null)).toEqual(expect.any(Array));
   });
 
-  it("says dollars and has no plans where the owner pays", async () => {
+  it("says dollars everywhere, and has no plans where the owner pays", async () => {
     const owned: Context = { ...base, instance: { ...instance, payments_mode: "owner", credits_per_usd: 100 } };
     const named = (name: string) => OPERATIONS.find((operation) => operation.name === name)!;
     expect(await runOperation(named("quote_generation"), owned, { kind: "video", app: "text-to-video", duration_seconds: 5 }, null)).toMatchObject({ credits: expect.any(Number), usd: expect.stringMatching(/^\d+\.\d{2}$/) });
@@ -120,8 +120,8 @@ describe("public API operations", () => {
     for (const name of ["operator_list_plans", "operator_assign_plan"]) {
       await expect(runOperation(named(name), { ...owned, ...owner }, { id: "usr_demo_adam", plan_id: null }, null), name).rejects.toMatchObject({ status: 403, code: "selling_off" });
     }
-    // Where people buy credits, nothing changes.
-    expect(await runOperation(named("get_balance"), base, {}, null)).not.toHaveProperty("usd");
+    // Where customers pay, the dollars are there too, beside the credits older apps read.
+    expect(await runOperation(named("get_balance"), base, {}, null)).toMatchObject({ credits: expect.any(Number), usd: expect.stringMatching(/^\d+\.\d{2}$/) });
     expect(await runOperation(named("operator_list_plans"), { ...base, ...owner }, {}, null)).not.toHaveLength(0);
   });
 

@@ -95,7 +95,7 @@ export default async function ApprovePage({ searchParams }: Props) {
   const { kind, name: place } = destination(redirectUri);
   const money = moneyShown(config);
   const { ownerPays } = money;
-  const may = [`Make and edit video and images as you, with your ${ownerPays ? "budget" : "credits"}`, ...(config.surfaces.app ? ["See and change what’s in your library"] : [])];
+  const may = [`Make and edit video and images as you, with your ${ownerPays ? "budget" : "balance"}`, ...(config.surfaces.app ? ["See and change what’s in your library"] : [])];
   return (
     <Frame symbol={symbol} title={`Connect ${client.name} to ${config.name}?`}>
       <p className="mt-2 text-center text-body text-muted-foreground">Signed in as {session.email ?? session.name}</p>
@@ -107,7 +107,7 @@ export default async function ApprovePage({ searchParams }: Props) {
       </ul>
       <form action="/api/oauth/approve" method="post" className="mt-6">
         <input type="hidden" name="ticket" value={ticketFor(read.request, session.userId, sessionSecret())} />
-        <AgentLimitFields month={String(usualLimit(money))} ownerPays={ownerPays} creditsPerUsd={money.creditsPerUsd} />
+        <AgentLimitFields month={String(usualLimit(money))} inCredits={money.inCredits} creditsPerUsd={money.creditsPerUsd} />
         <div className="mt-6 flex gap-2">
           <Button type="submit" name="decision" value="deny" formNoValidate size="lg" className="flex-1">Cancel</Button>
           <Button type="submit" name="decision" value="approve" variant="primary" size="lg" className="flex-1">Connect</Button>

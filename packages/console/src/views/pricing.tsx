@@ -17,7 +17,7 @@ export interface PricingViewProps {
   packs: CreditPack[];
   /** Top-ups of the user's own amount: on or off, and the limits. */
   topUp: TopUpRange;
-  markup: Pick<MarkupRule, "default" | "creditsPerUsd" | "perApp" | "keptBack">;
+  markup: Pick<MarkupRule, "default" | "creditsPerUsd" | "perApp" | "keptBack" | "inCredits">;
   /** Whether customers can buy credits by card, and for how much at once. Null where that isn't how they are sold. */
   byCard: { limits: CardLimits | null; set: boolean } | null;
   savePlan: (id: string | null, input: Omit<Plan, "id">) => Promise<Plan>;
@@ -32,7 +32,7 @@ const FEATURE_LABELS: Array<[keyof ProviderFeatures, string]> = [
   ["grants", "Funding"],
   ["plans", "Plans"],
   ["allowances", "Allowances"],
-  ["credit_packs", "Credit packs"],
+  ["credit_packs", "Top-up packs"],
   ["custom_top_up", "Other amounts"],
   ["invoices", "Invoices"],
   ["oidc", "Sign-in (OIDC)"],
@@ -145,10 +145,9 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, by
         </div>
       </Panel>
 
-      <Panel title="Markup" description={markup.keptBack ? "Kept when customers buy credits, and the same for every model. Set in instance.config.json under pricing." : "A retail price is the network cost times a markup, converted to credits. Set in instance.config.json under pricing."}>
-        <div className="grid overflow-hidden rounded-card border border-hairline bg-card max-sm:divide-y max-sm:divide-hairline sm:grid-cols-3 sm:divide-x sm:divide-hairline">
+      <Panel title="Markup" description={markup.keptBack ? "Kept when customers add money, and the same for every model. Set in instance.config.json under pricing." : "A retail price is the network cost times a markup. Set in instance.config.json under pricing."}>
+        <div className="grid overflow-hidden rounded-card border border-hairline bg-card max-sm:divide-y max-sm:divide-hairline sm:grid-cols-2 sm:divide-x sm:divide-hairline">
           <Stat label={markup.keptBack ? "Markup" : "Default markup"} value={`${markup.default.toFixed(2)}×`} />
-          <Stat label="Credits per dollar" value={count(markup.creditsPerUsd)} />
           {markup.keptBack ? <Stat label="Kept from every $10" value={usd(10 - 10 / markup.default)} /> : <Link href="/console/models" className="group block transition-colors duration-150 hover:bg-hover">
             <Stat
               label="Markup overrides"
@@ -160,11 +159,11 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, by
       </Panel>
 
       {byCard ? (
-        <Panel title="Credits by card" description="Customers buy credits on Stripe's page, and the money goes to your own Stripe account.">
+        <Panel title="Card payments" description="Customers add money to their balance on Stripe's page, and it goes to your own Stripe account.">
           <GapNote>
             {byCard.limits ? `On, for ${usd(byCard.limits.min.amount)} to ${usd(byCard.limits.max.amount)} at once.${byCard.limits.test ? " Stripe is in test mode, so nobody is charged." : ""}`
-              : byCard.set ? "The card payment service didn't answer, so nobody can buy credits right now. Check that it is running."
-              : "Not set up, so customers can't buy credits yet. docs/card-payments.md says how, and you can add credit for someone from their page."}
+              : byCard.set ? "The card payment service didn't answer, so nobody can add money right now. Check that it is running."
+              : "Not set up, so customers can't add money yet. docs/card-payments.md says how, and you can add to someone's balance from their page."}
           </GapNote>
         </Panel>
       ) : <>
@@ -182,7 +181,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, by
             columns={[
               { key: "name", header: "Plan", sort: (plan) => plan.name, cell: (plan) => <button type="button" className="font-medium underline-offset-2 hover:underline" onClick={() => setEditing({ id: plan.id, value: plan })}>{plan.name}</button> },
               { key: "price", header: "Price", sort: (plan) => Number(plan.price.amount), cell: (plan) => `${usd(plan.price.amount, 0)} / ${plan.interval}`, mono: true, align: "right" },
-              { key: "allowance", header: "Allowance", sort: (plan) => plan.allowance.credits, cell: (plan) => `${count(plan.allowance.credits)} / ${plan.allowance.period}`, mono: true, align: "right" },
+              { key: "allowance", header: "Allowance", sort: (plan) => plan.allowance.credits, cell: (plan) => `${usd(plan.allowance.credits / markup.creditsPerUsd)} / ${plan.allowance.period}`, mono: true, align: "right" },
               { key: "rollover", header: "Rollover", sort: (plan) => plan.allowance.rollover_months, cell: (plan) => (plan.allowance.rollover_months ? `${plan.allowance.rollover_months} mo` : "none"), mono: true, align: "right", wide: true },
               { key: "markup", header: "Markup", sort: (plan) => plan.markup, cell: (plan) => (plan.markup ? `${plan.markup.toFixed(2)}×` : "default"), mono: true, align: "right", wide: true },
               { key: "active", header: "Offered", sort: (plan) => (plan.active ? "Yes" : "No"), cell: (plan) => (plan.active ? "Yes" : "No"), align: "right" },
@@ -193,7 +192,7 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, by
         )}
       </Panel>
 
-      <CreditPacks initial={packs} editable={provider.features.credit_packs} providerName={provider.name} creditsPerUsd={markup.creditsPerUsd} save={savePack}>
+      <CreditPacks initial={packs} editable={provider.features.credit_packs} providerName={provider.name} creditsPerUsd={markup.creditsPerUsd} inCredits={markup.inCredits === true} save={savePack}>
         {provider.features.custom_top_up ? (
           <OtherAmounts initial={topUp} save={saveTopUp} />
         ) : (
@@ -212,8 +211,8 @@ export function PricingView({ provider, plans: initial, packs, topUp, markup, by
               <Field label="Price per month (USD)">
                 <Input type="number" min="0" step="1" value={editing.value.price.amount} onChange={(event) => set({ price: { amount: Number(event.target.value || 0).toFixed(2), currency: "USD" } })} />
               </Field>
-              <Field label="Credits per month">
-                <Input type="number" min="0" step="100" value={editing.value.allowance.credits} onChange={(event) => set({ allowance: { ...editing.value.allowance, credits: Number(event.target.value || 0) } })} />
+              <Field label="To spend per month (USD)" {...(markup.inCredits ? { hint: `Customers see ${count(editing.value.allowance.credits)} credits.` } : {})}>
+                <Input type="number" min="0" step="0.01" defaultValue={(editing.value.allowance.credits / markup.creditsPerUsd).toFixed(2)} onChange={(event) => set({ allowance: { ...editing.value.allowance, credits: Math.round(Number(event.target.value || 0) * markup.creditsPerUsd) } })} />
               </Field>
               <Field label="Rollover (months)">
                 <Input type="number" min="0" max="12" value={editing.value.allowance.rollover_months} onChange={(event) => set({ allowance: { ...editing.value.allowance, rollover_months: Number(event.target.value || 0) } })} />

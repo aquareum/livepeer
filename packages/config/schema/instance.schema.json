@@ -372,12 +372,17 @@
     "pricing": {
       "type": "object",
       "additionalProperties": false,
-      "description": "How wholesale network cost becomes credits charged.",
+      "description": "How the network's price becomes what customers are charged, and how it is shown to them.",
       "properties": {
         "creditsPerUsd": {
           "type": "number",
           "exclusiveMinimum": 0,
           "default": 100
+        },
+        "showCredits": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show customers credits in place of dollars. What the instance itself pays is always in dollars."
         },
         "markup": {
           "type": "object",

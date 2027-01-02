@@ -14,6 +14,8 @@ export interface InstanceSettings {
   signUp: "open" | "invite" | "closed";
   /** Who pays for what runs here. Null where the config doesn't say, and `SettingsViewProps.payer` is what that comes to. */
   mode: "owner" | "merchant" | null;
+  /** Show customers credits in place of dollars. It changes nothing where the owner pays. */
+  showCredits: boolean;
   /** The surfaces an operator can switch here. The console isn’t one: switching it off from inside would lock everyone out. */
   surfaces: { app: boolean; api: boolean; mcp: boolean; mobile: boolean; mobileConsole: boolean };
   characters: boolean;
@@ -33,6 +35,8 @@ export interface SettingsViewProps {
   payer: "owner" | "merchant";
   /** Whether selling can be turned on: customers can pay by card, the payment provider can charge them, or the instance was deployed to sell. Otherwise it would raise prices and collect nothing. */
   canStartSelling: boolean;
+  /** How many credits a dollar is, where customers are shown credits. */
+  creditsPerUsd: number;
   /** Whether the config names an iOS or Android app built for this instance; the phone switches are shown only with one. */
   phoneAppsNamed: boolean;
   /** What the instance was deployed with: a file's path, or words for an environment variable or the preset. A save never changes it. */
@@ -86,7 +90,7 @@ export function developerConsoleNote(key: keyof InstanceSettings["surfaces"], ne
 const starting = (app: boolean): ReadonlyArray<{ what: string; then: string }> => [
   { what: "Prices", then: "Customers pay the network's price plus your markup, which you set for each model." },
   // Where customers sign in, whoever has no role is one of them.
-  ...(app ? [{ what: "People already here", then: "Anyone without a role becomes a customer, and what is left of their budget becomes credit. To keep someone on your team, invite them on Team first." }] : []),
+  ...(app ? [{ what: "People already here", then: "Anyone without a role becomes a customer, and what is left of their budget becomes their balance. To keep someone on your team, invite them on Team first." }] : []),
   { what: "New pages", then: "Customers, Pricing and plans, and Billing are added to the sidebar." },
 ];
 
@@ -123,7 +127,7 @@ function Section({ title, description, children }: { title: string; description:
   );
 }
 
-export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
+export function SettingsView({ initial, payer, canStartSelling, creditsPerUsd, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
   const can = useOperatorCan();
   const [value, setValue] = useState(initial);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "reset" } | { kind: "error"; message: string }>({ kind: "idle" });
@@ -201,7 +205,7 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
           </Section>
 
           <Section title="Selling" description="Who pays for what runs here.">
-            <div className="rounded-card border border-hairline bg-card">
+            <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
               {/* One that already sells can always stop. The sheet asks first, so the switch moves once it is confirmed. */}
               {selling || canStartSelling ? (
                 <Line label="Charge people through this instance" hint="When this is on, customers pay the prices you set, and you get pages for pricing and billing. When it's off, you pay for everything and people need an invitation to join. Leave it off if you bill people in your own product.">
@@ -210,6 +214,13 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
               ) : (
                 <Line label="Charge people through this instance" hint="Not available yet. Connect your Stripe account first: docs/card-payments.md says how." />
               )}
+              {selling ? (
+                <Line stack label="What customers see" hint={value.showCredits ? `A dollar is ${new Intl.NumberFormat("en-US").format(creditsPerUsd)} credits. Your own costs stay in dollars.` : "Prices, plans and balances are in dollars."}>
+                  {([[false, "Dollars"], [true, "Credits"]] as const).map(([showCredits, label]) => (
+                    <Chip key={label} selected={value.showCredits === showCredits} aria-pressed={value.showCredits === showCredits} onClick={() => set({ showCredits })}>{label}</Chip>
+                  ))}
+                </Line>
+              ) : null}
             </div>
           </Section>
 

@@ -13,7 +13,7 @@ import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
 import { operators } from "@/lib/operators";
 
-export const generateMetadata = async (): Promise<Metadata> => ({ title: modeOf(await instance()) === "owner" || (await currentAccount())?.paid_by === "instance" ? "Budget" : "Plan and credits" });
+export const generateMetadata = async (): Promise<Metadata> => ({ title: modeOf(await instance()) === "owner" || (await currentAccount())?.paid_by === "instance" ? "Budget" : "Plan and balance" });
 
 export default async function PlanPage({ searchParams }: { searchParams: Promise<{ card_payment?: string | string[] }> }) {
   const client = await api();

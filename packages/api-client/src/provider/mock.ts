@@ -82,8 +82,8 @@ function seed(): State {
   }));
   const plans: Plan[] = [
     { id: "pln_creator", name: "Creator", description: "For people making video every week.", price: usd(18), interval: "month", allowance: { credits: 2000, period: "month", rollover_months: 0 }, features: ["Every capability on the network", "API and MCP access"], markup: null, active: true },
-    { id: "pln_studio", name: "Studio", description: "For teams and heavier production.", price: usd(68), interval: "month", allowance: { credits: 9000, period: "month", rollover_months: 2 }, features: ["Unused credits roll over for 2 months", "Priority in the queue", "Live mode destinations"], markup: 1.2, active: true },
-    { id: "pln_network", name: "Network", description: "For agents and products built on the API.", price: usd(200), interval: "month", allowance: { credits: 30000, period: "month", rollover_months: 3 }, features: ["Unused credits roll over for 3 months", "Lowest markup on network cost", "Higher API rate limits"], markup: 1.1, active: true },
+    { id: "pln_studio", name: "Studio", description: "For teams and heavier production.", price: usd(68), interval: "month", allowance: { credits: 9000, period: "month", rollover_months: 2 }, features: ["What you don't use rolls over for 2 months", "Priority in the queue", "Live mode destinations"], markup: 1.2, active: true },
+    { id: "pln_network", name: "Network", description: "For agents and products built on the API.", price: usd(200), interval: "month", allowance: { credits: 30000, period: "month", rollover_months: 3 }, features: ["What you don't use rolls over for 3 months", "Lowest markup on network cost", "Higher API rate limits"], markup: 1.1, active: true },
   ];
   const usage: UsageEntry[] = Array.from({ length: 42 }, (_, index) => {
     const user = users[index % users.length] as ProviderUser;

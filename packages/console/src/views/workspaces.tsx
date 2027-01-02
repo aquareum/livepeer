@@ -62,6 +62,8 @@ export function WorkspacesView({ workspaces, supported, Link, sources }: Workspa
 }
 
 export interface WorkspaceDetailProps {
+  /** How many of the credits an amount is held in are a dollar. */
+  creditsPerUsd: number;
   workspace: OperatorWorkspaceDetail;
   plans: Plan[];
   plansSupported: boolean;
@@ -76,7 +78,7 @@ export interface WorkspaceDetailProps {
 
 const TOP_UPS = [25, 50, 100, 250];
 
-export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, keys, Link, setStatus, assignPlan, topUp, sources }: WorkspaceDetailProps) {
+export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, keys, Link, setStatus, assignPlan, topUp, creditsPerUsd, sources }: WorkspaceDetailProps) {
   const can = useOperatorCan();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +125,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
       sources={sources}
       actions={
         <>
-          {can("adjust_account") ? <Button size="sm" onClick={() => setAdding(true)}>Add credit</Button> : null}
+          {can("adjust_account") ? <Button size="sm" onClick={() => setAdding(true)}>Add money</Button> : null}
           {can("suspend_account") ? (
             <Button size="sm" variant={paused ? "primary" : "outline"} disabled={busy !== null} onClick={() => (paused ? run("status", () => setStatus("active")) : setSuspending(true))}>
               {paused ? "Resume" : "Suspend"}
@@ -144,7 +146,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
         <Stat label="Status" value={<Status value={workspace.status} />} hint={`${workspace.member_count} ${workspace.member_count === 1 ? "member" : "members"}`} />
       </div>
 
-      <Panel title="Members" description="Roles are the workspace's own: its owner handles the plan and credit, admins handle people and keys. Changing them is the workspace owner's to do, and can't be done from here.">
+      <Panel title="Members" description="Roles are the workspace's own: its owner handles the plan and balance, admins handle people and keys. Changing them is the workspace owner's to do, and can't be done from here.">
         <Table
           caption="Members"
           rows={workspace.members}
@@ -154,7 +156,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
             { key: "name", header: "Member", sort: (member) => member.name, cell: (member) => <Link href={userHref(member.user_id)} className={LINK}>{member.name}</Link> },
             { key: "email", header: "Email", sort: (member) => member.email, cell: (member) => <span className="whitespace-nowrap text-muted-foreground">{member.email ?? "—"}</span>, wide: true },
             { key: "role", header: "Role", sort: (member) => member.role, cell: (member) => <span className="capitalize">{member.role}</span> },
-            { key: "credits", header: "Credits used", sort: (member) => member.credits, cell: (member) => count(member.credits), mono: true, align: "right" },
+            { key: "credits", header: "Spent", sort: (member) => member.credits, cell: (member) => usd(member.credits / creditsPerUsd), mono: true, align: "right" },
             { key: "jobs", header: "Jobs", sort: (member) => member.jobs, cell: (member) => count(member.jobs), mono: true, align: "right", wide: true },
             { key: "active", header: "Last active", sort: (member) => moment(member.last_used_at), cell: (member) => ago(member.last_used_at), mono: true, align: "right", wide: true },
           ]}
@@ -163,7 +165,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
           <p className="mt-3 text-[13px] text-muted-foreground">
             Also charged here:{" "}
             {workspace.other_usage
-              .map((row) => `${row.kind === "key" ? `${keyLabels.get(row.id) ?? row.id} (API key)` : "a former member"}, ${count(row.credits)} credits over ${count(row.jobs)} ${row.jobs === 1 ? "job" : "jobs"}`)
+              .map((row) => `${row.kind === "key" ? `${keyLabels.get(row.id) ?? row.id} (API key)` : "a former member"}, ${usd(row.credits / creditsPerUsd)} over ${count(row.jobs)} ${row.jobs === 1 ? "job" : "jobs"}`)
               .join("; ")}
             .
           </p>
@@ -226,7 +228,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
             { key: "by", header: "Run by", sort: (entry) => ranBy(entry), cell: (entry) => <span className="whitespace-nowrap text-muted-foreground">{ranBy(entry)}</span> },
             { key: "status", header: "Status", sort: (entry) => entry.status, cell: (entry) => <Status value={entry.status} />, wide: true },
             { key: "cost", header: "Network cost", sort: (entry) => Number(entry.wholesale.amount), cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: true },
-            { key: "credits", header: "Credits", sort: (entry) => entry.credits, cell: (entry) => count(entry.credits), mono: true, align: "right" },
+            { key: "credits", header: "Charged", sort: (entry) => entry.credits, cell: (entry) => usd(entry.credits / creditsPerUsd), mono: true, align: "right" },
             { key: "when", header: "When", sort: (entry) => moment(entry.created_at), cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
           ]}
         />
@@ -244,9 +246,9 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
         </div>
       </Sheet>
 
-      <PlanChangeSheet choice={choosing} name={workspace.name} kind="workspace" current={plans.find((plan) => plan.id === workspace.plan_id)?.name ?? null} busy={busy !== null} onClose={() => setChoosing(null)} onConfirm={(planId) => { setChoosing(null); void run("plan", () => assignPlan(planId)); }} />
+      <PlanChangeSheet choice={choosing} name={workspace.name} kind="workspace" current={plans.find((plan) => plan.id === workspace.plan_id)?.name ?? null} busy={busy !== null} creditsPerUsd={creditsPerUsd} onClose={() => setChoosing(null)} onConfirm={(planId) => { setChoosing(null); void run("plan", () => assignPlan(planId)); }} />
 
-      <Sheet open={adding} onOpenChange={setAdding} title="Add credit" description={`A one-off top-up of ${workspace.name}'s allocation, as a manual adjustment.`}>
+      <Sheet open={adding} onOpenChange={setAdding} title="Add money" description={`A one-off top-up of ${workspace.name}'s allocation, as a manual adjustment.`}>
         <div className="mb-4 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Amount">
           {TOP_UPS.map((value) => (
             <Chip key={value} role="radio" aria-checked={amount === value} selected={amount === value} onClick={() => setAmount(value)} className="font-mono">{usd(value, 0)}</Chip>

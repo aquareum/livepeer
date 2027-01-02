@@ -68,7 +68,7 @@ struct AccountTray: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
-                .accessibilityHint("\(instance.money.ownerPays ? "Budget" : "Plan and credits"), usage, preferences, devices and privacy")
+                .accessibilityHint("\(instance.money.ownerPays ? "Budget" : "Plan and balance"), usage, preferences, devices and privacy")
 
                 Button(role: .destructive) { confirmingSignOut = true } label: {
                     Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
@@ -188,7 +188,7 @@ struct AccountTray: View {
             }
             Spacer(minLength: 8)
             if let credits = account.me?.balance.credits {
-                (Text(instance.money.balance(credits)).font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)) + Text(instance.money.ownerPays ? " left" : " credits"))
+                (Text(instance.money.balance(credits)).font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)) + Text(instance.money.inCredits ? " credits" : " left"))
                     .text(.body)
                     .foregroundStyle(palette.foreground)
                     .contentTransition(.numericText(value: credits))
@@ -283,7 +283,7 @@ struct InvitationTray: View {
             VStack(alignment: .leading, spacing: 0) {
                 fact("checkmark.seal", AccountWords.youWillBe(invitation.role), AccountWords.forYou(invitation.role))
                 Divider().overlay(palette.hairline)
-                fact("square.stack.3d.up", "One balance, one library", "What you make here uses the workspace's credit and is saved where everyone in it can see.")
+                fact("square.stack.3d.up", "One balance, one library", "What you make here uses the workspace's balance and is saved where everyone in it can see.")
                 Divider().overlay(palette.hairline)
                 fact("person", "Your own account stays as it is", "Switch between the two from this menu whenever you like.")
             }
@@ -381,7 +381,7 @@ enum AccountWords {
 
     /// What that role lets them do, said to them.
     static func forYou(_ role: AccountInvitationRole) -> String {
-        role == .admin ? "Invite and remove people, make API keys and see everyone's usage, as well as making things." : "Make things with the workspace's credit, and see what you've used."
+        role == .admin ? "Invite and remove people, make API keys and see everyone's usage, as well as making things." : "Make things with the workspace's balance, and see what you've used."
     }
 
     /// Where the person is working and as what, for Settings: "Working in Northlight Studio · Admin".
@@ -389,7 +389,7 @@ enum AccountWords {
 
     static func spoken(_ account: AccountSummary, current: Bool, money: MoneyShown = .credits) -> String {
         let what = account.kind == .workspace ? "\(account.name), workspace, \(role(account.role).lowercased())" : "\(account.name), personal account"
-        return "\(what), \(money.ownerPays ? money.balance(account.credits) : money.amount(account.credits))" + (current ? ", current" : "")
+        return "\(what), \(money.spokenBalance(account.credits))" + (current ? ", current" : "")
     }
 }
 

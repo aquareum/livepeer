@@ -24,7 +24,7 @@ export function Received({ payments: initialPayments, refund }: ReceivedProps) {
   return (
     <>
       {failed.length > 0 ? (
-        <Panel title="Failed payments" description="These customers' plans weren't renewed. Suspend them, or add credit while they sort it out.">
+        <Panel title="Failed payments" description="These customers' plans weren't renewed. Suspend them, or add to their balance while they sort it out.">
           <Table
             caption="Failed payments"
             rows={failed}

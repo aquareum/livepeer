@@ -21,6 +21,7 @@ import type {
 } from "../types";
 import { GenerationRefused, NO_CHAT, NotAvailable } from "../generation/refusals";
 import { InputRefused } from "../generation-inputs";
+import { amountWords, USUAL_PRICING } from "../provider/types";
 import { castPrompt } from "../characters";
 import { readStoredCharacter } from "./characters";
 import { listStoredMedia } from "./library";
@@ -383,7 +384,7 @@ interface CarriedOut {
   offer?: Offer;
 }
 
-const inCredits = (count: number): string => (count === 1 ? "1 credit" : `${count} credits`);
+const atUsualRate = (credits: number): string => amountWords(credits, USUAL_PRICING);
 const thing = (request: GenerationRequest): string => (request.kind === "image" ? "picture" : "video");
 const startLost = (request: GenerationRequest): string => `Something went wrong as I started that ${thing(request)}. Look in your library before asking again, in case it's there.`;
 const specOf = (request: GenerationRequest): string => (request.kind === "image" ? request.aspect : `${request.duration_seconds}s, ${request.aspect}`);
@@ -400,7 +401,7 @@ function realRequest(kind: "image" | "video", app: string, prompt: string, input
  * started, and says what it costs; the tile then follows the job, and a failure shows there. A refusal is
  * said in words.
  */
-async function startJob(request: GenerationRequest, input: SendMessageInput, make: (request: GenerationRequest) => Promise<Generation>, price: (credits: number) => string = inCredits): Promise<CarriedOut> {
+async function startJob(request: GenerationRequest, input: SendMessageInput, make: (request: GenerationRequest) => Promise<Generation>, price: (credits: number) => string = atUsualRate): Promise<CarriedOut> {
   const what = thing(request);
   try {
     const generation = await make(request);
@@ -429,7 +430,7 @@ async function startJob(request: GenerationRequest, input: SendMessageInput, mak
  * G14). Nothing is started or charged; the request waits on the conversation for a yes. The console's chat
  * asks before a picture too. `from` is the title of the picture a video starts from.
  */
-async function askFirst(request: GenerationRequest, input: SendMessageInput, quote: (request: GenerationRequest) => Promise<Quote>, price: (credits: number) => string = inCredits, from?: string): Promise<CarriedOut> {
+async function askFirst(request: GenerationRequest, input: SendMessageInput, quote: (request: GenerationRequest) => Promise<Quote>, price: (credits: number) => string = atUsualRate, from?: string): Promise<CarriedOut> {
   const what = thing(request);
   const words = (reply: string, detail: string): Planned => ({ ...nothingMade(input), script: [step("plan", "Read the request", detail, null, 0)], reply });
   try {

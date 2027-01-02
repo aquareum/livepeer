@@ -7,7 +7,7 @@ import { charactersEnabled } from "@/lib/content";
 import { instance } from "@/lib/instance";
 import { authenticate, requestContext, type Caller } from "@/lib/public-api/auth";
 import { inDollars, ownerPays } from "@/lib/public-api/dollars";
-import { NO_PLANS, runOperation } from "@/lib/public-api/dispatch";
+import { NO_PLANS, answerOf } from "@/lib/public-api/dispatch";
 import { failureOf, missingFrom } from "@/lib/public-api/failure";
 import { publicOrigin } from "@/lib/public-api/instance";
 import { withOpenableMedia } from "@/lib/agents/media";
@@ -101,9 +101,9 @@ export async function POST(request: NextRequest) {
         const input = (rpc.params?.arguments as Record<string, unknown> | undefined) ?? {};
         const missing = missingFrom(operation.input, input);
         if (missing) throw missing;
-        const answer = await runOperation(operation, context, input, null);
-        // A person hears this from their agent, so where the owner pays it is in dollars alone.
-        const said = ownerPays(context.instance) ? inDollars(answer, context.instance.credits_per_usd ?? 100, { only: true }) : answer;
+        const answer = await answerOf(operation, context, input, null);
+        // A person hears this from their agent, so it is in one unit: dollars, or the credits they are shown everywhere else.
+        const said = context.inCredits && !operation.operator ? answer : inDollars(answer, context.instance.credits_per_usd ?? 100, { only: true });
         const value = withOpenableMedia(said, await publicOrigin(request));
         return NextResponse.json(result(rpc.id, { content: [{ type: "text", text: JSON.stringify(value, null, 2) }], structuredContent: Array.isArray(value) ? { items: value } : value }));
       } catch (cause) {

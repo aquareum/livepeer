@@ -3,7 +3,7 @@
 import type { Accounts } from "@livepeer/api-client";
 import { can, seesBalance } from "@livepeer/api-client/workspaces";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, SIDEBAR, cn, useTheme } from "@livepeer/ui";
-import { Check, Coins, LogIn, LogOut, Moon, Server, Settings2, Sun, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { Check, LogIn, LogOut, Moon, Server, Settings2, Sun, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { useState, useTransition, type ReactNode } from "react";
 
 import { useAccountBase } from "../settings/account-base";
@@ -112,11 +112,10 @@ function Who({ account, children }: { account: Account | null; children: ReactNo
 /** What is left in the account in use. */
 function Left() {
   const { credits } = useCredits();
-  const { ownerPays, balance } = useMoney();
+  const { balance } = useMoney();
   return (
     <span className="flex items-center gap-1 font-mono">
-      {ownerPays ? null : <Coins className="size-3" aria-hidden />}
-      <RollingNumber value={credits} format={balance} /> {ownerPays ? "left" : "credits"}
+      <RollingNumber value={credits} format={balance} /> left
     </span>
   );
 }
@@ -190,7 +189,6 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                     {gateway?.offline ? <span className="font-sans text-[12px]">Offline</span> : <>
                     {workingIn ? <span className="min-w-0 truncate font-sans text-[12px]">{workingIn}{balanceShown ? " ·" : ""}</span> : null}
                     {balanceShown ? <>
-                    {(ahead?.money.ownerPays ?? ownerPays) ? null : <Coins className="size-3 shrink-0" aria-hidden />}
                     <RollingNumber value={ahead?.credits ?? credits} format={ahead ? (value) => balanceOf(value, ahead.money) : balance} />
                     </> : workingIn ? null : <span className="font-sans text-[12px]">{ROLE_LABEL[current.role]}</span>}
                     </>}
@@ -225,7 +223,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                           <span className="block truncate text-[11px] leading-[15px] text-subtle-foreground">{entry.status === "paused" ? "Suspended" : <>
                             {entry.member_count > 1 ? `${entry.member_count} people` : "Just you"}
                             {/* Only where they are working: that is the money they are about to spend, and nobody picks a workspace by what is in it. */}
-                            {selected && seesBalance(entry) ? ` · ${balance(credits)} ${ownerPays ? "left" : Math.floor(credits) === 1 ? "credit" : "credits"}` : null}
+                            {selected && seesBalance(entry) ? ` · ${balance(credits)} left` : null}
                           </>}</span>
                         </span>
                       </>
@@ -277,7 +275,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
           <>
             {RULE}
             {/* One page holds both, so one row leads to it. A member has no part in the money. */}
-            {!balanceShown ? null : <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>}
+            {!balanceShown ? null : <Item href={`${settings}/plan`} icon={Wallet}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and balance" : "Plan"}</Item>}
             <Item href={settings} icon={Settings2}>Settings</Item>
             {/* While its gateway is offline there is no console to open. */}
             {consoleAvailable && !gateway?.offline ? <Item href="/console" icon={Server}>Gateway console</Item> : null}

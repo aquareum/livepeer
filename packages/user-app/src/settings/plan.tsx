@@ -3,11 +3,12 @@
 import type { CreditBalance, CreditPurchase, Money, Plan, PlanAndCredits } from "@livepeer/api-client";
 import { topUpCredits } from "@livepeer/api-client/provider";
 import { Badge, Button, Card, cn, FrameDots, PaymentReturn, RollingNumber, Section, Sheet, useOperationRefs } from "@livepeer/ui";
-import { ArrowUpRight, Check, Coins } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { planLadder } from "../lib/plan-ladder";
 import { useCredits } from "../shell/credits";
+import { useMoney } from "../shell/money";
 import type { Outcome } from "../workspace/shared";
 
 export interface PlanSettingsProps {
@@ -16,7 +17,7 @@ export interface PlanSettingsProps {
   buyPack: (packId: string, operationRef: string) => Promise<CreditBalance>;
   /** A top-up of the user's own amount; offered when the account has a top-up range. */
   buyCredits: (amount: Money, operationRef: string) => Promise<CreditBalance>;
-  /** Paying by card on Stripe's page, which is how credits are bought where the account says `by_card`. */
+  /** Paying by card on Stripe's page, which is how a balance is topped up where the account says `by_card`. */
   card: {
     start: (amount: Money, operationRef: string) => Promise<Outcome<{ url: string }>>;
     read: (id: string) => Promise<CreditPurchase | null>;
@@ -32,15 +33,15 @@ export interface PlanSettingsProps {
 }
 
 const money = (amount: string, currency: string) => new Intl.NumberFormat("en", { style: "currency", currency, maximumFractionDigits: Number(amount) % 1 === 0 ? 0 : 2 }).format(Number(amount));
-const count = (value: number) => new Intl.NumberFormat("en").format(value);
 const symbol = (currency: string) => new Intl.NumberFormat("en", { style: "currency", currency }).formatToParts(0).find((part) => part.type === "currency")?.value ?? currency;
 
 /** What a plan gives each period, with a bar against the largest plan so the difference in size reads at a glance. */
 function Allowance({ allowance, scale }: { allowance: Plan["allowance"]; scale: number }) {
+  const { amount, inCredits } = useMoney();
   return (
     <div className="mt-4">
       <p className="text-body font-medium">
-        <span className="tabular-nums">{count(allowance.credits)}</span> credits a {allowance.period}
+        <span className="tabular-nums">{amount(allowance.credits)}</span> {inCredits ? "a" : "to spend a"} {allowance.period}
       </p>
       <div aria-hidden className="mt-2 h-1 overflow-hidden rounded-full bg-secondary">
         <div className="h-full rounded-full bg-brand-fill/70" style={{ width: `${Math.max(4, scale * 100)}%` }} />
@@ -49,8 +50,10 @@ function Allowance({ allowance, scale }: { allowance: Plan["allowance"]; scale: 
   );
 }
 
-/** The budget as a bar: what is left, in brand green, with the figures beneath. */
+/** The balance as a bar: what is left, in brand green, with what was spent beneath. */
 function BudgetMeter({ allowance }: { allowance: CreditBalance["allowance"] }) {
+  const { inCredits, creditsPerUsd, figure } = useMoney();
+  const said = (amount: string) => (inCredits ? figure(Math.round(Number(amount) * creditsPerUsd)) : money(amount, allowance.currency));
   const granted = Number(allowance.granted);
   const left = granted > 0 ? Math.min(1, Math.max(0, Number(allowance.available) / granted)) : 0;
   return (
@@ -62,41 +65,39 @@ function BudgetMeter({ allowance }: { allowance: CreditBalance["allowance"] }) {
           aria-valuemin={0}
           aria-valuemax={granted}
           aria-valuenow={Number(allowance.available)}
-          aria-valuetext={`${money(allowance.available, allowance.currency)} of ${money(allowance.granted, allowance.currency)} left`}
+          aria-valuetext={`${said(allowance.available)} of ${said(allowance.granted)} left`}
           className="h-1.5 overflow-hidden rounded-full bg-secondary"
         >
           <div className="h-full rounded-full bg-brand-fill transition-[width] duration-500 ease-out-expo" style={{ width: `${left * 100}%` }} />
         </div>
       ) : null}
-      <p className="mt-2 flex justify-between gap-4 font-mono text-[11px] text-subtle-foreground">
-        <span>{money(allowance.available, allowance.currency)} left</span>
-        <span>{money(allowance.spent, allowance.currency)} of {money(allowance.granted, allowance.currency)} spent</span>
-      </p>
+      <p className="mt-2 font-mono text-[11px] text-subtle-foreground">{said(allowance.spent)} of {said(allowance.granted)} {inCredits ? "credits " : ""}spent</p>
     </div>
   );
 }
 
 /** What became of a purchase someone has just come back from Stripe's page after. */
 function PurchaseReturn({ id, read }: { id: string; read: PlanSettingsProps["card"]["read"] }) {
+  const { amount, inCredits } = useMoney();
   const [open, setOpen] = useState(true);
   const [credits, setCredits] = useState<number | null>(null);
   const look = useCallback(async (purchase: string) => {
     const found = await read(purchase);
     if (found) setCredits(found.credits);
-    return found && { state: found.state, amount: `${count(found.credits)} credits` };
-  }, [read]);
-  // The balance everywhere on the page is the one the server read before the credits were there.
+    return found && { state: found.state, amount: amount(found.credits) };
+  }, [amount, read]);
+  // The balance everywhere on the page is the one the server read before the money was there.
   const close = () => (credits === null ? setOpen(false) : window.location.replace(window.location.pathname));
   return (
-    <Sheet open={open} onOpenChange={(now) => !now && close()} title="Add credits">
+    <Sheet open={open} onOpenChange={(now) => !now && close()} title={inCredits ? "Add credits" : "Add money"}>
       <PaymentReturn
         id={id}
         read={look}
         close={close}
         words={{
-          adding: { status: "Adding your credits", note: "This takes a few seconds." },
-          added: { status: "Your credits were added", note: "You can use them now." },
-          needsPerson: { status: "Paid, but not added yet", note: <>Please don&rsquo;t pay again. We have your payment and couldn&rsquo;t add the credits. Contact support and give them this: <span className="break-all font-mono text-[12px]">{id}</span></> },
+          adding: { status: inCredits ? "Adding your credits" : "Adding your money", note: "This takes a few seconds." },
+          added: { status: inCredits ? "Your credits were added" : "Your money was added", note: `You can use ${inCredits ? "them" : "it"} now.` },
+          needsPerson: { status: "Paid, but not added yet", note: <>Please don&rsquo;t pay again. We have your payment and couldn&rsquo;t add it to your balance. Contact support and give them this: <span className="break-all font-mono text-[12px]">{id}</span></> },
           missing: { status: "That payment wasn\u2019t found", note: "Nothing was added to this account. If you were charged, contact support." },
         }}
       />
@@ -106,6 +107,8 @@ function PurchaseReturn({ id, read }: { id: string; read: PlanSettingsProps["car
 
 export function PlanSettings({ account, balance: initialBalance, buyPack, buyCredits, card, changePlan, readOnly = null }: PlanSettingsProps) {
   const { credits, add } = useCredits();
+  const { amount: worth, balance, creditsPerUsd, inCredits } = useMoney();
+  const addMoney = inCredits ? "Add credits" : "Add money";
   const [plan, setPlan] = useState(account.plan);
   const [allowance, setAllowance] = useState(initialBalance.allowance);
   const [buying, setBuying] = useState(false);
@@ -189,21 +192,18 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
     <>
       <Card className="mb-8 flex flex-wrap items-center justify-between gap-4 p-5">
         <div className="min-w-[240px] flex-1">
-          <p className="text-caption font-medium text-subtle-foreground">Credit balance</p>
-          <p className="mt-1 flex items-center gap-2 text-display font-semibold tracking-[-0.02em]">
-            <Coins className="size-6 text-subtle-foreground" aria-hidden />
-            <RollingNumber value={credits} />
-          </p>
+          <p className="text-caption font-medium text-subtle-foreground">Balance</p>
+          <p className="mt-1 text-display font-semibold tracking-[-0.02em]"><RollingNumber value={credits} format={balance} /></p>
           <BudgetMeter allowance={allowance} />
         </div>
         {readOnly ? (
           <p className="max-w-[260px] text-caption text-muted-foreground">
-            This is {readOnly.workspace}'s credit. {readOnly.owner}, its owner, adds credit and chooses the plan.
+            This is {readOnly.workspace}'s balance. {readOnly.owner}, its owner, adds to it and chooses the plan.
           </p>
         ) : features.credit_packs && account.packs.length > 0 ? (
-          <Button variant="primary" onClick={() => setBuying(true)}>Add credits</Button>
+          <Button variant="primary" onClick={() => setBuying(true)}>{addMoney}</Button>
         ) : (
-          <p className="max-w-[260px] text-caption text-muted-foreground">Credits on this instance are granted by its operator.</p>
+          <p className="max-w-[260px] text-caption text-muted-foreground">Whoever runs this service adds to your balance.</p>
         )}
       </Card>
 
@@ -257,12 +257,12 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
       ) : account.by_card !== undefined ? null : (
         <Section title="Plan">
           <div className="px-4 py-4 text-body text-muted-foreground">
-            {account.provider.name} doesn't offer plans. You pay for what you use from your credit balance.
+            {account.provider.name} doesn't offer plans. You pay for what you use from your balance.
           </div>
         </Section>
       )}
 
-      <Sheet open={buying} onOpenChange={setBuying} title="Add credits" description="A one-off top-up. Credits don't expire.">
+      <Sheet open={buying} onOpenChange={setBuying} title={addMoney} description={`A one-off top-up. ${inCredits ? "Credits don't" : "It doesn't"} expire.`}>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Amount">
           {account.packs.map((entry) => (
             <button
@@ -280,7 +280,8 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
               )}
             >
               <span className="block text-lead font-semibold">{money(entry.price.amount, entry.price.currency)}</span>
-              <span className="block font-mono text-caption text-muted-foreground">{count(entry.credits)} credits</span>
+              {/* In dollars, only said where it isn't what was paid. */}
+              {!inCredits && worth(entry.credits) === worth(Number(entry.price.amount) * creditsPerUsd) ? null : <span className="block font-mono text-caption text-muted-foreground">{worth(entry.credits)}{inCredits ? "" : " to spend"}</span>}
               {entry.popular ? <Badge className="absolute right-2 top-2">Popular</Badge> : null}
             </button>
           ))}
@@ -311,7 +312,7 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
                   </label>
                   <p id="top-up-credits" aria-live="polite" className={cn("w-[120px] shrink-0 text-right font-mono text-caption", inRange || amount.trim() === "" ? "text-muted-foreground" : "text-destructive")}>
                     {inRange
-                      ? `${count(topUpCredits(value, account.packs, range.credits_per_usd))} credits`
+                      ? `${worth(topUpCredits(value, account.packs, range.credits_per_usd))}${inCredits ? "" : " to spend"}`
                       : amount.trim() === ""
                         ? "Enter an amount"
                         : value > Number(range.max.amount)
@@ -325,7 +326,7 @@ export function PlanSettings({ account, balance: initialBalance, buyPack, buyCre
         </div>
         {error ? <p role="alert" className="mt-3 text-caption text-destructive">{error}</p> : null}
         <Button variant="primary" size="lg" className="mt-4 w-full" disabled={busy !== null || charge === null} onClick={byCard ? pay : purchase}>
-          {byCard ? (busy === "pack" ? "Opening…" : <>Continue to payment<ArrowUpRight /></>) : busy === "pack" ? "Adding…" : charge ? `Add ${charge}` : "Add credits"}
+          {byCard ? (busy === "pack" ? "Opening…" : <>Continue to payment<ArrowUpRight /></>) : busy === "pack" ? "Adding…" : charge ? `Add ${charge}` : addMoney}
         </Button>
         {byCard?.test ? <p className="mt-3 flex items-center justify-center gap-2 text-caption text-muted-foreground"><Badge>Test</Badge>No card is charged.</p> : byCard ? <p className="mt-3 text-center text-caption text-muted-foreground">You&rsquo;ll pay on Stripe&rsquo;s page and come straight back here.</p> : null}
       </Sheet>

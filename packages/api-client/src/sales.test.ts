@@ -67,7 +67,7 @@ describe("buying credits by card", () => {
       await expect(free.buyCredits(usd("10.00"), "r1")).rejects.toThrow("paid for by card");
       await expect(free.buyCreditPack("pack_1", "r1")).rejects.toThrow("paid for by card");
     }
-    await expect(without.startPurchase({ amount: usd("10.00"), returnPath: "/", operationRef: "r1" })).rejects.toThrow("aren't sold");
+    await expect(without.startPurchase({ amount: usd("10.00"), returnPath: "/", operationRef: "r1" })).rejects.toThrow("Nobody can pay by card");
   });
 
   it("opens a page for the caller's own account, adding what is left once the markup is kept", async () => {
@@ -76,7 +76,7 @@ describe("buying credits by card", () => {
       amount: usd("10.00"),
       returnUrl: "https://acme.test/studio/settings/plan",
       requestRef: "press-1",
-      customer: { account_id: "person-1", adds: usd("7.692308"), label: "1,000 credits" },
+      customer: { account_id: "person-1", adds: usd("7.692308"), label: "$10.00 to spend" },
     });
   });
 
@@ -99,7 +99,7 @@ describe("buying credits by card", () => {
 
   it("says so when there isn't enough behind the credits to sell them", async () => {
     start.mockRejectedValue(new CardPaymentsError(409, "not_covered"));
-    await expect(buy()).rejects.toThrow("aren't on sale right now");
+    await expect(buy()).rejects.toThrow("can't be added right now");
   });
 
   it("shows someone their own purchase, and nobody else's", async () => {

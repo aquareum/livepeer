@@ -285,7 +285,7 @@ describe("how it can fail", () => {
     later();
     finish("job-1", { state: "failed", failure: { kind: "runner_error", message: "", payment_sent: true } });
     state.cost = { status: "observed", fees: { fee_usd: "0.005" } };
-    expect((await api.getGeneration(id)).data).toMatchObject({ credits_charged: 1, credits_final: true, failure: { message: "It didn’t work. 1 credit was charged." } });
+    expect((await api.getGeneration(id)).data).toMatchObject({ credits_charged: 1, credits_final: true, failure: { message: "It didn’t work. $0.01 was charged." } });
   });
 
   it("says what an unconfirmed job took, as it was quoted, once the engine has settled it", async () => {
@@ -297,7 +297,7 @@ describe("how it can fail", () => {
     expect((await api.getGeneration(id)).data).toMatchObject({ failure: { message: "We couldn’t confirm what happened. You may have been charged." }, credits_charged: 2, credits_final: false });
     // What a runner asking $0.02 was really paid on 30 November: the fee is in ether, and a hair over.
     state.cost = { status: "observed", fees: { fee_usd: "0.020020705496132274" } };
-    expect((await api.getGeneration(id)).data).toMatchObject({ failure: { message: "We couldn’t confirm what happened. 2 credits were charged." }, credits_charged: 2, credits_final: true });
+    expect((await api.getGeneration(id)).data).toMatchObject({ failure: { message: "We couldn’t confirm what happened. $0.02 was charged." }, credits_charged: 2, credits_final: true });
   });
 
   it("says one price for part of a cent where the owner pays: quoted, charged and enough to pay for", async () => {
@@ -655,7 +655,7 @@ describe("a picture the agent makes", () => {
     const { api, state, submits, later, finish } = setup();
     state.says = "image\nA lighthouse at dusk, 35mm";
     const message = await said(api, (await api.createConversation(ask)).data.id);
-    expect(message.text).toMatch(/^I've started the picture, for 2 credits\./);
+    expect(message.text).toMatch(/^I've started the picture, for \$0\.02\./);
     expect(message.steps.map((step) => step.app)).toEqual(["chat", "text-to-image"]);
     expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: "text-to-image", mode: "async", payload: { prompt: "A lighthouse at dusk, 35mm", size: "1280x720" } });
     const [id = ""] = message.generation_ids;
@@ -1028,7 +1028,7 @@ describe("what the agent makes with a session model", () => {
     const { api, state, submits, said } = sessions();
     state.says = "image\nA lighthouse at dusk";
     const message = await said((await api.createConversation(ask("a picture of a lighthouse"))).data.id);
-    expect(message.text).toMatch(/^I've started the picture, for 2 credits\./);
+    expect(message.text).toMatch(/^I've started the picture, for \$0\.02\./);
     expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: FLUX, max_duration_s: 900 });
     expect(message.generation_ids).toHaveLength(1);
   });
@@ -1067,13 +1067,13 @@ describe("what the agent makes with a session model", () => {
     state.says = "video\nA lighthouse at dusk, slow push in";
     const { id } = (await api.createConversation(ask("a video of a lighthouse"))).data;
     const asked = await said(id);
-    expect(asked).toMatchObject({ generation_ids: [], text: "A 6-second video costs 2 credits. Shall I make it?" });
+    expect(asked).toMatchObject({ generation_ids: [], text: "A 6-second video costs $0.02. Shall I make it?" });
     expect(submits).toEqual([]);
 
     expect(thoughts()).toBe(1);
     await api.sendMessage(id, ask("Yes, go ahead"));
     const started = await said(id, 3);
-    expect(started.text).toMatch(/^I've started the video, for 2 credits\./);
+    expect(started.text).toMatch(/^I've started the video, for \$0\.02\./);
     expect(started.generation_ids).toHaveLength(1);
     expect(submits).toHaveLength(1);
     expect(JSON.parse(submits[0] ?? "")).toMatchObject({ app: GROK, max_duration_s: 900 });
@@ -1101,7 +1101,7 @@ describe("what the agent makes with a session model", () => {
     await api.updatePreferences({ confirmBeforeSpending: false });
     state.says = "video\nA lighthouse at dusk";
     const message = await said((await api.createConversation(ask("a video of a lighthouse"))).data.id);
-    expect(message.text).toMatch(/^I've started the video, for 2 credits\./);
+    expect(message.text).toMatch(/^I've started the video, for \$0\.02\./);
     expect(submits).toHaveLength(1);
   });
 
@@ -1132,7 +1132,7 @@ describe("what the agent makes with a session model", () => {
     state.says = "video\nA lighthouse at dusk";
     state.available = "0.01";
     const { id } = (await api.createConversation(ask("a video of a lighthouse"))).data;
-    expect((await said(id)).text).toMatch(/costs 2 credits and the balance doesn't cover it/);
+    expect((await said(id)).text).toMatch(/costs \$0\.02 and the balance doesn't cover it/);
     await api.sendMessage(id, ask("yes"));
     await said(id, 3);
     expect(submits).toEqual([]);
@@ -1177,7 +1177,7 @@ describe("what the agent makes with a session model", () => {
       state.says = "video\nThe creature dances, bouncing from foot to foot";
       const created = (await api.createConversation({ ...ask("Can you make a video of the Livepeer logo creature dancing?"), attachment_ids: [creature.id] })).data;
       expect(created.messages[0]).toMatchObject({ attachments: [{ id: creature.id, kind: "image", title: "creature", image: creature.image }] });
-      expect((await said(created.id)).text).toBe("A 6-second video that starts from “creature” costs 2 credits. Shall I make it?");
+      expect((await said(created.id)).text).toBe("A 6-second video that starts from “creature” costs $0.02. Shall I make it?");
       expect(prompts[0]).toContain("[Attached a picture: “creature”]");
       expect(prompts[0]).toContain("animate: they want");
       expect(submits).toEqual([]);

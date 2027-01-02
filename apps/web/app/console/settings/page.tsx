@@ -1,4 +1,4 @@
-import { modeOf } from "@livepeer/config";
+import { modeOf, pricingOf } from "@livepeer/config";
 import { SettingsView } from "@livepeer/console";
 import type { Metadata } from "next";
 
@@ -24,6 +24,7 @@ export default async function SettingsPage() {
       payer={modeOf(config)}
       // One deployed to sell can go back to it after stopping, even where the provider can't charge.
       canStartSelling={features.plans || features.credit_packs || takesCustomersCards() || deployedSelling}
+      creditsPerUsd={pricingOf(config).creditsPerUsd}
       phoneAppsNamed={Boolean(apps?.ios?.bundleId || apps?.android?.applicationId)}
       source={source}
       overridden={saved}

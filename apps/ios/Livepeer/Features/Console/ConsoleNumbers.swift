@@ -87,9 +87,6 @@ nonisolated extension Grant {
 nonisolated extension Plan {
     /// "$18.00 a month".
     var priceLine: String { "\(ConsoleFormat.money(price)) a \(interval == .year ? "year" : "month")" }
-
-    /// "2,000 credits a month".
-    var allowanceLine: String { "\(ConsoleFormat.count(allowance.credits)) credits a \(allowance.period == .year ? "year" : "month")" }
 }
 
 nonisolated extension ComputeOperator {

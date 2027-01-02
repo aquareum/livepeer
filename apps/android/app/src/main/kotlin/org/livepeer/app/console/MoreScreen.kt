@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.livepeer.app.BuildConfig
 import org.livepeer.app.account.LocalMoney
+import org.livepeer.app.account.line
 import org.livepeer.app.design.LoadFailure
 import org.livepeer.app.design.LocalPalette
 import org.livepeer.app.design.pressable
@@ -347,11 +348,12 @@ fun GrantsScreen(model: ConsoleRead<GrantsPage>, unlocks: Int, onBack: () -> Uni
 /** The provider's plans, as users are offered them. Changing one is done at the provider. */
 @Composable
 fun PlansScreen(model: ConsoleRead<List<Plan>>, unlocks: Int, onBack: () -> Unit) {
+    val money = LocalMoney.current
     ReadPage(MorePage.Plans.title, model, unlocks, onBack, placeholder = {
         ConsoleSection("Offered to users") {
-            NamedRow("A plan", listOf("$00.00 a month", "0,000 credits a month"))
+            NamedRow("A plan", listOf("$00.00 a month", "$00.00 to spend a month"))
             RowRule()
-            NamedRow("A plan", listOf("$00.00 a month", "0,000 credits a month"))
+            NamedRow("A plan", listOf("$00.00 a month", "$00.00 to spend a month"))
         }
     }) { plans ->
         if (plans.isEmpty()) {
@@ -360,7 +362,7 @@ fun PlansScreen(model: ConsoleRead<List<Plan>>, unlocks: Int, onBack: () -> Unit
             ConsoleSection("Offered to users") {
                 plans.forEachIndexed { index, plan ->
                     if (index > 0) RowRule()
-                    NamedRow(plan.name, listOf(plan.priceLine, plan.allowanceLine, ConsoleFormat.markup(plan.markup)), if (plan.active) null else "Not offered" to Tone.Quiet)
+                    NamedRow(plan.name, listOf(plan.priceLine, plan.allowance.line(money), ConsoleFormat.markup(plan.markup)), if (plan.active) null else "Not offered" to Tone.Quiet)
                 }
             }
         }

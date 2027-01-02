@@ -121,7 +121,7 @@ data class StudioState(
      */
     fun shortfall(balance: Double?, money: MoneyShown = MoneyShown.Credits): String {
         val needs = cost
-        if (needs == null || balance == null || needs <= balance) return "Your ${if (money.ownerPays) "budget" else "credits"} can’t pay for this right now."
+        if (needs == null || balance == null || needs <= balance) return "Your ${if (money.ownerPays) "budget" else "balance"} can’t pay for this right now."
         return "You have ${money.amount(balance)}. This needs ${money.figure(needs)}."
     }
 

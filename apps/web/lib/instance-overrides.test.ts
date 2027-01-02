@@ -33,4 +33,14 @@ describe("who pays, as saved in Settings", () => {
     expect(() => validateConfig(structuredClone(withSettings(base, { ...settings, signUp: "open" })))).toThrow();
     expect(() => validateConfig(structuredClone(withSettings(base, settings)))).not.toThrow();
   });
+
+  it("shows customers dollars until the owner picks credits, and never credits where the owner pays", () => {
+    expect(pricingOf(withSettings(base, settingsOf(base))).inCredits).toBeFalsy();
+    const { showCredits: _showCredits, ...older } = settingsOf(base);
+    expect(readSettings(older, settingsOf(base)).showCredits).toBeFalsy();
+    const chosen = withSettings(base, { ...settingsOf(base), mode: "merchant", showCredits: true });
+    expect(settingsOf(chosen).showCredits).toBe(true);
+    expect(pricingOf(chosen).inCredits).toBe(true);
+    expect(pricingOf(withSettings(chosen, { ...settingsOf(chosen), mode: "owner" })).inCredits).toBeFalsy();
+  });
 });

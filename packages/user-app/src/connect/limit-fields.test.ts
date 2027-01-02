@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { typedLimits, usualDaily } from "./limit-fields";
 
-const credits = { ownerPays: false, creditsPerUsd: 100 };
-const dollars = { ownerPays: true, creditsPerUsd: 100 };
+const credits = { inCredits: true, creditsPerUsd: 100 };
+const dollars = { inCredits: false, creditsPerUsd: 100 };
 
 describe("an agent's daily limit, as it is offered", () => {
   it("starts at a fifth of the month's, and at a dollar's worth without one", () => {
@@ -14,6 +14,8 @@ describe("an agent's daily limit, as it is offered", () => {
   it("is none when it was never added", () => {
     const form = new FormData();
     form.set("limit", "500");
-    expect(typedLimits(form)).toEqual({ month: "500", day: "" });
+    expect(typedLimits(form)).toEqual({ month: "500", day: "", inCredits: false });
+    form.set("limit_unit", "credits");
+    expect(typedLimits(form).inCredits).toBe(true);
   });
 });

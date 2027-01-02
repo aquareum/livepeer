@@ -200,6 +200,7 @@ code we could read.
 | H7 | What are the money pages called? | **Decided by the owner on 15 December 2026: as Shopify names them.** **Billing** is what you pay for the service, which here is the network: on every instance, in Settings. It takes over from Grants, which is the engine's word. **Payments** is how you accept your customers' money: the processor, tax and currency. It is in Settings, on a `merchant` instance only. Shopify's label for it is "Payment providers". **Finance** is what you earned and what you spent in one place: revenue against network cost, payments received, invoices, refunds and failed payments. It is in the sidebar, on a `merchant` instance only, and takes over from Costs and from the lists on today's Billing page. So today's Billing page is divided between Payments and Finance, and its name goes to the other side. Two earlier namings are set aside: "Billing" and "Customer billing", and "Funding" and "Billing". |
 | H8 | What does Billing show? | It is shaped on PymtHouse's owner wallet and spend state: what is left, adding more, a state of active, at risk or blocked with the reason and what to do next, and what each person, key or customer may spend. Bills and payments in are shown only where the provider gives them. On Clearinghouse Batteries that is the escrow balance and settlements, if the engine passes them on (Q47); until then the page says in one line where the money itself is paid in. No bill is invented. |
 | H9 | Credits or dollars on an `owner` instance? | Dollars. A credit is a retail unit and an instance run at cost has no use for the conversion. It touches every place a balance or a price is shown, so it is a slice of its own, late. Until then people see credits at a markup of 1. |
+| H9a | And on a `merchant` instance? | **Decided by the owner on 1 January 2027:** dollars too. The owner may choose credits for their customers, under “What customers see” in Settings, Selling (`pricing.showCredits`). The console and the company's own workspace stay in dollars. |
 | H10 | What does a person see in place of "Plan and credits"? | "Budget": what they have been given, what they have used, and who to ask for more. No plans and nothing to buy. |
 | H11 | Users, Team and Customers would be three lists of people. | Two pages on every instance, named for what the people are to the owner. **Team** is the people who belong to the instance: those who run it, and on an `owner` instance everyone invited to use it, with one role column that has "none" for someone who only uses it. **Customers** is the people the owner serves. On a `merchant` instance that is today's Users page under a new name, and it lists those who signed up on the instance and those the owner's backend made, in one list, with a column that says whether each can sign in. On an `owner` instance it lists only those the backend made, since nobody else is a customer there. A payment processor does the same: a customer is one thing however it was made. There is no Users page. |
 | H12 | Keys, Jobs, Costs and the Overview each exist twice, once as a person's own and once as the admin's. | In the admin, one page for each on every instance, with a "Mine / Everyone" filter shown to those who run the instance, and Costs folded into Usage. Keys is a tab of the API view (H26) and carries its filter there. For a solo owner the two are the same list. This needs an operation for a person's own jobs (section 6). On a `merchant` instance revenue against cost is in Finance (H7), and Usage keeps to what was used. Where customers have the app, they see their own keys and usage there, from the same views with no filter. |
@@ -259,7 +260,7 @@ Choose 1 or 2:
 | Payments (how you accept customers' money) | Not served | Served |
 | Finance (earned and spent) | Not served; spend is on Usage | Served |
 | Revenue, margin, plans, retail prices | Not shown | Shown |
-| A person's money page | Budget | Plan and credits |
+| A person's money page | Budget | Plan and balance, in dollars, or in credits if the owner chose them |
 | Sign-up | Closed or by invitation | Any with the app; closed or by invitation without it |
 | The people pages | Team, and Customers once there is an instance key | Team and Customers |
 | Keys, Jobs, Usage | One page each in the admin, with a filter | The same; a customer's own are in the app |
@@ -365,9 +366,10 @@ and the docs say to send nothing personal in either.
 
 **The public API.** `get_instance` gains the mode. The operations for plans, credit packs and buying
 credits refuse on an `owner` instance with a sentence that says why. `get_account` is the exception over REST:
-it answers with no plan, plans or packs, so an installed phone app shows no error. Every change to an operation means
-`corepack pnpm mobile:generate`. The phone apps show dollars and a budget from the mode and
-`credits_per_usd`.
+it answers with no plan, plans or packs, so an installed phone app shows no error. `amounts_in` says what the people
+it serves are shown. Every change to an operation means
+`corepack pnpm mobile:generate`. The phone apps show a budget from the mode, and dollars or credits from
+`amounts_in` and `credits_per_usd`.
 
 `docs/ui-actions.md`, `docs/data-sources.md`, `docs/route-map.md` and `docs/architecture.md` are brought up
 to date in the slice that changes what they describe.

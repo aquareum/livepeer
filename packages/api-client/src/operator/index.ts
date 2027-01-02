@@ -906,7 +906,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       return { data: { app, ...capabilities.read(app) }, source: "live" };
     },
     async updateCapabilitySetting(app, patch) {
-      if (patch.markup != null && options.pricing.keptBack) throw new Error("Every model has the same markup here, since it is kept when credits are bought. Change it in the config, under pricing.");
+      if (patch.markup != null && options.pricing.keptBack) throw new Error("Every model has the same markup here, since it is kept when customers add money. Change it in the config, under pricing.");
       await capabilities.write(app, patch);
       return { data: { app, ...capabilities.read(app) }, source: "live" };
     },

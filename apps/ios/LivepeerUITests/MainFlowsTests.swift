@@ -23,7 +23,7 @@ final class MainFlowsTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT label BEGINSWITH %@", "Account, ", "Account, signed in")).firstMatch
     }
 
-    /// Generate reads its price with it, as in "Generate, 55 credits".
+    /// Generate reads its price with it, as in "Generate, $0.55".
     private var generate: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Generate")).firstMatch }
 
     func testAGuestBrowsesAndIsAskedToSignInAtGenerate() throws {
@@ -119,7 +119,7 @@ final class MainFlowsTests: XCTestCase {
         XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: patience))
     }
 
-    func testSettingsShowThePlanAndCredits() throws {
+    func testSettingsShowThePlanAndBalance() throws {
         try launch(signedIn: true)
         XCTAssertTrue(accountButton.waitForExistence(timeout: patience))
         accountButton.tap()
@@ -128,7 +128,7 @@ final class MainFlowsTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Northlight Studio, workspace")).firstMatch.waitForExistence(timeout: patience))
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: patience))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "credits")).firstMatch.waitForExistence(timeout: patience))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Plan and balance")).firstMatch.waitForExistence(timeout: patience))
     }
 
     func testSwitchingToAWorkspaceAndBack() throws {

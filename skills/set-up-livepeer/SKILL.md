@@ -193,13 +193,13 @@ check each step.
 
 **Before they start,** tell them:
 
-- They need a Stripe account. Start with its test key, where no real money moves. But credits bought with a test card are
+- They need a Stripe account. Start with its test key, where no real money moves. But money added with a test card is
   spent on real jobs, from their wallet. So nobody they don't trust should be able to sign in until they use a live key or turn
   selling off again.
-- From then on, everyone who uses the instance needs credits. They need the **Starting budget** from step 9 too.
+- From then on, everyone who uses the instance needs money on their balance. They need the **Starting budget** from step 9 too.
 - Customers pay a markup over the network's price, 30% to begin with. It is `pricing.markup.default` in
   `instance.config.json`, and Stripe's fee comes out of it.
-- To refund someone, they do it in Stripe. Whatever credits that person hasn't spent are then taken back automatically.
+- To refund someone, they do it in Stripe. Whatever that person hasn't spent is then taken back automatically.
 
 **1. Their Stripe key (them).** In a terminal of their own, in the instance's folder, they run:
 

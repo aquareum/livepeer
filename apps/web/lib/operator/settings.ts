@@ -49,7 +49,7 @@ export async function saveSettings(settings: InstanceSettings): Promise<{ ok: tr
 }
 
 const SETTING_NAMES: Record<Exclude<keyof InstanceSettings, "surfaces">, string> = {
-  name: "name", domain: "domain", signUp: "sign-up", mode: "selling", characters: "characters", adultContent: "adult content",
+  name: "name", domain: "domain", signUp: "sign-up", mode: "selling", showCredits: "credits for customers", characters: "characters", adultContent: "adult content",
   primaryDark: "dark colour", primaryLight: "light colour", logoSymbol: "symbol", logoWordmark: "wordmark", logoTint: "logo tint",
 };
 const SURFACE_NAMES: Record<keyof InstanceSettings["surfaces"], string> = { app: "Studio", api: "API", mcp: "MCP server", mobile: "phone apps", mobileConsole: "console on phones" };

@@ -493,7 +493,7 @@ struct ConsoleTests {
 
         var plan = try #require(try fixture("operator_list_plans", as: [Plan].self).first)
         #expect(plan.priceLine == "$18.00 a month")
-        #expect(plan.allowanceLine == "2,000 credits a month")
+        #expect(plan.allowance.line(in: .credits) == "2,000 credits a month")
         #expect(ConsoleFormat.markup(plan.markup) == "default markup")
         plan.markup = 1.25
         #expect(ConsoleFormat.markup(plan.markup) == "1.25×")

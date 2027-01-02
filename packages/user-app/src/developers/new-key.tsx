@@ -12,7 +12,6 @@ import { KeyMark } from "./key-mark";
 import { BLANK, CUT_MS } from "./key-shape";
 import { EndsMenu, ModelsMenu, NO_TERMS, type KeyModel, type KeyTerms } from "./key-terms";
 import { dollarsOf } from "./dollars";
-import { typedOf } from "../connect/limit-fields";
 import { allowedOf, everyModel, latestFrom } from "./key-rules";
 import { UseAKey, type UseAKeyProps } from "./use-a-key";
 
@@ -55,7 +54,7 @@ type Limit = (typeof LIMITS)[number] | "none";
  * and then hands it over. After that it is on the list.
  */
 export function NewKey({ kinds, workspace, make, models, rules, use, firstCall, close }: NewKeyProps) {
-  const { ownerPays, creditsPerUsd, figure } = useMoney();
+  const { ownerPays, inCredits, creditsPerUsd, figure } = useMoney();
   const most = rules.limitCredits;
   const limits = LIMITS.filter((usd) => most === null || usd * creditsPerUsd < most);
   const [kind, setKind] = useState<NewKeyKind>(kinds[0] ?? "own");
@@ -74,11 +73,11 @@ export function NewKey({ kinds, workspace, make, models, rules, use, firstCall, 
 
   const amount = budget === "other" ? dollarsOf(other) : budget;
   const ready = name.trim() !== "" && (kind === "own" || amount !== null);
-  const spends = ownerPays ? "budget" : "credits";
+  const spends = ownerPays ? "budget" : "balance";
   const worth = (usd: number) => usd * creditsPerUsd;
-  const upTo = (usd: number) => (ownerPays ? `$${usd}` : figure(worth(usd)));
+  const upTo = (usd: number) => (inCredits ? figure(worth(usd)) : `$${usd}`);
   const open = limit === "none" && most === null;
-  const upToAll = limit === "none" ? (ownerPays ? `$${typedOf(most, { ownerPays, creditsPerUsd })}` : figure(most ?? 0)) : upTo(limit);
+  const upToAll = limit === "none" ? figure(most ?? 0) : upTo(limit);
   const whose = workspace ? `${workspace}’s` : "your";
   const note = kind === "own" ? (open ? `It can spend all of ${whose} ${spends}.` : `It spends ${whose} ${spends}, up to ${upToAll} a month. With a limit, it can only make things that have a price before they start.`)
     : amount === null ? "It stops once it has spent its budget. You can add more later." : `It stops once it has spent $${Number.isInteger(amount) ? amount : amount.toFixed(2)}. You can add more later.`;
@@ -144,7 +143,7 @@ export function NewKey({ kinds, workspace, make, models, rules, use, firstCall, 
           {kinds.length > 1 ? <PillChoice legend="What is it for?" options={[{ value: "shared", label: "An app" }, { value: "own", label: workspace ?? "Just me" }]} value={kind} onValueChange={(next) => { setKind(next); setTerms(NO_TERMS); }} className="mt-4" /> : null}
           {kind === "shared" ? <PillChoice<Budget> legend="Budget" options={[...BUDGETS.map((value) => ({ value, label: `$${value}` })), { value: "other", label: "Other" }]} value={budget} onValueChange={setBudget} className="mt-2.5" /> : null}
           {kind === "shared" && budget === "other" ? <Input aria-label="Budget in dollars" value={other} onChange={(event) => setOther(event.target.value)} inputMode="decimal" placeholder="Budget in dollars" autoFocus className="mt-2.5" /> : null}
-          {kind === "own" ? <PillChoice<Limit> legend="Most it can spend a month" options={[...limits.map((value) => ({ value, label: upTo(value) })), { value: "none", label: most === null ? "No limit" : ownerPays ? `$${Number(typedOf(most, { ownerPays, creditsPerUsd }))}` : figure(most) }]} value={limit} onValueChange={setLimit} className={kinds.length > 1 ? "mt-2.5" : "mt-4"} /> : null}
+          {kind === "own" ? <PillChoice<Limit> legend="Most it can spend a month" options={[...limits.map((value) => ({ value, label: upTo(value) })), { value: "none", label: most === null ? "No limit" : inCredits ? figure(most) : `$${most / creditsPerUsd}` }]} value={limit} onValueChange={setLimit} className={kinds.length > 1 ? "mt-2.5" : "mt-4"} /> : null}
           <div className="mt-2.5 flex flex-wrap gap-2">
             <EndsMenu value={terms.expiresAt} latest={kind === "own" ? latestFrom(opened, rules) : null} onChange={(expiresAt) => setTerms({ ...terms, expiresAt })} />
             <ModelsMenu options={kind === "own" ? allowedOf(models, rules) : models} every={everyModel(kind === "own" ? rules : null)} value={terms.models} onChange={(chosen) => setTerms({ ...terms, models: chosen })} />

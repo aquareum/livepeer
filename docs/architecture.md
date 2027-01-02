@@ -55,7 +55,7 @@ capabilities { allow: string[], block: string[] }               glob rules on di
 capabilityOverrides { [app]: { surfaces?, enabled?, label? } }
 auth { provider: "mock" | "oidc", oidc { issuer, clientId, methodParam, operatorClaim { path, value } }, signUp: "open" | "invite" | "closed" }
 payments { provider: "batteries" | "pymthouse" | "mock" }
-pricing { markup: { default: number, perApp: { [app]: number } }, creditsPerUsd: number }
+pricing { markup: { default: number, perApp: { [app]: number } }, creditsPerUsd: number, showCredits: boolean }   dollars unless showCredits, and then only to customers
 api { sharedKeys { requestsPerMinute, atOnce, giveBacksPerDay } } a shared key's limits, 3000, 100 and 1000 when left out
 content { characters: boolean, adultContent: boolean }
 privacy { retainChats: boolean } (accepted, no longer read)

@@ -124,7 +124,7 @@ export async function setAgentLimitAction(id: string, typed: TypedLimits): Promi
 
 /** Two limits as someone typed them, in credits. Null when one isn't an amount. */
 async function limitsFrom(typed: TypedLimits): Promise<SpendingLimits | null> {
-  const money = moneyShown(await instance());
+  const money = { inCredits: typed.inCredits, creditsPerUsd: moneyShown(await instance()).creditsPerUsd };
   const [limitCredits, dailyLimitCredits] = [limitFrom(typed.month, money), limitFrom(typed.day, money)];
   return limitCredits === undefined || dailyLimitCredits === undefined ? null : { limitCredits, dailyLimitCredits };
 }
@@ -163,7 +163,7 @@ export async function createApiKeyAction(label: string, typed: TypedLimits, term
 export async function changeApiKeyAction(id: string, typed: Partial<TypedLimits> | null, terms: Partial<KeyTerms>): Promise<{ key: ApiKey } | { refused: string }> {
   try {
     // Limits nobody touched aren't sent, so they stay exactly as they are.
-    const read = await limitsFrom({ month: typed?.month ?? "", day: typed?.day ?? "" });
+    const read = await limitsFrom({ month: typed?.month ?? "", day: typed?.day ?? "", inCredits: typed?.inCredits as boolean });
     if (!read) return { refused: "That spending limit isn’t an amount." };
     const limits = { ...(typed?.month === undefined ? {} : { limitCredits: read.limitCredits }), ...(typed?.day === undefined ? {} : { dailyLimitCredits: read.dailyLimitCredits }) };
     const key = (await (await client()).changeApiKey(id, { ...limits, expiresAt: terms.expiresAt, models: terms.models })).data;

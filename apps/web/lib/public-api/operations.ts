@@ -203,6 +203,8 @@ export interface Context {
   /** How the caller authenticated. An operator device is held to the phone rules in `runOperation`. */
   via: Via;
   client: ApiClient;
+  /** Whether the account it works in is shown credits. Dollars where this is absent. */
+  inCredits?: boolean;
   /** Present for callers with the operator role. */
   operator: OperatorClient | null;
   /** What the caller may do in the console: their role on the team. Null with `operator`. */

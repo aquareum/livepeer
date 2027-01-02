@@ -32,6 +32,8 @@ import org.livepeer.app.api.ConsoleTransport
 import org.livepeer.app.api.DeviceKeyFailure
 import org.livepeer.app.api.OperatorProofs
 import org.livepeer.app.api.TokenStore
+import org.livepeer.app.account.MoneyShown
+import org.livepeer.app.account.line
 import org.livepeer.app.console.ChangeOutcome
 import org.livepeer.app.console.ConsoleRead
 import org.livepeer.app.console.ReadState
@@ -50,7 +52,6 @@ import org.livepeer.app.console.periodCost
 import org.livepeer.app.console.periodMargin
 import org.livepeer.app.console.periodRevenue
 import org.livepeer.app.console.priceLine
-import org.livepeer.app.console.allowanceLine
 import org.livepeer.app.console.unallocated
 import org.livepeer.app.console.usd
 import org.livepeer.app.generated.ComputeOperator
@@ -959,7 +960,7 @@ class ConsoleTest {
 
         val plan = fixture("operator_list_plans", ListSerializer(Plan.serializer())).first()
         assertEquals("$18.00 a month", plan.priceLine)
-        assertEquals("2,000 credits a month", plan.allowanceLine)
+        assertEquals("2,000 credits a month", plan.allowance.line(MoneyShown.Credits))
         assertEquals("default markup", ConsoleFormat.markup(plan.markup))
         assertEquals("1.25×", ConsoleFormat.markup(1.25))
 

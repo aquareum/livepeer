@@ -31,10 +31,11 @@ describe("coming back from confirming it is you", () => {
 });
 
 describe("an agent's limit, as typed", () => {
-  it("reads credits where people pay and dollars where the owner does", () => {
-    const sells = { payments_mode: "merchant", credits_per_usd: 100 } as const;
-    const pays = { payments_mode: "owner", credits_per_usd: 100 } as const;
-    expect([limitFrom("", sells), limitFrom(" 500 ", sells), limitFrom("5.50", sells), limitFrom("0", sells), limitFrom("lots", sells)]).toEqual([null, 500, undefined, undefined, undefined]);
-    expect([limitFrom("", pays), limitFrom("5.50", pays), limitFrom("5.505", pays), limitFrom("-1", pays)]).toEqual([null, 550, undefined, undefined]);
+  it("is read in what the page showed: dollars, or credits", () => {
+    const rate = { credits_per_usd: 100 };
+    expect(["", " 500 ", "5.50", "0", "lots"].map((typed) => limitFrom(typed, true, rate))).toEqual([null, 500, undefined, undefined, undefined]);
+    expect(["", "5.50", "5.505", "-1"].map((typed) => limitFrom(typed, false, rate))).toEqual([null, 550, undefined, undefined]);
+    // A page from before this says neither, so its amount is refused and not guessed at.
+    expect(limitFrom("5", undefined as unknown as boolean, rate)).toBeUndefined();
   });
 });

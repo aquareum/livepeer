@@ -18,7 +18,6 @@ import org.livepeer.app.generated.Money
 import org.livepeer.app.generated.OfferedCapability
 import org.livepeer.app.generated.OverviewStats
 import org.livepeer.app.generated.Plan
-import org.livepeer.app.generated.PlanAllowancePeriod
 import org.livepeer.app.generated.PlanInterval
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -149,9 +148,6 @@ val Grant.unallocated: Double get() = ((funded.amount.toDoubleOrNull() ?: 0.0) -
 
 /** "$18.00 a month". */
 val Plan.priceLine: String get() = "${ConsoleFormat.money(price)} a ${if (interval == PlanInterval.Year) "year" else "month"}"
-
-/** "2,000 credits a month". */
-val Plan.allowanceLine: String get() = "${ConsoleFormat.count(allowance.credits)} credits a ${if (allowance.period == PlanAllowancePeriod.Year) "year" else "month"}"
 
 /** The operator by its host; the whole address when it has none. */
 val ComputeOperator.host: String get() = ConsoleFormat.host(orchestratorUrl) ?: orchestratorUrl

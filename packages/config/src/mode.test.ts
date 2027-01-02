@@ -30,8 +30,12 @@ describe("the mode", () => {
 
   it("prices at cost for an owner, and by the config for a merchant", () => {
     const pricing = { creditsPerUsd: 100, markup: { default: 1.5, perApp: { "livepeer/a": 2 } } };
-    expect(pricingOf({ ...make(false, "closed", "owner"), pricing })).toEqual({ creditsPerUsd: 100, default: 1, perApp: {}, inDollars: true });
-    expect(pricingOf({ ...make(false, "closed", "merchant"), pricing })).toEqual({ creditsPerUsd: 100, default: 1.5, perApp: { "livepeer/a": 2 }, inDollars: false });
+    expect(pricingOf({ ...make(false, "closed", "owner"), pricing })).toEqual({ creditsPerUsd: 100, default: 1, perApp: {}, inDollars: true, inCredits: false });
+    expect(pricingOf({ ...make(false, "closed", "merchant"), pricing })).toEqual({ creditsPerUsd: 100, default: 1.5, perApp: { "livepeer/a": 2 }, inDollars: false, inCredits: false });
+    // Credits are for customers, so an owner who pays is never shown them.
+    const shown = { ...pricing, showCredits: true };
+    expect(pricingOf({ ...make(false, "closed", "merchant"), pricing: shown }).inCredits).toBe(true);
+    expect(pricingOf({ ...make(false, "closed", "owner"), pricing: shown }).inCredits).toBe(false);
   });
 });
 

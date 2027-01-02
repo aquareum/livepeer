@@ -64,7 +64,7 @@ const USED_UP = "That operation_ref was already used, for something that has sin
 const UNCHARGED = "Nothing was charged.";
 const MAYBE = "You may have been charged.";
 /** What is said about the money: nothing left the balance, it was given back, this much did, or nobody can say yet. */
-const money = (charged: number | "returned" | null, pricing: MarkupRule): string => (charged === "returned" ? "What it cost was given back." : charged === null ? MAYBE : charged === 0 ? UNCHARGED : `${amountWords(charged, pricing)} ${pricing.inDollars || charged === 1 ? "was" : "were"} charged.`);
+const money = (charged: number | "returned" | null, pricing: MarkupRule): string => (charged === "returned" ? "What it cost was given back." : charged === null ? MAYBE : charged === 0 ? UNCHARGED : `${amountWords(charged, pricing)} ${!pricing.inCredits || charged === 1 ? "was" : "were"} charged.`);
 
 /** `charged` is null until the engine has settled what it cost. */
 function words(code: GenerationFailureCode, charged: number | "returned" | null, pricing: MarkupRule): GenerationFailure {
@@ -73,7 +73,7 @@ function words(code: GenerationFailureCode, charged: number | "returned" | null,
     cancelled: `Cancelled. ${UNCHARGED}`,
     no_capacity: `Nobody could take this in time. ${cost}`,
     not_available: `This isn’t available right now. ${cost}`,
-    insufficient_credits: `${pricing.inDollars ? "There wasn’t enough budget" : "There weren’t enough credits"} for this. ${cost}`,
+    insufficient_credits: `There wasn’t enough ${pricing.inDollars ? "budget" : "in your balance"} for this. ${cost}`,
     account_paused: `Your account can’t run this right now. ${cost}`,
     failed: `It didn’t work. ${cost}`,
     result_too_large: `The result was too large to keep. ${cost}`,

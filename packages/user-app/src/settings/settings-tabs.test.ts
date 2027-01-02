@@ -6,11 +6,11 @@ const labels = (options: { workspace: boolean; balance?: boolean; app?: boolean;
 
 describe("settingsTabs", () => {
   it("ends with where the account is signed in", () => {
-    expect(labels({ workspace: false })).toEqual(["Profile", "General", "Privacy", "Memory", "Plan and credits", "Usage", "Devices"]);
+    expect(labels({ workspace: false })).toEqual(["Profile", "General", "Privacy", "Memory", "Plan and balance", "Usage", "Devices"]);
   });
 
   it("puts who is in a workspace before its plan and usage", () => {
-    expect(labels({ workspace: true })).toEqual(["Profile", "General", "Privacy", "Memory", "People", "Plan and credits", "Usage", "Devices"]);
+    expect(labels({ workspace: true })).toEqual(["Profile", "General", "Privacy", "Memory", "People", "Plan and balance", "Usage", "Devices"]);
   });
 
   it("leaves a member what they used, and not the money", () => {
@@ -30,6 +30,6 @@ describe("settingsTabs", () => {
   });
 
   it("has no Memory tab where there is no app, and so no agent to remember", () => {
-    expect(labels({ workspace: false, app: false })).toEqual(["Profile", "General", "Privacy", "Plan and credits", "Usage", "Devices"]);
+    expect(labels({ workspace: false, app: false })).toEqual(["Profile", "General", "Privacy", "Plan and balance", "Usage", "Devices"]);
   });
 });

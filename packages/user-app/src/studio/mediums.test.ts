@@ -168,13 +168,14 @@ describe("the studio an instance offers", () => {
 
 describe("why Generate is off when the balance is short", () => {
   it("says what the person has and what the draft needs", () => {
-    expect(shortfallWords(26, 30)).toBe("You have 26 credits. This needs 30.");
-    expect(shortfallWords(1, 2)).toBe("You have 1 credit. This needs 2.");
-    expect(shortfallWords(0, 4)).toBe("You have 0 credits. This needs 4.");
+    expect(shortfallWords(26, 30)).toBe("You have $0.26. This needs $0.30.");
+    expect(shortfallWords(1, 2)).toBe("You have $0.01. This needs $0.02.");
+    expect(shortfallWords(0, 4)).toBe("You have $0.00. This needs $0.04.");
+    expect(shortfallWords(26, 30, { ownerPays: false, inCredits: true, creditsPerUsd: 100, usageInAdmin: false })).toBe("You have 26 credits. This needs 30.");
   });
 
   it("gives no numbers when the balance would cover it and the instance still says no", () => {
-    expect(shortfallWords(26, 2)).toBe("Your credits can’t pay for this right now.");
+    expect(shortfallWords(26, 2)).toBe("Your balance can’t pay for this right now.");
   });
 });
 

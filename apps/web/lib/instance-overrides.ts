@@ -23,6 +23,7 @@ export function settingsOf(config: InstanceConfig): InstanceSettings {
     domain: config.domain ?? "",
     signUp: config.auth?.signUp ?? "open",
     mode: config.payments?.mode ?? null,
+    showCredits: config.pricing?.showCredits ?? false,
     surfaces: { app: config.surfaces.app, api: config.surfaces.api, mcp: config.surfaces.mcp, mobile: config.surfaces.mobile ?? false, mobileConsole: config.surfaces.mobileConsole ?? false },
     characters: config.content?.characters ?? true,
     adultContent: config.content?.adultContent ?? false,
@@ -51,6 +52,7 @@ export function readSettings(saved: unknown, base: InstanceSettings): InstanceSe
     domain: text("domain"),
     signUp: SIGN_UP.find((entry) => entry === value.signUp) ?? base.signUp,
     mode: value.mode === "owner" || value.mode === "merchant" ? value.mode : base.mode,
+    showCredits: flag("showCredits"),
     surfaces: { app: surface("app"), api: surface("api"), mcp: surface("mcp"), mobile: surface("mobile"), mobileConsole: surface("mobileConsole") },
     characters: flag("characters"),
     adultContent: flag("adultContent"),
@@ -76,6 +78,7 @@ export function withSettings(base: InstanceConfig, settings: InstanceSettings): 
     auth: { ...base.auth, signUp: settings.signUp },
     content: { ...base.content, characters: settings.characters, adultContent: settings.adultContent },
   };
+  if (settings.showCredits !== (base.pricing?.showCredits ?? false)) next.pricing = { ...base.pricing, showCredits: settings.showCredits };
   if (settings.mode) next.payments = { ...base.payments, mode: settings.mode };
   if (settings.domain.trim()) next.domain = settings.domain.trim();
   else delete next.domain;

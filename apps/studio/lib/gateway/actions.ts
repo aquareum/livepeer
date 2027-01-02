@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { anyGateway, ownAddress, reach, runsLocally, startingGateway } from "../env";
 import { begin, end } from "../oauth";
 import { returnTo } from "../paths";
+import { showsCredits } from "../shows-credits";
 import { FLOW_COOKIE, flowOptions, sealedFlow, sessionCookie, tokensAt } from "../session";
 import { gatewayAt, keepGateways, keptGateways, look } from "./browser";
 import { nameless, using, without, type KeptGateway } from "./kept";
@@ -74,7 +75,7 @@ export async function signInAtAction({ gateway, method, invitation, next }: Sign
   }
 }
 
-export type Peeked = { problem: true } | { gateway: KeptGateway; credits: number | null; ownerPays: boolean; creditsPerUsd: number };
+export type Peeked = { problem: true } | { gateway: KeptGateway; credits: number | null; ownerPays: boolean; inCredits: boolean; creditsPerUsd: number };
 
 /** Asks a gateway this browser knows whether it is there, and what someone signed in to it has left, before anything changes. */
 export async function peekGatewayAction(url: string): Promise<Peeked> {
@@ -89,7 +90,7 @@ export async function peekGatewayAction(url: string): Promise<Peeked> {
   const [about, person] = await Promise.all([read<InstanceDescription>("/api/v1/instance"), tokens ? read<Me>("/api/v1/me", { headers: { Authorization: `Bearer ${tokens.access}` } }) : null]);
   const gateway = described(at, about);
   if (!about || !gateway) return { problem: true };
-  return { gateway, credits: typeof person?.balance?.credits === "number" ? person.balance.credits : null, ownerPays: about.payments_mode === "owner", creditsPerUsd: Number(about.credits_per_usd) || 100 };
+  return { gateway, credits: typeof person?.balance?.credits === "number" ? person.balance.credits : null, ownerPays: about.payments_mode === "owner", inCredits: showsCredits(about.amounts_in, about.payments_mode) && person?.account?.paid_by !== "instance", creditsPerUsd: Number(about.credits_per_usd) || 100 };
 }
 
 /** Uses another of the gateways this browser knows, once it has answered. */

@@ -38,7 +38,7 @@ export function agentSkill({ origin, instanceName, sells, studio, api }: SkillOp
   const name = plain(instanceName);
   const server = `${origin}/api/mcp`;
   const connect = `${origin}${studio ? "/studio" : "/console"}/connect`;
-  const more = sells ? `They can add credits at ${origin}/settings/plan.` : `Whoever runs ${name} sets their budget, so that is who to ask.`;
+  const more = sells ? `They can add money at ${origin}/settings/plan.` : `Whoever runs ${name} sets their budget, so that is who to ask.`;
   return `---
 name: ${serverName(instanceName)}
 description: ${JSON.stringify(`Connect to ${name} and make video, pictures and audio with it. Use when someone asks to set up ${name}, or to make, animate or edit a video, picture or sound with it.`)}

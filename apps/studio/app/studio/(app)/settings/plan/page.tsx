@@ -11,7 +11,7 @@ const ownerPays = async (): Promise<boolean> => (await instance()).payments_mode
 /** Whether they are in the company's own workspace, on a gateway that sells to everyone else. */
 const companyPays = async (): Promise<boolean> => (await reading(me())).account.paid_by === "instance";
 
-export const generateMetadata = async (): Promise<Metadata> => ({ title: (await ownerPays()) || (await companyPays()) ? "Budget" : "Plan and credits" });
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await ownerPays()) || (await companyPays()) ? "Budget" : "Plan and balance" });
 
 export default async function PlanPage({ searchParams }: { searchParams: Promise<{ card_payment?: string | string[] }> }) {
   if (await ownerPays()) {

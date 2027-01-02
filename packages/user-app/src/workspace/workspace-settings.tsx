@@ -53,7 +53,7 @@ function CopyLink({ token, variant = "ghost" }: { token: string; variant?: "ghos
  */
 export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, setRole, remove, transfer, leave, create }: WorkspaceSettingsProps) {
   const { workspace, role, members, invitations, viewer_id } = detail;
-  const { amount, balance, ownerPays } = useMoney();
+  const { amount, balance } = useMoney();
   const { credits } = useCredits();
   // In the company's own workspace nobody buys or plans anything, and it isn't anyone's to hand on.
   const company = workspace.paid_by === "instance";
@@ -255,7 +255,7 @@ export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, se
             </div>
             <p className="flex gap-2.5 rounded-field bg-muted px-3 py-2.5 text-caption text-foreground">
               <Wallet className="mt-px size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
-              <span>They’ll spend from {workspace.name}’s balance. {balance(credits)}{ownerPays ? "" : " credits"} left.</span>
+              <span>They’ll spend from {workspace.name}’s balance. {balance(credits)} left.</span>
             </p>
             {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
             <Button type="submit" variant="primary" disabled={pending}>{pending ? "Making…" : "Make the link"}</Button>

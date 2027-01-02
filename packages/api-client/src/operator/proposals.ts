@@ -58,7 +58,7 @@ export const PERMISSIONS: Readonly<Record<AgentPermissionKind, PermissionChoice>
   jobs: { label: "Cancel stuck jobs", short: "jobs", limits: [5, 20, 100], counts: "changes" },
   models: { label: "Switch models", short: "models", limits: [1, 5, 20], counts: "changes" },
   accounts: { label: "Suspend accounts", short: "accounts", limits: [1, 5, 20], counts: "changes" },
-  credit: { label: "Add credit", short: "credit", limits: [5, 20, 100], counts: "dollars" },
+  credit: { label: "Add money", short: "credit", limits: [5, 20, 100], counts: "dollars" },
   prices: { label: "Set markups", short: "markups", limits: [], counts: "changes" },
 };
 

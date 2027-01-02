@@ -1781,6 +1781,18 @@ enum InstanceDescriptionPaymentsMode: String, Codable, Sendable, Hashable, CaseI
     }
 }
 
+/// What to show amounts in. `credits` only where the owner of an instance that sells chose it for its customers; what an account with `paid_by` `instance` spends is in dollars all the same. Absent from an instance of an earlier version, which shows dollars where `payments_mode` is `owner` and credits elsewhere.
+enum InstanceDescriptionAmountsIn: String, Codable, Sendable, Hashable, CaseIterable {
+    case dollars = "dollars"
+    case credits = "credits"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
 struct InstanceDescriptionMobileIos: Codable, Sendable, Hashable {
     var bundleId: String
     var minimumVersion: String?
@@ -1870,8 +1882,10 @@ struct InstanceDescription: Codable, Sendable, Hashable {
     var surfaces: InstanceDescriptionSurfaces
     /// Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version.
     var paymentsMode: InstanceDescriptionPaymentsMode?
-    /// How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version.
+    /// How many credits are a dollar. Every balance and price is held in credits; in dollars they are shown at this rate. Absent from an instance of an earlier version.
     var creditsPerUsd: Double?
+    /// What to show amounts in. `credits` only where the owner of an instance that sells chose it for its customers; what an account with `paid_by` `instance` spends is in dollars all the same. Absent from an instance of an earlier version, which shows dollars where `payments_mode` is `owner` and credits elsewhere.
+    var amountsIn: InstanceDescriptionAmountsIn?
     /// The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in.
     var mobile: InstanceDescriptionMobile
     var signIn: InstanceDescriptionSignIn
@@ -1890,6 +1904,7 @@ struct InstanceDescription: Codable, Sendable, Hashable {
         case surfaces
         case paymentsMode = "payments_mode"
         case creditsPerUsd = "credits_per_usd"
+        case amountsIn = "amounts_in"
         case mobile
         case signIn = "sign_in"
         case content

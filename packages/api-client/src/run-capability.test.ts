@@ -71,7 +71,7 @@ describe("runCapabilityLive", () => {
 
   it("turns the engine's own refusals into words, with nothing charged", async () => {
     engine(() => Response.json({ code: "insufficient_funds" }, { status: 402 }));
-    await expect(runCapabilityLive(ENGINE, OFFERING.app, {}, PRICING)).rejects.toThrow("There aren’t enough credits for this, so nothing was sent or charged.");
+    await expect(runCapabilityLive(ENGINE, OFFERING.app, {}, PRICING)).rejects.toThrow("There isn’t enough in your balance for this, so nothing was sent or charged.");
   });
 });
 

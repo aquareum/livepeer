@@ -33,7 +33,7 @@ const WHO: Record<MemberUsageRow["kind"], (row: MemberUsageRow) => string> = {
 };
 
 export function UsageSettings({ summary, entries, workspace = null, byMember = null }: UsageSettingsProps) {
-  const { ownerPays, figure, amount } = useMoney();
+  const { inCredits, figure, amount } = useMoney();
   const note = workspace ? (
     <p className="mb-4 text-caption text-muted-foreground">
       {workspace.scope === "everyone" ? `Everything made in ${workspace.name}, by everyone and every API key.` : `What you've used in ${workspace.name}. Its owner and admins see everyone's.`}
@@ -58,7 +58,7 @@ export function UsageSettings({ summary, entries, workspace = null, byMember = n
       {note}
       <div className="mb-6 grid grid-cols-2 gap-3">
         <Card className="p-4">
-          <p className="text-caption text-subtle-foreground">{ownerPays ? "Spent" : "Credits used"}</p>
+          <p className="text-caption text-subtle-foreground">{inCredits ? "Credits used" : "Spent"}</p>
           <p className="mt-1 text-title font-semibold tabular-nums">{figure(summary.credits)}</p>
         </Card>
         <Card className="p-4">
