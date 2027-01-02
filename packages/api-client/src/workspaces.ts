@@ -65,3 +65,17 @@ export class NotAllowed extends Error {
     this.name = "NotAllowed";
   }
 }
+
+/** A workspace's name as it is kept. Refuses one too short to read or too long for the menu. */
+export function workspaceName(name: string): string {
+  const value = name.trim().replace(/\s+/g, " ");
+  if (value.length < 2 || value.length > 48) throw new Error("A workspace's name has 2 to 48 characters.");
+  return value;
+}
+
+/** The address an invitation is for, as it is compared. Null is a link for whoever has it. */
+export function invitedAddress(email: string | null): string | null {
+  const address = email === null ? null : email.trim().toLowerCase();
+  if (address !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("That doesn't look like an email address.");
+  return address;
+}

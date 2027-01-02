@@ -187,8 +187,12 @@ from. Rows an hour past their end are deleted whenever a new one is written.
 | `team_agents` | `id`, `name` (the owner's), `token_hash`, `expires_at` null (keys from before migration `0038_agent_keys_end`), `permissions` (what an owner chose for each kind of change, `[]` by default, migration `0042_agent_permissions`), `cancels_per_day` (not read since that migration, which moved it into `permissions`), `added_by`, `created_at`, `paused_at` null, `last_used_at` null, `refused_operation` null, `refused_at` null | PK `id`; unique `token_hash`. The agents on the team (`docs/team-agents.md`, migration `0034_team_agents`). The key is kept as a keyed hash |
 | `person_invitations` | `id`, `label` (the operator's own name for it), `token_hash`, `max_uses`, `used`, `invited_by` null, `created_at`, `expires_at`, `revoked_at` null | PK `id`; unique `token_hash`. Links for new people (`docs/developer-only-instance.md`, S10, migration `0019_person_invitations`) |
 | `person_invitation_joins` | `invitation_id`, `user_id`, `joined_at` | PK (`invitation_id`, `user_id`); index on `user_id`. Who came through a link, by id only. Deleted with the account, while the place they took stays counted |
+| `workspace_people` | `user_id`, `identity_sealed`, `email_hash` null, `created_at` | PK `user_id`. What the other members of a workspace are shown someone as (`docs/workspaces.md`, section 11.11, migration `0057_workspaces`, with the three below) |
+| `workspaces` | `id` (a person's own has their id), `name_sealed`, `status` (`active`, `paused`), `owner_id`, `paid_by` (`instance`, `customer`), `created_at` | PK `id`; (`paid_by`, `created_at`) |
+| `workspace_members` | `workspace_id`, `user_id`, `role` (`owner`, `admin`, `member`), `joined_at` | PK (`workspace_id`, `user_id`); FK `workspace_id`, cascade; `user_id` |
+| `workspace_invitations` | `id`, `workspace_id`, `role`, `email_sealed` null, `email_hash` null (anyone with the link), `invited_by`, `token_hash`, `token_sealed` (its owner can copy the link again), `status`, `created_at`, `expires_at` | PK `id`; unique `token_hash`; (`workspace_id`, `created_at`); `email_hash` |
 
-An invitation holds no name or address. Accepting is one `UPDATE … RETURNING`, so a link works once even if
+An invitation to the team or to sign up holds no name or address. Accepting is one `UPDATE … RETURNING`, so a link works once even if
 two people open it together; changing or removing an owner locks the owner rows, so the last one can't go.
 
 Users' and operators' sessions stay in separate tables on purpose: the code's rule is that neither can stand

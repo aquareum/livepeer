@@ -540,3 +540,13 @@ Still on sample data only: everything about the workspace itself. What changed o
 - **Two tabs.** Studio says which workspace its page was opened in with each request (`Livepeer-Workspace`), and the API
   refuses one from a page whose person has since switched (`workspace_changed`), before anything is spent. The page then
   offers to go on in the workspace now in use.
+
+### 11.11 The fourth step, under way (2 January 2027)
+
+**Who is in a workspace is kept by the instance** (`apps/web/lib/workspace-store/postgres.ts`), behind the provider
+interface's `workspaces`, since Clearinghouse Batteries has accounts and no people. It is written and tested, and nothing
+uses it yet: live instances still have no workspaces.
+
+Still to do, in order: use it on a live instance; a balance and an engine key for each workspace; a note of who started
+each job; a limit for each person; what is shared, kept in the database; and the paid test. An address must be one the
+identity provider has verified before an invitation is shown to whoever signs in with it. That isn't checked yet.

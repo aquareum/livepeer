@@ -19,6 +19,7 @@ import type {
   WorkspaceMember,
   WorkspaceRole,
 } from "./types";
+import { invitedAddress, workspaceName } from "../workspaces";
 import { mockCustomers } from "./mock-customers";
 import { creditsFor, USUAL_PRICING, type MarkupRule } from "./types";
 
@@ -231,12 +232,6 @@ export function createMockProvider(): PaymentProvider {
     if (!invitation || current(invitation).status !== "pending") throw new Error("That invitation is no longer open.");
     return invitation;
   };
-  const cleanName = (name: string) => {
-    const value = name.trim().replace(/\s+/g, " ");
-    if (value.length < 2 || value.length > 48) throw new Error("A workspace's name has 2 to 48 characters.");
-    return value;
-  };
-
   /** Sample payments: there is no page to pay on, so each is paid as soon as it is started, and added at the second look. */
   const cardPayments = new Map<string, CardPayment & { customer: CardSale | null; ref: string; looks: number }>();
   const topUpAllocation = (userId: string, amount: Money, operationRef: string): Allocation => {
@@ -485,7 +480,7 @@ export function createMockProvider(): PaymentProvider {
       async create({ name, ownerId, paidBy = "customer" }) {
         must(state.users.find((entry) => entry.id === ownerId), "user");
         const created_at = new Date().toISOString();
-        const workspace = { id: id("wsp"), name: cleanName(name), status: "active" as const, owner_id: ownerId, paid_by: paidBy, created_at };
+        const workspace = { id: id("wsp"), name: workspaceName(name), status: "active" as const, owner_id: ownerId, paid_by: paidBy, created_at };
         state.workspaces.push(workspace);
         state.members.push({ workspace_id: workspace.id, user_id: ownerId, role: "owner", joined_at: created_at });
         // A new workspace has a budget of its own from the start, with nothing in it.
@@ -494,7 +489,7 @@ export function createMockProvider(): PaymentProvider {
       },
       async rename(workspaceId, name) {
         const workspace = workspaceOf(workspaceId);
-        workspace.name = cleanName(name);
+        workspace.name = workspaceName(name);
         for (const invitation of state.invitations) if (invitation.workspace_id === workspaceId) invitation.workspace_name = workspace.name;
         return toWorkspace(workspace);
       },
@@ -564,8 +559,7 @@ export function createMockProvider(): PaymentProvider {
       },
       async invite(workspaceId, { email, role, invitedBy }) {
         const workspace = workspaceOf(workspaceId);
-        const address = email === null ? null : email.trim().toLowerCase();
-        if (address !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("That doesn't look like an email address.");
+        const address = invitedAddress(email);
         if (role !== "admin" && role !== "member") throw new Error("People are invited as an admin or a member.");
         if (address && membersOf(workspaceId).some((entry) => toMember(entry).email?.toLowerCase() === address)) throw new Error("That person is already a member.");
         const created_at = new Date().toISOString();

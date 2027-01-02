@@ -970,6 +970,69 @@ export const personInvitationJoins = pgTable(
 );
 
 /**
+ * Everyone who has been in a workspace (`docs/workspaces.md`, section 11): the name and email they last came in with,
+ * which the other members are shown. `email_hash` finds the invitations waiting for an address.
+ */
+export const workspacePeople = pgTable(
+  "workspace_people",
+  {
+    userId: text("user_id").primaryKey(),
+    identitySealed: text("identity_sealed").notNull(),
+    emailHash: text("email_hash"),
+    createdAt: time("created_at").notNull(),
+  },
+);
+
+/** A workspace: a balance, a library and people. A person's own has their id, so what they had before is already in it. */
+export const workspaces = pgTable(
+  "workspaces",
+  {
+    id: text("id").primaryKey(),
+    nameSealed: text("name_sealed").notNull(),
+    status: text("status", { enum: ["active", "paused"] }).notNull(),
+    ownerId: text("owner_id").notNull(),
+    /** Whose money it spends. The company's are the instance's own. */
+    paidBy: text("paid_by", { enum: ["instance", "customer"] }).notNull(),
+    createdAt: time("created_at").notNull(),
+  },
+  (table) => [index("workspaces_paid_by").on(table.paidBy, table.createdAt)],
+);
+
+export const workspaceMembers = pgTable(
+  "workspace_members",
+  {
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    role: text("role", { enum: ["owner", "admin", "member"] }).notNull(),
+    joinedAt: time("joined_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.userId] }), index("workspace_members_user").on(table.userId)],
+);
+
+/**
+ * An invitation to a workspace: a link that works once. Its owner and admins can copy it again while it waits, so the
+ * token is kept sealed beside the HMAC that finds it.
+ */
+export const workspaceInvitations = pgTable(
+  "workspace_invitations",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["admin", "member"] }).notNull(),
+    /** The address it is for, or null for whoever has the link. */
+    emailSealed: text("email_sealed"),
+    emailHash: text("email_hash"),
+    invitedBy: text("invited_by").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    tokenSealed: text("token_sealed").notNull(),
+    status: text("status", { enum: ["pending", "accepted", "declined", "revoked"] }).notNull(),
+    createdAt: time("created_at").notNull(),
+    expiresAt: time("expires_at").notNull(),
+  },
+  (table) => [uniqueIndex("workspace_invitations_token_hash").on(table.tokenHash), index("workspace_invitations_workspace").on(table.workspaceId, table.createdAt), index("workspace_invitations_email").on(table.emailHash)],
+);
+
+/**
  * What each fund had been given in all, whenever that was seen to have changed (`docs/monthly-statements.md`). No provider says
  * when money came in, so a statement tells it from these. It is a note of the provider's own total and never a balance.
  */
