@@ -34,7 +34,7 @@ struct API: Sendable {
         try await transport.send("DELETE", "/me", query: [:], body: nil)
     }
 
-    /// The accounts the person can work in (their own, and the workspaces they belong to, each with their role and its balance), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.
+    /// The workspaces the person can work in (their own first, each with their role, its balance and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.
     func listAccounts() async throws -> AccountList {
         try await transport.send("GET", "/accounts", query: [:], body: nil)
     }
@@ -49,7 +49,7 @@ struct API: Sendable {
         try await transport.send("POST", "/invitations/\(APITransport.escape(id))/decline", query: [:], body: nil)
     }
 
-    /// From a native app or an app the owner runs: work in another of the person's accounts, their own or a workspace they belong to. Everything the app then reads and makes is that account's.
+    /// From a native app or an app the owner runs: work in another of the person's workspaces. Everything the app then reads and makes is in that one.
     func switchAccount(accountId: String) async throws -> AccountList {
         try await transport.send("POST", "/accounts/current", query: [:], body: ["account_id": .string(accountId)])
     }
@@ -265,6 +265,11 @@ struct API: Sendable {
         try await transport.send("GET", "/library", query: ["query": query.map { .string($0) }, "kind": kind.map { .string($0) }], body: nil)
     }
 
+    /// Show something the person made to everyone in their workspace, or take it back. Until it is shared only they can see it.
+    func shareMedia(id: String, shared: Bool) async throws -> MediaItem {
+        try await transport.send("PATCH", "/library/\(APITransport.escape(id))", query: [:], body: ["shared": .bool(shared)])
+    }
+
     /// Delete an item from the library. This can't be undone.
     func deleteMedia(id: String) async throws -> Deleted {
         try await transport.send("DELETE", "/library/\(APITransport.escape(id))", query: [:], body: nil)
@@ -397,9 +402,9 @@ struct API: Sendable {
         try await transport.send("PATCH", "/workspace", query: [:], body: ["name": .string(name)])
     }
 
-    /// Invite someone to the workspace by email. Inviting an address that is already waiting renews its invitation.
-    func inviteMember(email: String, role: String) async throws -> WorkspaceInvitation {
-        try await transport.send("POST", "/workspace/invitations", query: [:], body: ["email": .string(email), "role": .string(role)])
+    /// Make a link that lets someone join the workspace, once, within 7 days. With an email address, only an account with that address can use it, and asking again renews it.
+    func inviteMember(role: String, email: String? = nil) async throws -> WorkspaceInvitation {
+        try await transport.send("POST", "/workspace/invitations", query: [:], body: ["role": .string(role), "email": email.map { .string($0) }])
     }
 
     /// Withdraw an invitation to the workspace.
@@ -422,7 +427,7 @@ struct API: Sendable {
         try await transport.send("POST", "/workspace/transfer", query: [:], body: ["user_id": .string(userId)])
     }
 
-    /// Leave the workspace the person is working in. An app goes back to their own account. Answers with their accounts as they now stand.
+    /// Leave the workspace the person is working in. An app goes back to their own. Answers with their accounts as they now stand.
     func leaveWorkspace() async throws -> AccountList {
         try await transport.send("POST", "/workspace/leave", query: [:], body: nil)
     }

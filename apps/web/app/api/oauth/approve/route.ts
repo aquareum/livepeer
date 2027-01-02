@@ -5,6 +5,7 @@ import { confirmFirst, confirmationCode } from "@/lib/agents/confirmation";
 import { isDesktopStudio, letDesktopIn } from "@/lib/agents/desktop-studio";
 import { limitFrom } from "@/lib/agents/limit";
 import { answerTo, requestIn } from "@/lib/agents/request";
+import { workspaceOf } from "@/lib/api";
 import { suspended } from "@/lib/api-keys";
 import { getSession, sessionSecret } from "@/lib/auth/session";
 import { instance } from "@/lib/instance";
@@ -38,6 +39,6 @@ export async function POST(request: NextRequest) {
   // The page asks for a daily limit only when someone adds one.
   const dailyLimitCredits = limitFrom(form.get("daily_limit") ?? "", money);
   if (limitCredits === undefined || dailyLimitCredits === undefined) return new NextResponse("That spending limit isn't an amount. Go back and change it.", { status: 400 });
-  const code = await agentConnections().approve({ userId: session.userId, clientId: asked.clientId, name: asked.client.name, redirectUri: asked.redirectUri, codeChallenge: asked.codeChallenge, held: await suspended(session.userId), limitCredits, dailyLimitCredits, audience: asked.audience });
+  const code = await agentConnections().approve({ userId: session.userId, clientId: asked.clientId, name: asked.client.name, redirectUri: asked.redirectUri, codeChallenge: asked.codeChallenge, held: await suspended(session.userId), limitCredits, dailyLimitCredits, audience: asked.audience, workspaceId: await workspaceOf(session) });
   return NextResponse.redirect(answerTo(asked, origin, { code }), 303);
 }

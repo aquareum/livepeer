@@ -547,7 +547,7 @@ describe("public API operations", () => {
 
     const before = await left();
     const me = (await run("get_me", {}, {})) as { balance: { credits: number } };
-    expect(me).toMatchObject({ account: { id: "usr_demo_adam", kind: "personal", role: "owner" } });
+    expect(me).toMatchObject({ account: { id: "usr_demo_adam", kind: "workspace", role: "owner" } });
     expect(me.balance.credits).toBeLessThanOrEqual(before);
     expect(me.balance.credits).toBeGreaterThanOrEqual(await left());
     expect(await run("get_me", {}, { client: inNorthlight })).toMatchObject({ account: { id: "wsp_northlight", kind: "workspace", name: "Northlight Studio", role: "admin" }, balance: { credits: 36660 } });
@@ -561,7 +561,7 @@ describe("public API operations", () => {
     expect(await run("switch_account", { account_id: "wsp_northlight" }, {})).toMatchObject({ current: "wsp_northlight" });
     expect(devices.setWorkspace).toHaveBeenLastCalledWith("dev_1", "wsp_northlight");
     expect(await run("switch_account", { account_id: "usr_demo_adam" }, { client: inNorthlight })).toMatchObject({ current: "usr_demo_adam" });
-    expect(devices.setWorkspace).toHaveBeenLastCalledWith("dev_1", null);
+    expect(devices.setWorkspace).toHaveBeenLastCalledWith("dev_1", "usr_demo_adam");
 
     await expect(run("switch_account", { account_id: "wsp_harbour" }, {})).rejects.toMatchObject({ status: 404, code: "not_a_member" });
     await expect(run("switch_account", { account_id: "wsp_northlight" }, { via: "browser", account: { ...adam, deviceId: null } })).rejects.toMatchObject({ status: 400, code: "device_only" });

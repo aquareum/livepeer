@@ -749,7 +749,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   const scope = record.owner.workspace?.scope ?? null;
   const worded = agent.cast !== undefined;
   const cast = agent.cast !== undefined ? agent.cast && { slug: agent.cast.slug, name: agent.cast.name, image: agent.cast.image } : castFor(input, scope);
-  const within = agent.think ? uploads : [...uploads, ...listStoredMedia({}, scope)];
+  const within = agent.think ? uploads : [...uploads, ...listStoredMedia({}, scope, record.owner.userId)];
   const attachments = agent.desk ? [] : (input.attachment_ids ?? []).flatMap((wanted) => within.find((item) => item.id === wanted) ?? []);
   record.messages.push({ id: id("msg"), role: "user", text: input.text, ...(attachments.length > 0 ? { attachments: attachments.map(asAttached) } : {}), cast, agent_model: input.agent_model ?? null, created_at: now });
   const message: AgentMessage = { id: id("msg"), role: "agent", state: "working", steps: [], text: null, generation_ids: [], analysis: null, elapsed_ms: 0, created_at: now };

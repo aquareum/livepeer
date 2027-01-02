@@ -9,15 +9,16 @@ const PEOPLE = {
   priya: { id: "usr_demo_priya", name: "Priya Raman" },
   sam: { id: "usr_demo_sam", name: "Sam Whitfield" },
 };
+/** Someone working in Northlight, in a workspace named, or in the one they start in when that is null. */
 const as = (provider: PaymentProvider, who: keyof typeof PEOPLE, workspaceId: string | null = NORTHLIGHT) =>
-  createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: PEOPLE[who], workspaceId });
+  createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: PEOPLE[who], workspaceId: workspaceId ?? (who === "sam" ? "wsp_company" : PEOPLE[who].id) });
 
 describe("accounts", () => {
-  it("lists the personal account first, then workspaces, with the invitations waiting", async () => {
+  it("lists the workspace someone starts in first, then the others, with the invitations waiting", async () => {
     const { data } = await as(createMockProvider(), "adam", null).listAccounts();
     expect(data.current).toBe("usr_demo_adam");
     expect(data.accounts.map((entry) => [entry.kind, entry.name, entry.role])).toEqual([
-      ["personal", "Jo Rivera", "owner"],
+      ["workspace", "Jo Rivera", "owner"],
       ["workspace", "Northlight Studio", "admin"],
     ]);
     expect(data.accounts[1]?.credits).toBe(36660);
@@ -32,9 +33,9 @@ describe("accounts", () => {
     expect((await as(provider, "adam").getAccount()).data.plan?.name).toBe("Studio");
   });
 
-  it("falls back to the personal account for a workspace the person isn't in", async () => {
+  it("falls back to where they start for a workspace the person isn't in", async () => {
     const api = as(createMockProvider(), "sam");
-    expect((await api.listAccounts()).data.current).toBe("usr_demo_sam");
+    expect((await api.listAccounts()).data.current).toBe("wsp_company");
     await expect(api.getWorkspace()).rejects.toBeInstanceOf(NotAllowed);
   });
 });
@@ -58,6 +59,25 @@ describe("the main flow: create, invite, join, see members", () => {
     const detail = (await owner.getWorkspace()).data;
     expect(detail?.members.map((member) => [member.name, member.role])).toEqual([["Jo Rivera", "owner"], ["Sam Whitfield", "member"]]);
     expect(detail?.invitations).toEqual([]);
+  });
+});
+
+describe("the company's workspace", () => {
+  it("is paid for by the instance, so nobody buys anything in it", async () => {
+    const provider = createMockProvider();
+    const owner = as(provider, "sam", null);
+    expect((await owner.listAccounts()).data.accounts[0]).toMatchObject({ id: "wsp_company", role: "owner", paid_by: "instance" });
+    await expect(owner.buyCreditPack("pck_usd25", crypto.randomUUID())).rejects.toBeInstanceOf(NotAllowed);
+    await expect(owner.changePlan("pln_creator")).rejects.toBeInstanceOf(NotAllowed);
+    await expect(owner.transferOwnership("usr_demo_priya")).rejects.toThrow("whoever runs this instance");
+  });
+
+  it("is one of a customer's workspaces when they are invited, beside their own", async () => {
+    const provider = createMockProvider();
+    const { token } = (await as(provider, "sam", null).inviteMember({ email: null, role: "member" })).data;
+    await as(provider, "adam", null).acceptInvitation(token);
+    const { accounts } = (await as(provider, "adam", "wsp_company").listAccounts()).data;
+    expect(accounts.map(({ id, role, paid_by }) => [id, role, paid_by])).toEqual([["usr_demo_adam", "owner", "customer"], ["wsp_company", "member", "instance"], ["wsp_northlight", "admin", "customer"]]);
   });
 });
 
@@ -153,17 +173,34 @@ describe("a suspended workspace", () => {
 describe("what belongs to the workspace", () => {
   const shot = { kind: "image", app: "text-to-image", prompt: "A lighthouse at dusk", aspect: "16:9", duration_seconds: null, resolution: "720p" } as Parameters<ReturnType<typeof createApiClient>["createGeneration"]>[0];
 
-  it("the library is the workspace's: shared by its members, apart from their personal ones", async () => {
+  it("what someone makes is theirs alone until they share it, and theirs to take back and delete", async () => {
     const provider = createMockProvider();
-    const shared = (await as(provider, "adam").listMedia()).data;
-    const personal = (await as(provider, "adam", null).listMedia()).data;
-    expect(shared.length).toBeGreaterThan(0);
-    expect(shared.every((item) => item.made_by !== null)).toBe(true);
-    expect(personal.every((item) => item.made_by === null)).toBe(true);
-    expect(shared.map((item) => item.id).filter((id) => personal.some((item) => item.id === id))).toEqual([]);
-    expect((await as(provider, "priya").listMedia()).data.map((item) => item.id)).toEqual(shared.map((item) => item.id));
-    // Deleting needs the item to be in the account you're in.
-    expect((await as(provider, "adam", null).deleteMedia(shared[0]!.id)).data).toBe(false);
+    const jo = as(provider, "adam");
+    const priya = as(provider, "priya");
+    const has = async (client: typeof jo, id: string) => (await client.listMedia()).data.find((item) => item.id === id);
+    expect(await has(jo, "med_harbour_northlight")).toMatchObject({ mine: true, shared: false });
+    expect(await has(priya, "med_harbour_northlight")).toBeUndefined();
+
+    // Priya can't see it, so can't share it either, and is told nothing by trying.
+    expect((await priya.shareMedia("med_harbour_northlight", true)).data).toBeNull();
+    expect((await jo.shareMedia("med_harbour_northlight", true)).data).toMatchObject({ shared: true });
+    expect(await has(priya, "med_harbour_northlight")).toMatchObject({ mine: false, shared: true, made_by: "Jo Rivera" });
+    expect((await priya.shareMedia("med_harbour_northlight", false)).data).toBeNull();
+    expect((await priya.deleteMedia("med_harbour_northlight")).data).toBe(false);
+
+    await jo.shareMedia("med_harbour_northlight", false);
+    expect(await has(priya, "med_harbour_northlight")).toBeUndefined();
+  });
+
+  it("an owner doesn't see what nobody shared, and another workspace's things are nowhere", async () => {
+    const provider = createMockProvider();
+    const seen = (await as(provider, "ines").listMedia()).data;
+    expect(seen.every((item) => item.mine || item.shared)).toBe(true);
+    expect(seen.map((item) => item.id)).not.toContain("med_harbour_northlight");
+    const own = (await as(provider, "adam", null).listMedia()).data;
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.some((item) => seen.some((entry) => entry.id === item.id))).toBe(false);
+    expect((await as(provider, "adam", null).shareMedia("med_kitchen_northlight", false)).data).toBeNull();
   });
 
   it("a new workspace starts with an empty library and no keys", async () => {
@@ -174,10 +211,12 @@ describe("what belongs to the workspace", () => {
     expect((await as(provider, "adam", workspace.id).listConversations()).data).toEqual([]);
   });
 
-  it("a generation is read only in the account it was made in", async () => {
+  it("a generation is read by who made it, in the workspace it was made in", async () => {
     const provider = createMockProvider();
     const made = (await as(provider, "priya").createGeneration(shot)).data;
-    expect((await as(provider, "adam").getGeneration(made.id)).data?.id).toBe(made.id);
+    expect((await as(provider, "priya").getGeneration(made.id)).data?.id).toBe(made.id);
+    expect((await as(provider, "adam").getGeneration(made.id)).data).toBeNull();
+    expect((await as(provider, "adam").listGenerations()).data.map((entry) => entry.id)).not.toContain(made.id);
     expect((await as(provider, "priya", null).getGeneration(made.id)).data).toBeNull();
   });
 

@@ -1,11 +1,12 @@
 import "server-only";
 
-import { createApiClient, isSharedAccount, mockProvider, type AccountSummary, type Accounts, type ApiClient, type Desk } from "@livepeer/api-client";
+import { createApiClient, isSharedAccount, mockProvider, type AccountSummary, type Accounts, type ApiClient, type Desk, type MarkupRule, type PaymentProvider } from "@livepeer/api-client";
 import { after } from "next/server";
 import { cache } from "react";
-import { isCapabilityEnabled, sharedKeyLimits } from "@livepeer/config";
+import { isCapabilityEnabled, modeOf, sharedKeyLimits, type InstanceConfig } from "@livepeer/config";
 
 import { apiKeys, suspended } from "./api-keys";
+import { mockMode } from "./auth/secret";
 import { customerJobStore } from "./customer-jobs";
 import { getSession } from "./auth/session";
 import { lateBuilderKey } from "./builder-keys";
@@ -48,15 +49,44 @@ function keepAlive(work: Promise<void>): void {
 }
 
 /**
- * The workspace a session is working in, or null for the personal account. The cookie only names it: the
- * provider is asked whether the person still belongs, so someone removed falls back to their own account.
+ * Whether everyone here works in a workspace. On sample data where the instance sells; a real instance keeps one account
+ * for each person until its workspaces have a balance of their own (docs/workspaces.md, section 11).
  */
-export async function workspaceOf(session: { userId: string; workspaceId?: string | null }): Promise<string | null> {
-  if (!session.workspaceId) return null;
-  // The user app's client reads the same provider (`createApiClient`'s default).
-  const memberships = await mockProvider().workspaces.listForUser(session.userId);
-  return memberships.some((entry) => entry.workspace.id === session.workspaceId) ? session.workspaceId : null;
+const hasWorkspaces = (config: InstanceConfig): boolean => mockMode() && modeOf(config) === "merchant";
+
+/** The provider people's accounts are read from, which says whether there are workspaces here. */
+function accountsProvider(config: InstanceConfig): PaymentProvider {
+  const provider = mockProvider();
+  return hasWorkspaces(config) ? provider : { ...provider, features: { ...provider.features, workspaces: false } };
 }
+
+/**
+ * The workspace a session is working in: the one it names while the person belongs to it, and otherwise the one they
+ * start in, so someone who was removed is back in their own. Null where there are no workspaces, and everyone has one
+ * account. The provider is asked each time: a session only names a workspace.
+ */
+export async function workspaceOf(session: { userId: string; name?: string; email?: string | null; workspaceId?: string | null }): Promise<string | null> {
+  if (isSharedAccount(session.userId) || !hasWorkspaces(await instance())) return null;
+  const { workspaces } = mockProvider();
+  const memberships = await workspaces.openFor({ id: session.userId, name: session.name ?? "My workspace", email: session.email ?? null });
+  return (memberships.find((entry) => entry.workspace.id === session.workspaceId) ?? memberships[0])?.workspace.id ?? null;
+}
+
+/**
+ * The rule a workspace is charged by. On an owner's instance it is the network's price, whatever markup the config
+ * holds, and so it is in the company's own workspace, which pays no markup to itself.
+ */
+export async function pricingIn(workspaceId: string | null, config: InstanceConfig): Promise<MarkupRule> {
+  const rule = pricingFor(config);
+  const companyPays = workspaceId !== null && (await accountsProvider(config).workspaces.get(workspaceId))?.paid_by === "instance";
+  return companyPays ? { ...rule, default: 1, perApp: {}, inDollars: true } : rule;
+}
+
+/** The rule whoever is signed in is charged by, or the one a guest is shown. */
+export const personPricing = cache(async (): Promise<MarkupRule> => {
+  const session = await getSession();
+  return pricingIn(session ? await workspaceOf(session) : null, await instance());
+});
 
 /**
  * The API client for a known user, or the instance's default account when there is none. It lists and runs only
@@ -69,6 +99,9 @@ export async function workspaceOf(session: { userId: string; workspaceId?: strin
  */
 export async function apiFor(user: { id: string; name: string } | null, scope: "offered" | "network" = "offered", workspaceId: string | null = null, viaApiKey = false, builderKey: string | null = null, apiKeyId: string | null = null, desk: Desk | null = null, keyModels: ReadonlyArray<string> | null = null): Promise<ApiClient> {
   const config = await instance();
+  const provider = accountsProvider(config);
+  // A caller that names no workspace works in the one the person starts in.
+  const at = workspaceId ?? (user ? await workspaceOf({ userId: user.id, name: user.name }) : null);
   const url = config.engine?.url ?? env("ENGINE_URL");
   const mockOnly = env("MOCK_ONLY");
   const conversations = conversationStore();
@@ -109,12 +142,12 @@ export async function apiFor(user: { id: string; name: string } | null, scope: "
     env: mockOnly ? { MOCK_ONLY: mockOnly } : {},
     ...(scope === "offered" ? { offers: (app: string) => isCapabilityEnabled(app, config.capabilities) } : {}),
     ...(user ? { user } : {}),
-    workspaceId,
+    workspaceId: at,
+    provider,
     viaApiKey,
     // Files are kept for real whatever else is mocked: in object storage, or on this instance's disk.
     media: instanceMedia,
-    // On an owner's instance this is the network's price, whatever markup the config holds.
-    pricing: pricingFor(config),
+    pricing: await pricingIn(at, config),
     ...(sales ? { sales } : {}),
   });
 }

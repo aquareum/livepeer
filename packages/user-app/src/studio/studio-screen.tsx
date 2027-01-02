@@ -10,11 +10,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ResultReporting } from "../reporting/result-report";
 import { useCredits } from "../shell/credits";
 import { useLink } from "../shell/link";
-import { useMoney } from "../shell/money";
 import { changeRequest, changedFrom, changerOf, takesOf } from "./changes";
 import { DraftCard, type Draft } from "./draft-card";
 import type { SlotSources } from "./media-slot";
-import { MEDIUMS, MEDIUM_ORDER, castInput, choicesFor, inputAppFor, inputsFrom, missingInputs, offeringsFor, onModel, requestWithInputs, shortfallWords, slotsFor, startingFrame, studioModes, type Medium, type MediumSpec, type ModeSpec, type StudioDefaults } from "./mediums";
+import { Shortfall } from "./shortfall";
+import { MEDIUMS, MEDIUM_ORDER, castInput, choicesFor, inputAppFor, inputsFrom, missingInputs, offeringsFor, onModel, requestWithInputs, slotsFor, startingFrame, studioModes, type Medium, type MediumSpec, type ModeSpec, type StudioDefaults } from "./mediums";
 import { Price } from "./price";
 import { ShotStage } from "./shot-stage";
 import { ShotStrip } from "./shot-strip";
@@ -67,7 +67,6 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   const spec = MEDIUMS[medium];
   const { credits, charge } = useCredits();
   const { shots, ready: finished, follow, update, forget, watch, hasSeen } = useShots();
-  const money = useMoney();
   const modes = studioModes(medium, withdrawn);
   const firstMode = modes[0] as ModeSpec;
   const [draft, setDraft] = useState<Draft>(() => {
@@ -277,8 +276,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
       {/* Said beside the price, so it reads as being about the next one and not the one being made. */}
       {short && cost !== null ? (
         <p id="generate-short" role="status" className={NOTE}>
-          {shortfallWords(credits, cost, money)}{" "}
-          <Link href="/studio/settings/plan" className="font-medium text-foreground underline underline-offset-2">{money.ownerPays ? "Budget" : "Plan and credits"}</Link>
+          <Shortfall cost={cost} />
         </p>
       ) : null}
       {available && !guest && (sending > 0 || missing.length > 0) ? (

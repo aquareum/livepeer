@@ -5,7 +5,7 @@ import { agentModelEntries, appName, modelLabel, workLabel } from "@livepeer/use
 import { describePrivacy } from "@livepeer/user-app/privacy";
 import { describeStudio } from "@livepeer/user-app/studio-mediums";
 
-import { apiFor } from "../api";
+import { apiFor, pricingIn } from "../api";
 import { chatUnavailable, composerOfferings, liveOfferings, mediaActions, studioOfferings } from "../catalogue";
 import { adultContentShown } from "../content";
 import { developerTabs } from "../developers";
@@ -79,7 +79,7 @@ export async function offeredIn(client: ApiClient, place: CapabilityPlace): Prom
 }
 
 /** Everything on offer, with its price and how it is run, as the web's own pages have it. */
-export const offeredCatalogue = async (client: ApiClient): Promise<CatalogueModel[]> => pricedCatalogue((await client.listOfferings()).data);
+export const offeredCatalogue = async (client: ApiClient, workspaceId: string | null): Promise<CatalogueModel[]> => pricedCatalogue((await client.listOfferings()).data, await pricingIn(workspaceId, await instance()));
 
 /** The model behind each capability on offer, for the pickers and the agent's steps. */
 export async function offeredModels(client: ApiClient): Promise<AppModel[]> {

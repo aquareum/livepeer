@@ -158,6 +158,11 @@ export async function deleteMediaAction(id: string): Promise<boolean> {
   return forPerson(api.remove(id));
 }
 
+/** Shows something they made to everyone in their workspace, or takes it back. */
+export async function shareMediaAction(id: string, shared: boolean): Promise<boolean> {
+  return (await forPerson(api.share(id, shared))) !== null;
+}
+
 /** What came of a report: null once the instance has it, or why it wouldn't take it. */
 async function reported(work: Promise<unknown>): Promise<Refusal | null> {
   const sent = await orRefusal(work.then(() => ({})));
@@ -398,7 +403,7 @@ export async function renameWorkspaceAction(name: string): Promise<Outcome<strin
   return renamed;
 }
 
-export async function inviteMemberAction(input: { email: string; role: Role }): Promise<Outcome<WorkspaceInvitation>> {
+export async function inviteMemberAction(input: { email: string | null; role: Role }): Promise<Outcome<WorkspaceInvitation>> {
   const invited = await outcome(api.inviteMember(input));
   if (invited.ok) revalidatePath(WORKSPACE_PAGE);
   return invited;
@@ -422,7 +427,7 @@ export async function removeMemberAction(userId: string): Promise<Outcome<boolea
   return removed;
 }
 
-/** Leaves the current workspace and goes back to the personal account. */
+/** Leaves the current workspace and goes back to their own. */
 export async function leaveWorkspaceAction(): Promise<Outcome> {
   const left = await outcome(api.leaveWorkspace());
   if (!left.ok) return left;

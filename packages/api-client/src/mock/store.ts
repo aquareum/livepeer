@@ -158,10 +158,10 @@ export function readStoredGeneration(id: string): Generation | null {
   return stored ? resolve(stored) : null;
 }
 
-/** An account's generations, newest first: a workspace's by its scope, a person's own by their id. */
+/** What someone made in an account, newest first. In a workspace without a `userId`, everyone's. */
 export function listStoredGenerations(scope: string | null, userId: string | null, filter: GenerationFilter = {}): Generation[] {
   return [...generations.values()]
-    .filter((stored) => (scope ? stored.owner?.scope === scope : stored.owner === null && stored.personal === userId))
+    .filter((stored) => (scope ? stored.owner?.scope === scope && (userId === null || stored.owner.person === userId) : stored.owner === null && stored.personal === userId))
     .map(resolve)
     .filter((generation) => !filter.open || generation.state === "queued" || generation.state === "running")
     .sort((a, b) => b.created_at.localeCompare(a.created_at));

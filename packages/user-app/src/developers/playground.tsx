@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Glow } from "../media/film";
 import { useLink } from "../shell/link";
-import { useMoney } from "../shell/money";
+import { AccountMoneyProvider, useMoney } from "../shell/money";
 import { Ask } from "./playground-ask";
 import { callFor, priceWords, type PlaygroundModel } from "./playground-model";
 import { Stage } from "./playground-stage";
@@ -41,7 +41,11 @@ const asText = (request: Record<string, unknown>) => JSON.stringify(request, nul
  * asked for in a sentence. The network doesn't say what the others take (engine request R1), so theirs is JSON. What is
  * sent is the JSON either way. Two even halves: what is asked for, and the frame its words go to and become.
  */
-export function Playground({ models, initial, madeBefore, origin, api, quote, jobs, signInHref, ...actions }: PlaygroundProps) {
+export function Playground(props: PlaygroundProps) {
+  return <AccountMoneyProvider><Sides {...props} /></AccountMoneyProvider>;
+}
+
+function Sides({ models, initial, madeBefore, origin, api, quote, jobs, signInHref, ...actions }: PlaygroundProps) {
   const Link = useLink();
   const money = useMoney();
   const [model, setModel] = useState(() => models.find(({ app }) => app === initial) ?? models[0]);

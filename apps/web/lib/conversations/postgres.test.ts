@@ -11,7 +11,7 @@ const record = (id: string, userId: string, updatedAt: number, workspace: string
   id,
   title: `Chat ${id}`,
   updatedAt,
-  owner: { userId, workspace: workspace ? { scope: workspace, by: userId } : null },
+  owner: { userId, workspace: workspace ? { scope: workspace, by: userId, person: userId } : null },
   messages: [{ id: `${id}_m1`, role: "user", text: "What aspect ratio suits a phone?", cast: null, agent_model: null, created_at: new Date(updatedAt).toISOString() }],
   turns: {},
   asked: null,

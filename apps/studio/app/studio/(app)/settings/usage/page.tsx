@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Usage" };
 
 export default async function UsagePage() {
   const [{ summary, entries }, { account }] = await reading(Promise.all([usage(), me()]));
-  const shared = account.kind === "workspace";
+  const shared = account.kind === "workspace" && account.member_count > 1;
   // A workspace's owner and admins see everyone's.
   const everyone = shared && account.role !== "member";
   return (

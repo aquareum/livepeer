@@ -20,9 +20,10 @@ export interface LibraryRoomProps {
   onLook: (item: MediaItem) => void;
   /** It is back in its place. */
   onGone: () => void;
-  workspace: string | null;
   mediaActions: ReadonlyArray<Offering>;
   remove: (item: MediaItem) => Promise<boolean>;
+  /** Shares it where it isn't, and takes it back where it is. Absent where there is nobody to share with. */
+  share: ((item: MediaItem) => Promise<boolean>) | undefined;
   onOpenInStudio: (item: MediaItem) => void;
   onUseInChat: (item: MediaItem) => void;
   onRunAction: (item: MediaItem, app: string) => void;
@@ -58,7 +59,7 @@ function useWindow(): { width: number; height: number } {
  * Something from the library, with the lights down. It grows out of its tile and goes back to it. The ones beside it are
  * a swipe, an arrow key or a button away, and pulling it up or down puts it back.
  */
-export function LibraryRoom({ items: listed, item, onLook, onGone, workspace, mediaActions, remove, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryRoomProps) {
+export function LibraryRoom({ items: listed, item, onLook, onGone, mediaActions, remove, share, onOpenInStudio, onUseInChat, onRunAction, reporting }: LibraryRoomProps) {
   const calm = useReducedMotion() ?? false;
   // A search that answers late can leave it out of the list. Then there is only this one to look at.
   const items = listed.some(({ id }) => id === item.id) ? listed : [item];
@@ -220,13 +221,14 @@ export function LibraryRoom({ items: listed, item, onLook, onGone, workspace, me
             <LookWords
               item={item}
               beside={box.beside}
-              workspace={workspace}
               mediaActions={mediaActions}
               onOpenInStudio={() => onOpenInStudio(item)}
               onUseInChat={() => onUseInChat(item)}
               onRunAction={(app) => onRunAction(item, app)}
               onReport={reporting && item.source !== "upload" ? () => setReportOpen(true) : undefined}
-              onDelete={() => remove(item)}
+              onShare={share && item.mine ? () => share(item) : undefined}
+              // What someone else shared is theirs to delete.
+              onDelete={share && !item.mine ? undefined : () => remove(item)}
             />
           </motion.div>
         </motion.div>

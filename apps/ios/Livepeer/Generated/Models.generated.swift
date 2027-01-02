@@ -7,10 +7,10 @@ import Foundation
 struct AccountList: Codable, Sendable, Hashable {
     /// The id of the account every other call acts in.
     var current: String
-    /// Personal first, then workspaces by name.
+    /// The person's own first, then by name.
     var accounts: [AccountSummary]
     var invitations: [AccountInvitation]
-    /// Whether the provider has workspaces at all. When false there is only ever the personal account.
+    /// Whether the provider has workspaces at all. When false everyone has one account and nothing to switch to.
     var workspacesSupported: Bool
 
     enum CodingKeys: String, CodingKey {
@@ -32,6 +32,18 @@ enum AccountSummaryKind: String, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
+/// Whose money it spends. The instance's own where its owner pays, and in the company's workspace. Absent from an instance of an earlier version.
+enum AccountSummaryPaidBy: String, Codable, Sendable, Hashable, CaseIterable {
+    case instance = "instance"
+    case customer = "customer"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
 enum AccountSummaryStatus: String, Codable, Sendable, Hashable, CaseIterable {
     case active = "active"
     case paused = "paused"
@@ -43,13 +55,15 @@ enum AccountSummaryStatus: String, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// An account the signed-in person can work in: their own, or a workspace they belong to.
+/// An account the signed-in person can work in: a workspace, or their own where the provider has no workspaces.
 struct AccountSummary: Codable, Sendable, Hashable {
     var id: String
     var kind: AccountSummaryKind
-    /// The workspace's name, or the person's own for their personal account.
+    /// The workspace's name, which is the person's name until they change it.
     var name: String
-    /// The person's role in it. They are the owner of their personal account.
+    /// Whose money it spends. The instance's own where its owner pays, and in the company's workspace. Absent from an instance of an earlier version.
+    var paidBy: AccountSummaryPaidBy?
+    /// The person's role in it. They own the one they start in.
     var role: WorkspaceRole
     var credits: Double
     var status: AccountSummaryStatus
@@ -59,6 +73,7 @@ struct AccountSummary: Codable, Sendable, Hashable {
         case id
         case kind
         case name
+        case paidBy = "paid_by"
         case role
         case credits
         case status
@@ -2163,8 +2178,12 @@ struct MediaItem: Codable, Sendable, Hashable {
     /// The instance's own address for the file, when it is a video this instance keeps and can play.
     var video: String?
     var artwork: MockArtwork
-    /// In a workspace's library, the name of the member who made or added it. Null in a personal library.
+    /// In a workspace's library, the name of the member who made or added it. Null where there is no workspace.
     var madeBy: String?
+    /// Whether the person asking made or added it. Only they can share it or delete it. Absent from an instance of an earlier version.
+    var mine: Bool?
+    /// Whether everyone in its workspace can see it. Until it is shared, only who made it can. Absent from an instance of an earlier version.
+    var shared: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -2182,6 +2201,8 @@ struct MediaItem: Codable, Sendable, Hashable {
         case video
         case artwork
         case madeBy = "made_by"
+        case mine
+        case shared
     }
 }
 
@@ -3268,13 +3289,27 @@ enum WorkspaceStatus: String, Codable, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// A shared account several people belong to. Its id is an account id: it has an allocation, a plan and usage exactly as a person's id does, so `budgets`, `plans` and `usage` take it unchanged.
+/// Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version.
+enum WorkspacePaidBy: String, Codable, Sendable, Hashable, CaseIterable {
+    case instance = "instance"
+    case customer = "customer"
+    /// A value this build doesn't know, from a newer instance.
+    case unknown = "\u{0}unknown"
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// What everyone works in, and what pays: one person's, a team's, or the company's that runs the instance. Its id is an account id: it has an allocation, a plan and usage exactly as a person's id does, so `budgets`, `plans` and `usage` take it unchanged.
 struct Workspace: Codable, Sendable, Hashable {
     var id: String
     var name: String
     /// Paused by the operator: nobody can spend from it. Its members' own accounts are untouched.
     var status: WorkspaceStatus
     var ownerId: String
+    /// Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version.
+    var paidBy: WorkspacePaidBy?
     var memberCount: Double
     var createdAt: String
 
@@ -3283,6 +3318,7 @@ struct Workspace: Codable, Sendable, Hashable {
         case name
         case status
         case ownerId = "owner_id"
+        case paidBy = "paid_by"
         case memberCount = "member_count"
         case createdAt = "created_at"
     }
@@ -3362,7 +3398,8 @@ struct WorkspaceInvitation: Codable, Sendable, Hashable {
     var id: String
     var workspaceId: String
     var workspaceName: String
-    var email: String
+    /// Whose invitation it is. With one, only an account with that address can answer it; without, whoever has the link.
+    var email: String?
     /// The role the person joins with. Ownership is transferred, never invited.
     var role: WorkspaceInvitationRole
     /// The inviting member's id and name.

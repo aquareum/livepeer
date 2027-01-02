@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 
 import { createApiKeyAction, makeInPlaygroundAction, quoteInPlaygroundAction, changeApiKeyAction, readApiKeyAction, replaceApiKeyAction, revokeApiKeyAction, getRunCostAction, runCapabilityAction } from "@/lib/actions";
 import { ADMIN_PATHS } from "@/lib/admin-paths";
-import { api, currentAccount } from "@/lib/api";
+import { api, currentAccount, personPricing } from "@/lib/api";
 import { getSession } from "@/lib/auth/session";
 import { isDev } from "@/lib/env";
 import { instance } from "@/lib/instance";
@@ -31,7 +31,9 @@ async function keyList(everyone: boolean, models: KeyModel[]): Promise<{ list: K
   const session = await getSession();
   if (!session) return { list: null, sources: [] };
   const [using, role, config, rules] = await Promise.all([currentAccount(), everyone ? operatorRoleOf(session) : null, instance(), (await api()).getKeyRules()]);
-  const current = using?.kind === "workspace" ? using : null;
+  // The workspace someone starts in has their own keys: their own, or the company's for whoever runs the instance.
+  const starts = using?.id === session.userId || (using?.paid_by === "instance" && using.role === "owner");
+  const current = using?.kind === "workspace" && !starts ? using : null;
   const keptBy = current && !can(current.role, "manage_keys") ? current.name : null;
   const account = current && role ? { name: current.name, href: `${ADMIN_PATHS.workspaces}/${encodeURIComponent(current.id)}` } : null;
   const actions = { keptBy, account, create: createApiKeyAction, read: readApiKeyAction, revoke: revokeApiKeyAction, edit: changeApiKeyAction, replace: replaceApiKeyAction, models, rules: rules.data };
@@ -67,7 +69,7 @@ async function keyList(everyone: boolean, models: KeyModel[]): Promise<{ list: K
 export async function ApiKeysAndCode({ everyone = false }: { everyone?: boolean }) {
   const { surfaces } = await instance();
   const offerings = await (await api()).listOfferings();
-  const [{ list, sources }, [first], from] = await Promise.all([keyList(everyone, keyModels(offerings.data)), pricedCatalogue(offerings.data).then(playable), origin()]);
+  const [{ list, sources }, [first], from] = await Promise.all([keyList(everyone, keyModels(offerings.data)), pricedCatalogue(offerings.data, await personPricing()).then(playable), origin()]);
   return (
     <>
       <ApiScreen list={list} signInHref="/sign-in?next=%2Fdevelopers" surfaces={surfaces} use={{ origin: from, ...exampleCall(first) }} />
@@ -81,7 +83,7 @@ export async function Catalogue() {
   const offerings = await (await api()).listOfferings();
   return (
     <>
-      <ModelsScreen entries={await pricedCatalogue(offerings.data)} />
+      <ModelsScreen entries={await pricedCatalogue(offerings.data, await personPricing())} />
       {isDev ? <DataSourceBadge sources={[{ name: "listOfferings", source: offerings.source }]} /> : null}
     </>
   );
@@ -95,10 +97,10 @@ export const modelIn = (segments: ReadonlyArray<string>): string => segments.map
  * asks, and one that isn't on offer. To anyone else, one that isn't on offer doesn't exist.
  */
 export async function ModelPage({ app, operator = null }: { app: string; operator?: OperatorClient | null }) {
-  const [config, offerings, rule, from] = await Promise.all([instance(), (operator ?? (await api())).listOfferings(), pricing(), origin()]);
+  const [config, offerings, rule, from] = await Promise.all([instance(), (operator ?? (await api())).listOfferings(), operator ? pricing() : personPricing(), origin()]);
   const offering = offerings.data.find((entry) => entry.app === app);
   if (!offering) notFound();
-  const [[entry], models, done] = await Promise.all([pricedCatalogue([offering]), appModels([offering]), operator?.getModelRecord(app) ?? null]);
+  const [[entry], models, done] = await Promise.all([pricedCatalogue([offering], rule), appModels([offering]), operator?.getModelRecord(app) ?? null]);
   if (!entry && !operator) notFound();
   const sources = [{ name: "listOfferings", source: offerings.source }, { name: "listRunners", source: models.source }, ...(done ? [{ name: "getModelRecord (from listJobs)", source: done.source }] : [])];
   return (
@@ -132,7 +134,7 @@ export async function ApiPlayground({ model, jobs }: { model: string | string[] 
   return (
     <>
       <Playground
-        models={playable(await pricedCatalogue(offerings.data))}
+        models={playable(await pricedCatalogue(offerings.data, await personPricing()))}
         initial={typeof model === "string" ? model : null}
         origin={await origin()}
         api={surfaces.api}

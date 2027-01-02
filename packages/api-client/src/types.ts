@@ -462,8 +462,12 @@ export interface MediaItem {
   /** The instance's own address for the file, when it is a video this instance keeps and can play. */
   video: string | null;
   artwork: MockArtwork;
-  /** In a workspace's library, the name of the member who made or added it. Null in a personal library. */
+  /** In a workspace's library, the name of the member who made or added it. Null where there is no workspace. */
   made_by: string | null;
+  /** Whether the person asking made or added it. Only they can share it or delete it. Absent from an instance of an earlier version. */
+  mine?: boolean;
+  /** Whether everyone in its workspace can see it. Until it is shared, only who made it can. Absent from an instance of an earlier version. */
+  shared?: boolean;
 }
 
 /** What a client says about a file from the device before it sends it. */
@@ -895,13 +899,15 @@ export interface InstanceFirebase {
 }
 
 /** The signed-in user, as the account menu shows them. */
-/** An account the signed-in person can work in: their own, or a workspace they belong to. */
+/** An account the signed-in person can work in: a workspace, or their own where the provider has no workspaces. */
 export interface AccountSummary {
   id: string;
   kind: "personal" | "workspace";
-  /** The workspace's name, or the person's own for their personal account. */
+  /** The workspace's name, which is the person's name until they change it. */
   name: string;
-  /** The person's role in it. They are the owner of their personal account. */
+  /** Whose money it spends. The instance's own where its owner pays, and in the company's workspace. Absent from an instance of an earlier version. */
+  paid_by?: "instance" | "customer";
+  /** The person's role in it. They own the one they start in. */
   role: WorkspaceRole;
   credits: number;
   status: "active" | "paused";
@@ -921,10 +927,10 @@ export interface AccountInvitation {
 export interface AccountList {
   /** The id of the account every other call acts in. */
   current: string;
-  /** Personal first, then workspaces by name. */
+  /** The person's own first, then by name. */
   accounts: AccountSummary[];
   invitations: AccountInvitation[];
-  /** Whether the provider has workspaces at all. When false there is only ever the personal account. */
+  /** Whether the provider has workspaces at all. When false everyone has one account and nothing to switch to. */
   workspaces_supported: boolean;
 }
 

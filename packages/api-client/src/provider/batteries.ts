@@ -209,6 +209,9 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
       async listForUser() {
         return [];
       },
+      async openFor() {
+        return [];
+      },
       async get() {
         return null;
       },

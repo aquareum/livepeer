@@ -28,7 +28,7 @@ import { memoryStorage } from "@livepeer/storage/memory";
 import { UploadRefused, createMediaStore, memoryUploadRecords, type MediaStore, type StoredMedia } from "./media";
 import { InputRefused, resolveInputs } from "./generation-inputs";
 import { clipProblem, type Clip } from "./clip";
-import { addGenerationToLibrary, addMediaToLibrary, deleteStoredMedia, listStoredMedia, matchesMedia, type MediaFilter } from "./mock/library";
+import { addGenerationToLibrary, addMediaToLibrary, deleteStoredMedia, listStoredMedia, matchesMedia, seenBy, setShared, type MediaFilter } from "./mock/library";
 import { shared } from "./mock/shared";
 import {
   addStoredDestination,
@@ -244,7 +244,7 @@ export interface Accounts {
   /** Personal first, then workspaces by name. */
   accounts: AccountSummary[];
   invitations: WorkspaceInvitation[];
-  /** Whether the provider has workspaces at all. When false there is only ever the personal account. */
+  /** Whether the provider has workspaces at all. When false everyone has one account and nothing to switch to. */
   workspaces_supported: boolean;
 }
 
@@ -282,11 +282,11 @@ export interface ApiClient {
   /** The accounts the person can work in and the invitations waiting for them. */
   listAccounts(): Promise<Sourced<Accounts>>;
   createWorkspace(name: string): Promise<Sourced<Workspace>>;
-  /** The current workspace, its members and invitations. Null in a personal account. */
+  /** The current workspace, its members and invitations. Null where there are no workspaces. */
   getWorkspace(): Promise<Sourced<WorkspaceDetail | null>>;
   renameWorkspace(name: string): Promise<Sourced<Workspace>>;
   /** Invites by email. Inviting an address already waiting renews its invitation. */
-  inviteMember(input: { email: string; role: Exclude<WorkspaceRole, "owner"> }): Promise<Sourced<WorkspaceInvitation>>;
+  inviteMember(input: { email: string | null; role: Exclude<WorkspaceRole, "owner"> }): Promise<Sourced<WorkspaceInvitation>>;
   revokeInvitation(invitationId: string): Promise<Sourced<boolean>>;
   /** What an invitation link is for. Null when the link is not a real one. */
   getInvitation(token: string): Promise<Sourced<WorkspaceInvitation | null>>;
@@ -350,6 +350,8 @@ export interface ApiClient {
 
   listMedia(filter?: MediaFilter): Promise<Sourced<MediaItem[]>>;
   deleteMedia(id: string): Promise<Sourced<boolean>>;
+  /** Shows something the person made to everyone in their workspace, or takes it back. Null for anything that isn't theirs. */
+  shareMedia(id: string, shared: boolean): Promise<Sourced<MediaItem | null>>;
   /** Checks a file from the device before it is sent, and answers with where to send it: an address on storage, not on the app. */
   requestUpload(request: UploadRequest): Promise<Sourced<UploadTicket>>;
   /** Confirms the file a ticket was given for arrived, and adds it to the library. Null when the ticket isn't good. Safe to repeat. */
@@ -465,7 +467,7 @@ export interface ApiClientOptions {
   /** Who the calls are made for. */
   user?: { id: string; name: string };
   /**
-   * The workspace the person is working in, or null for their personal account. It decides whose credit,
+   * The workspace the person is working in, or null where there are no workspaces. It decides whose credit,
    * plan, usage and keys the calls act on. The person's role in it is read from the provider on each call.
    */
   workspaceId?: string | null;
@@ -617,7 +619,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   /** The account that owns the credit, plan, usage and keys: the workspace, or the person. */
   const accountId = workspaceId ?? user.id;
 
-  /** The person's role in the current account, from the provider. They own their personal account. */
+  /** The person's role in the current account, from the provider. Where there are no workspaces they own their own. */
   const role = async (): Promise<WorkspaceRole> => {
     if (!workspaceId) return "owner";
     if (options.viaApiKey) return "member";
@@ -641,8 +643,20 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     await allow("spend");
     if ((await provider.workspaces.get(workspaceId))?.status === "paused") throw new NotAllowed("This workspace is suspended, so nothing can be made in it for now.");
   };
-  /** Whose the things made here are: the workspace's, by this person. Null in a personal account. */
-  const owner: Owner | null = workspaceId ? { scope: workspaceId, by: user.name } : null;
+  /** Whether the instance's own money pays here, so nobody buys anything in this workspace. */
+  const companyPays = async (): Promise<boolean> => workspaceId !== null && (await provider.workspaces.get(workspaceId))?.paid_by === "instance";
+  const mustBuy = async (): Promise<void> => {
+    await allow("manage_billing");
+    if (await companyPays()) throw new NotAllowed("The company pays for what is made in this workspace, so there is nothing to buy here.");
+  };
+  /** Whose the things made here are: the workspace's, by this person. Null where there are no workspaces. */
+  const owner: Owner | null = workspaceId ? { scope: workspaceId, by: user.name, person: user.id } : null;
+  /** Who is looking, for what is private to its maker. An API key of a workspace's own has no person behind it, and sees what the workspace has. */
+  const looking = options.viaApiKey ? null : user.id;
+  /** Whether something being made is theirs to follow or stop: in the account they are in, and made by them. */
+  const isTheirs = (made: Owner | null): boolean => (made?.scope ?? null) === workspaceId && (made === null || looking === null || made.person === looking);
+  /** The sample library of the account, as the person sees it. */
+  const samples = (filter?: MediaFilter): MediaItem[] => listStoredMedia(filter, workspaceId, looking);
   /** Chats are each person's own, in the account they were started in. */
   const chats: ConversationScope = {
     store: options.conversations ?? processConversations(),
@@ -705,6 +719,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const mediaAccount = options.user || workspaceId ? { userId: user.id, workspaceId } : null;
   /** A stored file as a library item. `by` is who added it, by name, in a workspace's library. */
   const uploaded = (file: StoredMedia, by: string | null): MediaItem => ({
+    mine: true,
+    shared: false,
     id: file.id,
     kind: file.kind,
     // A character's own picture is a file from a device, like any upload.
@@ -732,7 +748,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async find(ownerId, id) {
       const file = await media.find(id);
       if (file) return file.kind === "image" && file.added_by === ownerId ? { id, url: pictureUrl(id), made: file.source === "generation", own: file.source === "character" } : null;
-      const item = listStoredMedia({}, workspaceId).find((entry) => entry.id === id && entry.kind === "image" && entry.image !== null);
+      const item = samples().find((entry) => entry.id === id && entry.kind === "image" && entry.image !== null);
       return item?.image ? { id, url: item.image, made: item.source === "generation", own: false } : null;
     },
     url: pictureUrl,
@@ -741,14 +757,15 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (file?.source === "character" && mediaAccount) await media.remove(mediaAccount, id);
     },
   };
-  /** The names behind a workspace's member ids, for "added by". Nobody is named in a personal library. */
+  /** The names behind a workspace's member ids, for "added by". Nobody is named where there are no workspaces. */
   const memberNames = async (): Promise<Map<string, string>> => (workspaceId ? new Map((await provider.workspaces.listMembers(workspaceId)).map((entry) => [entry.user_id, entry.name])) : new Map());
   /** The account's uploads, newest first, as library items. */
   const uploads = async (): Promise<MediaItem[]> => {
     const files = mediaAccount ? await media.list(mediaAccount) : [];
     if (files.length === 0) return [];
     const names = await memberNames();
-    return files.map((file) => uploaded(file, names.get(file.added_by) ?? null));
+    const items = files.map((file) => ({ item: uploaded(file, names.get(file.added_by) ?? null), by: file.added_by }));
+    return workspaceId && looking ? items.flatMap(({ item, by }) => seenBy(item, by, looking) ?? []) : items.map(({ item }) => item);
   };
   /**
    * How long the video a request changes is, once it is known that its model takes it. A model refuses one that is
@@ -760,7 +777,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (!request.source) throw new InputRefused("input_required", "Add the video to change. What it costs depends on how long it is.");
     const id = /^\/api\/media\/([\w-]+)$/.exec(request.source)?.[1] ?? request.source;
     const own = (await uploads()).find((item) => item.id === id);
-    const item = own ?? (onTheNetwork ? undefined : listStoredMedia({}, workspaceId).find((entry) => entry.id === id));
+    const item = own ?? (onTheNetwork ? undefined : samples().find((entry) => entry.id === id));
     if (!item) throw new InputRefused("input_not_found", "The source isn't in your library. Add the video there first, so it can be measured, then choose it.");
     if (item.kind !== "video") throw new InputRefused("input_wrong_kind", `The source has to be a video. “${item.title}” isn't.`);
     const file = own ? await media.find(id) : null;
@@ -822,7 +839,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   };
   /** The generations of the account being worked in, with each finished one saved to its library. */
   const generationsHere = (filter?: GenerationFilter): Generation[] => {
-    const all = listStoredGenerations(workspaceId, user.id, filter).map(priced);
+    const all = listStoredGenerations(workspaceId, looking, filter).map(priced);
     for (const generation of all) if (generation.state === "succeeded") addGenerationToLibrary(generation, generationOwner(generation.id) ?? null);
     return all;
   };
@@ -1044,27 +1061,25 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async listAccounts() {
       await latency(80, 160);
       const supported = provider.features.workspaces;
-      const [memberships, invitations, personalCredits] = await Promise.all([
-        supported ? provider.workspaces.listForUser(user.id) : [],
-        supported ? provider.workspaces.listInvitationsForUser(user.id) : [],
-        creditsOf(user.id),
-      ]);
+      const [memberships, invitations] = supported ? await Promise.all([provider.workspaces.listForUser(user.id), provider.workspaces.listInvitationsForUser(user.id)]) : [[], []];
       const workspaces = await Promise.all(
         memberships.map(async ({ workspace, role: mine }): Promise<AccountSummary> => ({
           id: workspace.id,
           kind: "workspace",
           name: workspace.name,
           role: mine,
+          paid_by: workspace.paid_by ?? "customer",
           credits: await creditsOf(workspace.id),
           status: workspace.status,
           member_count: workspace.member_count,
         })),
       );
-      const personal: AccountSummary = { id: user.id, kind: "personal", name: user.name, role: "owner", credits: personalCredits, status: "active", member_count: 1 };
+      // Only where there are no workspaces is a person's account anything but one.
+      const accounts = workspaces.length > 0 ? workspaces : [{ id: user.id, kind: "personal" as const, name: user.name, role: "owner" as const, paid_by: pricing.inDollars ? "instance" as const : "customer" as const, credits: await creditsOf(user.id), status: "active" as const, member_count: 1 }];
       return mock({
         // A workspace the person has since left is no longer theirs to work in.
-        current: workspaces.some((entry) => entry.id === workspaceId) ? accountId : user.id,
-        accounts: [personal, ...workspaces],
+        current: (accounts.find((entry) => entry.id === workspaceId) ?? accounts[0]!).id,
+        accounts,
         invitations,
         workspaces_supported: supported,
       });
@@ -1252,7 +1267,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       mustOffer(request.app);
       // Checked against the caller's own library before anything is charged.
       const named = [request.first_frame, request.last_frame, request.source, ...(request.references ?? [])].some(Boolean);
-      const inputs = resolveInputs(request, named ? [...(await uploads()), ...(onTheNetwork ? [] : listStoredMedia({}, workspaceId))] : []);
+      const inputs = resolveInputs(request, named ? [...(await uploads()), ...(onTheNetwork ? [] : samples())] : []);
       const seconds = await lengthOfSource(request);
       await mustSpend();
       if (live) {
@@ -1285,7 +1300,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await latency(60, 140);
       // A generation is read in the account it was made in.
       const madeIn = generationOwner(id);
-      const generation = madeIn !== undefined && (madeIn?.scope ?? null) === workspaceId ? readStoredGeneration(id) : null;
+      const generation = madeIn !== undefined && isTheirs(madeIn) ? readStoredGeneration(id) : null;
       if (generation?.state === "succeeded") addGenerationToLibrary(generation, madeIn ?? null);
       return mock(generation && priced(generation));
     },
@@ -1300,7 +1315,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (real || onTheNetwork) return { data: real, source: "live" };
       await latency(80, 160);
       const madeIn = generationOwner(id);
-      if (madeIn === undefined || (madeIn?.scope ?? null) !== workspaceId) return mock(null);
+      if (madeIn === undefined || !isTheirs(madeIn)) return mock(null);
       const cancelled = cancelStoredGeneration(id);
       if (cancelled === "started") throw new GenerationRefused("already_started", "It's already being made, so it can't be stopped now.");
       return mock(cancelled && priced(cancelled));
@@ -1380,9 +1395,20 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // Uploads are the instance's own and kept for real; the rest of the library is still the mock's.
       const kept = (await uploads()).filter((item) => matchesMedia(item, filter));
       if (onTheNetwork) return { data: kept, source: "live" };
-      return mock([...kept, ...listStoredMedia(filter, workspaceId)].sort((a, b) => b.created_at.localeCompare(a.created_at)));
+      return mock([...kept, ...samples(filter)].sort((a, b) => b.created_at.localeCompare(a.created_at)));
+    },
+    async shareMedia(id, shared) {
+      if (!workspaceId) throw new UnsupportedByProvider(provider.name, "sharing in a workspace");
+      await latency(80, 160);
+      const item = [...(await uploads()), ...samples()].find((entry) => entry.id === id);
+      // Something they can't see and something that isn't theirs are answered alike, so an id tells nobody anything.
+      if (!item?.mine) return mock(null);
+      setShared(id, shared);
+      return mock({ ...item, shared });
     },
     async deleteMedia(id) {
+      // In a workspace, what someone made is theirs to delete and nobody else's.
+      if (workspaceId && looking && !(await uploads()).concat(samples()).some((item) => item.id === id && item.mine)) return mock(false);
       const removed = mediaAccount ? await media.remove(mediaAccount, id) : false;
       if (removed) await options.generations?.deleteMade(id);
       // A file that is gone is no character's picture any more.
@@ -1390,7 +1416,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (removed && !kept) dropStoredCharacterPicture(id);
       if (removed || onTheNetwork) return { data: removed, source: onTheNetwork ? "live" : "mock" };
       await latency(80, 160);
-      return mock(deleteStoredMedia(id, workspaceId));
+      return mock(deleteStoredMedia(id, workspaceId, looking));
     },
     async requestUpload(request) {
       if (!mediaAccount) throw new UploadRefused("account_required", "Sign in to add a file. An API key of a personal account can't add one yet.");
@@ -1459,7 +1485,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     async getAccount() {
       if (options.sales || sellsForReal) {
-        const limits = options.sales && !workspaceId ? await options.sales.limits().catch(() => null) : null;
+        const limits = options.sales && !(await companyPays()) ? await options.sales.limits().catch(() => null) : null;
         const packs = limits ? CARD_PACKS_USD.filter((price) => price >= Number(limits.min.amount) && price <= Number(limits.max.amount)) : [];
         return {
           data: {
@@ -1489,10 +1515,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       });
     },
     async startPurchase({ amount, returnPath, operationRef }) {
-      await allow("manage_billing");
+      await mustBuy();
       const { sales } = options;
       if (!sales) throw new Error("Credits aren't sold by card here.");
-      if (workspaceId) throw new Error("Credits are bought for your own account. Switch to it first.");
       const allowance = sellsForReal ? await readAllowance({ url: engine!.url, token: options.builderKey ?? "" }) : null;
       if (sellsForReal && (!options.builderKey || !allowance || allowance.status === "paused" || allowance.status === "revoked")) throw new Error("Your account can't take credits right now. Nothing was charged. Ask whoever runs this for help.");
       const site = await options.origin?.();
@@ -1527,7 +1552,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     async buyCreditPack(packId, operationRef) {
       paidForByCard();
-      await allow("manage_billing");
+      await mustBuy();
       await latency(400, 700);
       const pack = (await provider.plans.listCreditPacks()).find((entry) => entry.id === packId && entry.active);
       if (!pack) throw new Error("That credit pack is no longer offered.");
@@ -1540,7 +1565,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     async buyCredits(amount, operationRef) {
       paidForByCard();
-      await allow("manage_billing");
+      await mustBuy();
       await latency(400, 700);
       if (!provider.features.custom_top_up) throw new UnsupportedByProvider(provider.name, "top-ups of the user's own amount");
       const [range, packs] = await Promise.all([provider.plans.getTopUpRange(), provider.plans.listCreditPacks()]);
@@ -1555,7 +1580,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return mock(await balance());
     },
     async changePlan(planId) {
-      await allow("manage_billing");
+      await mustBuy();
       await latency(400, 700);
       return mock(await provider.plans.assignPlan(accountId, planId));
     },

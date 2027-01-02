@@ -23,10 +23,10 @@ import kotlinx.serialization.json.jsonPrimitive
 data class AccountList(
     /** The id of the account every other call acts in. */
     @SerialName("current") val current: String,
-    /** Personal first, then workspaces by name. */
+    /** The person's own first, then by name. */
     @SerialName("accounts") val accounts: List<AccountSummary>,
     @SerialName("invitations") val invitations: List<AccountInvitation>,
-    /** Whether the provider has workspaces at all. When false there is only ever the personal account. */
+    /** Whether the provider has workspaces at all. When false everyone has one account and nothing to switch to. */
     @SerialName("workspaces_supported") val workspacesSupported: Boolean,
 )
 
@@ -45,6 +45,22 @@ enum class AccountSummaryKind(val value: String) {
     }
 }
 
+/** Whose money it spends. The instance's own where its owner pays, and in the company's workspace. Absent from an instance of an earlier version. */
+@Serializable(with = AccountSummaryPaidBy.Serializer::class)
+enum class AccountSummaryPaidBy(val value: String) {
+    Instance("instance"),
+    Customer("customer"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<AccountSummaryPaidBy> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("AccountSummaryPaidBy", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): AccountSummaryPaidBy = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: AccountSummaryPaidBy) = encoder.encodeString(value.value)
+    }
+}
+
 @Serializable(with = AccountSummaryStatus.Serializer::class)
 enum class AccountSummaryStatus(val value: String) {
     Active("active"),
@@ -60,14 +76,16 @@ enum class AccountSummaryStatus(val value: String) {
     }
 }
 
-/** An account the signed-in person can work in: their own, or a workspace they belong to. */
+/** An account the signed-in person can work in: a workspace, or their own where the provider has no workspaces. */
 @Serializable
 data class AccountSummary(
     @SerialName("id") val id: String,
     @SerialName("kind") val kind: AccountSummaryKind,
-    /** The workspace's name, or the person's own for their personal account. */
+    /** The workspace's name, which is the person's name until they change it. */
     @SerialName("name") val name: String,
-    /** The person's role in it. They are the owner of their personal account. */
+    /** Whose money it spends. The instance's own where its owner pays, and in the company's workspace. Absent from an instance of an earlier version. */
+    @SerialName("paid_by") val paidBy: AccountSummaryPaidBy? = null,
+    /** The person's role in it. They own the one they start in. */
     @SerialName("role") val role: WorkspaceRole,
     @SerialName("credits") val credits: Double,
     @SerialName("status") val status: AccountSummaryStatus,
@@ -1960,8 +1978,12 @@ data class MediaItem(
     /** The instance's own address for the file, when it is a video this instance keeps and can play. */
     @SerialName("video") val video: String? = null,
     @SerialName("artwork") val artwork: MockArtwork,
-    /** In a workspace's library, the name of the member who made or added it. Null in a personal library. */
+    /** In a workspace's library, the name of the member who made or added it. Null where there is no workspace. */
     @SerialName("made_by") val madeBy: String? = null,
+    /** Whether the person asking made or added it. Only they can share it or delete it. Absent from an instance of an earlier version. */
+    @SerialName("mine") val mine: Boolean? = null,
+    /** Whether everyone in its workspace can see it. Until it is shared, only who made it can. Absent from an instance of an earlier version. */
+    @SerialName("shared") val shared: Boolean? = null,
 )
 
 @Serializable(with = MemberUsageRowKind.Serializer::class)
@@ -2874,7 +2896,23 @@ enum class WorkspaceStatus(val value: String) {
     }
 }
 
-/** A shared account several people belong to. Its id is an account id: it has an allocation, a plan and usage exactly as a person's id does, so `budgets`, `plans` and `usage` take it unchanged. */
+/** Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version. */
+@Serializable(with = WorkspacePaidBy.Serializer::class)
+enum class WorkspacePaidBy(val value: String) {
+    Instance("instance"),
+    Customer("customer"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<WorkspacePaidBy> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("WorkspacePaidBy", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): WorkspacePaidBy = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: WorkspacePaidBy) = encoder.encodeString(value.value)
+    }
+}
+
+/** What everyone works in, and what pays: one person's, a team's, or the company's that runs the instance. Its id is an account id: it has an allocation, a plan and usage exactly as a person's id does, so `budgets`, `plans` and `usage` take it unchanged. */
 @Serializable
 data class Workspace(
     @SerialName("id") val id: String,
@@ -2882,6 +2920,8 @@ data class Workspace(
     /** Paused by the operator: nobody can spend from it. Its members' own accounts are untouched. */
     @SerialName("status") val status: WorkspaceStatus,
     @SerialName("owner_id") val ownerId: String,
+    /** Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version. */
+    @SerialName("paid_by") val paidBy: WorkspacePaidBy? = null,
     @SerialName("member_count") val memberCount: Double,
     @SerialName("created_at") val createdAt: String,
 )
@@ -2951,7 +2991,8 @@ data class WorkspaceInvitation(
     @SerialName("id") val id: String,
     @SerialName("workspace_id") val workspaceId: String,
     @SerialName("workspace_name") val workspaceName: String,
-    @SerialName("email") val email: String,
+    /** Whose invitation it is. With one, only an account with that address can answer it; without, whoever has the link. */
+    @SerialName("email") val email: String? = null,
     /** The role the person joins with. Ownership is transferred, never invited. */
     @SerialName("role") val role: WorkspaceInvitationRole,
     /** The inviting member's id and name. */
