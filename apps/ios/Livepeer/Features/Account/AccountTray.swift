@@ -333,6 +333,25 @@ struct InvitationTray: View {
     }
 }
 
+extension AccountSummary {
+    /// An account as the person it is shown to has it. The workspace with their own id is the one they started in, so the app
+    /// treats it as their own account, as it does on an instance without workspaces, and finds the chats it kept there.
+    func seen(by person: String?) -> AccountSummary {
+        guard id == person else { return self }
+        var own = self
+        own.kind = .personal
+        return own
+    }
+}
+
+extension AccountList {
+    func seen(by person: String?) -> AccountList {
+        var list = self
+        list.accounts = accounts.map { $0.seen(by: person) }
+        return list
+    }
+}
+
 /// The words and letters an account is shown with.
 enum AccountWords {
     static func initials(of name: String) -> String {

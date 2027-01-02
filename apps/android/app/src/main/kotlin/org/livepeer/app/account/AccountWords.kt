@@ -1,11 +1,20 @@
 package org.livepeer.app.account
 
 import org.livepeer.app.generated.AccountInvitationRole
+import org.livepeer.app.generated.AccountList
 import org.livepeer.app.generated.AccountSummary
 import org.livepeer.app.generated.AccountSummaryKind
 import org.livepeer.app.generated.AccountSummaryStatus
 import org.livepeer.app.generated.Me
 import org.livepeer.app.generated.WorkspaceRole
+
+/**
+ * An account as the person it is shown to has it. The workspace with their own id is the one they started in, so the app
+ * treats it as their own account, as it does on an instance without workspaces, and finds the chats it kept there.
+ */
+fun AccountSummary.seenBy(person: String?): AccountSummary = if (id == person) copy(kind = AccountSummaryKind.Personal) else this
+
+fun AccountList.seenBy(person: String?): AccountList = copy(accounts = accounts.map { it.seenBy(person) })
 
 /** The words and letters an account is shown with. */
 object AccountWords {

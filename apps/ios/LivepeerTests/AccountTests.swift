@@ -36,6 +36,14 @@ struct AccountTests {
         #expect(inWorkspace.id == me.id)
     }
 
+    @Test func theWorkspaceSomeoneStartedInIsTheirOwnAccount() throws {
+        let me = try fixture("get_me", as: Me.self)
+        var list = try fixture("list_accounts", as: AccountList.self)
+        for index in list.accounts.indices { list.accounts[index].kind = .workspace }
+        #expect(list.seen(by: me.id).accounts.map(\.kind) == [.personal, .workspace])
+        #expect(list.seen(by: nil) == list)
+    }
+
     @Test func accountWords() throws {
         let list = try fixture("list_accounts", as: AccountList.self)
         let personal = try #require(list.accounts.first)

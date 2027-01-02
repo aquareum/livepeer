@@ -92,14 +92,15 @@ class Account(
         val fresh = runCatching { api.getMe() }.getOrNull() ?: return
         // The account can change under the app: a switch here, or being removed from a workspace elsewhere.
         val before = _me.value?.account?.id
-        _me.value = fresh
+        _me.value = fresh.copy(account = fresh.account.seenBy(fresh.id))
+        _accounts.value = _accounts.value?.seenBy(fresh.id)
         if (before != null && before != fresh.account.id) _accountEpoch.value += 1
     }
 
     /** Reads the accounts the person can work in. What was known stays if the instance can't be reached. */
     suspend fun loadAccounts() {
         if (!_signedIn.value) return
-        runCatching { api.listAccounts() }.getOrNull()?.let { _accounts.value = it }
+        runCatching { api.listAccounts() }.getOrNull()?.let { _accounts.value = it.seenBy(_me.value?.id) }
     }
 
     /** Starts working in another account. False when the instance refused or couldn't be reached. */
@@ -108,7 +109,7 @@ class Account(
         if (!_signedIn.value || _switchingTo.value != null) return false
         _switchingTo.value = id
         try {
-            _accounts.value = runCatching { api.switchAccount(id) }.getOrNull() ?: return false
+            _accounts.value = runCatching { api.switchAccount(id) }.getOrNull()?.seenBy(_me.value?.id) ?: return false
             refresh()
             return _me.value?.account?.id == id
         } finally {
@@ -195,7 +196,7 @@ class Account(
     /** Joins the workspace an invitation is for and starts working in it. False when the instance refused. */
     suspend fun acceptInvitation(invitation: AccountInvitation): Boolean {
         if (!_signedIn.value) return false
-        _accounts.value = runCatching { api.acceptInvitation(invitation.id) }.getOrNull() ?: return false
+        _accounts.value = runCatching { api.acceptInvitation(invitation.id) }.getOrNull()?.seenBy(_me.value?.id) ?: return false
         refresh()
         return true
     }
@@ -203,7 +204,7 @@ class Account(
     /** Declines an invitation. It leaves the list. False when the instance refused. */
     suspend fun declineInvitation(invitation: AccountInvitation): Boolean {
         if (!_signedIn.value) return false
-        _accounts.value = runCatching { api.declineInvitation(invitation.id) }.getOrNull() ?: return false
+        _accounts.value = runCatching { api.declineInvitation(invitation.id) }.getOrNull()?.seenBy(_me.value?.id) ?: return false
         return true
     }
 

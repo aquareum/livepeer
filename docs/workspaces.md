@@ -485,6 +485,8 @@ longer does.
 - **The library** has Yours and Shared in a workspace of two or more. Only who made something can share it, take it back or
   delete it (`shareMedia`, `share_media`). An API key of the workspace's own has no person behind it, and sees all of it.
 - **The company's workspace** shows dollars at the network's price, and refuses anything bought in it.
+- **The phone apps** go on calling the workspace with a person's own id their personal account (`seenBy`, `seen(by:)`), so the
+  chats a phone keeps are still found. An app from before this shows it as a workspace, and its kept chats apart from it.
 - **An invitation** is a link. With an address, only that account can use it. No email is sent.
 
 Left for the steps above: what is shared is kept in memory with the rest of the sample library, and needs a column beside
