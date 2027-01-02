@@ -30,11 +30,14 @@ const target = (input: Record<string, unknown>): string | null => [input.id, inp
  * operator operation stays as the second line.
  * An agent on the team may look at what agents are allowed to see, post what it found and, where an owner let it, cancel a stuck job. Nothing else (`runForTeamAgent`).
  * An agent someone signed in to, and a person's API key, are held to their spending limits (`runWithinLimits`).
- * Where the owner pays, what is sold there (plans) is refused and the answer carries dollars.
+ * Where the owner pays, what is sold (plans) is refused. Every answer carries its amounts in dollars too.
  */
-export async function runOperation(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {
-  const answer = await notingFirstCall(operation, context, input, () => carryOut(operation, context, input, proof));
-  return ownerPays(context.instance) ? inDollars(answer, context.instance.credits_per_usd ?? 100, { only: false }) : answer;
+export const runOperation = async (operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> =>
+  inDollars(await answerOf(operation, context, input, proof), context.instance.credits_per_usd ?? 100, { only: false });
+
+/** The same, with amounts only in the credits they are held in, for a caller that puts them in words of its own. */
+export async function answerOf(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {
+  return notingFirstCall(operation, context, input, () => carryOut(operation, context, input, proof));
 }
 
 async function carryOut(operation: Operation, context: Context, input: Record<string, unknown>, proof: string | null): Promise<unknown> {

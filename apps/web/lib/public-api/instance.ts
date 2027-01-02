@@ -44,6 +44,7 @@ export async function publicOrigin(request: { headers: Headers; nextUrl: { origi
  */
 export async function describeInstance(origin: string): Promise<InstanceDescription> {
   const config = await instance();
+  const { creditsPerUsd, inCredits } = pricingOf(config);
   const base = config.domain ? `https://${config.domain}` : origin;
   const absolute = (value: string | undefined): string | null => (value ? (/^(https?:|data:)/.test(value) ? value : new URL(value, base).toString()) : null);
   return {
@@ -53,7 +54,8 @@ export async function describeInstance(origin: string): Promise<InstanceDescript
     theme: { dark: hexTokens(config.theme?.dark), light: hexTokens(config.theme?.light) },
     surfaces: { app: config.surfaces.app, console: config.surfaces.console, api: config.surfaces.api, mcp: config.surfaces.mcp, mobile: config.surfaces.mobile ?? false, mobile_console: config.surfaces.mobileConsole ?? false },
     payments_mode: modeOf(config),
-    credits_per_usd: pricingOf(config).creditsPerUsd,
+    credits_per_usd: creditsPerUsd,
+    amounts_in: inCredits ? "credits" : "dollars",
     mobile: {
       ios: config.mobile?.ios ? { bundle_id: config.mobile.ios.bundleId, minimum_version: config.mobile.ios.minimumVersion ?? null } : null,
       android: config.mobile?.android

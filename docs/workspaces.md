@@ -377,7 +377,7 @@ menu lists them.
 | `payments.mode` decides what every workspace is (10.1) | `paid_by` on each workspace | A company and its customers share an instance |
 | Customers' libraries are shared, a company's is private (2, 10.5) | In every workspace, what someone makes is theirs until they share it | Dana is in one of each. A rule that changes as she switches is how something gets seen by mistake |
 | Members see the balance (3) | Owners and admins see it. A member sees what they have spent, and what is left of their own limit if they have one | A customer invited to help shouldn't read the company's funds |
-| Money is shown one way across an instance | In dollars at the network's price where the instance pays, and in credits where a customer does | The company doesn't buy its own credits or pay its own markup |
+| Money is shown one way across an instance | In dollars: at the network's price where the instance pays, and at the customer's price where a customer does. An owner may show customers credits instead (decision 432) | The company doesn't buy its own credits or pay its own markup |
 | A company's people are listed twice, on Team and as members (6, 10) | Team is that list, and each person's console role is on it, or none | One place to add or remove someone. An instance that doesn't sell works this way already |
 | Members has a row in the menu under a person's name | It is the People tab in Settings, for a customer's workspace. The company's people are managed on Team | Inviting is rare, and a member has nothing to do there |
 | Customers and Workspaces are two console pages (6) | One page, Workspaces: the company's first, then customers' | A customer is a workspace. People are listed inside it |

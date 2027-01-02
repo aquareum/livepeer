@@ -1,9 +1,10 @@
 import "server-only";
 
 import type { NewAccounts } from "@livepeer/api-client";
-import { eq, schema, type Database } from "@livepeer/db";
+import { eq, schema, sql, type Database } from "@livepeer/db";
 
 import { storeOver } from "../data/database";
+import { revalueCredits } from "../data/revalue";
 import type { SavedCapability } from "../instance-overrides";
 
 /** What the console has saved over the config the instance was deployed with. */
@@ -13,17 +14,21 @@ export interface SavedOverrides {
   capabilities: Record<string, SavedCapability>;
 }
 
+/** How many credits a dollar is with these saved settings, or with none (null). */
+export type RateOf = (saved: unknown) => number;
+
 /** Where the console's changes are kept. The config itself is never written. */
 export interface SettingsStore {
   read(): Promise<SavedOverrides>;
-  saveSettings(settings: unknown): Promise<void>;
+  /** `rateOf` says how many credits a dollar is with what is saved, so that what is kept in credits stays worth the same. */
+  saveSettings(settings: unknown, rateOf: RateOf): Promise<void>;
   /** A capability's settings in full. Two operators changing different capabilities don't undo each other. */
   saveCapability(app: string, saved: SavedCapability): Promise<void>;
   /** What a new person's builder account starts with, as the Funding page last set it. Null while the config's own applies. */
   readNewAccounts(): Promise<NewAccounts | null>;
   saveNewAccounts(start: NewAccounts): Promise<void>;
   /** Forgets what was saved for one section, so the config the instance was deployed with applies again. */
-  reset(section: "settings" | "capabilities"): Promise<void>;
+  reset(section: "settings" | "capabilities", rateOf: RateOf): Promise<void>;
 }
 
 const { instanceSettings, capabilitySettings } = schema;
@@ -41,14 +46,23 @@ function newAccountsOf(saved: unknown): NewAccounts | null {
 
 /** The console's changes in Postgres: one row for the Settings page, and a row per capability. */
 export function postgresSettingsStore(db: Database): SettingsStore {
+  /** Changes the Settings page's row, and with it what is kept in credits. One at a time, so that no two start from the same rate. */
+  const change = (rateOf: RateOf, next: unknown, write: (tx: Pick<Database, "insert" | "delete">) => Promise<unknown>) =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('instance_settings'))`);
+      const [row] = await tx.select().from(instanceSettings).where(eq(instanceSettings.id, ONLY));
+      const [from, to] = [rateOf(row?.settings ?? null), rateOf(next)];
+      await write(tx);
+      if (from !== to) await revalueCredits(tx, to / from);
+    });
   return {
     async read() {
       const [[saved], capabilities] = await Promise.all([db.select().from(instanceSettings).where(eq(instanceSettings.id, ONLY)), db.select().from(capabilitySettings)]);
       return { settings: saved?.settings ?? null, capabilities: Object.fromEntries(capabilities.map((row) => [row.app, { enabled: row.enabled, markup: row.markup }])) };
     },
-    async saveSettings(settings) {
+    async saveSettings(settings, rateOf) {
       const values = { settings, updatedAt: new Date() };
-      await db.insert(instanceSettings).values({ id: ONLY, ...values }).onConflictDoUpdate({ target: instanceSettings.id, set: values });
+      await change(rateOf, settings, (tx) => tx.insert(instanceSettings).values({ id: ONLY, ...values }).onConflictDoUpdate({ target: instanceSettings.id, set: values }));
     },
     async saveCapability(app, saved) {
       const values = { enabled: saved.enabled, markup: saved.markup, updatedAt: new Date() };
@@ -62,8 +76,8 @@ export function postgresSettingsStore(db: Database): SettingsStore {
       const values = { settings: start, updatedAt: new Date() };
       await db.insert(instanceSettings).values({ id: NEW_ACCOUNTS, ...values }).onConflictDoUpdate({ target: instanceSettings.id, set: values });
     },
-    async reset(section) {
-      if (section === "settings") await db.delete(instanceSettings).where(eq(instanceSettings.id, ONLY));
+    async reset(section, rateOf) {
+      if (section === "settings") await change(rateOf, null, (tx) => tx.delete(instanceSettings).where(eq(instanceSettings.id, ONLY)));
       else await db.delete(capabilitySettings);
     },
   };

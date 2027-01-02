@@ -306,7 +306,7 @@ export async function disconnectAgentAction(id: string): Promise<boolean> {
 /** Sets the most one of the person's agents may spend in a month and in a day, as typed. Null when it couldn't be. */
 export async function setAgentLimitAction(id: string, typed: TypedLimits): Promise<ConnectedAgent | null> {
   const instance = await api.instance();
-  const [month, day] = [limitFrom(typed.month, instance), limitFrom(typed.day, instance)];
+  const [month, day] = [limitFrom(typed.month, typed.inCredits, instance), limitFrom(typed.day, typed.inCredits, instance)];
   if (month === undefined || day === undefined) return null;
   return forPerson(api.limitAgent(id, month, day)).catch(unlessRefused);
 }
@@ -316,7 +316,7 @@ const NOT_AN_AMOUNT = { refused: "That spending limit isn’t an amount." };
 /** Makes an API key (`create_api_key`). `typed` is the most it may spend, as typed: empty for no limit. */
 export async function createApiKeyAction(label: string, typed: TypedLimits, { expiresAt, models }: KeyTerms): Promise<{ key: CreatedApiKey } | Refusal> {
   const instance = await api.instance();
-  const [limitCredits, dailyLimitCredits] = [limitFrom(typed.month, instance), limitFrom(typed.day, instance)];
+  const [limitCredits, dailyLimitCredits] = [limitFrom(typed.month, typed.inCredits, instance), limitFrom(typed.day, typed.inCredits, instance)];
   if (limitCredits === undefined || dailyLimitCredits === undefined) return NOT_AN_AMOUNT;
   return orRefusal(api.createApiKey(label, { limitCredits, dailyLimitCredits, expiresAt, models }).then((key) => ({ key })));
 }
@@ -327,7 +327,7 @@ export async function changeApiKeyAction(id: string, typed: Partial<TypedLimits>
   const change: KeyChange = { ...terms };
   for (const [given, name] of [[typed?.month, "limitCredits"], [typed?.day, "dailyLimitCredits"]] as const) {
     if (given === undefined) continue;
-    const credits = limitFrom(given, instance);
+    const credits = limitFrom(given, typed?.inCredits as boolean, instance);
     if (credits === undefined) return NOT_AN_AMOUNT;
     change[name] = credits;
   }

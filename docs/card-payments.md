@@ -13,8 +13,11 @@ For someone who runs an instance that sells, with a clearinghouse and wallet of 
 out as ETH, and nothing turns one into the other.** What customers pay lands in the owner's Stripe account. Jobs are paid for from the
 owner's wallet, so they add ETH on Funding as before.
 
-1. In **Settings › Plan and credits**, a customer presses **Add credits**, chooses an amount and pays on Stripe's page.
-2. They come back and see their credits added, a few seconds later. If they close the page first, they are added all the same.
+1. In **Settings › Plan and balance**, a customer presses **Add money**, chooses an amount and pays on Stripe's page.
+2. They come back and see it on their balance, a few seconds later. If they close the page first, it is added all the same.
+
+Where the owner chose to show customers credits (Settings › Selling, “What customers see”), the button is **Add credits** and the
+balance is in credits. Amounts are held in credits either way, which is how the rest of this page counts them.
 
 **The markup** (`pricing.markup.default` in the config, 1.3 to start with) is kept when credits are bought. The engine takes only the
 network's price for a job, so a customer who pays $10 is given 1,000 credits, which are $7.69 of the network's work, and a job that

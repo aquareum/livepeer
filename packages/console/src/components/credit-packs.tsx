@@ -16,16 +16,16 @@ export interface CreditPacksProps {
   /** False when the provider sells no packs: the list shows, but nothing can be added or changed. */
   editable: boolean;
   providerName: string;
-  /** The instance's base rate, which a pack's bonus is measured against. */
+  /** How many of the credits a pack is held in are a dollar. */
   creditsPerUsd: number;
+  /** Whether customers are shown credits, so that a pack also says how many it is to them. */
+  inCredits: boolean;
   save: SaveCreditPack;
   /** Shown under the list: the other ways to top up. */
   children?: ReactNode;
 }
 
-const BLANK: Omit<CreditPack, "id"> = { credits: 1000, price: { amount: "10.00", currency: "USD" }, popular: false, active: true };
-
-/** How many more credits a dollar buys in this pack than at the base rate, as a whole percentage. */
+/** How much more a pack gives than is paid for it, as a whole percentage. */
 export function packBonus(pack: Pick<CreditPack, "credits" | "price">, creditsPerUsd: number): number {
   const price = Number(pack.price.amount);
   if (!(price > 0) || !(creditsPerUsd > 0)) return 0;
@@ -34,8 +34,8 @@ export function packBonus(pack: Pick<CreditPack, "credits" | "price">, creditsPe
 
 const bonusText = (bonus: number) => (bonus === 0 ? "—" : `${bonus > 0 ? "+" : ""}${bonus}%`);
 
-/** The provider's credit packs, and a sheet to add one or change its credits, price, highlight and sale. */
-export function CreditPacks({ initial, editable, providerName, creditsPerUsd, save, children }: CreditPacksProps) {
+/** The provider's top-up packs, and a sheet to add one or change what it gives, its price, highlight and sale. */
+export function CreditPacks({ initial, editable, providerName, creditsPerUsd, inCredits, save, children }: CreditPacksProps) {
   const [packs, setPacks] = useState(initial);
   const [editing, setEditing] = useState<{ id: string | null; value: Omit<CreditPack, "id"> } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,58 +60,59 @@ export function CreditPacks({ initial, editable, providerName, creditsPerUsd, sa
     setEditing(null);
   };
 
+  const worth = (pack: Pick<CreditPack, "credits">) => usd(pack.credits / creditsPerUsd);
   const bonus = editing ? packBonus(editing.value, creditsPerUsd) : 0;
 
   return (
     <Panel
-      title="Credit packs"
-      description="A pack is a one-off top-up of a user's allocation."
-      actions={editable ? <Button size="sm" onClick={() => open(null, BLANK)}><Plus />New pack</Button> : null}
+      title="Top-up packs"
+      description="Set amounts a customer can add to their balance. A pack can give more than it costs."
+      actions={editable ? <Button size="sm" onClick={() => open(null, { credits: 10 * creditsPerUsd, price: { amount: "10.00", currency: "USD" }, popular: false, active: true })}><Plus />New pack</Button> : null}
     >
       <Table
-        caption="Credit packs"
+        caption="Top-up packs"
         rows={packs}
         rowKey={(pack) => pack.id}
-        empty={editable ? "No packs yet. Add one so users can top up a set amount." : `${providerName} doesn't offer credit packs.`}
+        empty={editable ? "No packs yet. Add one so users can top up a set amount." : `${providerName} doesn't offer top-up packs.`}
         columns={[
           {
             key: "credits",
-            header: "Credits", sort: (pack) => pack.credits,
+            header: "They get", sort: (pack) => pack.credits,
             cell: (pack) => (
               <span className="inline-flex items-center gap-2">
                 {editable ? (
                   <button type="button" className="font-mono underline-offset-2 hover:underline" onClick={() => open(pack.id, { credits: pack.credits, price: pack.price, popular: pack.popular, active: pack.active })}>
-                    {count(pack.credits)}
+                    {worth(pack)}
                   </button>
                 ) : (
-                  <span className="font-mono">{count(pack.credits)}</span>
+                  <span className="font-mono">{worth(pack)}</span>
                 )}
                 {pack.popular ? <Badge>Highlighted</Badge> : null}
               </span>
             ),
           },
           { key: "price", header: "Price", sort: (pack) => Number(pack.price.amount), cell: (pack) => usd(pack.price.amount, 0), mono: true, align: "right" },
-          { key: "rate", header: "Per 1,000", sort: (pack) => Number(pack.price.amount) / pack.credits, cell: (pack) => usd((Number(pack.price.amount) / pack.credits) * 1000), mono: true, align: "right", wide: true },
           { key: "bonus", header: "Bonus", sort: (pack) => packBonus(pack, creditsPerUsd), cell: (pack) => bonusText(packBonus(pack, creditsPerUsd)), mono: true, align: "right" },
           { key: "active", header: "Offered", sort: (pack) => (pack.active ? "Yes" : "No"), cell: (pack) => (pack.active ? "Yes" : "No"), align: "right" },
         ]}
       />
       {children}
 
-      <Sheet open={editing !== null} onOpenChange={(next) => !next && setEditing(null)} title={editing?.id ? "Edit credit pack" : "New credit pack"}>
+      <Sheet open={editing !== null} onOpenChange={(next) => !next && setEditing(null)} title={editing?.id ? "Edit top-up pack" : "New top-up pack"}>
         {editing ? (
           <form onSubmit={submit} className="flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Credits">
-                <Input type="number" min="1" step="1" value={editing.value.credits} onChange={(event) => set({ credits: Number(event.target.value || 0) })} className="font-mono" required />
+              <Field label="They get (USD)">
+                {/* Left as it is typed: what is held is a whole number of credits. */}
+                <Input type="number" min="0.01" step="0.01" defaultValue={(editing.value.credits / creditsPerUsd).toFixed(2)} onChange={(event) => set({ credits: Math.round(Number(event.target.value || 0) * creditsPerUsd) })} className="font-mono" required />
               </Field>
               <Field label={`Price (${editing.value.price.currency})`}>
                 <Input type="number" min="0.01" step="0.01" value={editing.value.price.amount} onChange={(event) => set({ price: { amount: event.target.value, currency: editing.value.price.currency } })} className="font-mono" required />
               </Field>
             </div>
             <p className="text-caption text-muted-foreground">
-              {`The base rate is ${count(creditsPerUsd)} credits a dollar. `}
-              {bonus > 0 ? `This pack gives ${bonus}% more.` : bonus < 0 ? `This pack gives ${-bonus}% fewer, so users pay more per credit than the base rate.` : "This pack gives the base rate."}
+              {bonus > 0 ? `This pack gives ${bonus}% more than it costs.` : bonus < 0 ? `This pack gives ${-bonus}% less than it costs.` : "This pack gives what it costs."}
+              {inCredits ? ` Customers see ${count(editing.value.credits)} credits.` : ""}
             </p>
             <label className="flex items-center justify-between gap-4 py-1 text-body">
               <span>

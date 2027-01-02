@@ -2,7 +2,7 @@ const TABS = [
   { href: "/settings", label: "Profile" },
   { href: "/settings/general", label: "General" },
   { href: "/settings/privacy", label: "Privacy" },
-  { href: "/settings/plan", label: "Plan and credits" },
+  { href: "/settings/plan", label: "Plan and balance" },
   { href: "/settings/usage", label: "Usage" },
 ];
 

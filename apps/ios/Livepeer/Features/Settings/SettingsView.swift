@@ -37,10 +37,10 @@ struct SettingsView: View {
                         .accessibilityElement(children: .combine)
                     }
                 } footer: {
-                    if account.workspace != nil { Text("\(instance.money.ownerPays ? "Budget" : "Plan, credits") and usage below are the workspace's. Members, roles and invitations are on the web.") }
+                    if account.workspace != nil { Text("\(instance.money.ownerPays ? "Budget" : "Plan, balance") and usage below are the workspace's. Members, roles and invitations are on the web.") }
                 }
                 Section {
-                    row(.plan, instance.money.ownerPays ? "Budget" : "Plan and credits", symbol: instance.money.ownerPays ? "wallet.bifold" : "creditcard", detail: account.me.map { instance.money.amount($0.balance.credits) })
+                    row(.plan, instance.money.ownerPays ? "Budget" : "Plan and balance", symbol: instance.money.ownerPays ? "wallet.bifold" : "creditcard", detail: account.me.map { instance.money.amount($0.balance.credits) })
                     row(.usage, "Usage", symbol: "chart.bar")
                     row(.preferences, "Preferences", symbol: "slider.horizontal.3")
                     row(.devices, "Devices", symbol: "iphone")
@@ -78,7 +78,7 @@ struct SettingsView: View {
                     }
                 }
             } message: {
-                Text("Your characters, conversations and library go, every device is signed out, and \(instance.money.ownerPays ? "what's left of your budget is" : "credits left on the account are") lost. This can't be undone.")
+                Text("Your characters, conversations and library go, every device is signed out, and what's left of your \(instance.money.ownerPays ? "budget" : "balance") is lost. This can't be undone.")
             }
             .alert("Your account wasn't deleted", isPresented: $deleteFailed) {
                 Button("OK", role: .cancel) {}
@@ -178,18 +178,19 @@ private struct BudgetSettingsView: View {
 private struct PlanSettingsView: View {
     @Environment(SettingsModel.self) private var model
     @Environment(Account.self) private var account
+    @Environment(InstanceStore.self) private var instance
     @Environment(\.palette) private var palette
 
     var body: some View {
-        SettingsPage(title: "Plan and credits", state: model.plan, failure: "Your plan didn't load. Check your connection and try again.", load: model.loadPlan) { details in
+        SettingsPage(title: "Plan and balance", state: model.plan, failure: "Your plan didn't load. Check your connection and try again.", load: model.loadPlan) { details in
             List {
                 Section(account.workspace.map { "\($0.name)'s balance" } ?? "Balance") {
                     VStack(alignment: .leading, spacing: 4) {
                         if let credits = account.me?.balance.credits {
-                            Text(Int(credits).formatted()).font(.custom(Typeface.monoMedium, size: TypeSize.title.size, relativeTo: .title)).foregroundStyle(palette.foreground)
-                                .accessibilityLabel("\(Int(credits)) credits")
+                            Text(instance.money.balance(credits)).font(.custom(Typeface.monoMedium, size: TypeSize.title.size, relativeTo: .title)).foregroundStyle(palette.foreground)
+                                .accessibilityLabel(instance.money.spokenBalance(credits))
                         }
-                        Text("credits left").text(.body).foregroundStyle(palette.mutedForeground)
+                        Text(instance.money.inCredits ? "credits left" : "left to spend").text(.body).foregroundStyle(palette.mutedForeground)
                     }
                     .padding(.vertical, 4)
                 }
@@ -201,7 +202,7 @@ private struct PlanSettingsView: View {
                                 Spacer()
                                 Text(SettingsModel.price(of: plan)).text(.caption, mono: true).foregroundStyle(palette.mutedForeground)
                             }
-                            Text("\(Int(plan.allowance.credits).formatted()) credits a \(plan.allowance.period == .year ? "year" : "month")").text(.body).foregroundStyle(palette.foreground)
+                            Text(plan.allowance.line(in: instance.money)).text(.body).foregroundStyle(palette.foreground)
                             if !plan.description.isEmpty { Text(plan.description).text(.body).foregroundStyle(palette.mutedForeground) }
                         }
                         .padding(.vertical, 4)
@@ -209,15 +210,15 @@ private struct PlanSettingsView: View {
                             Label(feature, systemImage: "checkmark").text(.body).foregroundStyle(palette.foreground)
                         }
                     } else if let workspace = account.workspace {
-                        Text("\(workspace.name) isn't on a plan. Work here uses the credits on the workspace.").text(.body).foregroundStyle(palette.mutedForeground)
+                        Text("\(workspace.name) isn't on a plan. Work here is paid for from the workspace's balance.").text(.body).foregroundStyle(palette.mutedForeground)
                     } else {
-                        Text("You're not on a plan. Your work uses the credits on your account.").text(.body).foregroundStyle(palette.mutedForeground)
+                        Text("You're not on a plan. Your work is paid for from your balance.").text(.body).foregroundStyle(palette.mutedForeground)
                     }
                 } header: {
                     Text("Plan")
                 } footer: {
                     if let workspace = account.workspace {
-                        Text(workspace.role == .owner ? "You own this workspace. Add credit or change its plan on the web." : "The workspace's owner adds credit and chooses its plan.")
+                        Text(workspace.role == .owner ? "You own this workspace. Add money or change its plan on the web." : "The workspace's owner adds money and chooses its plan.")
                     }
                 }
             }
@@ -242,7 +243,7 @@ private struct UsageSettingsView: View {
                 List {
                     Section {
                         HStack(spacing: 12) {
-                            total(instance.money.ownerPays ? "Spent" : "Credits used", instance.money.figure(usage.summary.credits))
+                            total(instance.money.inCredits ? "Credits used" : "Spent", instance.money.figure(usage.summary.credits))
                             total("Jobs run", Int(usage.summary.jobs).formatted())
                         }
                         .listRowBackground(Color.clear)
@@ -335,7 +336,7 @@ private struct PreferencesSettingsView: View {
                     Text("Saved to your account, for new video requests.")
                 }
                 Section {
-                    Toggle("Ask before spending \(instance.money.ownerPays ? "money" : "credits")", isOn: Binding(get: { preferences.confirmBeforeSpending }, set: { value in Task { await model.update { $0.confirmBeforeSpending = value } } }))
+                    Toggle("Ask before spending \(instance.money.inCredits ? "credits" : "money")", isOn: Binding(get: { preferences.confirmBeforeSpending }, set: { value in Task { await model.update { $0.confirmBeforeSpending = value } } }))
                 } footer: {
                     Text("Asking first, the agent shows the cost and waits for you before it generates video.")
                 }

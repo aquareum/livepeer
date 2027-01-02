@@ -141,7 +141,7 @@ export const CHANGE: Record<AgentProposalChange, { icon: LucideIcon; ask: string
   set_markup: { icon: Percent, ask: "Set markup", doing: "Setting…", done: "Markup set" },
   suspend_account: { icon: UserX, ask: "Suspend", doing: "Suspending…", done: "Suspended" },
   resume_account: { icon: UserCheck, ask: "Resume", doing: "Resuming…", done: "Resumed" },
-  add_credit: { icon: WalletMinimal, ask: "Add credit", doing: "Adding…", done: "Credit added" },
+  add_credit: { icon: WalletMinimal, ask: "Add money", doing: "Adding…", done: "Money added" },
   cancel_job: { icon: Ban, ask: "Cancel job", doing: "Cancelling…", done: "Job cancelled" },
   restart_program: { icon: RotateCw, ask: "Restart", doing: "Restarting…", done: "Restarted" },
 };

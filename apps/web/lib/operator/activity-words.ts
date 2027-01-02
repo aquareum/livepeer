@@ -52,7 +52,7 @@ const agentIn = (detail: string | null): Named | null => {
 const key = (kind: ActivityKind, past: string, tried: string, things: string): Words => ({ kind, say: ({ it }) => { const of = it("a key"); return { did: [past, tried], rest: typeof of === "string" ? [of] : ["the key ", of], things }; } });
 const simple = (kind: ActivityKind, past: string, tried: string, rest = ""): Words => ({ kind, say: () => ({ did: [past, tried], rest: [rest] }) });
 
-const credit = (otherwise: string): Words => ({ kind: "money", say: ({ it, detail }) => ({ did: ["added", "add"], rest: [`${money(detail) ?? "credit"} to `, it(otherwise)] }) });
+const credit = (otherwise: string): Words => ({ kind: "money", say: ({ it, detail }) => ({ did: ["added", "add"], rest: [`${money(detail) ?? "money"} to `, it(otherwise)] }) });
 const plan = (otherwise: string): Words => ({
   kind: "money",
   say: ({ it, detail, names }) => {
@@ -145,7 +145,7 @@ export const ACTIVITY_WORDS: Readonly<Record<string, Words>> = {
   topUpUser: credit("someone"), operator_top_up_user: credit("someone"), topUpWorkspace: credit("a workspace"),
   assignPlan: plan("someone"), operator_assign_plan: plan("someone"), assignWorkspacePlan: plan("a workspace"),
   savePlan: { kind: "money", say: ({ detail }) => { const name = after(detail, /^Plan saved: /); return { did: ["saved", "save"], rest: name ? ["the plan ", { name }] : ["a plan"] }; } },
-  saveCreditPack: simple("money", "saved", "save", "a credit pack"),
+  saveCreditPack: simple("money", "saved", "save", "a top-up pack"),
   saveTopUpRange: simple("money", "changed", "change", "how much people can add at once"),
   updateBilling: { kind: "money", say: ({ detail }) => { const what = after(detail, /^Billing saved: /); return { did: ["changed", "change"], rest: ["the billing settings"], ...(what ? { more: [["Changed", what]] } : {}) }; } },
   refundPayment: simple("money", "refunded", "refund", "a payment"),

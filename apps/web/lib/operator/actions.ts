@@ -131,7 +131,7 @@ export const assignPlanAction = change("assignPlan", { doing: "Changing the plan
   revalidatePath("/console/customers", "layout");
 });
 
-export const topUpUserAction = change("topUpUser", { doing: (_id, amountUsd) => `Adding ${dollars(amountUsd)} of credit`, done: (_id, amountUsd) => `${dollars(amountUsd)} of credit added.` }, async (userId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
+export const topUpUserAction = change("topUpUser", { doing: (_id, amountUsd) => `Adding ${dollars(amountUsd)}`, done: (_id, amountUsd) => `${dollars(amountUsd)} added.` }, async (userId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
   const { budgets } = (await operatorApi("adjust_account")).provider;
   const result = await addMoney(amountUsd, operationRef, (amount) => budgets.topUpAllocation(userId, amount, operationRef));
   // Also after a try whose outcome isn't known: the page then shows what the account really holds.
@@ -155,7 +155,7 @@ export const assignWorkspacePlanAction = change("assignWorkspacePlan", { doing: 
   revalidatePath("/console/workspaces", "layout");
 });
 
-export const topUpWorkspaceAction = change("topUpWorkspace", { doing: (_id, amountUsd) => `Adding ${dollars(amountUsd)} of credit`, done: (_id, amountUsd) => `${dollars(amountUsd)} of credit added.` }, async (workspaceId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
+export const topUpWorkspaceAction = change("topUpWorkspace", { doing: (_id, amountUsd) => `Adding ${dollars(amountUsd)}`, done: (_id, amountUsd) => `${dollars(amountUsd)} added.` }, async (workspaceId: string, amountUsd: number, operationRef: string): Promise<AddMoneyResult> => {
   const { budgets } = (await operatorApi("adjust_account")).provider;
   const result = await addMoney(amountUsd, operationRef, (amount) => budgets.topUpAllocation(workspaceId, amount, operationRef));
   revalidatePath("/console/workspaces", "layout");
@@ -167,7 +167,7 @@ export const savePlanAction = change("savePlan", { doing: "Saving the plan", don
   return id ? plans.updatePlan(id, input) : plans.createPlan(input);
 });
 
-export const saveCreditPackAction = change("saveCreditPack", { doing: "Saving the credit pack", done: "Credit pack saved." }, async (id: string | null, input: Omit<CreditPack, "id">): Promise<{ ok: true; packs: CreditPack[] } | { ok: false; error: string }> => {
+export const saveCreditPackAction = change("saveCreditPack", { doing: "Saving the top-up pack", done: "Top-up pack saved." }, async (id: string | null, input: Omit<CreditPack, "id">): Promise<{ ok: true; packs: CreditPack[] } | { ok: false; error: string }> => {
   try {
     const { plans } = (await operatorApi("set_pricing")).provider;
     await (id ? plans.updateCreditPack(id, input) : plans.createCreditPack(input));
@@ -419,9 +419,8 @@ export const revokePersonApiKeyAction = change("revokePersonApiKey", { doing: "R
 /** What everyone's own keys are held to (`docs/api-keys.md`, section 16). Every key a person has or makes is held to it from the next time it is used. */
 export const setKeyRulesAction = change("setKeyRules", { doing: "Saving the rules", done: "Rules saved.", record: keyRulesSaid }, async ({ month, inDollars, maxDays, models }: TypedKeyRules): Promise<{ rules: KeyRules } | { refused: string }> => {
   const client = await operatorApi("manage_keys");
-  const money = moneyShown(await instance());
-  // The amount was typed in what the page showed. Read as the other, it would be another limit.
-  if (inDollars !== money.ownerPays) return { refused: "This page is out of date. Reload it, then try again." };
+  // Read in what the page showed when it was typed.
+  const money = { inCredits: !inDollars, creditsPerUsd: moneyShown(await instance()).creditsPerUsd };
   const limitCredits = month === null ? (await (await api()).getKeyRules()).data.limitCredits : limitFrom(month, money);
   if (limitCredits === undefined) return { refused: "That spending limit isn’t an amount." };
   try {

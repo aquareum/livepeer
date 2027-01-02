@@ -3,6 +3,7 @@ import { API_KEY_PREFIX, ApiKeyRefused, KEY_OVERLAP_MS, checkedBounds, tellsMore
 import { checkedRules, heldTo, latestEnd, memoryKeyRulesStore, refuseLooser, type KeyRules } from "../key-rules";
 import { createPreferences, memoryPreferenceStore } from "../preferences";
 import { memorySpendingStore, spendingOver, type Spending, type SpendingLimits } from "../spending";
+import { USUAL_PRICING } from "../provider/types";
 import { shared, type Owner } from "./shared";
 
 /** A key, whose it is, and the workspace whose credit it spends; null is the personal account. */
@@ -39,6 +40,16 @@ export const storedKeyRules = async (): Promise<KeyRules> => {
 export async function setStoredKeyRules(asked: KeyRules): Promise<KeyRules> {
   await rules().write(checkedRules(asked, await rules().read(), Date.now()));
   return storedKeyRules();
+}
+
+const rate = shared("account.keys-rate", () => ({ creditsPerUsd: USUAL_PRICING.creditsPerUsd }));
+/** Keeps the limits on sample keys, and the rules for them, worth the same when a dollar becomes another number of credits. */
+export function holdStoredKeysAt(creditsPerUsd: number): void {
+  if (creditsPerUsd === rate.creditsPerUsd) return;
+  const now = (credits: number | null) => (credits === null ? null : Math.max(1, Math.round((credits * creditsPerUsd) / rate.creditsPerUsd)));
+  for (const key of keys) Object.assign(key, { limitCredits: now(key.limitCredits), dailyLimitCredits: now(key.dailyLimitCredits) });
+  void rules().read().then((kept) => rules().write({ ...kept, limitCredits: now(kept.limitCredits) }));
+  rate.creditsPerUsd = creditsPerUsd;
 }
 const made = (key: StoredKey) => ({ createdAt: key.created_at, replacedAt: key.replaced_at ?? null });
 

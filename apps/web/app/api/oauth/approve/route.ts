@@ -34,7 +34,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.redirect(answerTo(asked, origin, { code: await letDesktopIn(asked, session, request.headers.get("user-agent")) }), 303);
   }
   // The form checks this too. One sent without it is not let in as if it had asked for no limit.
-  const money = moneyShown(config);
+  // Read as the page showed it. One that doesn't say was sent by nothing of ours.
+  const unit = form.get("limit_unit");
+  if (unit !== "dollars" && unit !== "credits") return new NextResponse("This page is out of date. Go back, reload it and try again.", { status: 400 });
+  const money = { inCredits: unit === "credits", creditsPerUsd: moneyShown(config).creditsPerUsd };
   const limitCredits = limitFrom(form.get("limit") ?? "missing", money);
   // The page asks for a daily limit only when someone adds one.
   const dailyLimitCredits = limitFrom(form.get("daily_limit") ?? "", money);

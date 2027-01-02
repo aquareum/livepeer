@@ -42,7 +42,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Chat | Open a shot in Create | Navigation with the shot's prompt; `getGeneration` in Create from slice (c). | Built (slice 3) |
 | Sign-in | Choose a method (Google, Apple, Discord, wallet, email, passkey), sign out | Auth provider (`authorizationUrl` with the method, `exchange`); see `apps/web/lib/auth`. On mobile: the same flow in the system auth session, then `create_device_session`; sign out is `end_device_session`. Wallet and Coinbase aren't offered on phones yet (engine question Q12). | Built (slice 1) |
 | Sign-in | Get an engine key of one's own, without doing anything (first sign-in opens the builder account, later ones reuse the key) | `createBuilderAccess().keyFor` (`provisionAllocation`, `issueKey`), from `/auth/callback` | Built: the key is sealed into the device session, never sent to the phone |
-| Shell (mobile) | Open the account tray: name, email, credits | `get_me` (session identity and `getCreditBalance`) | Built (slice 1) |
+| Shell (mobile) | Open the account tray: name, email, balance | `get_me` (session identity and `getCreditBalance`) | Built (slice 1) |
 | Shell (mobile) | Choose the theme (system, dark, light) | Kept on the device; no API function | Built (slice 1) |
 | History (mobile) | Delete a conversation (swipe, then confirm); the phone's copy goes too, and all of them go at sign-out | `deleteConversation` (`delete_conversation`) | Built (slice 2) |
 | Connect | See how to connect an agent, and copy a command, an address or something to ask for | Client only: the steps are in `packages/user-app/src/connect/setups.ts`, and what can be asked for follows `listOfferings` | Not on mobile |
@@ -55,7 +55,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Settings · Security | Add or remove a sign-in passkey, change your password. Each opens the sign-in service's own page and comes back | `/auth/start?change=`. No operation: only the identity provider can change how someone signs in | Not on mobile |
 | Settings · Security (Devices in Studio) | List the browsers signed in on the web, sign one out, or sign out everywhere but this browser. The tab is on every instance | `list_browser_sessions`, `revoke_browser_session`, `revoke_other_browser_sessions` (browser sessions, `apps/web/lib/browser-sessions`); on the web `revokeBrowserAction`, `revokeOtherBrowsersAction` | Not on mobile |
 | Settings · Security (Devices in Studio) | List signed-in phones and tablets, sign one out. Shown where the instance serves the app on phones | `list_devices`, `revoke_device` (device sessions, `apps/web/lib/devices`); on the web `revokeDeviceAction` | Built (slice 6); this phone signs out from the account tray instead |
-| Shell | Show credit balance | `getCreditBalance` | Built (slice 1): the account tray, through `get_me` |
+| Shell | Show balance | `getCreditBalance` | Built (slice 1): the account tray, through `get_me` |
 | Create (video, image, audio) | Load capabilities for the medium and mode | `listOfferings` | Built (slice 3): `list_studio_mediums`, the web's mediums resolved against the network, less what the operator withdrew |
 | Create | Change a video you already have: replace one person or two, change only a face, restyle it or change one thing (Edit, under Video) | `createGeneration` with the video as `source`, and for a swap one or two photos as `references`, priced first with `quote_generation` given the same `source`. A video the model can’t take is refused there, before anything is spent | iOS and Android: Edit takes the video and words, priced the same way. No starters, and no swap yet |
 | Create | Generate (once per variant) | `createGeneration`, priced first with `quote_generation` | Built (slice 3) |
@@ -99,8 +99,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Studio · API, Developers | List, create, revoke keys. A new key is shown once, and hidden as soon as it is copied. A revoked one stays listed for 30 days, and a suspended person's keys are marked | `listApiKeys`, `createApiKey`, `revokeApiKey` | Not on mobile |
 | Settings | Change a preference, confirm age, switch adult content | `updatePreferences` | Built (slice 6): shape, length and asking before spending. A setting that doesn't exist or a value one can't take is refused (`invalid_preference`, `docs/preferences.md`). Adult content is shown, never switched: the API refuses it from a device session (`web_only`) |
 | Settings | See plan, packs and balance | `getAccount`, `getCreditBalance` | Built (slice 6): balance and plan only; packs aren't shown, since nothing is bought on phones (plan §11, option A) |
-| Settings | Add credits (a pack) | `buyCreditPack` | Not yet: purchasing is undecided |
-| Settings | Add credits (an amount of their own, within the operator's limits) | `buyCredits` | Not yet: purchasing is undecided |
+| Settings | Add money (a pack) | `buyCreditPack` | Not yet: purchasing is undecided |
+| Settings | Add money (an amount of their own, within the operator's limits) | `buyCredits` | Not yet: purchasing is undecided |
 | Settings | Choose, switch or cancel a plan | `changePlan` | Not yet: purchasing is undecided |
 | Settings | See usage | `getUsage` | Built (slice 6) |
 | Account menu | See the accounts you can work in, with each balance, and invitations waiting | `listAccounts` | iOS and Android: the top of the account tray reads `list_accounts`, with a row for each invitation waiting (`docs/mobile/plan.md` §19) |
@@ -213,6 +213,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · Plans (phone) | See the provider's plans as users are offered them | `operator_list_plans` (`provider.plans.listPlans`) | iOS and Android stage 2, read only: More ▸ Plans. Not there on an owner instance, where the operation is refused |
 | Operator · Reports (phone) | See the queue; keep a character up or take it down; open what was reported of something made here, then leave it or delete it; read a reported reply and close its report | `operator_list_reports`, `operator_list_result_reports`, `operator_open_reported_result`, `operator_resolve_report`, `operator_resolve_result_report` (a proof from the phone for each decision) | iOS and Android: Reports, with a count on its tab, there while anything can be made here; a report's page, where a file loads only when asked for; each decision in a tray, confirmed with a face or fingerprint |
 | Operator · Settings | Switch the console on phones on or off | `saveInstanceSettingsAction` (`surfaces.mobileConsole`, kept by the instance over its deployed config) | Not on mobile |
+| Operator · Settings · Selling | Choose what customers see, dollars or credits. Only while selling | `saveInstanceSettingsAction` (`pricing.showCredits`, kept by the instance over its deployed config) | Not on mobile |
+| Operator · Settings · Selling | Set how many credits a dollar is, while customers see credits. Limits, rules and what was spent are revalued in the same save | `saveInstanceSettingsAction` (`pricing.creditsPerUsd`; `apps/web/lib/data/revalue.ts`) | Not on mobile |
 | Operator · Settings | Reset the page to the deployed config | `resetInstanceSettingsAction` (forgets what the page saved; `apps/web/lib/operator/settings.ts`) | Not on mobile |
 | Operator · Capabilities | Reset every capability to the deployed config | `resetCapabilitySettings` (`operator_reset_capabilities`; on the web `resetCapabilitiesAction`) | Not on mobile: web only, like every change to capabilities |
 | Operator · System | See the phones enrolled for the console, and whether alerts reach each (on, off, not reaching, or signed out with alerts until a date) | `operator_list_devices` (`operatorDevices().list()`) | Not on mobile |
@@ -313,6 +315,6 @@ in `apps/web/lib/public-api/operations.ts`.
 | Console · Customer | Set or remove a spending limit, or a balance where the instance sells | `setCustomerLimit` → `provider.customers.setLimit` | Not on mobile |
 | Console · Customer | Make or revoke a key | `createCustomerKey`, `revokeCustomerKey` → `provider.customers` | Not on mobile |
 | Console · Settings | Start or stop selling | `saveInstanceSettingsAction` (`mode`, `signUp`) | Not on mobile |
-| Settings · Budget (owner) | See what you were given, have used and have left, and who to ask for more | `getCreditBalance` | iOS and Android: Budget (`get_me`), in place of Plan and credits |
-| Settings · Plan and credits (merchant) | Buy credits or change plan. Refused on an owner instance | `buyCredits`, `buyCreditPack`, `changePlan` | Not on mobile |
-| Settings · Plan and credits (merchant) | Buy credits by card: choose an amount, pay on Stripe's page, come back and see them added. Where the account says `by_card`, in place of the two above | `startPurchase` (`start_purchase`), then `getPurchase` (`get_purchase`) | Not on mobile |
+| Settings · Budget (owner) | See what you were given, have used and have left, and who to ask for more | `getCreditBalance` | iOS and Android: Budget (`get_me`), in place of Plan and balance |
+| Settings · Plan and balance (merchant) | Buy credits or change plan. Refused on an owner instance | `buyCredits`, `buyCreditPack`, `changePlan` | Not on mobile |
+| Settings · Plan and balance (merchant) | Buy credits by card: choose an amount, pay on Stripe's page, come back and see them added. Where the account says `by_card`, in place of the two above | `startPurchase` (`start_purchase`), then `getPurchase` (`get_purchase`) | Not on mobile |

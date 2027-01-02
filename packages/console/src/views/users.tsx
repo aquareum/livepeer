@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import { UNCONFIRMED_ADDITION, type AddMoneyResult } from "../components/add-money";
-import { ago, count, day, label, moment, usd } from "../components/format";
+import { ago, day, label, moment, usd } from "../components/format";
 import { PlanChangeSheet, type PlanChoice } from "../components/plan-change";
 import { ConsolePage, GapNote, ModelName, Panel, Stat, Status } from "../components/parts";
 import { SearchField } from "../components/search-field";
@@ -113,6 +113,8 @@ export interface UserDetailProps {
   assignPlan: (planId: string | null) => Promise<void>;
   /** Whether the instance sells plans and credits. Where its owner pays, a person has only a budget. */
   selling: boolean;
+  /** How many of the credits an amount is held in are a dollar. */
+  creditsPerUsd: number;
   /** The list the page was opened from. */
   back: { href: string; label: string };
   topUp: (amountUsd: number, operationRef: string) => Promise<AddMoneyResult>;
@@ -121,7 +123,7 @@ export interface UserDetailProps {
 
 const TOP_UPS = [10, 25, 50, 100];
 
-export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKeys, revokeApiKey, workspaces, Link, setStatus, team, assignPlan, topUp, selling, back, sources }: UserDetailProps) {
+export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKeys, revokeApiKey, workspaces, Link, setStatus, team, assignPlan, topUp, selling, creditsPerUsd, back, sources }: UserDetailProps) {
   const can = useOperatorCan();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -164,7 +166,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
       sources={sources}
       actions={
         <>
-          {can("adjust_account") ? <Button size="sm" onClick={() => setAdding(true)}>{selling ? "Add credit" : "Add to budget"}</Button> : null}
+          {can("adjust_account") ? <Button size="sm" onClick={() => setAdding(true)}>{selling ? "Add money" : "Add to budget"}</Button> : null}
           {can("suspend_account") ? (
             <Button size="sm" variant={paused ? "primary" : "outline"} disabled={busy !== null} onClick={() => (paused ? run("status", () => setStatus("active")) : setSuspending(true))}>
               {paused ? "Resume" : "Suspend"}
@@ -179,7 +181,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
       {error ? <p role="alert" className="mb-4 text-[13px] text-destructive">{error}</p> : null}
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Budget" value={user.budget === null ? "—" : usd(user.budget)} hint={selling ? "credit granted" : "given so far"} />
+        <Stat label="Budget" value={user.budget === null ? "—" : usd(user.budget)} hint={selling ? "added so far" : "given so far"} />
         <Stat label="Spent" value={user.spent === null ? "—" : usd(user.spent)} />
         <Stat label="Remaining" value={user.remaining === null ? "—" : usd(user.remaining)} tone={user.remaining !== null && user.remaining <= 0 ? "negative" : undefined} />
         <Stat label="Status" value={<Status value={user.status} />} hint={`last seen ${ago(user.lastSeen)}`} />
@@ -263,7 +265,7 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
             { key: "app", header: "Model", sort: (entry) => label(entry.app), cell: (entry) => <ModelName app={entry.app} /> },
             { key: "status", header: "Status", sort: (entry) => entry.status, cell: (entry) => <Status value={entry.status} /> },
             { key: "cost", header: selling ? "Network cost" : "Cost", sort: (entry) => Number(entry.wholesale.amount), cell: (entry) => usd(entry.wholesale.amount, 4), mono: true, align: "right", wide: selling },
-            ...(selling ? [{ key: "credits", header: "Credits", sort: (entry: UsageEntry) => entry.credits, cell: (entry: UsageEntry) => count(entry.credits), mono: true, align: "right" as const }] : []),
+            ...(selling ? [{ key: "credits", header: "Charged", sort: (entry: UsageEntry) => entry.credits, cell: (entry: UsageEntry) => usd(entry.credits / creditsPerUsd), mono: true, align: "right" as const }] : []),
             { key: "when", header: "When", sort: (entry) => moment(entry.created_at), cell: (entry) => <When at={entry.created_at} />, mono: true, align: "right" },
           ]}
         />
@@ -276,9 +278,9 @@ export function UserDetailView({ user, plans, plansSupported, usage, keys, apiKe
         </div>
       </Sheet>
 
-      <PlanChangeSheet choice={choosing} name={user.name} kind="person" current={user.plan} busy={busy !== null} onClose={() => setChoosing(null)} onConfirm={(planId) => { setChoosing(null); void run("plan", () => assignPlan(planId)); }} />
+      <PlanChangeSheet choice={choosing} name={user.name} kind="person" current={user.plan} busy={busy !== null} creditsPerUsd={creditsPerUsd} onClose={() => setChoosing(null)} onConfirm={(planId) => { setChoosing(null); void run("plan", () => assignPlan(planId)); }} />
 
-      <Sheet open={adding} onOpenChange={setAdding} title={selling ? "Add credit" : "Add to budget"} description={`A one-off addition to what ${user.name} may spend, set aside from your funding.`}>
+      <Sheet open={adding} onOpenChange={setAdding} title={selling ? "Add money" : "Add to budget"} description={`A one-off addition to what ${user.name} may spend, set aside from your funding.`}>
         <div className="mb-4 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Amount">
           {TOP_UPS.map((value) => (
             <Chip key={value} role="radio" aria-checked={amount === value} selected={amount === value} onClick={() => setAmount(value)} className="font-mono">{usd(value, 0)}</Chip>

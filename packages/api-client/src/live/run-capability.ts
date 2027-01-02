@@ -73,7 +73,7 @@ export async function readRunCostById(config: EngineConfig, jobId: string, prici
 function refused(app: string, cause: unknown, pricing: MarkupRule): unknown {
   if (cause instanceof DOMException && cause.name === "TimeoutError") return new NotAvailable(app, "No answer came back in time. You may have been charged.");
   if (!(cause instanceof EngineError)) return cause;
-  if (cause.status === 402) return new NotAvailable(app, `There ${pricing.inDollars ? "isn’t enough budget" : "aren’t enough credits"} for this, so nothing was sent or charged.`);
+  if (cause.status === 402) return new NotAvailable(app, `There isn’t enough ${pricing.inDollars ? "budget" : "in your balance"} for this, so nothing was sent or charged.`);
   if (cause.status === 404 || cause.status === 503) return new NotAvailable(app, "No compute operator could take this right now, so nothing was charged.");
   if (cause.status === 400 || cause.status === 422) return new NotAvailable(app, "The engine didn’t accept this request, so nothing was sent or charged.");
   return cause;

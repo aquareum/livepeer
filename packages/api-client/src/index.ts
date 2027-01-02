@@ -12,7 +12,7 @@ import { mockCustomerJobs, mockSharedKeys } from "./mock/shared-keys";
 import { sampleCost } from "./mock/offerings";
 import { isSharedAccount } from "./shared-account";
 import { startedFor, type CustomerCosts, type CustomerJobStore } from "./customer-jobs";
-import { changeStoredKey, createStoredKey, listStoredKeys, replaceStoredKey, revokeStoredKey, runStoredCapability, storedKeyRules, storedPreferences, verifyStoredKey } from "./mock/account";
+import { changeStoredKey, createStoredKey, holdStoredKeysAt, listStoredKeys, replaceStoredKey, revokeStoredKey, runStoredCapability, storedKeyRules, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -600,6 +600,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const user = options.user ?? DEMO_USER;
   const pricing = options.pricing ?? USUAL_PRICING;
   const provider = options.provider ?? mockProvider();
+  if (options.pricing) {
+    provider.holdAt?.(pricing.creditsPerUsd);
+    holdStoredKeysAt(pricing.creditsPerUsd);
+  }
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
   const here = options.offers ?? (() => true);
   const keyModels = options.keyModels ?? null;
@@ -1517,9 +1521,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     async startPurchase({ amount, returnPath, operationRef }) {
       await mustBuy();
       const { sales } = options;
-      if (!sales) throw new Error("Credits aren't sold by card here.");
+      if (!sales) throw new Error("Nobody can pay by card here.");
       const allowance = sellsForReal ? await readAllowance({ url: engine!.url, token: options.builderKey ?? "" }) : null;
-      if (sellsForReal && (!options.builderKey || !allowance || allowance.status === "paused" || allowance.status === "revoked")) throw new Error("Your account can't take credits right now. Nothing was charged. Ask whoever runs this for help.");
+      if (sellsForReal && (!options.builderKey || !allowance || allowance.status === "paused" || allowance.status === "revoked")) throw new Error("Your account can't be added to right now. Nothing was charged. Ask whoever runs this for help.");
       const site = await options.origin?.();
       if (!site) throw new Error(NO_SALE);
       const back = returnPath.startsWith("/") ? new URL(returnPath, site) : null;
@@ -1536,13 +1540,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
           amount,
           returnUrl: back.href,
           requestRef: operationRef,
-          customer: { account_id: accountId, adds: { amount: wholesaleOf(credits, pricing), currency: "USD" }, label: `${credits.toLocaleString("en-US")} credits` },
+          customer: { account_id: accountId, adds: { amount: wholesaleOf(credits, pricing), currency: "USD" }, label: pricing.inCredits ? amountWords(credits, pricing) : `${amountWords(credits, pricing)} to spend` },
         });
         return { data: page, source: sellsForReal ? "live" : "mock" };
       } catch (error) {
         const code = error instanceof CardPaymentsError ? error.code : null;
         console.error(`[sales] a payment page didn't open: ${error instanceof Error ? error.message : "unknown"}`);
-        throw new Error(code === "not_covered" ? "That many credits aren't on sale right now. Nothing was charged. Try a smaller amount, or come back later." : NO_SALE);
+        throw new Error(code === "not_covered" ? "That much can't be added right now. Nothing was charged. Try a smaller amount, or come back later." : NO_SALE);
       }
     },
     async getPurchase(id) {
@@ -1555,7 +1559,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await mustBuy();
       await latency(400, 700);
       const pack = (await provider.plans.listCreditPacks()).find((entry) => entry.id === packId && entry.active);
-      if (!pack) throw new Error("That credit pack is no longer offered.");
+      if (!pack) throw new Error("That amount is no longer offered.");
       // A credit pack is a one-off top-up of the account's allocation.
       await provider.budgets.topUpAllocation(accountId, {
         amount: (pack.credits / pricing.creditsPerUsd).toFixed(2),

@@ -192,10 +192,14 @@ export interface InstanceConfig {
     provider?: "mock" | "batteries" | "pymthouse";
   };
   /**
-   * How wholesale network cost becomes credits charged.
+   * How the network's price becomes what customers are charged, and how it is shown to them.
    */
   pricing?: {
     creditsPerUsd?: number;
+    /**
+     * Show customers credits in place of dollars. What the instance itself pays is always in dollars.
+     */
+    showCredits?: boolean;
     markup?: {
       /**
        * Multiplier on wholesale cost.

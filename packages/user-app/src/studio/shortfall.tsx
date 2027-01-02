@@ -18,7 +18,7 @@ export function Shortfall({ cost }: { cost: number }) {
   return (
     <>
       {shortfallWords(credits, cost, money)}{" "}
-      <Link href="/studio/settings/plan" className="font-medium text-foreground underline underline-offset-2">{money.ownerPays ? "Budget" : "Plan and credits"}</Link>
+      <Link href="/studio/settings/plan" className="font-medium text-foreground underline underline-offset-2">{money.ownerPays ? "Budget" : "Plan and balance"}</Link>
     </>
   );
 }

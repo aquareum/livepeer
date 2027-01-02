@@ -47,7 +47,7 @@ export interface KeyRulesSheetProps {
 /** What everyone's own keys are held to, each left open until it is chosen. */
 export function KeyRulesForm({ rules, models: options, save, onSaved }: KeyRulesSheetProps) {
   const money = useMoney();
-  const { ownerPays } = money;
+  const { inCredits } = money;
   const before = typedOf(rules.limitCredits, money);
   const [month, setMonth] = useState(before);
   const [maxDays, setMaxDays] = useState(rules.maxDays);
@@ -58,15 +58,15 @@ export function KeyRulesForm({ rules, models: options, save, onSaved }: KeyRules
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const saved = await answered(save({ month: month === before ? null : month, inDollars: ownerPays, maxDays, models })).catch(() => ({ refused: "The rules weren’t saved. Try again." }));
+    const saved = await answered(save({ month: month === before ? null : month, inDollars: !inCredits, maxDays, models })).catch(() => ({ refused: "The rules weren’t saved. Try again." }));
     setBusy(false);
     if ("refused" in saved) setError(saved.refused);
     else onSaved();
   };
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      <Field label={`Most a key can spend a month (${ownerPays ? "USD" : "credits"})`} hint={month.trim() === "" ? "Leave it empty for no limit." : "Keys with a limit can only make things that have a price before they start."}>
-        <Input type="number" inputMode="decimal" min={ownerPays ? "0.01" : "1"} step={ownerPays ? "0.01" : "1"} placeholder="No limit" value={month} onChange={(event) => setMonth(event.target.value)} className="font-mono" />
+      <Field label={`Most a key can spend a month (${inCredits ? "credits" : "USD"})`} hint={month.trim() === "" ? "Leave it empty for no limit." : "Keys with a limit can only make things that have a price before they start."}>
+        <Input type="number" inputMode="decimal" min={inCredits ? "1" : "0.01"} step={inCredits ? "1" : "0.01"} placeholder="No limit" value={month} onChange={(event) => setMonth(event.target.value)} className="font-mono" />
       </Field>
       <div className="divide-y divide-hairline border-y border-hairline">
         <div className="py-2.5">

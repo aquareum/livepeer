@@ -22,15 +22,23 @@ struct SettingsTests {
         #expect(SettingsModel.price(of: yearly) == "$120 a year")
     }
 
-    @Test func moneyIsDollarsOnlyWhereTheOwnerPaysAndTheRateIsKnown() throws {
+    @Test func moneyIsShownAsTheInstanceSays() throws {
         var instance = try fixture("get_instance", as: InstanceDescription.self)
-        #expect(MoneyShown(nil) == .credits && MoneyShown(instance) == .credits)
+        #expect(MoneyShown(nil) == .credits)
+        // One of an earlier version says only who pays.
+        instance.amountsIn = nil
         instance.paymentsMode = .merchant
         instance.creditsPerUsd = 100
         #expect(MoneyShown(instance).amount(1250) == "1,250 credits" && MoneyShown(instance).amount(1) == "1 credit")
         instance.paymentsMode = .owner
         #expect(MoneyShown(instance).figure(1250) == "$12.50" && MoneyShown(instance).amount(1) == "$0.01")
         #expect(MoneyShown(instance).amount(2.4) == "$0.024" && MoneyShown(instance).balance(497.6) == "$4.97")
+        instance.paymentsMode = .merchant
+        instance.amountsIn = .dollars
+        #expect(MoneyShown(instance).amount(1250) == "$12.50" && !MoneyShown(instance).ownerPays)
+        instance.amountsIn = .credits
+        #expect(MoneyShown(instance) == .credits)
+        instance.amountsIn = .dollars
         instance.creditsPerUsd = nil
         #expect(MoneyShown(instance) == .credits)
     }

@@ -47,7 +47,7 @@ export function EditKey<Changed extends object>({ of: key, models: every, rules,
     event.preventDefault();
     const limits = key.spending ? typedLimits(new FormData(event.currentTarget)) : null;
     // Each by itself: the month's may be the owners' rule, and sending that would make it this key's own.
-    const typed = limits && { ...(limits.month === month ? {} : { month: limits.month }), ...(limits.day === day ? {} : { day: limits.day }) };
+    const typed = limits && { inCredits: limits.inCredits, ...(limits.month === month ? {} : { month: limits.month }), ...(limits.day === day ? {} : { day: limits.day }) };
     setBusy(true);
     setError(null);
     const changed = await answered(save(typed, { ...(expiresAt === ownEnd ? {} : { expiresAt }), ...(same(models, ownModels) ? {} : { models }) }, addUsd)).catch(() => ({ refused: "The key wasn’t changed. Try again." }));
@@ -57,7 +57,7 @@ export function EditKey<Changed extends object>({ of: key, models: every, rules,
   };
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      {key.spending ? <AgentLimitFields month={month} day={day} ownerPays={money.ownerPays} creditsPerUsd={money.creditsPerUsd} most={rules?.limitCredits ?? null} /> : null}
+      {key.spending ? <AgentLimitFields month={month} day={day} inCredits={money.inCredits} creditsPerUsd={money.creditsPerUsd} most={rules?.limitCredits ?? null} /> : null}
       {shared ? (
         <Field label="Add to its budget" hint={shared.budget ? `${dollars(shared.budget.spent)} of ${dollars(shared.budget.granted)} is spent. What you add comes out of your funding.` : "It comes out of your funding."}>
           <Input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="Amount in dollars" />

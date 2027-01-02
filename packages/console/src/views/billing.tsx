@@ -37,7 +37,7 @@ export function BillingView({ settings: initial, update, payments, refund, sourc
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-hairline bg-card px-4 py-3">
           <div>
             <p className="text-[13px] font-medium">{settings.processor.connected ? settings.processor.name : "Not connected"}</p>
-            <p className="text-[12px] text-muted-foreground">{settings.processor.connected ? "Card payments for plans and credit packs go through this processor." : "Connect a card processor to sell plans and credit packs."}</p>
+            <p className="text-[12px] text-muted-foreground">{settings.processor.connected ? "Card payments for plans and top-ups go through this processor." : "Connect a card processor to sell plans and top-up packs."}</p>
           </div>
           <Button size="sm" variant={settings.processor.connected ? "outline" : "primary"} disabled={busy} onClick={() => save({ processor: settings.processor.connected ? { connected: false, name: null } : { connected: true, name: "Card processor (test mode)" } })}>
             {settings.processor.connected ? "Disconnect" : "Connect"}
@@ -67,7 +67,7 @@ export function BillingView({ settings: initial, update, payments, refund, sourc
 export function NoBilling() {
   return (
     <ConsolePage title="Billing">
-      <Nothing title="Payments aren’t listed here yet">When customers buy credits by card, the money goes to your Stripe account, and Stripe’s dashboard lists each payment. Pricing and plans says whether cards are on.</Nothing>
+      <Nothing title="Payments aren’t listed here yet">When customers add money by card, the money goes to your Stripe account, and Stripe’s dashboard lists each payment. Pricing and plans says whether cards are on.</Nothing>
     </ConsolePage>
   );
 }

@@ -1,6 +1,6 @@
 import type { InstanceDescription } from "@livepeer/api-client";
 
-/** Whether this instance sells nothing: its owner pays, so amounts are dollars and there are no plans or credits. */
+/** Whether this instance sells nothing: its owner pays, so there are no plans and nothing to buy. */
 export const ownerPays = (instance: InstanceDescription): boolean => instance.payments_mode === "owner";
 
 /** The amounts held in credits, by field, and the dollars each is said as. */
@@ -15,7 +15,7 @@ export function usdOf(credits: number, creditsPerUsd: number): string {
 }
 
 /**
- * An operation's answer where the owner pays, with each amount in dollars. Over REST the dollars are added
+ * An operation's answer with each amount in dollars. Over REST the dollars are added
  * and the credits stay, because the phone apps read them. An agent reads its answer to a person, so for one
  * (`only`) the dollars take the credits' place.
  */

@@ -324,6 +324,7 @@ struct GrantsView: View {
 /// The provider's plans, as users are offered them. Changing one is done at the provider.
 struct PlansView: View {
     let model: ConsoleRead<[Plan]>
+    @Environment(InstanceStore.self) private var instance
 
     var body: some View {
         ConsoleReadPage(title: "Plans", model: model) { plans in
@@ -333,15 +334,15 @@ struct PlansView: View {
                 ConsoleSection(title: "Offered to users") {
                     ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
                         if index > 0 { RowRule() }
-                        NamedRow(name: plan.name, facts: [plan.priceLine, plan.allowanceLine, ConsoleFormat.markup(plan.markup)], state: plan.active ? nil : ("Not offered", .quiet))
+                        NamedRow(name: plan.name, facts: [plan.priceLine, plan.allowance.line(in: instance.money), ConsoleFormat.markup(plan.markup)], state: plan.active ? nil : ("Not offered", .quiet))
                     }
                 }
             }
         } placeholder: {
             ConsoleSection(title: "Offered to users") {
-                NamedRow(name: "A plan", facts: ["$00.00 a month", "0,000 credits a month"])
+                NamedRow(name: "A plan", facts: ["$00.00 a month", "$00.00 to spend a month"])
                 RowRule()
-                NamedRow(name: "A plan", facts: ["$00.00 a month", "0,000 credits a month"])
+                NamedRow(name: "A plan", facts: ["$00.00 a month", "$00.00 to spend a month"])
             }
         }
     }

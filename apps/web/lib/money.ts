@@ -3,5 +3,6 @@ import type { MoneyShown } from "@livepeer/user-app";
 
 /** How this instance shows money to the people who use it. */
 export function moneyShown(config: InstanceConfig): MoneyShown {
-  return { ownerPays: modeOf(config) === "owner", creditsPerUsd: pricingOf(config).creditsPerUsd, usageInAdmin: adminOpenToAll(config) };
+  const { creditsPerUsd, inCredits } = pricingOf(config);
+  return { ownerPays: modeOf(config) === "owner", inCredits, creditsPerUsd, usageInAdmin: adminOpenToAll(config) };
 }

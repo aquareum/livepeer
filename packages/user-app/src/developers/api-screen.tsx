@@ -101,13 +101,13 @@ export function ApiScreen({ list, signInHref, surfaces, use }: ApiScreenProps) {
   const app = useAppAvailable();
   const base = useApiViewBase();
   const { credits } = useCredits();
-  const { ownerPays, balance } = useMoney();
+  const { balance } = useMoney();
   return (
     <div className="flex flex-col gap-8">
       {/* With no app this is the front door, so a signed-in person also sees what they have to spend. */}
       {!app && list && base === "/developers" ? (
         <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-5 py-4">
-          <p className="text-body font-semibold">{ownerPays ? balance(credits) : <><span className="font-mono"><RollingNumber value={credits} /></span> credits</>}</p>
+          <p className="text-body font-semibold"><RollingNumber value={credits} format={balance} /> left</p>
           <Link href="/settings/usage" className="text-body text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground">See what you’ve used</Link>
         </Card>
       ) : null}
@@ -151,7 +151,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
   const Link = useLink();
   const app = useAppAvailable();
   const money = useMoney();
-  const { ownerPays, creditsPerUsd } = money;
+  const { ownerPays } = money;
   const { everyone, account, keptBy, create, read, revoke, edit, replace, models, revokeOthers, shared, setRules, confirming } = list;
   const { rules } = list;
   const [keys, setKeys] = useState(list.keys);
@@ -214,7 +214,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
       watch("shared", outcome.row);
       return { made: { id: outcome.row.id, prefix: outcome.row.prefix, secret: outcome.secret } };
     }
-    const outcome = await create(name, { month: amountUsd === null ? "" : String(ownerPays ? amountUsd : Math.round(amountUsd * creditsPerUsd)), day: "" }, terms);
+    const outcome = await create(name, { month: amountUsd === null ? "" : String(amountUsd), day: "", inCredits: false }, terms);
     if ("refused" in outcome) return outcome;
     const { secret, ...listed } = outcome.key;
     add.current = (known) => setKeys((current) => [{ ...known(listed), owner: account, own: true }, ...current]);
@@ -292,7 +292,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
           <div>
             <h2 className="text-body font-semibold">{shared ? "Personal keys" : "Keys"}</h2>
             <p className="mt-0.5 text-caption text-muted-foreground">
-              {everyone ? `Each spends its owner’s ${ownerPays ? "budget" : "credits"}.` : `A key acts as you: it spends your ${ownerPays ? "budget" : "credits"}${app ? " and sees your library" : ""}.`}
+              {everyone ? `Each spends its owner’s ${ownerPays ? "budget" : "balance"}.` : `A key acts as you: it spends your ${ownerPays ? "budget" : "balance"}${app ? " and sees your library" : ""}.`}
               {hasRules(rules) ? ` ${rulesWords(rules, models, money)}` : null}
             </p>
           </div>
@@ -300,7 +300,7 @@ function Keys({ list, use }: { list: KeyList; use: Omit<UseAKeyProps, "secret"> 
           {shared ? null : newKey}
         </div>
         {keptBy !== null && !everyone ? (
-          <EmptyState icon={KeyRound} title="Keys are made by owners and admins" body={`An API key spends ${keptBy}'s credit, so only its owner and admins can make or see them. Ask one of them for a key, or switch to your personal account to make your own.`} />
+          <EmptyState icon={KeyRound} title="Keys are made by owners and admins" body={`An API key spends ${keptBy}'s balance, so only its owner and admins can make or see them. Ask one of them for a key, or switch to your personal account to make your own.`} />
         ) : keys.length === 0 && shared ? (
           <Card className="px-4 py-3 text-caption text-muted-foreground">No personal keys yet.</Card>
         ) : keys.length === 0 ? (

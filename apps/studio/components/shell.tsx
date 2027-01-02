@@ -12,6 +12,7 @@ import { takeArrival, type Arrival } from "@/lib/arrival";
 import { STUDIO_BRAND, STUDIO_STAGE, backdropOf } from "@/lib/brand";
 import type { GatewayRoom } from "@/lib/gateway/room";
 import { isOurs, signInOnHomeHref } from "@/lib/paths";
+import { showsCredits } from "@/lib/shows-credits";
 
 import { ConversationsProvider, useStarted } from "./conversations";
 import { ArrivingMark } from "./gateway/arriving-mark";
@@ -48,7 +49,7 @@ export interface ShellProps {
   children: ReactNode;
 }
 
-export function Shell({ instance: { name, logo, surfaces, content, home, payments_mode, credits_per_usd = 100, own_brand = false, console_for_everyone: everyone = false }, instanceUrl, room, person, accounts, recents, deviceAccount, sidebarOpen, children }: ShellProps) {
+export function Shell({ instance: { name, logo, surfaces, content, home, payments_mode, amounts_in, credits_per_usd = 100, own_brand = false, console_for_everyone: everyone = false }, instanceUrl, room, person, accounts, recents, deviceAccount, sidebarOpen, children }: ShellProps) {
   const pathname = usePathname();
   const { conversations, started } = useStarted();
   // Studio's own pages open in place. Any other page is the instance's, wherever that is.
@@ -106,7 +107,7 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
       Link={Link}
       availableRoutes={AVAILABLE_ROUTES}
       features={{ app: true, characters: content.characters, connect: surfaces.mcp, developers: surfaces.api || surfaces.mcp, phones: surfaces.mobile }}
-      money={{ ownerPays: payments_mode === "owner", creditsPerUsd: credits_per_usd, usageInAdmin: everyone }}
+      money={{ ownerPays: payments_mode === "owner", inCredits: showsCredits(amounts_in, payments_mode), creditsPerUsd: credits_per_usd, usageInAdmin: everyone }}
       account={person}
       switching={shared ? { accounts: shared, invitations: shared.invitations.map(({ id, workspace_name, invited_by_name }) => ({ id, workspace_name, invited_by_name, href: `/studio/join/${id}` })), switchAccount: switchAccountAction } : null}
       consoleAvailable={mayOpenConsole}
@@ -116,7 +117,7 @@ export function Shell({ instance: { name, logo, surfaces, content, home, payment
               name: on.name,
               offline: trouble === "gone",
               arrived: landed,
-              ahead: ahead && { credits: ahead.credits, money: { ownerPays: ahead.ownerPays, creditsPerUsd: ahead.creditsPerUsd, usageInAdmin: false } },
+              ahead: ahead && { credits: ahead.credits, money: { ownerPays: ahead.ownerPays, inCredits: ahead.inCredits, creditsPerUsd: ahead.creditsPerUsd, usageInAdmin: false } },
             }
           : null
       }

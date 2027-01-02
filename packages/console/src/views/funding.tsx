@@ -158,8 +158,8 @@ export function FundingView({ grants: initial, standing, selling, cover, unavail
   const needs = low && (stopped ? `${act}, and jobs can run again.` : `${act}${wallet || card ? " before it runs out" : ""}, or jobs will stop.`);
   // Customers have paid for the credit they hold, so running short of it comes before running low.
   const uncovered = !cover || back || stopped ? null
-    : cover.short_usd > 0 ? `Customers hold ${usd(cover.held_usd)} of credit, and there is ${usd(standing?.left_usd ?? 0)} to pay for it. ${act}, or some of what they paid for won\u2019t run.`
-    : cover.free_usd < LEAST_TO_SELL_USD ? `Customers can\u2019t buy more credits, because what is left only covers what they hold. ${act} to sell more.`
+    : cover.short_usd > 0 ? `Customers hold ${usd(cover.held_usd)} between them, and there is ${usd(standing?.left_usd ?? 0)} to pay for it. ${act}, or some of what they paid for won\u2019t run.`
+    : cover.free_usd < LEAST_TO_SELL_USD ? `Customers can\u2019t add more money, because what is left only covers what they hold. ${act} to sell more.`
     : null;
   // One thing to do next at a time: put money in, then say how much each person gets, then nothing until it runs low.
   const next = unavailable || back ? null : grants.length === 0 || needs || uncovered ? "money" : !startGrant && setNewAccounts ? "budget" : null;
@@ -267,7 +267,7 @@ export function FundingView({ grants: initial, standing, selling, cover, unavail
                   ))}
                 </fieldset>
               ) : null}
-              {sheet?.mode === "create" ? <Field label="Name"><Input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Launch credits" required /></Field> : null}
+              {sheet?.mode === "create" ? <Field label="Name"><Input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Launch budget" required /></Field> : null}
               <Field label={sheet?.mode === "start" ? "Each person (USD)" : "Amount (USD)"}><Input type="number" min={sheet?.mode === "start" ? "0.01" : "1"} step={sheet?.mode === "start" ? "0.01" : "1"} value={amount} onChange={(event) => setAmount(event.target.value)} required className="font-mono" /></Field>
             </>
           )}

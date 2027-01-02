@@ -153,10 +153,10 @@ class StudioTest {
         assertEquals("You have 11 credits. This needs 12.", three.shortfall(11.9))
         assertEquals("You have 1 credit. This needs 4.", start.shortfall(1.0))
         // Where the owner pays, the same in dollars.
-        val dollars = MoneyShown(100.0)
+        val dollars = MoneyShown(100.0, ownerPays = true)
         assertEquals("You have $0.11. This needs $0.12.", three.shortfall(11.0, dollars))
         assertEquals("Your budget can’t pay for this right now.", three.shortfall(100.0, dollars))
-        assertEquals("Your credits can’t pay for this right now.", start.copy(quoted = quote.copy(affordable = false)).shortfall(100.0))
+        assertEquals("Your balance can’t pay for this right now.", start.copy(quoted = quote.copy(affordable = false)).shortfall(100.0))
     }
 
     @Test

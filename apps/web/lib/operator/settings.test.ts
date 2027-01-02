@@ -7,6 +7,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 vi.mock("server-only", () => ({}));
 
+import { schema } from "@livepeer/db";
+
 import { rowsOf, testDatabase, useTestDatabase } from "../data/testing";
 import { effectiveInstance, forgetInstance, instance } from "../instance";
 import { readSettings, settingsOf, withCapabilities, withSettings } from "../instance-overrides";
@@ -17,6 +19,9 @@ import { postgresSettingsStore, settingsStore } from "./settings-store";
 const dir = mkdtempSync(path.join(tmpdir(), "livepeer-settings-"));
 const file = path.join(dir, "instance.config.json");
 const deployed = JSON.stringify({ name: "Northlight", domain: "video.example.test", surfaces: { app: true, console: true, api: true, mcp: false }, auth: { provider: "mock", signUp: "invite" }, privacy: { retainChats: false }, theme: { dark: { primary: "oklch(0.9 0 0)" } } });
+
+/** For a save that is about something else than what a credit is worth. */
+const sameRate = () => 100;
 
 useTestDatabase();
 
@@ -127,7 +132,7 @@ describe("settings saved from the console", () => {
     const { settings } = await currentSettings();
     await saveSettings({ ...settings, name: "Harbour" });
     // As if a later version's schema no longer allowed what an earlier one saved.
-    await settingsStore().saveSettings({ ...settings, name: "" });
+    await settingsStore().saveSettings({ ...settings, name: "" }, sameRate);
     forgetInstance();
     expect(await effectiveInstance()).toMatchObject({ config: { name: "Northlight" }, saved: { settings: true }, ignored: { settings: true } });
     expect(await currentSettings()).toMatchObject({ ignored: true, settings: { name: "Northlight" } });
@@ -150,35 +155,35 @@ describe("settings saved from the console", () => {
 describe("the settings store", () => {
   it("keeps the page's fields as one document and each capability on its own, and forgets either on its own", async () => {
     const store = postgresSettingsStore(testDatabase());
-    await store.reset("settings");
-    await store.reset("capabilities");
+    await store.reset("settings", sameRate);
+    await store.reset("capabilities", sameRate);
     expect(await store.read()).toEqual({ settings: null, capabilities: {} });
 
-    await store.saveSettings({ name: "Harbour", surfaces: { api: false } });
-    await store.saveSettings({ name: "Harbour Films", surfaces: { api: false } });
+    await store.saveSettings({ name: "Harbour", surfaces: { api: false } }, sameRate);
+    await store.saveSettings({ name: "Harbour Films", surfaces: { api: false } }, sameRate);
     await store.saveCapability("music", { enabled: false, markup: 1.5 });
     await store.saveCapability("chat", { enabled: true, markup: null });
     await store.saveCapability("music", { enabled: true, markup: 1.25 });
     expect(await store.read()).toEqual({ settings: { name: "Harbour Films", surfaces: { api: false } }, capabilities: { music: { enabled: true, markup: 1.25 }, chat: { enabled: true, markup: null } } });
 
-    await store.reset("capabilities");
+    await store.reset("capabilities", sameRate);
     expect(await store.read()).toEqual({ settings: { name: "Harbour Films", surfaces: { api: false } }, capabilities: {} });
     await store.saveCapability("music", { enabled: false, markup: null });
-    await store.reset("settings");
+    await store.reset("settings", sameRate);
     expect(await store.read()).toEqual({ settings: null, capabilities: { music: { enabled: false, markup: null } } });
-    await store.reset("capabilities");
+    await store.reset("capabilities", sameRate);
   });
 
   it("keeps what new accounts start with, apart from the Settings page's fields", async () => {
     const store = postgresSettingsStore(testDatabase());
     expect(await store.readNewAccounts()).toBeNull();
     await store.saveNewAccounts({ grantId: "grant_launch", allowance: { amount: "2.00", currency: "USD" } });
-    await store.saveSettings({ name: "Harbour Films" });
+    await store.saveSettings({ name: "Harbour Films" }, sameRate);
     expect(await store.readNewAccounts()).toEqual({ grantId: "grant_launch", allowance: { amount: "2.00", currency: "USD" } });
     expect((await store.read()).settings).toEqual({ name: "Harbour Films" });
 
     // Putting the Settings page back to the deployed config doesn't stop new people being given an allowance.
-    await store.reset("settings");
+    await store.reset("settings", sameRate);
     expect(await store.readNewAccounts()).toEqual({ grantId: "grant_launch", allowance: { amount: "2.00", currency: "USD" } });
 
     await store.saveNewAccounts({ grantId: "grant_partners", allowance: { amount: "5.00", currency: "USD" } });
@@ -207,5 +212,50 @@ describe("keeping conversations", () => {
 
     await store.delete("cnv_old");
     await store.delete("cnv_recent");
+  });
+});
+
+describe("how many credits a dollar is", () => {
+  const { agentConnections, agentSpending, apiKeys, apiKeySpending, instanceSettings } = schema;
+  const at = new Date("2026-12-01T10:00:00Z");
+  const kept = async () => {
+    const db = testDatabase();
+    const [[agent], [key], [agentSpent], [keySpent], rows] = await Promise.all([db.select().from(agentConnections), db.select().from(apiKeys), db.select().from(agentSpending), db.select().from(apiKeySpending), db.select().from(instanceSettings)]);
+    return [agent?.limitCredits, agent?.dailyLimitCredits, key?.limitCredits, key?.dailyLimitCredits, agentSpent?.credits, keySpent?.credits, key?.firstCall?.credits_charged, (rows.find(({ id }) => id === "key-rules")?.settings as { limitCredits: number }).limitCredits];
+  };
+
+  it("keeps every limit, and what was spent, worth the same when it is changed and when it is reset", async () => {
+    writeFileSync(file, deployed);
+    forgetInstance();
+    const db = testDatabase();
+    await db.insert(agentConnections).values({ id: "agc_1", userId: "usr_1", clientHash: "h", name: "Agent", redirectUri: "https://agent.example.test", createdAt: at, lastUsedAt: at, limitCredits: 500, dailyLimitCredits: null });
+    await db.insert(agentSpending).values({ holderId: "agc_1", ref: "r", credits: 12.5, createdAt: at });
+    await db.insert(apiKeys).values({ id: "key_1", userId: "usr_1", label: "Key", prefix: "lpi_a", tokenHash: "t", createdAt: at, limitCredits: 2500, dailyLimitCredits: 300, firstCall: { at: at.toISOString(), app: "text-to-video", credits_charged: 154, refused: null } });
+    await db.insert(apiKeySpending).values({ holderId: "key_1", ref: "r", credits: 154, createdAt: at });
+    await db.insert(instanceSettings).values({ id: "key-rules", settings: { maxDays: null, limitCredits: 2000, models: null, daysSince: null } });
+    const before = await kept();
+    const { settings } = await currentSettings();
+
+    expect(await saveSettings({ ...settings, creditsPerUsd: 1000 })).toEqual({ ok: true });
+    expect(await kept()).toEqual([5000, null, 25000, 3000, 125, 1540, 1540, 20000]);
+    // Saved again, or with something else changed, nothing moves.
+    await saveSettings({ ...settings, creditsPerUsd: 1000, name: "Harbour" });
+    expect((await kept())[0]).toBe(5000);
+    expect((await instance()).pricing?.creditsPerUsd).toBe(1000);
+
+    await resetSettings("settings");
+    expect(await kept()).toEqual(before);
+  });
+
+  it("takes only a whole number people can read, and leaves alone one the instance was deployed with", async () => {
+    const { settings } = await currentSettings();
+    for (const creditsPerUsd of [0, 10, 150.5, 1_000_000, Number.NaN]) expect(await saveSettings({ ...settings, creditsPerUsd })).toMatchObject({ ok: false, error: expect.stringContaining("100 to 10,000") });
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(deployed), pricing: { creditsPerUsd: 20 } }));
+    forgetInstance();
+    const own = (await currentSettings()).settings;
+    expect(own.creditsPerUsd).toBe(20);
+    expect(await saveSettings({ ...own, name: "Harbour" })).toEqual({ ok: true });
+    writeFileSync(file, deployed);
+    forgetInstance();
   });
 });

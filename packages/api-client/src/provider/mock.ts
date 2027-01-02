@@ -82,8 +82,8 @@ function seed(): State {
   }));
   const plans: Plan[] = [
     { id: "pln_creator", name: "Creator", description: "For people making video every week.", price: usd(18), interval: "month", allowance: { credits: 2000, period: "month", rollover_months: 0 }, features: ["Every capability on the network", "API and MCP access"], markup: null, active: true },
-    { id: "pln_studio", name: "Studio", description: "For teams and heavier production.", price: usd(68), interval: "month", allowance: { credits: 9000, period: "month", rollover_months: 2 }, features: ["Unused credits roll over for 2 months", "Priority in the queue", "Live mode destinations"], markup: 1.2, active: true },
-    { id: "pln_network", name: "Network", description: "For agents and products built on the API.", price: usd(200), interval: "month", allowance: { credits: 30000, period: "month", rollover_months: 3 }, features: ["Unused credits roll over for 3 months", "Lowest markup on network cost", "Higher API rate limits"], markup: 1.1, active: true },
+    { id: "pln_studio", name: "Studio", description: "For teams and heavier production.", price: usd(68), interval: "month", allowance: { credits: 9000, period: "month", rollover_months: 2 }, features: ["What you don't use rolls over for 2 months", "Priority in the queue", "Live mode destinations"], markup: 1.2, active: true },
+    { id: "pln_network", name: "Network", description: "For agents and products built on the API.", price: usd(200), interval: "month", allowance: { credits: 30000, period: "month", rollover_months: 3 }, features: ["What you don't use rolls over for 3 months", "Lowest markup on network cost", "Higher API rate limits"], markup: 1.1, active: true },
   ];
   const usage: UsageEntry[] = Array.from({ length: 42 }, (_, index) => {
     const user = users[index % users.length] as ProviderUser;
@@ -197,7 +197,8 @@ export function createMockProvider(): PaymentProvider {
     const spent = allocation.status === "revoked" ? 0 : Math.min(num(allocation.available), spentHere(allocation.user_id));
     return spent === 0 ? { ...allocation } : { ...allocation, spent: exact(num(allocation.spent) + spent), available: exact(num(allocation.available) - spent) };
   };
-  const usageOf = ({ pricing = USUAL_PRICING, ...filter }: { userId?: string; memberId?: string; pricing?: MarkupRule }) =>
+  let rate = USUAL_PRICING.creditsPerUsd;
+  const usageOf = ({ pricing = { ...USUAL_PRICING, creditsPerUsd: rate }, ...filter }: { userId?: string; memberId?: string; pricing?: MarkupRule }) =>
     state.usage
       .filter((entry) => (!filter.userId || entry.user_id === filter.userId) && (!filter.memberId || entry.member_id === filter.memberId))
       .map((entry) => ({ ...entry, credits: creditsFor(num(entry.wholesale), entry.app, pricing) }));
@@ -252,6 +253,14 @@ export function createMockProvider(): PaymentProvider {
     id: "mock",
     name: "Built-in mock provider",
     features: { users: true, grants: true, create_grants: true, fund_grants: true, fund_by_card: true, plans: true, allowances: true, credit_packs: true, custom_top_up: true, invoices: true, oidc: true, workspaces: true, customers: true },
+    holdAt(creditsPerUsd) {
+      if (creditsPerUsd === rate) return;
+      const now = (credits: number) => Math.max(1, Math.round((credits * creditsPerUsd) / rate));
+      for (const plan of state.plans) plan.allowance = { ...plan.allowance, credits: now(plan.allowance.credits) };
+      for (const pack of state.packs) pack.credits = now(pack.credits);
+      for (const entry of state.usage) entry.credits = now(entry.credits);
+      rate = creditsPerUsd;
+    },
 
     identity: {
       async listUsers() {
@@ -440,7 +449,7 @@ export function createMockProvider(): PaymentProvider {
           by_app: [...byApp.values()].sort((a, b) => b.credits - a.credits),
         };
       },
-      async getUsageByMember(accountId, pricing = USUAL_PRICING) {
+      async getUsageByMember(accountId, pricing = { ...USUAL_PRICING, creditsPerUsd: rate }) {
         const rows = new Map<string, MemberUsage>();
         // Every member has a row, used or not, so the list of people is complete.
         for (const member of membersOf(accountId)) rows.set(`m:${member.user_id}`, { member_id: member.user_id, key_id: null, credits: 0, jobs: 0, last_used_at: null });

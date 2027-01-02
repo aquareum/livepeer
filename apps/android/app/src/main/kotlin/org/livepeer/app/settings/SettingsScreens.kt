@@ -64,6 +64,7 @@ import org.livepeer.app.account.AccountWords
 import org.livepeer.app.account.Avatar
 import org.livepeer.app.account.Budget
 import org.livepeer.app.account.LocalMoney
+import org.livepeer.app.account.line
 import org.livepeer.app.account.MoneyShown
 import org.livepeer.app.account.initials
 import org.livepeer.app.composer.Load
@@ -75,7 +76,6 @@ import org.livepeer.app.design.style
 import org.livepeer.app.generated.DeviceSession
 import org.livepeer.app.generated.DeviceSessionPlatform
 import org.livepeer.app.generated.MeRole
-import org.livepeer.app.generated.PlanAllowancePeriod
 import org.livepeer.app.generated.PreferencesDefaultAspect
 import org.livepeer.app.generated.Radius
 import org.livepeer.app.generated.TypeSize
@@ -92,7 +92,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 
 /** The pages under Settings, by route. */
 enum class SettingsPage(val route: String, val title: String, val icon: ImageVector) {
-    Plan("plan", "Plan and credits", Icons.Rounded.CreditCard),
+    Plan("plan", "Plan and balance", Icons.Rounded.CreditCard),
     Usage("usage", "Usage", Icons.Rounded.BarChart),
     Preferences("preferences", "Preferences", Icons.Rounded.Tune),
     Devices("devices", "Devices", Icons.Rounded.Smartphone),
@@ -102,7 +102,7 @@ enum class SettingsPage(val route: String, val title: String, val icon: ImageVec
 private fun count(value: Double) = NumberFormat.getIntegerInstance(Locale.ENGLISH).format(value.toLong())
 
 /**
- * Settings, opened from the account tray: who you are, then plan and credits (a budget where the owner pays), usage,
+ * Settings, opened from the account tray: who you are, then plan and balance (a budget where the owner pays), usage,
  * preferences, devices and privacy, and deleting the account.
  */
 @Composable
@@ -134,7 +134,7 @@ fun SettingsScreen(account: Account, onBack: () -> Unit, open: (SettingsPage) ->
                 }
             }
         }
-        if (workspace != null) Footer("${if (money.ownerPays) "Budget" else "Plan, credits"} and usage below are the workspace's. Members, roles and invitations are on the web.")
+        if (workspace != null) Footer("${if (money.ownerPays) "Budget" else "Plan, balance"} and usage below are the workspace's. Members, roles and invitations are on the web.")
         Group {
             SettingsPage.entries.forEachIndexed { index, page ->
                 if (index > 0) Divider()
@@ -154,7 +154,7 @@ fun SettingsScreen(account: Account, onBack: () -> Unit, open: (SettingsPage) ->
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Delete your account?") },
-            text = { Text("Your characters, conversations and library go, every device is signed out, and ${if (money.ownerPays) "what's left of your budget is" else "credits left on the account are"} lost. This can't be undone.") },
+            text = { Text("Your characters, conversations and library go, every device is signed out, and what's left of your ${if (money.ownerPays) "budget" else "balance"} is lost. This can't be undone.") },
             confirmButton = {
                 TextButton({
                     confirming = false
@@ -223,28 +223,29 @@ fun BudgetSettingsScreen(account: Account, onBack: () -> Unit) {
 @Composable
 fun PlanSettingsScreen(model: SettingsModel, account: Account, onBack: () -> Unit) {
     val palette = LocalPalette.current
+    val money = LocalMoney.current
     val me by account.me.collectAsStateWithLifecycle()
     val workspace = AccountWords.workspace(me)
     Loaded(SettingsPage.Plan.title, model.plan, "Your plan didn't load. Check your connection and try again.", { model.loadPlan() }, onBack) { details ->
         Label(workspace?.let { "${it.name}'s balance" } ?: "Balance")
         Group {
             Column(Modifier.padding(14.dp)) {
-                me?.balance?.credits?.let { BasicText(count(it), style = TypeSize.Title.style(FontWeight.Medium, mono = true).copy(color = palette.foreground)) }
-                BasicText("credits left", style = TypeSize.Body.style().copy(color = palette.mutedForeground))
+                me?.balance?.credits?.let { BasicText(money.balance(it), style = TypeSize.Title.style(FontWeight.Medium, mono = true).copy(color = palette.foreground)) }
+                BasicText(if (money.inCredits) "credits left" else "left to spend", style = TypeSize.Body.style().copy(color = palette.mutedForeground))
             }
         }
         Label("Plan")
         Group {
             val plan = details.plan
             if (plan == null) {
-                BasicText(workspace?.let { "${it.name} isn't on a plan. Work here uses the credits on the workspace." } ?: "You're not on a plan. Your work uses the credits on your account.", style = TypeSize.Body.style().copy(color = palette.mutedForeground), modifier = Modifier.padding(14.dp))
+                BasicText(workspace?.let { "${it.name} isn't on a plan. Work here is paid for from the workspace's balance." } ?: "You're not on a plan. Your work is paid for from your balance.", style = TypeSize.Body.style().copy(color = palette.mutedForeground), modifier = Modifier.padding(14.dp))
             } else {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BasicText(plan.name, style = TypeSize.Lead.style(FontWeight.SemiBold).copy(color = palette.foreground), modifier = Modifier.weight(1f))
                         BasicText(SettingsModel.price(plan), style = TypeSize.Caption.style(mono = true).copy(color = palette.mutedForeground))
                     }
-                    BasicText("${count(plan.allowance.credits)} credits a ${if (plan.allowance.period == PlanAllowancePeriod.Year) "year" else "month"}", style = TypeSize.Body.style().copy(color = palette.foreground))
+                    BasicText(plan.allowance.line(money), style = TypeSize.Body.style().copy(color = palette.foreground))
                     if (plan.description.isNotEmpty()) BasicText(plan.description, style = TypeSize.Body.style().copy(color = palette.mutedForeground))
                     for (feature in plan.features) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -255,7 +256,7 @@ fun PlanSettingsScreen(model: SettingsModel, account: Account, onBack: () -> Uni
                 }
             }
         }
-        workspace?.let { Footer(if (it.role == WorkspaceRole.Owner) "You own this workspace. Add credit or change its plan on the web." else "The workspace's owner adds credit and chooses its plan.") }
+        workspace?.let { Footer(if (it.role == WorkspaceRole.Owner) "You own this workspace. Add money or change its plan on the web." else "The workspace's owner adds money and chooses its plan.") }
     }
 }
 
@@ -274,7 +275,7 @@ fun UsageSettingsScreen(model: SettingsModel, account: Account, onBack: () -> Un
             return@Loaded
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Total(if (money.ownerPays) "Spent" else "Credits used", money.figure(usage.summary.credits), Modifier.weight(1f))
+            Total(if (money.inCredits) "Credits used" else "Spent", money.figure(usage.summary.credits), Modifier.weight(1f))
             Total("Jobs run", count(usage.summary.jobs), Modifier.weight(1f))
         }
         workspace?.let { Footer(if (it.role == WorkspaceRole.Member) "What you've used in ${it.name}. Its owner and admins see everyone's." else "Everything made in ${it.name}, by everyone and every API key. Usage by member is on the web.") }
@@ -338,7 +339,7 @@ fun PreferencesSettingsScreen(model: SettingsModel, adultContentOffered: Boolean
         }
         Footer("Saved to your account, for new video requests.")
         Group {
-            Toggle("Ask before spending ${if (LocalMoney.current.ownerPays) "money" else "credits"}", preferences.confirmBeforeSpending) { value -> scope.launch { model.update { it.copy(confirmBeforeSpending = value) } } }
+            Toggle("Ask before spending ${if (LocalMoney.current.inCredits) "credits" else "money"}", preferences.confirmBeforeSpending) { value -> scope.launch { model.update { it.copy(confirmBeforeSpending = value) } } }
         }
         Footer("Asking first, the agent shows the cost and waits for you before it generates video.")
         if (adultContentOffered) {

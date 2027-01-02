@@ -1,4 +1,4 @@
-import { modeOf } from "@livepeer/config";
+import { modeOf, pricingOf } from "@livepeer/config";
 import { UserDetailView } from "@livepeer/console";
 import { notFound } from "next/navigation";
 
@@ -13,7 +13,8 @@ import { userRows } from "@/lib/operator/users";
 export async function PersonDetail({ id, back }: { id: string; back: { href: string; label: string } }) {
   const client = await operatorApi();
   const { provider } = client;
-  const selling = modeOf(await instance()) === "merchant";
+  const config = await instance();
+  const selling = modeOf(config) === "merchant";
   const [{ people, unlinked, sources }, keys, apiKeys, plans] = await Promise.all([userRows(client, { only: id }), client.listAccessKeys(), client.listPeopleApiKeys(), provider.plans.listPlans()]);
   const user = [...people, ...unlinked].find((row) => row.id === id);
   if (!user) notFound();
@@ -33,6 +34,7 @@ export async function PersonDetail({ id, back }: { id: string; back: { href: str
       revokeApiKey={revokePersonApiKeyAction}
       workspaces={memberships.map(({ workspace, role }) => ({ id: workspace.id, name: workspace.name, role, status: workspace.status }))}
       selling={selling}
+      creditsPerUsd={pricingOf(config).creditsPerUsd}
       back={back}
       Link={ConsoleLink}
       setStatus={setUserStatusAction.bind(null, id)}

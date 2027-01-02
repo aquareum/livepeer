@@ -1639,6 +1639,22 @@ enum class InstanceDescriptionPaymentsMode(val value: String) {
     }
 }
 
+/** What to show amounts in. `credits` only where the owner of an instance that sells chose it for its customers; what an account with `paid_by` `instance` spends is in dollars all the same. Absent from an instance of an earlier version, which shows dollars where `payments_mode` is `owner` and credits elsewhere. */
+@Serializable(with = InstanceDescriptionAmountsIn.Serializer::class)
+enum class InstanceDescriptionAmountsIn(val value: String) {
+    Dollars("dollars"),
+    Credits("credits"),
+
+    /** A value this build doesn't know, from a newer instance. */
+    Unknown("");
+
+    object Serializer : KSerializer<InstanceDescriptionAmountsIn> {
+        override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("InstanceDescriptionAmountsIn", PrimitiveKind.STRING)
+        override fun deserialize(decoder: Decoder): InstanceDescriptionAmountsIn = decoder.decodeString().let { value -> entries.firstOrNull { it.value == value } ?: Unknown }
+        override fun serialize(encoder: Encoder, value: InstanceDescriptionAmountsIn) = encoder.encodeString(value.value)
+    }
+}
+
 @Serializable
 data class InstanceDescriptionMobileIos(
     @SerialName("bundle_id") val bundleId: String,
@@ -1710,8 +1726,10 @@ data class InstanceDescription(
     @SerialName("surfaces") val surfaces: InstanceDescriptionSurfaces,
     /** Who pays for what runs here: `owner` is whoever runs the instance, and `merchant` is the people who use it. Absent from an instance of an earlier version. */
     @SerialName("payments_mode") val paymentsMode: InstanceDescriptionPaymentsMode? = null,
-    /** How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version. */
+    /** How many credits are a dollar. Every balance and price is held in credits; in dollars they are shown at this rate. Absent from an instance of an earlier version. */
     @SerialName("credits_per_usd") val creditsPerUsd: Double? = null,
+    /** What to show amounts in. `credits` only where the owner of an instance that sells chose it for its customers; what an account with `paid_by` `instance` spends is in dollars all the same. Absent from an instance of an earlier version, which shows dollars where `payments_mode` is `owner` and credits elsewhere. */
+    @SerialName("amounts_in") val amountsIn: InstanceDescriptionAmountsIn? = null,
     /** The native apps built for this instance. Sign-in returns only to these; an app not listed can't sign in. */
     @SerialName("mobile") val mobile: InstanceDescriptionMobile,
     @SerialName("sign_in") val signIn: InstanceDescriptionSignIn,

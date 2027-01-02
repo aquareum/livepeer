@@ -10018,7 +10018,15 @@
           },
           "credits_per_usd": {
             "type": "number",
-            "description": "How many credits are a dollar. Every balance and price is held in credits; where `payments_mode` is `owner` they are shown in dollars at this rate. Absent from an instance of an earlier version."
+            "description": "How many credits are a dollar. Every balance and price is held in credits; in dollars they are shown at this rate. Absent from an instance of an earlier version."
+          },
+          "amounts_in": {
+            "type": "string",
+            "enum": [
+              "dollars",
+              "credits"
+            ],
+            "description": "What to show amounts in. `credits` only where the owner of an instance that sells chose it for its customers; what an account with `paid_by` `instance` spends is in dollars all the same. Absent from an instance of an earlier version, which shows dollars where `payments_mode` is `owner` and credits elsewhere."
           },
           "mobile": {
             "type": "object",

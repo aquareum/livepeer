@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto";
 import { EngineError, NotAvailable, NotOffered, amountWords, hasLimit, type Generation, type Quote, type Spending } from "@livepeer/api-client";
 
 import { keySpending } from "../api-keys";
-import { ownerPays } from "../public-api/dollars";
 import { ApiError, OPERATIONS, type CallingAgent, type Context, type Operation } from "../public-api/operations";
 import { agentConnections } from "./index";
 
@@ -96,7 +95,7 @@ async function create(spender: Spender, operation: Operation, context: Context, 
     price = ((await run(QUOTE, input)) as Quote).credits;
     const reserved = await spending.reserve(spender.id, ref, price);
     if (!reserved.room) {
-      const words = (credits: number) => amountWords(credits, { creditsPerUsd: context.instance.credits_per_usd ?? 100, inDollars: ownerPays(context.instance) });
+      const words = (credits: number) => amountWords(credits, { creditsPerUsd: context.instance.credits_per_usd ?? 100, inCredits: context.inCredits === true });
       throw new ApiError(402, `This costs ${words(price)}, and this ${spender.kind} has ${words(reserved.left)} left of the ${words(reserved.limit)} it may spend ${reserved.period === "day" ? "today" : "this month"}. Nothing was started. The person can change the limit on the ${spender.page}.`, `${spender.kind}_limit_reached`);
     }
     added = reserved.added;

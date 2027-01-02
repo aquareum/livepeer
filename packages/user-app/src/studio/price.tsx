@@ -10,10 +10,10 @@ export function Price({ credits, approximate }: { credits: number; approximate?:
   const money = useMoney();
   return (
     <span className="inline-flex items-center gap-1 font-normal opacity-70">
-      {money.ownerPays ? null : <Coins className="size-4" aria-hidden />}
+      {money.inCredits ? <Coins className="size-4" aria-hidden /> : null}
       {approximate ? <span>about</span> : null}
       <RollingNumber value={credits} format={money.figure} />
-      {money.ownerPays ? null : <span className="sr-only">credits</span>}
+      {money.inCredits ? <span className="sr-only">credits</span> : null}
     </span>
   );
 }

@@ -459,6 +459,6 @@ export function describeStudio(network: ReadonlyArray<Offering>, offered: Readon
  * balance shown here would cover it, the instance has said no for another reason (the allocation is paused
  * or couldn't be read), and no numbers are given.
  */
-export function shortfallWords(credits: number, cost: number, shown: MoneyShown = { ownerPays: false, creditsPerUsd: 100, usageInAdmin: false }): string {
-  return cost > credits ? `You have ${amountOf(credits, shown)}. This needs ${figureOf(cost, shown)}.` : `Your ${shown.ownerPays ? "budget" : "credits"} can’t pay for this right now.`;
+export function shortfallWords(credits: number, cost: number, shown: MoneyShown = { ownerPays: false, inCredits: false, creditsPerUsd: 100, usageInAdmin: false }): string {
+  return cost > credits ? `You have ${amountOf(credits, shown)}. This needs ${figureOf(cost, shown)}.` : `Your ${shown.ownerPays ? "budget" : "balance"} can’t pay for this right now.`;
 }

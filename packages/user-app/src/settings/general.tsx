@@ -24,7 +24,7 @@ const THEMES: Array<{ value: ThemePreference; label: string }> = [
 export function GeneralSettings({ initial, adultContentOffered, update }: GeneralSettingsProps) {
   // With no app there is no composer, no chat and nothing to show, so only how the pages look is left.
   const app = useAppAvailable();
-  const { ownerPays } = useMoney();
+  const { inCredits } = useMoney();
   const [preferences, setPreferences] = useState(initial);
   const [confirmingAge, setConfirmingAge] = useState(false);
   const [error, setError] = useState(false);
@@ -82,7 +82,7 @@ export function GeneralSettings({ initial, adultContentOffered, update }: Genera
       </Section>
 
       <Section title="Generating">
-        {toggle("confirmBeforeSpending", `Ask before spending ${ownerPays ? "money" : "credits"} in chat`, "The agent shows the cost and waits for you before it generates video.")}
+        {toggle("confirmBeforeSpending", `Ask before spending ${inCredits ? "credits" : "money"} in chat`, "The agent shows the cost and waits for you before it generates video.")}
       </Section>
 
       {adultContentOffered ? (

@@ -357,7 +357,7 @@ final class StudioModel {
 /// Why Generate is off when the balance is short: what the person has and what the draft needs. When the
 /// balance would cover it, the instance has said no for another reason, and no numbers are given.
 func shortfallWords(credits: Double?, cost: Double?, money: MoneyShown = .credits) -> String {
-    guard let credits, let cost, cost > credits else { return "Your \(money.ownerPays ? "budget" : "credits") can’t pay for this right now." }
+    guard let credits, let cost, cost > credits else { return "Your \(money.ownerPays ? "budget" : "balance") can’t pay for this right now." }
     return "You have \(money.amount(credits)). This needs \(money.figure(cost))."
 }
 

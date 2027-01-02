@@ -5,7 +5,10 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import { BrandPreview, ColourInput, MarkRow } from "../components/appearance";
 import { ConsolePage } from "../components/parts";
+import { creditRateProblem, LEAST_CREDIT_RATE, MOST_CREDIT_RATE } from "../credit-rate";
 import { OwnersOnly, useOperatorCan } from "../shell/role";
+
+const whole = new Intl.NumberFormat("en-US");
 
 /** The editable part of the instance config. Mirrors packages/config's schema. */
 export interface InstanceSettings {
@@ -14,6 +17,10 @@ export interface InstanceSettings {
   signUp: "open" | "invite" | "closed";
   /** Who pays for what runs here. Null where the config doesn't say, and `SettingsViewProps.payer` is what that comes to. */
   mode: "owner" | "merchant" | null;
+  /** Show customers credits in place of dollars. It changes nothing where the owner pays. */
+  showCredits: boolean;
+  /** How many credits a dollar is. */
+  creditsPerUsd: number;
   /** The surfaces an operator can switch here. The console isn’t one: switching it off from inside would lock everyone out. */
   surfaces: { app: boolean; api: boolean; mcp: boolean; mobile: boolean; mobileConsole: boolean };
   characters: boolean;
@@ -86,7 +93,7 @@ export function developerConsoleNote(key: keyof InstanceSettings["surfaces"], ne
 const starting = (app: boolean): ReadonlyArray<{ what: string; then: string }> => [
   { what: "Prices", then: "Customers pay the network's price plus your markup, which you set for each model." },
   // Where customers sign in, whoever has no role is one of them.
-  ...(app ? [{ what: "People already here", then: "Anyone without a role becomes a customer, and what is left of their budget becomes credit. To keep someone on your team, invite them on Team first." }] : []),
+  ...(app ? [{ what: "People already here", then: "Anyone without a role becomes a customer, and what is left of their budget becomes their balance. To keep someone on your team, invite them on Team first." }] : []),
   { what: "New pages", then: "Customers, Pricing and plans, and Billing are added to the sidebar." },
 ];
 
@@ -146,6 +153,7 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
   const switched: InstanceSettings = selling ? { ...value, mode: "owner", signUp: value.signUp === "open" ? "invite" : value.signUp } : { ...value, mode: "merchant" };
   // Anyone may join only where they would pay for themselves and have somewhere to sign in to.
   const openAllowed = selling && value.surfaces.app;
+  const rateProblem = value.creditsPerUsd === saved.creditsPerUsd ? null : creditRateProblem(value.creditsPerUsd);
   const brand = { name: value.name || saved.name, symbol: value.logoSymbol || undefined, wordmark: value.logoWordmark || undefined, tint: value.logoTint };
 
   const commit = async (next: InstanceSettings) => {
@@ -201,7 +209,7 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
           </Section>
 
           <Section title="Selling" description="Who pays for what runs here.">
-            <div className="rounded-card border border-hairline bg-card">
+            <div className="divide-y divide-hairline rounded-card border border-hairline bg-card">
               {/* One that already sells can always stop. The sheet asks first, so the switch moves once it is confirmed. */}
               {selling || canStartSelling ? (
                 <Line label="Charge people through this instance" hint="When this is on, customers pay the prices you set, and you get pages for pricing and billing. When it's off, you pay for everything and people need an invitation to join. Leave it off if you bill people in your own product.">
@@ -210,6 +218,18 @@ export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, 
               ) : (
                 <Line label="Charge people through this instance" hint="Not available yet. Connect your Stripe account first: docs/card-payments.md says how." />
               )}
+              {selling ? (
+                <Line stack label="What customers see" hint={value.showCredits ? "Your own costs stay in dollars." : "Prices, plans and balances are in dollars."}>
+                  {([[false, "Dollars"], [true, "Credits"]] as const).map(([showCredits, label]) => (
+                    <Chip key={label} selected={value.showCredits === showCredits} aria-pressed={value.showCredits === showCredits} onClick={() => set({ showCredits })}>{label}</Chip>
+                  ))}
+                </Line>
+              ) : null}
+              {selling && value.showCredits ? (
+                <Line stack label="Credits in a dollar" hint={rateProblem ?? `Adding $10 gives ${whole.format(10 * value.creditsPerUsd)} credits. What things cost stays the same.`}>
+                  <Input type="number" inputMode="numeric" min={value.creditsPerUsd === saved.creditsPerUsd ? undefined : LEAST_CREDIT_RATE} max={value.creditsPerUsd === saved.creditsPerUsd ? undefined : MOST_CREDIT_RATE} step="any" required aria-label="Credits in a dollar" aria-invalid={rateProblem !== null} value={Number.isNaN(value.creditsPerUsd) ? "" : value.creditsPerUsd} onChange={(event) => set({ creditsPerUsd: event.target.valueAsNumber })} className="w-28 text-right font-mono" />
+                </Line>
+              ) : null}
             </div>
           </Section>
 

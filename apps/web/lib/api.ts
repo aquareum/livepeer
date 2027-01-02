@@ -79,7 +79,7 @@ export async function workspaceOf(session: { userId: string; name?: string; emai
 export async function pricingIn(workspaceId: string | null, config: InstanceConfig): Promise<MarkupRule> {
   const rule = pricingFor(config);
   const companyPays = workspaceId !== null && (await accountsProvider(config).workspaces.get(workspaceId))?.paid_by === "instance";
-  return companyPays ? { ...rule, default: 1, perApp: {}, inDollars: true } : rule;
+  return companyPays ? { ...rule, default: 1, perApp: {}, inDollars: true, inCredits: false } : rule;
 }
 
 /** The rule whoever is signed in is charged by, or the one a guest is shown. */

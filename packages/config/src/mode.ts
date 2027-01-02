@@ -84,8 +84,8 @@ export function mayOpenAdminPage(page: AdminPage, config: ModeInput & Pick<Insta
   return adminPages(config).includes(page) && (runsInstance || (adminOpenToAll(config) && theirs));
 }
 
-/** The markup rule an instance prices by. An owner pays the network's price, so every markup is 1. */
-export function pricingOf(config: ModeInput & Pick<InstanceConfig, "pricing">): { creditsPerUsd: number; default: number; perApp: Record<string, number>; inDollars: boolean } {
-  const { creditsPerUsd = 100, markup } = config.pricing ?? {};
-  return modeOf(config) === "owner" ? { creditsPerUsd, default: 1, perApp: {}, inDollars: true } : { creditsPerUsd, default: markup?.default ?? 1.3, perApp: markup?.perApp ?? {}, inDollars: false };
+/** The markup rule an instance prices by. An owner pays the network's price, so every markup is 1. Only customers are ever shown credits. */
+export function pricingOf(config: ModeInput & Pick<InstanceConfig, "pricing">): { creditsPerUsd: number; default: number; perApp: Record<string, number>; inDollars: boolean; inCredits: boolean } {
+  const { creditsPerUsd = 100, markup, showCredits = false } = config.pricing ?? {};
+  return modeOf(config) === "owner" ? { creditsPerUsd, default: 1, perApp: {}, inDollars: true, inCredits: false } : { creditsPerUsd, default: markup?.default ?? 1.3, perApp: markup?.perApp ?? {}, inDollars: false, inCredits: showCredits };
 }

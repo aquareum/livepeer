@@ -38,13 +38,13 @@ object AccountWords {
 
     /** What that role lets them do, said to them. */
     fun forYou(role: AccountInvitationRole): String =
-        if (role == AccountInvitationRole.Admin) "Invite and remove people, make API keys and see everyone's usage, as well as making things." else "Make things with the workspace's credit, and see what you've used."
+        if (role == AccountInvitationRole.Admin) "Invite and remove people, make API keys and see everyone's usage, as well as making things." else "Make things with the workspace's balance, and see what you've used."
 
     /** Where the person is working and as what, for Settings: "Working in Northlight Studio · Admin". */
     fun workingIn(account: AccountSummary): String = "Working in ${account.name} · ${role(account.role)}"
 
     fun spoken(account: AccountSummary, current: Boolean, money: MoneyShown = MoneyShown.Credits): String {
         val what = if (account.kind == AccountSummaryKind.Workspace) "${account.name}, workspace, ${role(account.role).lowercase()}" else "${account.name}, personal account"
-        return "$what, ${if (money.ownerPays) money.balance(account.credits) else money.amount(account.credits)}" + if (current) ", current" else ""
+        return "$what, ${money.spokenBalance(account.credits)}" + if (current) ", current" else ""
     }
 }

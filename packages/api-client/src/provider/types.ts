@@ -271,6 +271,8 @@ export interface PaymentProvider {
   readonly id: "mock" | "batteries" | "pymthouse";
   readonly name: string;
   readonly features: ProviderFeatures;
+  /** For a provider that keeps what it sells in credits: how many make a dollar. What it keeps stays worth the same when that changes. */
+  holdAt?(creditsPerUsd: number): void;
 
   identity: {
     listUsers(): Promise<ProviderUser[]>;
@@ -406,8 +408,10 @@ export interface MarkupRule {
    * `perApp`.
    */
   keptBack?: boolean;
-  /** Say amounts in dollars, not credits: the instance's owner pays, and nobody buys credits there. */
+  /** The instance's owner pays what the network asks, so amounts are exact and nothing is rounded to a credit. */
   inDollars?: boolean;
+  /** Say amounts in credits: the owner chose that for the customers of an instance that sells. */
+  inCredits?: boolean;
 }
 
 /** The rule an instance starts with, for whoever isn't told another. */
@@ -419,9 +423,9 @@ export function dollarWords(usd: number): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", ...places }).format(usd);
 }
 
-/** An amount held in credits, as a sentence says it: "42 credits", or "$0.42" where the owner pays. */
-export function amountWords(credits: number, rule: Pick<MarkupRule, "creditsPerUsd" | "inDollars">): string {
-  if (rule.inDollars) return dollarWords(credits / rule.creditsPerUsd);
+/** An amount held in credits, as a sentence says it: "$0.42", or "42 credits" where the instance shows those. */
+export function amountWords(credits: number, rule: Pick<MarkupRule, "creditsPerUsd" | "inCredits">): string {
+  if (!rule.inCredits) return dollarWords(credits / rule.creditsPerUsd);
   return credits === 1 ? "1 credit" : `${credits} credits`;
 }
 

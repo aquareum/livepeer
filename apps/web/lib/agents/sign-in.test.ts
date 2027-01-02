@@ -21,6 +21,7 @@ import { GET as serverMetadata } from "../../app/.well-known/oauth-authorization
 import { GET as resourceMetadata } from "../../app/.well-known/oauth-protected-resource/[[...path]]/route";
 import { startSession } from "../auth/session";
 import { browserSessions } from "../browser-sessions";
+import { forgetInstance } from "../instance";
 import { emptyDatabase, everythingKept, testDatabase, useTestDatabase } from "../data/testing";
 import { authenticate } from "../public-api/auth";
 import { confirmFirst, confirmationCode, confirmationIn, mayConfirmAt } from "./confirmation";
@@ -38,8 +39,10 @@ const dir = mkdtempSync(path.join(tmpdir(), "livepeer-agents-"));
 const config = path.join(dir, "instance.config.json");
 
 useTestDatabase();
+/** This instance shows its customers credits. `more` is what else its config says. */
+const writeConfig = (more: object = { pricing: { showCredits: true } }) => writeFileSync(config, JSON.stringify({ name: "Test", surfaces: { app: true, console: true, api: true, mcp: true }, auth: { provider: "mock", signUp: "open" }, ...more }));
 beforeAll(() => {
-  writeFileSync(config, JSON.stringify({ name: "Test", surfaces: { app: true, console: true, api: true, mcp: true }, auth: { provider: "mock", signUp: "open" } }));
+  writeConfig();
   vi.stubEnv("INSTANCE_CONFIG", config);
   vi.stubEnv("MOCK_ONLY", "1");
   vi.stubEnv("SESSION_SECRET", SECRET);
@@ -74,7 +77,7 @@ const asking = (clientId: string, challenge: string, more: Record<string, string
 async function answered(params: URLSearchParams, decision: "approve" | "deny" = "approve", from = ORIGIN, limit = "", person = "usr_ines", daily?: string) {
   const read = readRequest(params, ORIGIN, SECRET, { api: true, mcp: true });
   if (!("request" in read)) throw new Error("The request wasn't shown.");
-  return approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, person, SECRET), decision, limit, ...(daily === undefined ? {} : { daily_limit: daily }) }, { origin: from }));
+  return approve(form("/api/oauth/approve", { ticket: ticketFor(read.request, person, SECRET), decision, limit, limit_unit: "credits", ...(daily === undefined ? {} : { daily_limit: daily }) }, { origin: from }));
 }
 
 async function connected(limit = "", more: Record<string, string> = {}, person = "usr_ines", daily?: string) {
@@ -215,6 +218,21 @@ describe("connecting an agent by signing in", () => {
       const [agent] = await agentConnections().list("usr_ines");
       expect(await agentConnections().setLimit("usr_ines", agent!.id, { limitCredits: 500 })).toMatchObject({ limit_credits: 500, daily_limit_credits: 1 });
       expect(await agentConnections().setLimit("usr_ines", agent!.id, { dailyLimitCredits: null })).toMatchObject({ limit_credits: 500, daily_limit_credits: null });
+    });
+
+    it("is told its person's money in dollars unless the owner shows credits", async () => {
+      const { tokens } = await connected("500");
+      const balance = async () => (await tool(tokens.access_token, "get_balance")).structuredContent;
+      expect(await balance()).toMatchObject({ credits: expect.any(Number), agent_limit: { limit_credits: 500 } });
+      writeConfig({});
+      forgetInstance();
+      try {
+        expect(await balance()).toMatchObject({ usd: expect.any(String), agent_limit: { limit_usd: "5.00" } });
+        expect(await balance()).not.toHaveProperty("credits");
+      } finally {
+        writeConfig();
+        forgetInstance();
+      }
     });
 
     it("isn't taken as no limit when the form's answer has none, or isn't an amount", async () => {

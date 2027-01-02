@@ -52,7 +52,7 @@ export async function AdminFrame({ children }: { children: ReactNode }) {
     <CreditsProvider key={account?.id ?? session.userId} initial={credits}>
       <AccountBaseProvider base="/console/account">
       <ApiViewProvider base="/console">
-      <AppScreens brand={brandOf(config)} account={account} app={surfaces.app} phones={surfaces.mobile === true} money={moneyShown(config)}>
+      <AppScreens brand={brandOf(config)} account={account} app={surfaces.app} phones={surfaces.mobile === true} money={{ ...moneyShown(config), inCredits: false }}>
         <UpdateActionsProvider actions={{ install: installUpdateAction, cancel: cancelUpdateAction, making: countUpdateStopsAction }}>
         <Console brand={brandOf(config)} nav={nav} elsewhere={elsewhere} back={desktopWindow() !== null} marks={marks} balanceAt={role && nav.some(({ page }) => page === "funding") ? `${ADMIN_PATHS.funding}/left` : null} role={role} chat={role !== null} library={surfaces.app ? "/studio/library" : null} account={{ name: session.name, email: session.email }} sidebarOpen={sidebarOpenFrom((await cookies()).get(SIDEBAR_COOKIE)?.value)}>
           {role ? (

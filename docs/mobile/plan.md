@@ -639,6 +639,8 @@ audit in a UI test target (`performAccessibilityAudit`), which the project doesn
 
 - **Later, where the instance's owner pays (24 December 2026).** Plan and credits is Budget, and every amount in the
   apps is in dollars (`MoneyShown` in each app, from `payments_mode` and `credits_per_usd`). Decision 273.
+- **Later still, dollars everywhere (January 2027).** Plan and credits is Plan and balance. `amounts_in` says whether the
+  apps show dollars or credits, and `payments_mode` only whether someone has a budget. Decision 432.
 
 Not done in slice 6, and why:
 

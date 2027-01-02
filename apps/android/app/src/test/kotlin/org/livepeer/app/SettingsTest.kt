@@ -5,6 +5,7 @@ import org.livepeer.app.account.MoneyShown
 import org.livepeer.app.api.ApiTransport
 import org.livepeer.app.generated.BudgetSummary
 import org.livepeer.app.generated.InstanceDescription
+import org.livepeer.app.generated.InstanceDescriptionAmountsIn
 import org.livepeer.app.generated.InstanceDescriptionPaymentsMode
 import org.livepeer.app.generated.Money
 import org.livepeer.app.generated.PlanAndCredits
@@ -38,10 +39,10 @@ class SettingsTest {
     }
 
     @Test
-    fun moneyIsDollarsOnlyWhereTheOwnerPaysAndTheRateIsKnown() {
-        val instance = fixture("get_instance", InstanceDescription.serializer())
+    fun moneyIsShownAsTheInstanceSays() {
+        val instance = fixture("get_instance", InstanceDescription.serializer()).copy(amountsIn = null)
         assertEquals(MoneyShown.Credits, MoneyShown.of(null))
-        assertEquals(MoneyShown.Credits, MoneyShown.of(instance))
+        // One of an earlier version says only who pays.
         val merchant = MoneyShown.of(instance.copy(paymentsMode = InstanceDescriptionPaymentsMode.Merchant, creditsPerUsd = 100.0))
         assertEquals("1,250 credits", merchant.amount(1250.0))
         assertEquals("1 credit", merchant.amount(1.0))
@@ -51,6 +52,9 @@ class SettingsTest {
         assertEquals("$0.024", MoneyShown.of(owner).amount(2.4))
         assertEquals("$4.97", MoneyShown.of(owner).balance(497.6))
         assertEquals(MoneyShown.Credits, MoneyShown.of(owner.copy(creditsPerUsd = null)))
+        val sells = owner.copy(paymentsMode = InstanceDescriptionPaymentsMode.Merchant, amountsIn = InstanceDescriptionAmountsIn.Dollars)
+        assertEquals(MoneyShown(100.0, ownerPays = false), MoneyShown.of(sells))
+        assertEquals(MoneyShown.Credits, MoneyShown.of(sells.copy(amountsIn = InstanceDescriptionAmountsIn.Credits)))
     }
 
     @Test

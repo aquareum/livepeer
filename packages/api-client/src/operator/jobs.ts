@@ -63,7 +63,7 @@ const FAILED_BECAUSE: Record<string, string> = {
 };
 const PAYMENT_FAILED_BECAUSE: Record<string, string> = {
   not_authorized: "This account or its funding is paused.",
-  allowance_exhausted: "This account ran out of credit.",
+  allowance_exhausted: "This account ran out of money.",
 };
 
 /** What became of a job, in one plain sentence for the people who run the instance. */

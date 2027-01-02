@@ -156,7 +156,7 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
                 BasicText(
                     buildAnnotatedString {
                         withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium)) { append(money.balance(credits)) }
-                        append(if (money.ownerPays) " left" else " credits")
+                        append(if (money.inCredits) " credits" else " left")
                     },
                     style = TypeSize.Body.style().copy(color = palette.foreground),
                 )
@@ -421,7 +421,7 @@ fun InvitationTray(account: Account, invitation: AccountInvitation, close: () ->
     Column(Modifier.fillMaxWidth().background(palette.card, card).border(1.dp, palette.hairline, card)) {
         InvitationFact(Icons.Rounded.Verified, AccountWords.youWillBe(invitation.role), AccountWords.forYou(invitation.role))
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.hairline))
-        InvitationFact(Icons.Rounded.Layers, "One balance, one library", "What you make here uses the workspace's credit and is saved where everyone in it can see.")
+        InvitationFact(Icons.Rounded.Layers, "One balance, one library", "What you make here uses the workspace's balance and is saved where everyone in it can see.")
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.hairline))
         InvitationFact(Icons.Rounded.Person, "Your own account stays as it is", "Switch between the two from this menu whenever you like.")
     }
