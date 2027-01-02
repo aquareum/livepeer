@@ -2,6 +2,7 @@ package org.livepeer.app
 
 import org.livepeer.app.api.ApiTransport
 import org.livepeer.app.characters.CharacterDraft
+import org.livepeer.app.characters.CharacterReach
 import org.livepeer.app.characters.CharactersState
 import org.livepeer.app.characters.compactCount
 import org.livepeer.app.generated.Character
@@ -83,7 +84,7 @@ class CharactersTest {
         assertEquals(mara.description, draft.description)
         assertEquals(mara.greeting, draft.greeting)
         assertEquals("Cropped silver hair.", draft.look)
-        assertEquals(mara.visibility == CharacterVisibility.Public, draft.shared)
+        assertEquals(mara.visibility == CharacterVisibility.Public, draft.reach == CharacterReach.Instance)
         // The right to use their pictures was confirmed when they were added, so more pictures don't ask.
         assertFalse(draft.set(picture("b"), at = 1).asksRights)
         assertTrue(draft.canSave)

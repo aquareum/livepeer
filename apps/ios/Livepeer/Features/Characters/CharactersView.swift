@@ -117,7 +117,7 @@ private struct CharacterCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(character.name).text(.body, weight: .semibold).foregroundStyle(palette.foreground).lineLimit(1)
-                    if character.visibility == .private {
+                    if character.isPrivate {
                         Text("Private").text(.caption, weight: .medium).foregroundStyle(palette.mutedForeground)
                             .padding(.horizontal, 7).padding(.vertical, 2).background(palette.secondary, in: Capsule())
                     }

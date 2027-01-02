@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
@@ -112,6 +113,8 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
         Column {
             for (entry in list.accounts) {
                 val current = entry.id == (me?.account?.id ?: list.current)
+                // The live balance goes with the account in use. The others say only who is in them.
+                val under = AccountWords.under(entry, if (current) me?.credits else null, current, money)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp)
                         .pressable(enabled = switchingTo == null, label = if (current) null else "Works in this account") {
@@ -125,17 +128,15 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
                                 }
                             }
                         }
-                        .clearAndSetSemantics { contentDescription = AccountWords.spoken(entry, current, money); selected = current; role = Role.Button },
+                        .clearAndSetSemantics { contentDescription = AccountWords.spoken(entry, under, current); selected = current; role = Role.Button },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     AccountMark(entry, 36)
                     Column(Modifier.weight(1f)) {
                         BasicText(entry.name, style = TypeSize.Body.style(FontWeight.Medium).copy(color = palette.foreground), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        BasicText(AccountWords.kind(entry), style = TypeSize.Caption.style().copy(color = palette.subtleForeground))
+                        BasicText(under, style = TypeSize.Caption.style().copy(color = palette.subtleForeground), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    // The current account's balance is the live one; the others are as last read.
-                    BasicText(money.balance((if (current) me?.balance?.credits else null) ?: entry.credits), style = TypeSize.Caption.style(mono = true).copy(color = palette.mutedForeground))
                     Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
                         if (switchingTo == entry.id) {
                             CircularProgressIndicator(Modifier.size(16.dp), color = palette.mutedForeground, strokeWidth = 2.dp)
@@ -152,7 +153,7 @@ fun AccountTray(account: Account, theme: ThemePreference, offersConsole: Boolean
         // At large text the credits go under the name and email instead of squeezing them.
         val stacked = LocalDensity.current.fontScale > 1.3f
         val credits: @Composable () -> Unit = {
-            me?.balance?.credits?.let { credits ->
+            me?.credits?.let { credits ->
                 BasicText(
                     buildAnnotatedString {
                         withStyle(SpanStyle(fontFamily = Mono, fontWeight = FontWeight.Medium)) { append(money.balance(credits)) }
@@ -309,7 +310,7 @@ fun SignInOptions(methods: List<SignInMethodName>, busy: SignInMethodName?, enab
 
 /** A row of choices, one selected. */
 @Composable
-private fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val palette = LocalPalette.current
     Row(Modifier.fillMaxWidth().background(palette.secondary, CircleShape).padding(3.dp)) {
         for ((value, label) in options) {
@@ -392,6 +393,7 @@ fun InvitationTray(account: Account, invitation: AccountInvitation, close: () ->
     val palette = LocalPalette.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val accounts by account.accounts.collectAsStateWithLifecycle()
     var busy by remember { mutableStateOf<Boolean?>(null) }
     var failed by remember { mutableStateOf(false) }
     val answer: (Boolean) -> Unit = { join ->
@@ -421,9 +423,10 @@ fun InvitationTray(account: Account, invitation: AccountInvitation, close: () ->
     Column(Modifier.fillMaxWidth().background(palette.card, card).border(1.dp, palette.hairline, card)) {
         InvitationFact(Icons.Rounded.Verified, AccountWords.youWillBe(invitation.role), AccountWords.forYou(invitation.role))
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.hairline))
-        InvitationFact(Icons.Rounded.Layers, "One balance, one library", "What you make here uses the workspace's credit and is saved where everyone in it can see.")
+        if (accounts?.keepsWorkPrivate == true) InvitationFact(Icons.Rounded.Lock, "Yours until you share it", "${invitation.workspaceName} pays for what you make there. Nobody else in it sees your work until you share it.")
+        else InvitationFact(Icons.Rounded.Layers, "One balance, one library", "What you make here uses the workspace's credit and is saved where everyone in it can see.")
         Box(Modifier.fillMaxWidth().height(1.dp).background(palette.hairline))
-        InvitationFact(Icons.Rounded.Person, "Your own account stays as it is", "Switch between the two from this menu whenever you like.")
+        InvitationFact(Icons.Rounded.Person, "Your own workspace stays as it is", "Switch between the two from this menu whenever you like.")
     }
 
     if (failed) {

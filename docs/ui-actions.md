@@ -74,8 +74,8 @@ in `apps/web/lib/public-api/operations.ts`.
 | Library | Look at one, and go to the ones beside it | Client only: the items `listMedia` answered with, and `getMediaUrl` for a video | Opens in a tray on phones, without going to the next |
 | Library | Download | Navigation to the item's `video` or `image` | Not on mobile |
 | Library | Delete something of one's own | `deleteMedia` | Built (slice 4) |
-| Library | In a workspace of two or more: see what is yours or what is shared | `listMedia` (`mine`, `shared`) | Not on mobile yet |
-| Library | Share something of one's own with the workspace, or stop | `shareMedia` | Not on mobile yet. The API has it: `share_media` |
+| Library | In a workspace of two or more: see what is yours or what is shared | `listMedia` (`mine`, `shared`) | Built (`docs/mobile/plan.md` section 24) |
+| Library | Share something of one's own with the workspace, or stop | `shareMedia` | Built (`docs/mobile/plan.md` section 24) |
 | Create, Chat, Library | Report a picture, video or audio clip made here, with a reason | `report_result`, which apps and agents call too, and `get_result_report`, which is theirs alone (instance-owned, `apps/web/lib/moderation`); on the web `reportResultAction` | iOS and Android: a flag on a finished tile in Create and Chat, and in a library item's tray (`Features/Reporting`, `reporting/`). A person with 20 open is told so in the sheet, here and for a reply |
 | Chat | Copy a finished reply, or share its words | Client only: the clipboard, and the device's own share sheet. Share isn't shown in a browser that has none | iOS and Android: the same two beside the flag, for a guest too |
 | Chat | Report one of the agent's replies, with a reason | `report_reply` (instance-owned, `apps/web/lib/moderation`); on the web `reportReplyAction` | iOS and Android: a flag under a finished reply |

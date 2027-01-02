@@ -2,8 +2,12 @@ package org.livepeer.app
 
 import org.livepeer.app.InstanceStore.Availability
 import org.livepeer.app.account.AccountWords
+import org.livepeer.app.account.MoneyShown
+import org.livepeer.app.account.credits
 import org.livepeer.app.account.initials
+import org.livepeer.app.account.keepsWorkPrivate
 import org.livepeer.app.account.seenBy
+import org.livepeer.app.account.sharing
 import org.livepeer.app.api.ApiTransport
 import org.livepeer.app.generated.AccountList
 import org.livepeer.app.generated.AccountSummaryKind
@@ -13,7 +17,10 @@ import org.livepeer.app.generated.DeviceSessionPlatform
 import org.livepeer.app.generated.DeviceToken
 import org.livepeer.app.generated.InstanceDescription
 import org.livepeer.app.generated.Me
+import org.livepeer.app.generated.MediaItem
 import org.livepeer.app.generated.WorkspaceRole
+import org.livepeer.app.library.LibraryPart
+import org.livepeer.app.library.LibraryState
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.Assert.assertEquals
@@ -40,11 +47,10 @@ class AccountTest {
     @Test
     fun accountsAndTheOneInUse() {
         val me = fixture("get_me", Me.serializer())
-        assertEquals(AccountSummaryKind.Personal, me.account.kind)
         assertEquals(me.id, me.account.id)
-        assertNull(AccountWords.workspace(me))
+        assertNull(AccountWords.workspace(me.copy(account = me.account.seenBy(me.id))))
 
-        val list = fixture("list_accounts", AccountList.serializer())
+        val list = fixture("list_accounts", AccountList.serializer()).seenBy(me.id)
         assertEquals(me.id, list.current)
         assertEquals(listOf(AccountSummaryKind.Personal, AccountSummaryKind.Workspace), list.accounts.map { it.kind })
         assertEquals("Harbour Films", list.invitations.first().workspaceName)
@@ -63,25 +69,62 @@ class AccountTest {
     fun theWorkspaceSomeoneStartedInIsTheirOwnAccount() {
         val me = fixture("get_me", Me.serializer())
         val list = fixture("list_accounts", AccountList.serializer())
-        val workspaces = list.copy(accounts = list.accounts.map { it.copy(kind = AccountSummaryKind.Workspace) })
-        assertEquals(listOf(AccountSummaryKind.Personal, AccountSummaryKind.Workspace), workspaces.seenBy(me.id).accounts.map { it.kind })
-        assertEquals(workspaces, workspaces.seenBy(null))
+        assertEquals(listOf(AccountSummaryKind.Workspace, AccountSummaryKind.Workspace), list.accounts.map { it.kind })
+        assertEquals(listOf(AccountSummaryKind.Personal, AccountSummaryKind.Workspace), list.seenBy(me.id).accounts.map { it.kind })
+        assertEquals(list, list.seenBy(null))
     }
 
     @Test
     fun accountWords() {
         val list = fixture("list_accounts", AccountList.serializer())
-        val personal = list.accounts.first()
+        val own = list.accounts.first().seenBy(fixture("get_me", Me.serializer()).id)
         val workspace = list.accounts.last()
-        assertEquals("Personal", AccountWords.kind(personal))
-        assertEquals("Admin", AccountWords.kind(workspace))
         assertEquals("Working in Northlight Studio · Admin", AccountWords.workingIn(workspace))
         assertEquals("N", AccountWords.initial(workspace.name))
-        assertEquals("Northlight Studio, workspace, admin, 36,660 credits, current", AccountWords.spoken(workspace, current = true))
-        assertEquals("Adam Soffer, personal account, 2,480 credits", AccountWords.spoken(personal, current = false))
+        assertEquals("Northlight Studio, workspace, 4 people, current", AccountWords.spoken(workspace, "4 people", current = true))
+        assertEquals("Jo Rivera, your own workspace, Just you", AccountWords.spoken(own, "Just you", current = false))
         assertEquals("You'll be a member", AccountWords.youWillBe(list.invitations.first().role))
         assertTrue(AccountWords.forYou(list.invitations.first().role).startsWith("Make things"))
-        assertEquals("Member · Suspended", AccountWords.kind(workspace.copy(status = AccountSummaryStatus.Paused, role = WorkspaceRole.Member)))
+    }
+
+    @Test
+    fun whatIsSaidUnderAnAccount() {
+        val (own, workspace) = fixture("list_accounts", AccountList.serializer()).accounts
+        val dollars = MoneyShown(creditsPerUsd = 100.0)
+        // Money is said only of the account in use.
+        assertEquals("Just you", AccountWords.under(own, null, current = false, MoneyShown.Credits))
+        assertEquals("Just you · 2,480 credits", AccountWords.under(own, 2480.0, current = true, MoneyShown.Credits))
+        assertEquals("4 people · $366.60 left", AccountWords.under(workspace, 36_660.0, current = true, dollars))
+        // A member isn't told what is left, unless they have a limit of their own.
+        assertEquals("4 people", AccountWords.under(workspace, null, current = true, dollars))
+        val limited = workspace.copy(limitLeft = 1250.0)
+        assertEquals("4 people · $12.50 left this month", AccountWords.under(limited, null, current = true, dollars))
+        assertEquals("4 people · 1,250 credits left", AccountWords.under(limited, null, current = true, MoneyShown.Credits))
+        assertEquals("Suspended", AccountWords.under(limited.copy(status = AccountSummaryStatus.Paused), null, current = true, MoneyShown.Credits))
+        val me = fixture("get_me_workspace", Me.serializer())
+        assertEquals(36_660.0, me.credits!!, 0.0)
+        assertNull(me.copy(balance = me.balance.copy(withheld = true)).credits)
+    }
+
+    @Test
+    fun whoThereIsToShareWith() {
+        val list = fixture("list_accounts", AccountList.serializer())
+        assertTrue(list.keepsWorkPrivate)
+        assertEquals(listOf(null, "Northlight Studio"), list.accounts.map { it.sharing?.name })
+        // An instance of an earlier version shows everything in a workspace to everyone in it.
+        val earlier = list.copy(accounts = list.accounts.map { it.copy(paidBy = null) })
+        assertTrue(!earlier.keepsWorkPrivate && earlier.accounts.all { it.sharing == null })
+    }
+
+    @Test
+    fun aWorkspacesLibraryInItsTwoParts() {
+        val state = LibraryState(items = fixture("search_library_workspace", ListSerializer(MediaItem.serializer())))
+        val own = state.shown(inParts = true)
+        val shared = state.copy(part = LibraryPart.Shared).shown(inParts = true)
+        assertTrue(own.isNotEmpty() && own.all { it.mine == true && it.shared == false })
+        assertEquals(setOf(true, false), shared.map { it.mine }.toSet())
+        assertEquals(state.items.size, own.size + shared.size)
+        assertEquals(state.items, state.shown(inParts = false))
     }
 
     @Test

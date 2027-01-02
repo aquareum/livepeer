@@ -37,10 +37,12 @@ struct SettingsView: View {
                         .accessibilityElement(children: .combine)
                     }
                 } footer: {
-                    if account.workspace != nil { Text("\(instance.money.ownerPays ? "Budget" : "Plan, credits") and usage below are the workspace's. Members, roles and invitations are on the web.") }
+                    if account.workspace != nil { Text(told ? "\(instance.money.ownerPays ? "Budget" : "Plan, credits") and usage below are the workspace's. Members, roles and invitations are on the web." : "Its owner and admins look after its \(instance.money.ownerPays ? "budget" : "plan and credits").") }
                 }
                 Section {
-                    row(.plan, instance.money.ownerPays ? "Budget" : "Plan and credits", symbol: instance.money.ownerPays ? "wallet.bifold" : "creditcard", detail: account.me.map { instance.money.amount($0.balance.credits) })
+                    if told {
+                        row(.plan, instance.money.ownerPays ? "Budget" : "Plan and credits", symbol: instance.money.ownerPays ? "wallet.bifold" : "creditcard", detail: account.credits.map(instance.money.amount))
+                    }
                     row(.usage, "Usage", symbol: "chart.bar")
                     row(.preferences, "Preferences", symbol: "slider.horizontal.3")
                     row(.devices, "Devices", symbol: "iphone")
@@ -51,7 +53,7 @@ struct SettingsView: View {
                         .foregroundStyle(palette.destructive)
                         .disabled(deleting)
                 } footer: {
-                    Text("Removes your account, your characters and what you've made here, and signs out every device.")
+                    Text("Removes your account, your characters and what you've made here, and signs out every device.\(sharesAnywhere ? " What you shared with a workspace stays there." : "")")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -90,6 +92,11 @@ struct SettingsView: View {
         .tint(palette.foreground)
         .task { await account.refresh() }
     }
+
+    private var sharesAnywhere: Bool { account.accounts?.accounts.contains { $0.sharing != nil } == true }
+
+    /// A member of a workspace isn't told its balance, so there is no page for it.
+    private var told: Bool { account.me?.balance.withheld != true }
 
     private func row(_ page: Page, _ title: String, symbol: String, detail: String? = nil) -> some View {
         NavigationLink(value: page) {
@@ -185,7 +192,7 @@ private struct PlanSettingsView: View {
             List {
                 Section(account.workspace.map { "\($0.name)'s balance" } ?? "Balance") {
                     VStack(alignment: .leading, spacing: 4) {
-                        if let credits = account.me?.balance.credits {
+                        if let credits = account.credits {
                             Text(Int(credits).formatted()).font(.custom(Typeface.monoMedium, size: TypeSize.title.size, relativeTo: .title)).foregroundStyle(palette.foreground)
                                 .accessibilityLabel("\(Int(credits)) credits")
                         }

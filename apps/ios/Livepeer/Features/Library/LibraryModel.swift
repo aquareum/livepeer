@@ -4,6 +4,8 @@ import Foundation
 @Observable
 final class LibraryModel {
     enum Phase { case loading, loaded, failed }
+    /// In a workspace: the person's own, which only they see, and what anyone in it has shared.
+    enum Part: String, CaseIterable { case mine = "Private", shared = "Shared" }
 
     private(set) var phase = Phase.loading
     private(set) var items: [MediaItem] = []
@@ -11,6 +13,8 @@ final class LibraryModel {
     var query = ""
     /// One type, or every type with nil.
     var kind: MediaKind?
+    /// The part on screen, where the library has two.
+    var part = Part.mine
     /// Set while a new search is under way, so the grid can dim instead of emptying.
     private(set) var searching = false
     /// Why the last change didn't go through, in words for the person.
@@ -31,6 +35,29 @@ final class LibraryModel {
             phase = .loaded
         } catch {
             if phase != .loaded { phase = .failed }
+        }
+    }
+
+    /// What is on screen: one part of a workspace's library, or everything where nobody shares it.
+    func shown(inParts: Bool) -> [MediaItem] { inParts ? Self.shown(items, in: part) : items }
+
+    static func shown(_ items: [MediaItem], in part: Part) -> [MediaItem] {
+        items.filter { part == .shared ? $0.shared == true : $0.mine == true && $0.shared != true }
+    }
+
+    /// The item as the library now has it, so one that was just shared says so while it is open.
+    func current(_ item: MediaItem) -> MediaItem { items.first { $0.id == item.id } ?? item }
+
+    /// Shows one of the person's own to everyone in the workspace, or takes it back. The library turns to where it went.
+    func share(_ item: MediaItem) async {
+        let shared = item.shared != true
+        actionError = nil
+        do {
+            _ = try await api.shareMedia(id: item.id, shared: shared)
+            if let index = items.firstIndex(where: { $0.id == item.id }) { items[index].shared = shared }
+            part = shared ? .shared : .mine
+        } catch {
+            actionError = shared ? "It wasn't shared. Try again." : "It's still shared. Try again."
         }
     }
 

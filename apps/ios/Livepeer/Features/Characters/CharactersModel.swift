@@ -41,7 +41,8 @@ final class CharactersModel {
             greeting: draft.greeting.trimmed,
             tagline: draft.tagline.trimmed,
             look: draft.look.trimmed,
-            visibility: draft.shared ? "public" : "private",
+            visibility: draft.reach == .instance ? "public" : "private",
+            shared: draft.reach == .workspace ? true : nil,
             pictureIds: draft.pictures.isEmpty ? nil : draft.pictures.map(\.id),
             rightsConfirmed: draft.asksRights ? draft.rights : nil
         )
@@ -58,7 +59,9 @@ final class CharactersModel {
             description: draft.description.trimmed,
             greeting: draft.greeting.trimmed,
             look: draft.look.trimmed,
-            visibility: draft.shared ? "public" : "private",
+            visibility: draft.reach == .instance ? "public" : "private",
+            // Said only where it was or is so: an instance of an earlier version doesn't know the word.
+            shared: draft.reach == .workspace ? true : character.shared == true ? false : nil,
             pictureIds: draft.pictures.map(\.id),
             rightsConfirmed: draft.asksRights ? draft.rights : nil
         )
@@ -97,12 +100,15 @@ final class CharactersModel {
 
 /// A character, new or being changed, as the form holds it.
 struct CharacterDraft: Equatable {
+    /// Who can use them: their maker, everyone in the workspace, or everyone on the instance.
+    enum Reach: CaseIterable { case me, workspace, instance }
+
     var name = ""
     var tagline = ""
     var look = ""
     var description = ""
     var greeting = ""
-    var shared = false
+    var reach = Reach.me
     /// Their pictures, the portrait first.
     var pictures: [CharacterPicture] = []
     /// The person says they may use the pictures and that anyone shown agreed.
@@ -113,18 +119,18 @@ struct CharacterDraft: Equatable {
     static let limits = (name: 40, tagline: 80, look: 400, description: 2000, greeting: 300)
     static let maxPictures = 4
 
-    init(name: String = "", tagline: String = "", look: String = "", description: String = "", greeting: String = "", shared: Bool = false) {
+    init(name: String = "", tagline: String = "", look: String = "", description: String = "", greeting: String = "", reach: Reach = .me) {
         self.name = name
         self.tagline = tagline
         self.look = look
         self.description = description
         self.greeting = greeting
-        self.shared = shared
+        self.reach = reach
     }
 
     /// The form as it opens on a character that exists.
     init(editing character: Character) {
-        self.init(name: character.name, tagline: character.tagline, look: character.look, description: character.description, greeting: character.greeting, shared: character.visibility == .public)
+        self.init(name: character.name, tagline: character.tagline, look: character.look, description: character.description, greeting: character.greeting, reach: character.visibility == .public ? .instance : character.shared == true ? .workspace : .me)
         pictures = character.pictures
         hadPictures = !character.pictures.isEmpty
     }
@@ -145,6 +151,11 @@ struct CharacterDraft: Equatable {
         pictures.remove(at: index)
         if pictures.isEmpty { rights = false }
     }
+}
+
+extension Character {
+    /// Only its maker can use it.
+    var isPrivate: Bool { visibility == .private && shared != true }
 }
 
 extension String {

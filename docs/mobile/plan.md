@@ -2681,3 +2681,24 @@ What was left of #217, on both phones.
   largest text size on the new pages. A real phone, VoiceOver, TalkBack, and a live instance.
 - **Captures.** `docs/screenshots/mobile/{ios,android}-chat-reply-actions-*`, `-chat-reply-share-*`, `-reply-report-*`,
   `-console-reports-all-*`, `-console-reply-*` and `-console-result-*`.
+
+## 24. Workspaces where work is private until it is shared (2 January 2027)
+
+`docs/workspaces.md` section 11 changed what a workspace is, and both apps follow it. What section 19 says about the
+switcher, invitations and switching stands, except for this:
+
+- **The library has two parts** wherever `account.paid_by` is set and the workspace has more than one person
+  (`AccountSummary.sharing`): Private is what the person made and nobody else sees, Shared is what anyone there shared.
+  Both are one read of `search_library`, divided by `mine` and `shared`. Share and Stop sharing call `share_media`, and the
+  library turns to the part the item went to. An item someone else shared can't be shared or deleted.
+- **The account tray's rows** say how many people are in each workspace. The one in use also says what is left: `limit_left`
+  where the person has a limit, else the balance. Nothing says Personal.
+- **A member isn't told the balance.** `balance.withheld` is then true and its amounts are zero, which both apps read as
+  an empty balance and so turned Generate off. They now read it as unknown, show no balance and no Plan and credits row,
+  and leave the quote to say whether something can be paid for. At a person's own limit Create says so and whom to ask.
+- **A character** in a workspace is for only its maker, everyone in the workspace, or everyone on the instance.
+- **An instance of an earlier version** sends no `paid_by`. Its workspaces share everything, so the library stays whole and
+  an invitation still says "One balance, one library".
+
+The fixtures `get_me`, `get_me_workspace`, `list_accounts` and `switch_account` were captured again, and
+`search_library_workspace.json` is new.

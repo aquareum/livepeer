@@ -117,12 +117,9 @@ struct AccountTray: View {
                             AccountMark(account: entry, size: 36)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(entry.name).text(.body, weight: .medium).foregroundStyle(palette.foreground).lineLimit(1)
-                                Text(AccountWords.kind(of: entry)).text(.caption).foregroundStyle(palette.subtleForeground)
+                                Text(under(entry, current: current)).text(.caption).foregroundStyle(palette.subtleForeground).lineLimit(1)
                             }
                             Spacer(minLength: 8)
-                            // The current account's balance is the live one; the others are as last read.
-                            Text(instance.money.balance(current ? account.me?.balance.credits ?? entry.credits : entry.credits))
-                                .text(.caption, mono: true).foregroundStyle(palette.mutedForeground)
                             if account.switchingTo == entry.id {
                                 ProgressView().controlSize(.small).frame(width: 18)
                             } else {
@@ -135,7 +132,7 @@ struct AccountTray: View {
                     .buttonStyle(PressStyle())
                     .disabled(account.switchingTo != nil)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(AccountWords.spoken(entry, current: current, money: instance.money))
+                    .accessibilityLabel(AccountWords.spoken(entry, under: under(entry, current: current), current: current))
                     .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
                     .accessibilityHint(current ? "" : "Works in this account")
                 }
@@ -145,6 +142,11 @@ struct AccountTray: View {
             }
             invitations
         }
+    }
+
+    /// The live balance goes with the account in use. The others say only who is in them.
+    private func under(_ entry: AccountSummary, current: Bool) -> String {
+        AccountWords.under(entry, credits: current ? account.credits : nil, current: current, money: instance.money)
     }
 
     /// Invitations waiting: each a row like an account, with a dashed mark for a workspace you aren't in yet.
@@ -187,7 +189,7 @@ struct AccountTray: View {
                 }
             }
             Spacer(minLength: 8)
-            if let credits = account.me?.balance.credits {
+            if let credits = account.credits {
                 (Text(instance.money.balance(credits)).font(.custom(Typeface.monoMedium, size: TypeSize.body.size, relativeTo: .body)) + Text(instance.money.ownerPays ? " left" : " credits"))
                     .text(.body)
                     .foregroundStyle(palette.foreground)
@@ -283,9 +285,13 @@ struct InvitationTray: View {
             VStack(alignment: .leading, spacing: 0) {
                 fact("checkmark.seal", AccountWords.youWillBe(invitation.role), AccountWords.forYou(invitation.role))
                 Divider().overlay(palette.hairline)
-                fact("square.stack.3d.up", "One balance, one library", "What you make here uses the workspace's credit and is saved where everyone in it can see.")
+                if account.accounts?.keepsWorkPrivate == true {
+                    fact("lock", "Yours until you share it", "\(invitation.workspaceName) pays for what you make there. Nobody else in it sees your work until you share it.")
+                } else {
+                    fact("square.stack.3d.up", "One balance, one library", "What you make here uses the workspace's credit and is saved where everyone in it can see.")
+                }
                 Divider().overlay(palette.hairline)
-                fact("person", "Your own account stays as it is", "Switch between the two from this menu whenever you like.")
+                fact("person", "Your own workspace stays as it is", "Switch between the two from this menu whenever you like.")
             }
             .background(palette.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
@@ -342,6 +348,10 @@ extension AccountSummary {
         own.kind = .personal
         return own
     }
+
+    /// Itself where what someone makes is theirs until they share it, and there is someone to share with. Only an
+    /// instance that says who pays keeps work apart.
+    var sharing: AccountSummary? { paidBy != nil && memberCount > 1 ? self : nil }
 }
 
 extension AccountList {
@@ -350,6 +360,9 @@ extension AccountList {
         list.accounts = accounts.map { $0.seen(by: person) }
         return list
     }
+
+    /// False from an instance of an earlier version, where a workspace sees everything made in it.
+    var keepsWorkPrivate: Bool { accounts.contains { $0.paidBy != nil } }
 }
 
 /// The words and letters an account is shown with.
@@ -370,10 +383,15 @@ enum AccountWords {
         }
     }
 
-    /// The line under an account's name: "Personal", or the person's role in a workspace.
-    static func kind(of account: AccountSummary) -> String {
-        guard account.kind == .workspace else { return "Personal" }
-        return role(account.role) + (account.status == .paused ? " · Suspended" : "")
+    /// The line under an account's name: who is in it and, where the person is working, what they can still spend.
+    /// Someone with a limit is told what is left of it, since that stops them first.
+    static func under(_ account: AccountSummary, credits: Double?, current: Bool, money: MoneyShown) -> String {
+        if account.status == .paused { return "Suspended" }
+        let people = account.memberCount > 1 ? "\(Int(account.memberCount)) people" : "Just you"
+        guard current else { return people }
+        if let limit = account.limitLeft { return "\(people) · \(money.ownerPays ? "\(money.balance(limit)) left this month" : "\(money.amount(limit)) left")" }
+        guard let credits else { return people }
+        return "\(people) · \(money.ownerPays ? "\(money.balance(credits)) left" : money.amount(credits))"
     }
 
     /// The role an invitation offers, said to the person: "You'll be a member".
@@ -387,9 +405,8 @@ enum AccountWords {
     /// Where the person is working and as what, for Settings: "Working in Northlight Studio · Admin".
     static func workingIn(_ account: AccountSummary) -> String { "Working in \(account.name) · \(role(account.role))" }
 
-    static func spoken(_ account: AccountSummary, current: Bool, money: MoneyShown = .credits) -> String {
-        let what = account.kind == .workspace ? "\(account.name), workspace, \(role(account.role).lowercased())" : "\(account.name), personal account"
-        return "\(what), \(money.ownerPays ? money.balance(account.credits) : money.amount(account.credits))" + (current ? ", current" : "")
+    static func spoken(_ account: AccountSummary, under: String, current: Bool) -> String {
+        "\(account.name), \(account.kind == .workspace ? "workspace" : "your own workspace"), \(under)" + (current ? ", current" : "")
     }
 }
 

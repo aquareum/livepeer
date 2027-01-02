@@ -30,7 +30,7 @@ struct CharacterView: View {
 
                 HStack(spacing: 8) {
                     Text(character.name).text(.title, weight: .semibold).foregroundStyle(palette.foreground)
-                    if character.mine, character.visibility == .private {
+                    if character.mine, character.isPrivate {
                         Text("Private").text(.caption, weight: .medium).foregroundStyle(palette.mutedForeground)
                             .padding(.horizontal, 7).padding(.vertical, 2).background(palette.secondary, in: Capsule())
                     }

@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** In a workspace: the person's own, which only they see, and what anyone in it has shared. */
+enum class LibraryPart { Private, Shared }
+
 data class LibraryState(
     val signedIn: Boolean = false,
     val loading: Boolean = true,
@@ -25,12 +28,21 @@ data class LibraryState(
     val query: String = "",
     /** One type, or every type with null. */
     val kind: MediaKind? = null,
+    /** The part on screen, where the library has two. */
+    val part: LibraryPart = LibraryPart.Private,
     /** Set while a new search is under way, so the grid can dim instead of emptying. */
     val searching: Boolean = false,
     /** Why the last change didn't go through, in words for the person. */
     val actionError: String? = null,
 ) {
     val filtered: Boolean get() = query.isNotBlank() || kind != null
+
+    /** What is on screen: one part of a workspace's library, or everything where nobody shares it. */
+    fun shown(inParts: Boolean): List<MediaItem> = when {
+        !inParts -> items
+        part == LibraryPart.Shared -> items.filter { it.shared == true }
+        else -> items.filter { it.mine == true && it.shared != true }
+    }
 }
 
 /** The person's library: what matches the search and the type, newest first. */
@@ -58,6 +70,22 @@ class LibraryViewModel(private val api: Api, account: Account) : ViewModel() {
     fun setKind(kind: MediaKind?) {
         _state.update { it.copy(kind = kind) }
         search.value = _state.value.query to kind
+    }
+
+    fun setPart(part: LibraryPart) = _state.update { it.copy(part = part) }
+
+    /** Shows one of the person's own to everyone in the workspace, or takes it back. The library turns to where it went. */
+    suspend fun share(item: MediaItem) {
+        val shared = item.shared != true
+        _state.update { it.copy(actionError = null) }
+        try {
+            api.shareMedia(item.id, shared)
+            _state.update { state -> state.copy(items = state.items.map { if (it.id == item.id) it.copy(shared = shared) else it }, part = if (shared) LibraryPart.Shared else LibraryPart.Private) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            _state.update { it.copy(actionError = if (shared) "It wasn't shared. Try again." else "It's still shared. Try again.") }
+        }
     }
 
     suspend fun refresh() = run(_state.value.query, _state.value.kind)

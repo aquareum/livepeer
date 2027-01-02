@@ -63,6 +63,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import org.livepeer.app.account.Account
+import org.livepeer.app.account.credits
+import org.livepeer.app.account.AccountWords
 import org.livepeer.app.account.LocalMoney
 import org.livepeer.app.chat.GenerationTile
 import org.livepeer.app.composer.ComposerSupport
@@ -107,7 +109,7 @@ fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account
         wasRendering = state.rendering
     }
 
-    val short = signedIn && state.short(me?.balance?.credits)
+    val short = signedIn && state.short(me?.credits)
     val ready = state.ready && !short
 
     TabPage("Create", accountButton) {
@@ -144,7 +146,7 @@ fun StudioScreen(studio: StudioModel, support: ComposerSupport, account: Account
                         )
                     }
                     // Said beside the price, so it reads as being about the next one and not the one being made.
-                    if (short) BasicText(state.shortfall(me?.balance?.credits, money), style = TypeSize.Caption.style().copy(color = palette.mutedForeground))
+                    if (short) BasicText(state.shortfall(me?.credits, money, withheldBy = if (me?.balance?.withheld == true) AccountWords.workspace(me)?.name else null), style = TypeSize.Caption.style().copy(color = palette.mutedForeground))
                     if (state.mode?.available == true && (state.sending != null || state.missing != null)) {
                         BasicText(
                             if (state.sending != null) "Generate turns on when the upload finishes." else "Add ${state.missing?.named ?: "an input"} to generate.",

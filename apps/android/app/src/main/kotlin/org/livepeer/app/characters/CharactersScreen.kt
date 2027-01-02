@@ -57,7 +57,6 @@ import org.livepeer.app.design.MediaStill
 import org.livepeer.app.design.pressable
 import org.livepeer.app.design.style
 import org.livepeer.app.generated.Character
-import org.livepeer.app.generated.CharacterVisibility
 import org.livepeer.app.generated.Radius
 import org.livepeer.app.generated.TypeSize
 import org.livepeer.app.shell.EmptyState
@@ -170,7 +169,7 @@ private fun CharacterCard(character: Character, open: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 BasicText(character.name, style = TypeSize.Body.style(FontWeight.SemiBold).copy(color = palette.foreground), maxLines = 1)
-                if (character.visibility == CharacterVisibility.Private) {
+                if (character.isPrivate) {
                     BasicText("Private", style = TypeSize.Caption.style(FontWeight.Medium).copy(color = palette.mutedForeground), modifier = Modifier.background(palette.secondary, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp))
                 }
             }

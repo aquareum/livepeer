@@ -463,7 +463,8 @@ test, which needs the owner's yes, shows that a workspace's own account works en
    **Built (2 January 2027), section 11.9.** That removing someone stops their keys is live everywhere.
 3. The separation in 11.4. **Built on sample data (2 January 2027), section 11.10.**
 4. The connection above, with limits for each person, and the paid test.
-5. The phone apps, which have the switcher already and need the library's two parts.
+5. The phone apps, which have the switcher already and need the library's two parts. **Built (2 January 2027),
+   `docs/mobile/plan.md` section 24.**
 6. The move in 11.5, then turning it on: first for a company's own people, then for customers.
 
 ### 11.7 Still to settle

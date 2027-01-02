@@ -73,6 +73,7 @@ import androidx.navigation.compose.rememberNavController
 import org.livepeer.app.AppContainer
 import org.livepeer.app.InstanceStore
 import org.livepeer.app.R
+import org.livepeer.app.account.sharing
 import org.livepeer.app.account.AccountButton
 import org.livepeer.app.account.AccountTray
 import org.livepeer.app.account.LocalMoney
@@ -270,7 +271,7 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
                 composable(Tab.Studio.route) { StudioScreen(container.studio, container.composer, account, accountButton) }
                 composable(Tab.Library.route) {
                     val model = viewModel<LibraryViewModel>(factory = viewModelFactory { initializer { LibraryViewModel(container.api, account) } })
-                    LibraryScreen(model, org.livepeer.app.account.AccountWords.workspace(me)?.name, signIn, accountButton) { conversation ->
+                    LibraryScreen(model, me?.account, signIn, accountButton) { conversation ->
                         container.conversations[conversation.id] = conversation
                         navigation.navigate("conversation/${conversation.id}")
                     }
@@ -299,14 +300,14 @@ private fun MainTabs(container: AppContainer, openBrowser: (android.net.Uri) -> 
                     }
                 }
                 composable("characters/new") {
-                    CharacterFormScreen(container.characters, container.composer, onClose = { navigation.popBackStack() }) { made ->
+                    CharacterFormScreen(container.characters, container.composer, me?.account?.sharing, onClose = { navigation.popBackStack() }) { made ->
                         navigation.navigate("character/${made.slug}") { popUpTo(Tab.Characters.route) }
                     }
                 }
                 composable("character/{slug}/edit") { entry ->
                     // As it was when the form opened: saving changes the list, and the form is leaving by then.
                     val editing = remember { container.characters.find(entry.arguments?.getString("slug").orEmpty()) }
-                    if (editing != null) CharacterFormScreen(container.characters, container.composer, editing, onClose = { navigation.popBackStack() }) { navigation.popBackStack() }
+                    if (editing != null) CharacterFormScreen(container.characters, container.composer, me?.account?.sharing, editing, onClose = { navigation.popBackStack() }) { navigation.popBackStack() }
                 }
                 composable("settings") {
                     SettingsScreen(account, onBack = { navigation.popBackStack() }) { page -> navigation.navigate("settings/${page.route}") }

@@ -13,6 +13,7 @@ struct CharacterFormView: View {
     @State private var error: String?
     @State private var picking: PictureSlot?
     @State private var sending: Int?
+    @Environment(Account.self) private var account
     @Environment(ComposerSupport.self) private var support
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
@@ -59,7 +60,7 @@ struct CharacterFormView: View {
                 } header: {
                     Text("Pictures")
                 } footer: {
-                    Text("Up to four. The first is their portrait. A photo you upload stays private to you, so a shared character can only use pictures made here.")
+                    Text("Up to four. The first is their portrait. A photo you upload stays private to you, so a character shared with everyone here can only use pictures made here.")
                 }
                 Section("Name") {
                     field("Name", text: $draft.name, limit: CharacterDraft.limits.name, prompt: "Mara")
@@ -92,10 +93,22 @@ struct CharacterFormView: View {
                 } footer: {
                     Text("The first thing they say.")
                 }
-                Section {
-                    Toggle("Share with everyone here", isOn: $draft.shared)
-                } footer: {
-                    Text("Off keeps the character private to you.")
+                if let workspace = account.sharing {
+                    Section("Who can use them") {
+                        Picker("Who can use them", selection: $draft.reach) {
+                            Text("Only you").tag(CharacterDraft.Reach.me)
+                            Text("Everyone in \(workspace.name)").tag(CharacterDraft.Reach.workspace)
+                            Text("Everyone on this service").tag(CharacterDraft.Reach.instance)
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
+                    }
+                } else {
+                    Section {
+                        Toggle("Share with everyone here", isOn: Binding(get: { draft.reach == .instance }, set: { draft.reach = $0 ? .instance : .me }))
+                    } footer: {
+                        Text("Off keeps the character private to you.")
+                    }
                 }
                 if let error {
                     Text(error).foregroundStyle(palette.destructive)

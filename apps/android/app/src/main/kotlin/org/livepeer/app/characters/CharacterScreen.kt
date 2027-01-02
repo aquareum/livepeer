@@ -59,7 +59,6 @@ import org.livepeer.app.design.Tray
 import org.livepeer.app.design.pressable
 import org.livepeer.app.design.style
 import org.livepeer.app.generated.Character
-import org.livepeer.app.generated.CharacterVisibility
 import org.livepeer.app.generated.Radius
 import org.livepeer.app.generated.TypeSize
 import org.livepeer.app.reporting.REPORT_DIDNT_SEND
@@ -137,7 +136,7 @@ fun CharacterScreen(character: Character, model: CharactersModel, account: Accou
             CharacterPortrait(character, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 220.dp).fillMaxWidth().aspectRatio(4f / 5f).clip(shape).border(1.dp, palette.hairline, shape))
             Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BasicText(character.name, style = TypeSize.Title.style(FontWeight.SemiBold).copy(color = palette.foreground), modifier = Modifier.weight(1f, fill = false).semantics { heading() })
-                if (character.mine && character.visibility == CharacterVisibility.Private) {
+                if (character.mine && character.isPrivate) {
                     BasicText("Private", style = TypeSize.Caption.style(FontWeight.Medium).copy(color = palette.mutedForeground), modifier = Modifier.background(palette.secondary, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp))
                 }
             }
