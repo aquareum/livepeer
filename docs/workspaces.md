@@ -518,10 +518,10 @@ an instance kept before it had the company's workspace isn't shown there, and st
   takes people from the Team. Owners are in all of them, and someone's part in one still goes with their console role
   (`companyWorkspaces` and `seatTeam` in `apps/web/lib/workspaces.ts`). Leaving one of these leaves only it. Leaving the
   team leaves them all, and someone's own keys and agents in each stop.
-- **Workspaces lists them all, and Customers lists people** (the owner, 1 January 2027). Workspaces has All, Yours and
-  Everyone else's: yours are the company's, and everyone else's may be a customer's or a teammate's, since a teammate can
-  be both. In All, yours come first and are marked. Search finds a workspace by its people. Customers has each person with
-  the workspaces they share and no money, which the workspaces hold, then the customers an owner's own backend made, who
+- **Workspaces lists them all, and Customers lists people** (the owner, 1 January 2027). Workspaces has All, Your company and
+  Everyone else's, which may be a customer's or a teammate's, since a teammate can
+  be both. In All, the company's come first and are marked. Search finds a workspace by its people. Customers has each person with
+  the workspaces they share and what they spent in all of them, but not what is left, which the workspaces hold, then the customers an owner's own backend made, who
   work in none. Someone on the Team is there only when they are in a workspace the company doesn't pay for, marked On your
   team (`workspacesOfEach`). A live instance that sells has Customers as before, and no Workspaces page.
 

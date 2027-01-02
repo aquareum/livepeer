@@ -42,7 +42,7 @@ export interface UserRow {
 
 export interface UsersViewProps {
   users: UserRow[];
-  /** Whether everyone works in a workspace. What they spend is then on Workspaces, and not here. */
+  /** Whether everyone works in a workspace. What is left to spend is then on Workspaces, and not here. */
   byWorkspace?: boolean;
   /** What the list was searched for, or empty. */
   search: string;
@@ -63,11 +63,20 @@ export interface UsersViewProps {
   invitations: Omit<PeopleInvitationsProps, "Link">;
 }
 
+/** How someone stands, where the list has room to say it of everyone. */
+const STANDING: ReadonlyArray<Column<UserRow>> = [
+  { key: "status", header: "Status", sort: (user) => user.status, cell: (user) => <Status value={user.status} /> },
+  { key: "signin", header: "Signs in", sort: (user) => (user.madeByBackend ? "No" : "Yes"), cell: (user) => <span className="text-muted-foreground">{user.madeByBackend ? "No" : "Yes"}</span>, wide: true },
+];
+
+/** What someone has spent, wherever they spent it. */
+const SPENT: Column<UserRow> = { key: "spent", header: "Spent", sort: (user) => user.spent, cell: (user) => (user.spent === null ? "—" : usd(user.spent)), mono: true, align: "right" };
+
 /** What someone has to spend, where it is theirs and not a workspace's. */
 const MONEY: ReadonlyArray<Column<UserRow>> = [
   { key: "plan", header: "Plan", sort: (user) => user.plan, cell: (user) => user.plan ?? "—", wide: true },
   { key: "budget", header: "Budget", sort: (user) => user.budget, cell: (user) => (user.budget === null ? "—" : usd(user.budget)), mono: true, align: "right", wide: true },
-  { key: "spent", header: "Spent", sort: (user) => user.spent, cell: (user) => (user.spent === null ? "—" : usd(user.spent)), mono: true, align: "right" },
+  SPENT,
   { key: "left", header: "Remaining", sort: (user) => user.remaining, cell: (user) => (user.remaining === null ? "—" : usd(user.remaining)), mono: true, align: "right" },
 ];
 
@@ -84,11 +93,10 @@ export function UsersView({ users, byWorkspace = false, search, shownAtMost, nam
           rowKey={(user) => user.id}
           empty={search ? `Nobody matches “${search}”.` : "No customers yet. They appear here when they sign up, or when your backend makes them."}
           columns={[
-            { key: "name", header: "Customer", sort: (user) => user.name, cell: (user) => <><Link href={`/console/customers/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link>{user.teammate ? <Badge className="ml-2">On your team</Badge> : null}</> },
+            { key: "name", header: "Customer", sort: (user) => user.name, cell: (user) => <><Link href={`/console/customers/${encodeURIComponent(user.id)}`} className="whitespace-nowrap font-medium text-foreground underline-offset-2 hover:underline">{user.name}</Link>{user.teammate ? <Badge className="ml-2">On your team</Badge> : null}{byWorkspace && user.status !== "active" ? <Badge tone={user.status === "paused" ? "warn" : "neutral"} className="ml-2">{user.status === "paused" ? "Suspended" : label(user.status)}</Badge> : null}</> },
             { key: "email", header: "Email", sort: (user) => user.email, cell: (user) => <span className="whitespace-nowrap text-muted-foreground">{user.email ?? "—"}</span>, wide: true },
-            { key: "status", header: "Status", sort: (user) => user.status, cell: (user) => <Status value={user.status} /> },
-            { key: "signin", header: "Signs in", sort: (user) => (user.madeByBackend ? "No" : "Yes"), cell: (user) => <span className="text-muted-foreground">{user.madeByBackend ? "No" : "Yes"}</span>, wide: true },
-            ...(byWorkspace ? [{ key: "workspaces", header: "Workspaces", sort: (user: UserRow) => user.workspaces?.length ?? 0, cell: (user: UserRow) => <WorkspacesOf person={user} Link={Link} />, wide: true }] : []),
+            ...(byWorkspace ? [] : STANDING),
+            ...(byWorkspace ? [{ key: "workspaces", header: "Workspaces", sort: (user: UserRow) => user.workspaces?.length ?? 0, cell: (user: UserRow) => <WorkspacesOf person={user} Link={Link} />, wide: true }, SPENT] : []),
             ...(byWorkspace ? [] : MONEY),
             { key: "seen", header: "Last seen", sort: (user) => moment(user.lastSeen), cell: (user) => ago(user.lastSeen), mono: true, align: "right", wide: true },
           ]}

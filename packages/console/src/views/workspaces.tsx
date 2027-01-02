@@ -47,7 +47,7 @@ export interface WorkspacesViewProps {
   sources: Sources;
 }
 
-const WHOSE = [{ value: "all", label: "All" }, { value: "yours", label: "Yours" }, { value: "others", label: "Everyone else’s" }] as const;
+const WHOSE = [{ value: "all", label: "All" }, { value: "yours", label: "Your company" }, { value: "others", label: "Everyone else’s" }] as const;
 type Whose = (typeof WHOSE)[number]["value"];
 
 /** Every workspace on the instance: the company's own, made here, and those of everyone who signs up. */
@@ -124,7 +124,7 @@ function WorkspaceTable({ rows, empty, marked, Link }: { rows: WorkspaceRow[]; e
           cell: (row) => (
             <span className="flex items-center gap-2">
               <Link href={`/console/workspaces/${encodeURIComponent(row.id)}`} className={LINK}>{row.name}</Link>
-              {marked && row.yours ? <Badge>Yours</Badge> : null}
+              {marked && row.yours ? <Badge>Company</Badge> : null}
               {row.paused ? <Badge tone="warn">Suspended</Badge> : null}
             </span>
           ),
@@ -211,7 +211,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
   return (
     <ConsolePage
       title={workspace.name}
-      detail={company ? (people ? "You pay for what is made in it." : "Everyone on your Team is in it. You pay for what is made in it.") : `Owned by ${workspace.owner_name} · opened ${day(workspace.created_at)}`}
+      detail={company ? (people ? "You choose who is in it, and pay for what is made in it." : "Everyone on your Team is in it. You pay for what is made in it.") : `Owned by ${workspace.owner_name} · opened ${day(workspace.created_at)}`}
       sources={sources}
       actions={
         <>

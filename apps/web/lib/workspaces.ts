@@ -48,17 +48,23 @@ export async function seatTeam(team: ReadonlyArray<TeamOperator>): Promise<void>
 
 /**
  * The customers among some people, each with the workspaces they share with others. Everyone has one of their own, so it
- * isn't named. Someone on the team is a customer too when they are in any the company doesn't pay for, and says so.
+ * isn't named. What they spent is what they spent in all of them. Someone on the team is a customer too when they are in any the company doesn't pay for, and says so.
  */
-export async function workspacesOfEach<Row extends { id: string }>(people: ReadonlyArray<Row>): Promise<Array<Row & { workspaces: Array<{ id: string; name: string }>; teammate: boolean }>> {
-  const { workspaces } = mockProvider();
+export async function workspacesOfEach<Row extends { id: string; spent: number | null }>(people: ReadonlyArray<Row>): Promise<Array<Row & { workspaces: Array<{ id: string; name: string }>; teammate: boolean }>> {
+  const { workspaces, usage } = mockProvider();
   const company = await companyWorkspace();
   const team = new Set(company ? (await workspaces.listMembers(company.id)).map((member) => member.user_id) : []);
   const rows = await Promise.all(
     people.map(async (person) => {
       const theirs = (await workspaces.listForUser(person.id)).map(({ workspace }) => workspace).filter((workspace) => workspace.paid_by !== "instance");
       const teammate = team.has(person.id);
-      return teammate && theirs.length === 0 ? [] : [{ ...person, workspaces: theirs.filter(({ id }) => id !== person.id).map(({ id, name }) => ({ id, name })), teammate }];
+      if (teammate && theirs.length === 0) return [];
+      const shared = theirs.filter(({ id }) => id !== person.id);
+      // An account only they are in has its total already. In any with others, what they spent is told apart.
+      const alone = theirs.some(({ id, member_count }) => id === person.id && member_count === 1);
+      const there = await Promise.all((alone ? shared : theirs).map(({ id }) => usage.getUsageSummary({ userId: id, memberId: person.id })));
+      const spent = there.reduce((sum, { wholesale }) => sum + Number(wholesale.amount), alone ? (person.spent ?? 0) : 0);
+      return [{ ...person, spent, workspaces: shared.map(({ id, name }) => ({ id, name })), teammate }];
     }),
   );
   return rows.flat();
