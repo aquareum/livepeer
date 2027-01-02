@@ -12,6 +12,7 @@ import { usualLimit } from "@/lib/agents/limit";
 import { methodPressed } from "@/lib/agents/sign-in-params";
 import { answerTo, readRequest, ticketFor } from "@/lib/agents/request";
 import { straightIn } from "@/lib/agents/straight-in";
+import { personPricing } from "@/lib/api";
 import { KEY_MINUTES } from "@/lib/auth/fresh";
 import { signInMethods } from "@/lib/auth/methods";
 import { getSession, sessionSecret } from "@/lib/auth/session";
@@ -93,8 +94,10 @@ export default async function ApprovePage({ searchParams }: Props) {
   }
   const { client, redirectUri } = read.request;
   const { kind, name: place } = destination(redirectUri);
-  const money = moneyShown(config);
-  const { ownerPays } = money;
+  // As the workspace it will spend from is charged: the company's own is in dollars, whatever customers see.
+  const pricing = await personPricing();
+  const money = { ...moneyShown(config), inCredits: pricing.inCredits === true };
+  const ownerPays = pricing.inDollars === true;
   const may = [`Make and edit video and images as you, with your ${ownerPays ? "budget" : "balance"}`, ...(config.surfaces.app ? ["See and change what’s in your library"] : [])];
   return (
     <Frame symbol={symbol} title={`Connect ${client.name} to ${config.name}?`}>

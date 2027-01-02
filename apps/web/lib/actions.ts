@@ -164,7 +164,7 @@ export async function changeApiKeyAction(id: string, typed: Partial<TypedLimits>
   try {
     // Limits nobody touched aren't sent, so they stay exactly as they are.
     const read = await limitsFrom({ month: typed?.month ?? "", day: typed?.day ?? "", inCredits: typed?.inCredits as boolean });
-    if (!read) return { refused: "That spending limit isn’t an amount." };
+    if (!read) return { refused: typeof typed?.inCredits === "boolean" ? "That spending limit isn’t an amount." : "This page is out of date. Reload it and try again." };
     const limits = { ...(typed?.month === undefined ? {} : { limitCredits: read.limitCredits }), ...(typed?.day === undefined ? {} : { dailyLimitCredits: read.dailyLimitCredits }) };
     const key = (await (await client()).changeApiKey(id, { ...limits, expiresAt: terms.expiresAt, models: terms.models })).data;
     return key ? { key } : { refused: "That key isn’t here any more." };
