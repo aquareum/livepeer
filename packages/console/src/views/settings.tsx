@@ -5,7 +5,10 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import { BrandPreview, ColourInput, MarkRow } from "../components/appearance";
 import { ConsolePage } from "../components/parts";
+import { creditRateProblem, LEAST_CREDIT_RATE, MOST_CREDIT_RATE } from "../credit-rate";
 import { OwnersOnly, useOperatorCan } from "../shell/role";
+
+const whole = new Intl.NumberFormat("en-US");
 
 /** The editable part of the instance config. Mirrors packages/config's schema. */
 export interface InstanceSettings {
@@ -16,6 +19,8 @@ export interface InstanceSettings {
   mode: "owner" | "merchant" | null;
   /** Show customers credits in place of dollars. It changes nothing where the owner pays. */
   showCredits: boolean;
+  /** How many credits a dollar is. */
+  creditsPerUsd: number;
   /** The surfaces an operator can switch here. The console isn’t one: switching it off from inside would lock everyone out. */
   surfaces: { app: boolean; api: boolean; mcp: boolean; mobile: boolean; mobileConsole: boolean };
   characters: boolean;
@@ -35,8 +40,6 @@ export interface SettingsViewProps {
   payer: "owner" | "merchant";
   /** Whether selling can be turned on: customers can pay by card, the payment provider can charge them, or the instance was deployed to sell. Otherwise it would raise prices and collect nothing. */
   canStartSelling: boolean;
-  /** How many credits a dollar is, where customers are shown credits. */
-  creditsPerUsd: number;
   /** Whether the config names an iOS or Android app built for this instance; the phone switches are shown only with one. */
   phoneAppsNamed: boolean;
   /** What the instance was deployed with: a file's path, or words for an environment variable or the preset. A save never changes it. */
@@ -127,7 +130,7 @@ function Section({ title, description, children }: { title: string; description:
   );
 }
 
-export function SettingsView({ initial, payer, canStartSelling, creditsPerUsd, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
+export function SettingsView({ initial, payer, canStartSelling, phoneAppsNamed, source, overridden, ignored, save, reset }: SettingsViewProps) {
   const can = useOperatorCan();
   const [value, setValue] = useState(initial);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "reset" } | { kind: "error"; message: string }>({ kind: "idle" });
@@ -150,6 +153,7 @@ export function SettingsView({ initial, payer, canStartSelling, creditsPerUsd, p
   const switched: InstanceSettings = selling ? { ...value, mode: "owner", signUp: value.signUp === "open" ? "invite" : value.signUp } : { ...value, mode: "merchant" };
   // Anyone may join only where they would pay for themselves and have somewhere to sign in to.
   const openAllowed = selling && value.surfaces.app;
+  const rateProblem = value.creditsPerUsd === saved.creditsPerUsd ? null : creditRateProblem(value.creditsPerUsd);
   const brand = { name: value.name || saved.name, symbol: value.logoSymbol || undefined, wordmark: value.logoWordmark || undefined, tint: value.logoTint };
 
   const commit = async (next: InstanceSettings) => {
@@ -215,10 +219,15 @@ export function SettingsView({ initial, payer, canStartSelling, creditsPerUsd, p
                 <Line label="Charge people through this instance" hint="Not available yet. Connect your Stripe account first: docs/card-payments.md says how." />
               )}
               {selling ? (
-                <Line stack label="What customers see" hint={value.showCredits ? `A dollar is ${new Intl.NumberFormat("en-US").format(creditsPerUsd)} credits. Your own costs stay in dollars.` : "Prices, plans and balances are in dollars."}>
+                <Line stack label="What customers see" hint={value.showCredits ? "Your own costs stay in dollars." : "Prices, plans and balances are in dollars."}>
                   {([[false, "Dollars"], [true, "Credits"]] as const).map(([showCredits, label]) => (
                     <Chip key={label} selected={value.showCredits === showCredits} aria-pressed={value.showCredits === showCredits} onClick={() => set({ showCredits })}>{label}</Chip>
                   ))}
+                </Line>
+              ) : null}
+              {selling && value.showCredits ? (
+                <Line stack label="Credits in a dollar" hint={rateProblem ?? `Adding $10 gives ${whole.format(10 * value.creditsPerUsd)} credits. What things cost stays the same.`}>
+                  <Input type="number" inputMode="numeric" min={value.creditsPerUsd === saved.creditsPerUsd ? undefined : LEAST_CREDIT_RATE} max={value.creditsPerUsd === saved.creditsPerUsd ? undefined : MOST_CREDIT_RATE} step="any" required aria-label="Credits in a dollar" aria-invalid={rateProblem !== null} value={Number.isNaN(value.creditsPerUsd) ? "" : value.creditsPerUsd} onChange={(event) => set({ creditsPerUsd: event.target.valueAsNumber })} className="w-28 text-right font-mono" />
                 </Line>
               ) : null}
             </div>

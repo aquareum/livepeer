@@ -26,6 +26,7 @@ export { FundingView, type FundingViewProps } from "./views/funding";
 export { ModelsView, type CapabilityRow, type ModelsViewProps } from "./views/models";
 export { ModelRecordView } from "./views/model-record";
 export { ComputeView, type ComputeViewProps } from "./views/compute";
+export { creditRateProblem } from "./credit-rate";
 export { SettingsView, type InstanceSettings, type SettingsViewProps } from "./views/settings";
 export { type EngineKeysProps } from "./views/engine-keys";
 export { joinedOf, usePeopleInvitations, type InvitationsChanged, type PeopleInvitationsProps, type PersonInvitationRow } from "./views/people-invitations";

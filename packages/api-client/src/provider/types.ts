@@ -271,6 +271,8 @@ export interface PaymentProvider {
   readonly id: "mock" | "batteries" | "pymthouse";
   readonly name: string;
   readonly features: ProviderFeatures;
+  /** For a provider that keeps what it sells in credits: how many make a dollar. What it keeps stays worth the same when that changes. */
+  holdAt?(creditsPerUsd: number): void;
 
   identity: {
     listUsers(): Promise<ProviderUser[]>;

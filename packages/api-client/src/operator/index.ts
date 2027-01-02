@@ -436,6 +436,7 @@ const OVERVIEW_DAYS = 14;
 
 export function createOperatorClient(options: OperatorClientOptions): OperatorClient {
   const { provider, pricing } = options;
+  provider.holdAt?.(pricing.creditsPerUsd);
   const zone = options.timeZone ?? hereZone();
   const capabilities = options.capabilities ?? memoryCapabilityStore();
   const engine = options.engine;

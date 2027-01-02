@@ -1,4 +1,4 @@
-import { modelOf, type InstanceConfig } from "@livepeer/config";
+import { modelOf, pricingOf, type InstanceConfig } from "@livepeer/config";
 import type { InstanceSettings } from "@livepeer/console";
 
 /**
@@ -24,6 +24,7 @@ export function settingsOf(config: InstanceConfig): InstanceSettings {
     signUp: config.auth?.signUp ?? "open",
     mode: config.payments?.mode ?? null,
     showCredits: config.pricing?.showCredits ?? false,
+    creditsPerUsd: pricingOf(config).creditsPerUsd,
     surfaces: { app: config.surfaces.app, api: config.surfaces.api, mcp: config.surfaces.mcp, mobile: config.surfaces.mobile ?? false, mobileConsole: config.surfaces.mobileConsole ?? false },
     characters: config.content?.characters ?? true,
     adultContent: config.content?.adultContent ?? false,
@@ -53,6 +54,7 @@ export function readSettings(saved: unknown, base: InstanceSettings): InstanceSe
     signUp: SIGN_UP.find((entry) => entry === value.signUp) ?? base.signUp,
     mode: value.mode === "owner" || value.mode === "merchant" ? value.mode : base.mode,
     showCredits: flag("showCredits"),
+    creditsPerUsd: typeof value.creditsPerUsd === "number" && value.creditsPerUsd > 0 ? value.creditsPerUsd : base.creditsPerUsd,
     surfaces: { app: surface("app"), api: surface("api"), mcp: surface("mcp"), mobile: surface("mobile"), mobileConsole: surface("mobileConsole") },
     characters: flag("characters"),
     adultContent: flag("adultContent"),
@@ -79,6 +81,7 @@ export function withSettings(base: InstanceConfig, settings: InstanceSettings): 
     content: { ...base.content, characters: settings.characters, adultContent: settings.adultContent },
   };
   if (settings.showCredits !== (base.pricing?.showCredits ?? false)) next.pricing = { ...base.pricing, showCredits: settings.showCredits };
+  if (settings.creditsPerUsd !== pricingOf(base).creditsPerUsd) next.pricing = { ...next.pricing, creditsPerUsd: settings.creditsPerUsd };
   if (settings.mode) next.payments = { ...base.payments, mode: settings.mode };
   if (settings.domain.trim()) next.domain = settings.domain.trim();
   else delete next.domain;

@@ -12,7 +12,7 @@ import { mockCustomerJobs, mockSharedKeys } from "./mock/shared-keys";
 import { sampleCost } from "./mock/offerings";
 import { isSharedAccount } from "./shared-account";
 import { startedFor, type CustomerCosts, type CustomerJobStore } from "./customer-jobs";
-import { changeStoredKey, createStoredKey, listStoredKeys, replaceStoredKey, revokeStoredKey, runStoredCapability, storedKeyRules, storedPreferences, verifyStoredKey } from "./mock/account";
+import { changeStoredKey, createStoredKey, holdStoredKeysAt, listStoredKeys, replaceStoredKey, revokeStoredKey, runStoredCapability, storedKeyRules, storedPreferences, verifyStoredKey } from "./mock/account";
 import { allowedPictures, pictureUrl, type CharacterPictures, type Characters } from "./characters";
 import { createStoredCharacter, deleteStoredCharacter, dropStoredCharacterPicture, listStoredCharacters, readStoredCharacter, updateStoredCharacter, type CharacterFilter } from "./mock/characters";
 import {
@@ -600,6 +600,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const user = options.user ?? DEMO_USER;
   const pricing = options.pricing ?? USUAL_PRICING;
   const provider = options.provider ?? mockProvider();
+  if (options.pricing) {
+    provider.holdAt?.(pricing.creditsPerUsd);
+    holdStoredKeysAt(pricing.creditsPerUsd);
+  }
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
   const here = options.offers ?? (() => true);
   const keyModels = options.keyModels ?? null;

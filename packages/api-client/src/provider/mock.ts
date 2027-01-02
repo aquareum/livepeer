@@ -197,7 +197,8 @@ export function createMockProvider(): PaymentProvider {
     const spent = allocation.status === "revoked" ? 0 : Math.min(num(allocation.available), spentHere(allocation.user_id));
     return spent === 0 ? { ...allocation } : { ...allocation, spent: exact(num(allocation.spent) + spent), available: exact(num(allocation.available) - spent) };
   };
-  const usageOf = ({ pricing = USUAL_PRICING, ...filter }: { userId?: string; memberId?: string; pricing?: MarkupRule }) =>
+  let rate = USUAL_PRICING.creditsPerUsd;
+  const usageOf = ({ pricing = { ...USUAL_PRICING, creditsPerUsd: rate }, ...filter }: { userId?: string; memberId?: string; pricing?: MarkupRule }) =>
     state.usage
       .filter((entry) => (!filter.userId || entry.user_id === filter.userId) && (!filter.memberId || entry.member_id === filter.memberId))
       .map((entry) => ({ ...entry, credits: creditsFor(num(entry.wholesale), entry.app, pricing) }));
@@ -252,6 +253,14 @@ export function createMockProvider(): PaymentProvider {
     id: "mock",
     name: "Built-in mock provider",
     features: { users: true, grants: true, create_grants: true, fund_grants: true, fund_by_card: true, plans: true, allowances: true, credit_packs: true, custom_top_up: true, invoices: true, oidc: true, workspaces: true, customers: true },
+    holdAt(creditsPerUsd) {
+      if (creditsPerUsd === rate) return;
+      const now = (credits: number) => Math.max(1, Math.round((credits * creditsPerUsd) / rate));
+      for (const plan of state.plans) plan.allowance = { ...plan.allowance, credits: now(plan.allowance.credits) };
+      for (const pack of state.packs) pack.credits = now(pack.credits);
+      for (const entry of state.usage) entry.credits = now(entry.credits);
+      rate = creditsPerUsd;
+    },
 
     identity: {
       async listUsers() {
@@ -440,7 +449,7 @@ export function createMockProvider(): PaymentProvider {
           by_app: [...byApp.values()].sort((a, b) => b.credits - a.credits),
         };
       },
-      async getUsageByMember(accountId, pricing = USUAL_PRICING) {
+      async getUsageByMember(accountId, pricing = { ...USUAL_PRICING, creditsPerUsd: rate }) {
         const rows = new Map<string, MemberUsage>();
         // Every member has a row, used or not, so the list of people is complete.
         for (const member of membersOf(accountId)) rows.set(`m:${member.user_id}`, { member_id: member.user_id, key_id: null, credits: 0, jobs: 0, last_used_at: null });

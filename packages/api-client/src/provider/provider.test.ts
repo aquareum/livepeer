@@ -461,3 +461,16 @@ describe("batteries provider", () => {
     timeout.mockRestore();
   });
 });
+
+describe("how many credits a dollar is", () => {
+  it("leaves plans and packs worth the same when it changes, and when it changes back", async () => {
+    const provider = createMockProvider();
+    const held = async () => [(await provider.plans.listPlans())[0]?.allowance.credits, (await provider.plans.listCreditPacks()).map(({ credits }) => credits)];
+    const before = await held();
+    provider.holdAt?.(1000);
+    expect(await held()).toEqual([20000, [10000, 25000, 52500, 110000]]);
+    provider.holdAt?.(1000);
+    provider.holdAt?.(100);
+    expect(await held()).toEqual(before);
+  });
+});

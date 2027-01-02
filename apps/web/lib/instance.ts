@@ -48,6 +48,9 @@ const valid = (config: InstanceConfig): InstanceConfig | null => {
   }
 };
 
+/** A deployed config with what the Settings page saved laid over it. Null where that no longer makes a valid one. */
+export const settledOver = (base: InstanceConfig, saved: unknown): InstanceConfig | null => valid(withSettings(base, readSettings(saved, settingsOf(base))));
+
 async function read(): Promise<EffectiveInstance> {
   const base = loadConfig({ cwd: root(), env: { INSTANCE_CONFIG: env("INSTANCE_CONFIG"), INSTANCE_CONFIG_JSON: env("INSTANCE_CONFIG_JSON"), ENGINE_URL: env("ENGINE_URL") } });
   // While the app is being built there is no database to ask, and the few pages rendered then (the "not
@@ -57,7 +60,7 @@ async function read(): Promise<EffectiveInstance> {
 
   // Each layer is kept only if the config is still valid with it. A saved change the schema has since moved
   // away from is left out and the page says so; it can never take the instance down.
-  const settled = saved.settings ? valid(withSettings(base.config, readSettings(overrides.settings, settingsOf(base.config)))) : null;
+  const settled = saved.settings ? settledOver(base.config, overrides.settings) : null;
   const afterSettings = settled ?? base.config;
   const placed = saved.capabilities ? valid(withCapabilities(afterSettings, overrides.capabilities)) : null;
   return { config: placed ?? afterSettings, base, saved, ignored: { settings: saved.settings && !settled, capabilities: saved.capabilities && !placed } };
