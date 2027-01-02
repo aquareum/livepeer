@@ -546,8 +546,8 @@ export function createMockProvider(): PaymentProvider {
       },
       async invite(workspaceId, { email, role, invitedBy }) {
         const workspace = workspaceOf(workspaceId);
-        const address = email?.trim().toLowerCase() || null;
-        if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("That doesn't look like an email address.");
+        const address = email === null ? null : email.trim().toLowerCase();
+        if (address !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("That doesn't look like an email address.");
         if (role !== "admin" && role !== "member") throw new Error("People are invited as an admin or a member.");
         if (address && membersOf(workspaceId).some((entry) => toMember(entry).email?.toLowerCase() === address)) throw new Error("That person is already a member.");
         const created_at = new Date().toISOString();

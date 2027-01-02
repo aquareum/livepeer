@@ -583,6 +583,9 @@ describe("public API operations", () => {
     expect(await run("get_workspace", {}, inside)).toMatchObject({ invitations: [expect.objectContaining({ id: invitation.id })] });
     expect(await run("revoke_invitation", { id: invitation.id }, inside)).toEqual({ deleted: true });
     await expect(run("invite_member", { email: "priya@example.test", role: "owner" }, inside)).rejects.toMatchObject({ status: 400 });
+    // Anyone can use a link made for nobody in particular, so a blank address isn't taken to mean that.
+    expect(await run("invite_member", { role: "member" }, inside)).toMatchObject({ email: null });
+    for (const email of ["", "  "]) await expect(run("invite_member", { email, role: "member" }, inside), email).rejects.toThrow();
     // Its only owner can't walk away from it, and is told why.
     const stuck = await run("leave_workspace", {}, inside).catch((cause: unknown) => failureOf(cause));
     expect(stuck).toMatchObject({ status: 403, code: "role", message: expect.stringContaining("Transfer the workspace") });
