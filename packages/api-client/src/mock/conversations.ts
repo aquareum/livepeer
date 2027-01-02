@@ -108,7 +108,9 @@ export interface ConversationStore {
   count(): Promise<number>;
 }
 
-const sameOwner = (a: ConversationOwner, b: ConversationOwner) => a.userId === b.userId && (a.workspace?.scope ?? null) === (b.workspace?.scope ?? null);
+/** The account a chat is in. Someone's own workspace has their id, so a chat from before there were workspaces is in it. */
+const accountOf = (owner: ConversationOwner): string => owner.workspace?.scope ?? owner.userId;
+const sameOwner = (a: ConversationOwner, b: ConversationOwner) => a.userId === b.userId && accountOf(a) === accountOf(b);
 
 /** Keeps conversations in this process's memory: tests, mock-only mode, and a process with no database. */
 export function memoryConversations(): ConversationStore {
@@ -131,7 +133,7 @@ export function memoryConversations(): ConversationStore {
     },
     list: async ({ userId, workspaceId, place = "studio" }) =>
       [...kept.values()]
-        .filter((record) => shownIn(record, place) && record.owner.userId === userId && (record.owner.workspace?.scope ?? null) === workspaceId)
+        .filter((record) => shownIn(record, place) && record.owner.userId === userId && accountOf(record.owner) === (workspaceId ?? userId))
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .map(({ id, title, updatedAt }) => ({ id, title, updated_at: new Date(updatedAt).toISOString() })),
     delete: async (id) => kept.delete(id),
@@ -898,7 +900,8 @@ async function tidy({ store, keepForMs }: ConversationScope): Promise<void> {
 async function owned(scope: ConversationScope, conversationId: string): Promise<ConversationRecord | null> {
   await tidy(scope);
   const record = await scope.store.get(conversationId);
-  return record && sameOwner(record.owner, scope.owner) && shownIn(record, scope.place ?? "studio") ? record : null;
+  // In the account as it is named now, so what an older chat made is found there too.
+  return record && sameOwner(record.owner, scope.owner) && shownIn(record, scope.place ?? "studio") ? { ...record, owner: scope.owner } : null;
 }
 
 /** `uploads` are the files the person attached, now or to a message in the history sent with this one, from their own library, which the instance keeps, not this mock. */
@@ -926,6 +929,7 @@ export async function sendStoredMessage(scope: ConversationScope, conversationId
   // Appended inside the store's own step, so a turn the model is finishing at the same moment is kept.
   let appended: ConversationRecord | null = null;
   await scope.store.update(conversationId, (latest) => {
+    latest.owner = scope.owner;
     append(scope.store, latest, message, uploads, agent);
     appended = latest;
   });

@@ -478,7 +478,8 @@ the one account they have. Before this, a real instance that sells offered "Crea
 longer does.
 
 - **Each person's own workspace has the person's id,** so 11.5 needs no copying. `openFor` in the provider interface makes
-  it the first time they are seen. Whoever runs the instance starts in the company's (`wsp_company`) instead.
+  it the first time they are seen. Files and chats kept before there were workspaces name none, and are read as being in it
+  (`libraryOf` in `media.ts`), so they stay in view and go when the account does. Whoever runs the instance starts in the company's (`wsp_company`) instead.
 - **The menu** lists a person's workspaces under their name, each with how many people are in it. The one
   they are in also says what is left, where they are shown it. The others don't: that is the money about to be spent,
   and nobody picks a workspace by what is in it. With one workspace there is nothing to switch. Members and Create workspace are gone from it: both are on
@@ -494,4 +495,5 @@ longer does.
 Left for the steps above: what is shared is kept in memory with the rest of the sample library, and needs a column beside
 `media_files`; a member's pages don't show the balance but the API still answers with it, since withholding it changes
 what the phone apps read; characters in a workspace are still everyone's there; agents are connected to the workspace
-someone is in, without asking; and an instance that doesn't sell still has the accounts it had.
+someone is in, without asking; an instance that doesn't sell still has the accounts it had; and what someone who runs
+an instance kept before it had the company's workspace isn't shown there, and stays stored under their own id.

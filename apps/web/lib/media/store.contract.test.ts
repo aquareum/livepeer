@@ -59,6 +59,18 @@ describe.each(implementations)("upload records over %s", (_kind, open) => {
     expect(await records.listStored({ userId: "usr_adam", workspaceId: null })).toEqual([made]);
   });
 
+  it("lists someone's own workspace with what they sent before there were any, and nobody else's", async () => {
+    const { records } = opened;
+    await records.insert(upload("upl_before", { state: "stored" }));
+    await records.insert(upload("upl_own", { state: "stored", workspace_id: "usr_adam", created_at: at(1) }));
+    await records.insert(upload("upl_team", { state: "stored", workspace_id: "wsp_north" }));
+    await records.insert(upload("upl_other", { state: "stored", user_id: "usr_ana" }));
+    const ids = async (workspaceId: string | null) => (await records.listStored({ userId: "usr_adam", workspaceId })).map(({ id }) => id);
+    expect(await ids("usr_adam")).toEqual(["upl_own", "upl_before"]);
+    expect(await ids(null)).toEqual(["upl_own", "upl_before"]);
+    expect(await ids("wsp_north")).toEqual(["upl_team"]);
+  });
+
   it("is a file in a library only once it is stored", async () => {
     const { records } = opened;
     await records.insert(upload("upl_1"));

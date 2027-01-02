@@ -260,3 +260,17 @@ describe("what belongs to the workspace", () => {
     await expect(viaKey.createApiKey("Another")).rejects.toBeInstanceOf(NotAllowed);
   });
 });
+
+describe("chats from before there were workspaces", () => {
+  it("are in someone's own workspace, can be carried on there, and are in no other", async () => {
+    const provider = createMockProvider();
+    const before = createApiClient({ env: { MOCK_ONLY: "1" }, provider, user: PEOPLE.adam });
+    const message = { text: "A tide pool at dawn", app: null, aspect: "16:9" as const, duration_seconds: 5, attachment_ids: [], cast: null, agent_model: null };
+    const { id } = (await before.createConversation(message)).data;
+    const own = as(provider, "adam", null);
+    expect((await own.listConversations()).data.map((entry) => entry.id)).toContain(id);
+    expect((await own.sendMessage(id, message)).data?.messages).toHaveLength(4);
+    expect((await own.getConversation(id)).data?.id).toBe(id);
+    expect((await as(provider, "adam").getConversation(id)).data).toBeNull();
+  });
+});
