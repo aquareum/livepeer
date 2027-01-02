@@ -183,9 +183,19 @@ class MainFlowsTest {
         tab("Library").performClick()
         waitFor(hasContentDescription(", video", substring = true))
 
+        // Its library is in two parts. What someone else shared says who, and isn't this person's to delete.
+        compose.onNode(hasText("Shared")).performClick()
+        waitFor(hasContentDescription("Inés Castellanos", substring = true))
+        compose.onNode(hasContentDescription("Inés Castellanos", substring = true)).performClick()
+        waitFor(hasText("Open in Create"), 5)
+        compose.onNode(hasText("Share")).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Delete")).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Close")).performClick()
+        compose.waitUntilDoesNotExist(hasText("Open in Create"), 10_000)
+
         compose.onNode(hasContentDescription("working in Northlight Studio", substring = true)).performClick()
-        waitFor(hasContentDescription("personal account", substring = true), 10)
-        compose.onNode(hasContentDescription("personal account", substring = true)).performClick()
+        waitFor(hasContentDescription("your own workspace", substring = true), 10)
+        compose.onNode(hasContentDescription("your own workspace", substring = true)).performClick()
         compose.waitUntilDoesNotExist(hasContentDescription("working in Northlight Studio", substring = true), 10_000)
     }
 

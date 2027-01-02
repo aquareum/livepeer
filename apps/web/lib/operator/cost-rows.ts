@@ -5,7 +5,7 @@ import { adminOpenToAll, modeOf } from "@livepeer/config";
 import { label, type CostsBy } from "@livepeer/console";
 
 import { instance } from "../instance";
-import { operators } from "../operators";
+import { teamAccounts } from "../workspaces";
 import { pricing } from "./client";
 import { costAccounts } from "./cost-accounts";
 import { actorNames } from "./names";
@@ -47,7 +47,7 @@ export async function costsView(client: OperatorClient, asked: string | string[]
   const config = await instance();
   // Without sign-up here, whoever has an account is on the team, and a backend makes the customers.
   const teamOnly = adminOpenToAll(config);
-  const team = teamOnly ? null : (await operators().operators()).map((operator) => operator.user_id);
+  const team = teamOnly ? null : await teamAccounts();
   const kept = client.provider.features.customers;
   // An owner who sells nothing may have a product that runs jobs for people, and is shown them once it does.
   // A shared key is for an app, which may have customers of its own.

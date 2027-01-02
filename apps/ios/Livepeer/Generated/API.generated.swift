@@ -34,7 +34,7 @@ struct API: Sendable {
         try await transport.send("DELETE", "/me", query: [:], body: nil)
     }
 
-    /// The workspaces the person can work in (their own first, each with their role, its balance and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.
+    /// The workspaces the person can work in (their own first, each with their role, its balance where they may see it, and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.
     func listAccounts() async throws -> AccountList {
         try await transport.send("GET", "/accounts", query: [:], body: nil)
     }
@@ -311,9 +311,9 @@ struct API: Sendable {
         try await transport.send("GET", "/characters", query: ["query": query.map { .string($0) }, "scope": scope.map { .string($0) }], body: nil)
     }
 
-    /// Create a character to cast in scenes. It is private unless shared with everyone on the instance.
-    func createCharacter(name: String, description: String, greeting: String, tagline: String? = nil, look: String? = nil, visibility: String? = nil, mature: Bool? = nil, pictureIds: [String]? = nil, rightsConfirmed: Bool? = nil) async throws -> Character {
-        try await transport.send("POST", "/characters", query: [:], body: ["name": .string(name), "description": .string(description), "greeting": .string(greeting), "tagline": tagline.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }, "mature": mature.map { .bool($0) }, "picture_ids": pictureIds.map { .array($0.map { .string($0) }) }, "rights_confirmed": rightsConfirmed.map { .bool($0) }])
+    /// Create a character to cast in scenes. It is private unless shared with everyone in the workspace, or made public to everyone on the instance.
+    func createCharacter(name: String, description: String, greeting: String, tagline: String? = nil, look: String? = nil, visibility: String? = nil, shared: Bool? = nil, mature: Bool? = nil, pictureIds: [String]? = nil, rightsConfirmed: Bool? = nil) async throws -> Character {
+        try await transport.send("POST", "/characters", query: [:], body: ["name": .string(name), "description": .string(description), "greeting": .string(greeting), "tagline": tagline.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }, "shared": shared.map { .bool($0) }, "mature": mature.map { .bool($0) }, "picture_ids": pictureIds.map { .array($0.map { .string($0) }) }, "rights_confirmed": rightsConfirmed.map { .bool($0) }])
     }
 
     /// One character: who they are, how they open and who made them.
@@ -323,8 +323,8 @@ struct API: Sendable {
     }
 
     /// Change one of the person's own characters: any of its words, or whether it is shared. Its slug stays the same, so links to it keep working.
-    func updateCharacter(slug: String, name: String? = nil, tagline: String? = nil, description: String? = nil, greeting: String? = nil, look: String? = nil, visibility: String? = nil, mature: Bool? = nil, pictureIds: [String]? = nil, rightsConfirmed: Bool? = nil) async throws -> Character {
-        try await transport.send("PATCH", "/characters/\(APITransport.escape(slug))", query: [:], body: ["name": name.map { .string($0) }, "tagline": tagline.map { .string($0) }, "description": description.map { .string($0) }, "greeting": greeting.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }, "mature": mature.map { .bool($0) }, "picture_ids": pictureIds.map { .array($0.map { .string($0) }) }, "rights_confirmed": rightsConfirmed.map { .bool($0) }])
+    func updateCharacter(slug: String, name: String? = nil, tagline: String? = nil, description: String? = nil, greeting: String? = nil, look: String? = nil, visibility: String? = nil, shared: Bool? = nil, mature: Bool? = nil, pictureIds: [String]? = nil, rightsConfirmed: Bool? = nil) async throws -> Character {
+        try await transport.send("PATCH", "/characters/\(APITransport.escape(slug))", query: [:], body: ["name": name.map { .string($0) }, "tagline": tagline.map { .string($0) }, "description": description.map { .string($0) }, "greeting": greeting.map { .string($0) }, "look": look.map { .string($0) }, "visibility": visibility.map { .string($0) }, "shared": shared.map { .bool($0) }, "mature": mature.map { .bool($0) }, "picture_ids": pictureIds.map { .array($0.map { .string($0) }) }, "rights_confirmed": rightsConfirmed.map { .bool($0) }])
     }
 
     /// Delete one of the person's own characters. What was made with it stays in the library. This can't be undone.
@@ -422,6 +422,11 @@ struct API: Sendable {
         try await transport.send("DELETE", "/workspace/members/\(APITransport.escape(id))", query: [:], body: nil)
     }
 
+    /// Set the most a member may spend from the workspace in a calendar month (UTC), or take the limit away. The owner has none.
+    func setMemberLimit(id: String, credits: JSONValue? = nil) async throws -> WorkspaceDetail {
+        try await transport.send("PUT", "/workspace/members/\(APITransport.escape(id))/limit", query: [:], body: ["credits": credits.map { $0 }])
+    }
+
     /// Make another member the workspace's owner. The person becomes an admin.
     func transferWorkspace(userId: String) async throws -> Workspace {
         try await transport.send("POST", "/workspace/transfer", query: [:], body: ["user_id": .string(userId)])
@@ -453,7 +458,7 @@ struct API: Sendable {
         try await transport.send("GET", "/privacy", query: [:], body: nil)
     }
 
-    /// The user's balance and budget: what they were given, what they have used and what is left.
+    /// The user's balance and budget: what they were given, what they have used and what is left. Only the owner and admins of a workspace are told. For anyone else `withheld` is true and the amounts are zero.
     func getBalance() async throws -> CreditBalance {
         try await transport.send("GET", "/balance", query: [:], body: nil)
     }

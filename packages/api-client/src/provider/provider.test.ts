@@ -175,7 +175,7 @@ describe("workspaces in the mock provider", () => {
     const { token } = await workspaces.invite(NORTHLIGHT, { email: null, role: "member", invitedBy: "usr_demo_ines" });
     await workspaces.acceptInvitation(token, "usr_new_ola");
     expect((await workspaces.openFor({ id: "usr_new_ola", name: "Ola Berg", email: null })).map((entry) => entry.workspace.id)).toEqual(["usr_new_ola", NORTHLIGHT]);
-    // Whoever runs the instance starts in the company's, and gets no second one.
+    // The sample person who runs the instance has been in the team's for longer, so they start there, with their own beside it.
     expect((await workspaces.openFor({ id: "usr_demo_sam", name: "Sam Whitfield", email: null }))[0]?.workspace.id).toBe("wsp_company");
   });
 
@@ -256,6 +256,17 @@ describe("workspaces in the mock provider", () => {
     const roles = Object.fromEntries((await workspaces.listMembers(NORTHLIGHT)).map((entry) => [entry.user_id, entry.role]));
     expect(roles).toMatchObject({ usr_demo_adam: "owner", usr_demo_ines: "admin" });
     expect(Object.values(roles).filter((role) => role === "owner")).toHaveLength(1);
+  });
+
+  it("gives the company's workspace several owners, from the Team, and hands it on when one goes", async () => {
+    const { workspaces } = createMockProvider();
+    await expect(workspaces.seat(NORTHLIGHT, { id: "usr_demo_priya", name: "Priya Raman" }, "admin")).rejects.toThrow();
+    await expect(workspaces.removeMember("wsp_company", "usr_demo_sam")).rejects.toThrow();
+    expect(await workspaces.seat("wsp_company", { id: "usr_demo_priya", name: "Priya Raman" }, "owner")).toMatchObject({ role: "owner" });
+    await workspaces.seat("wsp_company", { id: "usr_new", name: "Noor" }, "admin");
+    expect((await workspaces.listMembers("wsp_company")).map(({ user_id, role }) => [user_id, role])).toEqual([["usr_demo_priya", "owner"], ["usr_demo_sam", "owner"], ["usr_new", "admin"]]);
+    await workspaces.removeMember("wsp_company", "usr_demo_sam");
+    expect(await workspaces.get("wsp_company")).toMatchObject({ owner_id: "usr_demo_priya", member_count: 2 });
   });
 
   it("changes a role and removes a member", async () => {

@@ -1,10 +1,11 @@
 "use client";
 
 import type { CharacterInput, CharacterPicture } from "@livepeer/api-client/types";
-import { Button, Card, Field, Input, Page, Row, Section, Switch, Textarea } from "@livepeer/ui";
+import { Button, Card, Field, Input, Page, Row, Section, Select, Switch, Textarea } from "@livepeer/ui";
 import { ImagePlus, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { useAccount } from "../shell/account";
 import { useLink } from "../shell/link";
 import { MediaSlot, type SlotSources } from "../studio/media-slot";
 import type { SlotInput, SlotSpec } from "../studio/mediums";
@@ -30,13 +31,20 @@ export interface CharacterFormProps {
   onSave: (input: CharacterInput) => Promise<string | void>;
 }
 
+/** How far a character goes: its maker, everyone in their workspace, or everyone on the instance. */
+const REACH = ["me", "workspace", "instance"] as const;
+const reachWords = (reach: (typeof REACH)[number], workspace: string): string => ({ me: "Only you", workspace: `Everyone in ${workspace}`, instance: "Everyone on this instance" })[reach];
+
 type Words = Omit<CharacterInput, "picture_ids" | "rights_confirmed">;
 
-const EMPTY: Required<Words> = { name: "", tagline: "", description: "", greeting: "", look: "", visibility: "private", mature: false };
+const EMPTY: Required<Words> = { name: "", tagline: "", description: "", greeting: "", look: "", visibility: "private", shared: false, mature: false };
 
 export function CharacterForm({ matureAllowed, editing, cancelHref, pictures, onSave }: CharacterFormProps) {
   const Link = useLink();
-  const [value, setValue] = useState<Required<Words>>(() => ({ name: editing?.name ?? "", tagline: editing?.tagline ?? "", description: editing?.description ?? "", greeting: editing?.greeting ?? "", look: editing?.look ?? "", visibility: editing?.visibility ?? EMPTY.visibility, mature: editing?.mature ?? false }));
+  const account = useAccount();
+  /** The workspace there is someone to share with in. */
+  const team = account?.kind === "workspace" && account.member_count > 1 ? account : null;
+  const [value, setValue] = useState<Required<Words>>(() => ({ name: editing?.name ?? "", tagline: editing?.tagline ?? "", description: editing?.description ?? "", greeting: editing?.greeting ?? "", look: editing?.look ?? "", visibility: editing?.visibility ?? EMPTY.visibility, shared: editing?.shared ?? false, mature: editing?.mature ?? false }));
   const [slots, setSlots] = useState<Array<SlotInput | null>>(() => SLOTS.map((_, index) => {
     const picture = editing?.pictures[index];
     return picture ? { id: picture.id, title: "Picture", image: picture.url } : null;
@@ -90,7 +98,7 @@ export function CharacterForm({ matureAllowed, editing, cancelHref, pictures, on
                     />
                   ))}
                 </div>
-                <span className="mt-1.5 block text-caption text-subtle-foreground">Up to four. The first is their portrait. A photo you upload stays private to you, so a shared character can only use pictures made here.</span>
+                <span className="mt-1.5 block text-caption text-subtle-foreground">Up to four. The first is their portrait. A photo you upload stays private to you, so a character shared with everyone on this instance can only use pictures made here.</span>
               </div>
             ) : null}
             {asksRights ? (
@@ -116,9 +124,16 @@ export function CharacterForm({ matureAllowed, editing, cancelHref, pictures, on
               <Textarea rows={2} value={value.greeting} onChange={(event) => set({ greeting: event.target.value })} maxLength={300} required />
             </Field>
             <Section title="Sharing">
-              <Row label="Share with everyone on this instance" hint="Off keeps the character private to you.">
-                <Switch checked={value.visibility === "public"} onCheckedChange={(checked) => set({ visibility: checked ? "public" : "private" })} aria-label="Share with everyone" />
-              </Row>
+              {team ? (
+                <div className="px-4 py-3.5">
+                  <label htmlFor="character-reach" className="mb-2 block text-body">Who can use them</label>
+                  <Select id="character-reach" searchLabel="Find who" groups={[{ options: REACH.map((reach) => ({ value: reach, label: reachWords(reach, team.name) })) }]} value={value.visibility === "public" ? "instance" : value.shared ? "workspace" : "me"} onValueChange={(reach) => set({ visibility: reach === "instance" ? "public" : "private", shared: reach === "workspace" })} />
+                </div>
+              ) : (
+                <Row label="Share with everyone on this instance" hint="Off keeps the character private to you.">
+                  <Switch checked={value.visibility === "public"} onCheckedChange={(checked) => set({ visibility: checked ? "public" : "private" })} aria-label="Share with everyone" />
+                </Row>
+              )}
               {matureAllowed ? (
                 <Row label="For adults only" hint="Hidden from anyone who hasn't switched adult content on.">
                   <Switch checked={value.mature} onCheckedChange={(mature) => set({ mature })} aria-label="For adults only" />
@@ -140,7 +155,7 @@ export function CharacterForm({ matureAllowed, editing, cancelHref, pictures, on
             tagline={value.tagline.trim()}
             greeting={value.greeting.trim()}
             mature={value.mature}
-            shared={value.visibility === "public"}
+            shared={value.visibility === "public" || value.shared}
             image={slots[0]?.image}
             written={[value.name, value.tagline, value.look, value.description, value.greeting].filter((words) => words.trim() !== "").length / 5}
             className="sticky top-[calc(var(--page-bar)+24px)] hidden w-[300px] shrink-0 @min-[820px]:block"

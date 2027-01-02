@@ -12,6 +12,7 @@ import {
 } from "@/lib/actions";
 
 import { useLiveChanges } from "./live-changes";
+import { useSpending } from "./spending";
 
 export interface LiveReads {
   offerings: Offering[];
@@ -24,6 +25,7 @@ const withAdded = <T extends { id: string }>(read: ReadonlyArray<T>, added: Read
 
 export function Live({ header, reads }: { header: ReactNode; reads: Promise<LiveReads> }) {
   const changes = useLiveChanges();
+  const spend = useSpending();
   const { offerings, looks, destinations } = use(reads);
   return (
     <LiveScreen
@@ -32,7 +34,7 @@ export function Live({ header, reads }: { header: ReactNode; reads: Promise<Live
       initialLooks={withAdded(looks, changes.looks)}
       initialDestinations={withAdded(destinations, changes.destinations).filter(({ id }) => !changes.removed.includes(id))}
       {...changes.actions}
-      start={startLiveSessionAction}
+      start={spend(startLiveSessionAction)}
       update={updateLiveSessionAction}
       stop={stopLiveSessionAction}
       getHealth={getLiveHealthAction}

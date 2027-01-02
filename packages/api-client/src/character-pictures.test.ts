@@ -111,7 +111,7 @@ describe("a character's pictures", () => {
     const { characters, media, sent } = open();
     const photo = await sent(ADAM, "character");
     await characters.create(ADAM, wren({ picture_ids: [photo], rights_confirmed: true }));
-    expect(await media.forget(ADAM)).toBe(1);
+    expect(await media.forget(ADAM)).toEqual({ removed: 1, left: [] });
     expect(await characters.forget(ADAM)).toBe(1);
     expect(await media.find(photo)).toBeNull();
   });

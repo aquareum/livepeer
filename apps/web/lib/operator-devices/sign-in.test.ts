@@ -151,6 +151,6 @@ describe("with an OpenID Connect provider", () => {
   it("reads when the person signed in from the ID token", async () => {
     provider({ roles: [] }, { id_token: idToken({ auth_time: 1_795_000_000 }) });
     const exchanged = await oidcProvider({ issuer, clientId: "livepeer" }).exchange({ code: "abc", redirectUri: "http://localhost/auth/callback", codeVerifier: "v" });
-    expect(exchanged).toEqual({ identity: { userId: "usr_ops_1", name: "Ola Operator", email: "ola@example.test", role: "user" }, authenticatedAt: 1_795_000_000 });
+    expect(exchanged).toEqual({ identity: { userId: "usr_ops_1", name: "Ola Operator", email: "ola@example.test", role: "user" }, emailVerified: false, authenticatedAt: 1_795_000_000 });
   });
 });

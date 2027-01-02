@@ -21,7 +21,7 @@ export function CharacterCard({ character }: { character: Character }) {
         <span className="flex items-center gap-2">
           <span className="truncate text-body font-semibold text-foreground">{character.name}</span>
           {character.mature ? <Badge tone="warn">18+</Badge> : null}
-          {character.visibility === "private" ? <Badge>Private</Badge> : null}
+          {character.visibility === "private" && !character.shared ? <Badge>Private</Badge> : null}
         </span>
         <span className="mt-0.5 line-clamp-2 text-caption text-muted-foreground">{character.tagline}</span>
         {character.chats > 0 ? (

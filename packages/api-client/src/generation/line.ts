@@ -3,7 +3,7 @@ import type { MediaStore } from "../media";
 import type { GenerationFailureCode } from "../types";
 import { createFollower, ended, engineFull, refusedOutright } from "./follow";
 import { SESSION_FOR_S, callable, fileAt, opensSession, type HandedInput } from "./session";
-import type { GenerationRecord, GenerationStore } from "./store";
+import { payerOf, type GenerationRecord, type GenerationStore } from "./store";
 
 /** How many are sent at once. Opening a session takes a few seconds. */
 const AT_ONCE = 4;
@@ -39,11 +39,12 @@ const UNASKED_MS = 10_000;
  */
 export async function driveUnasked({ store, media, engineUrl, keyOf, background, now = Date.now, driving }: Omit<LineOptions, "open" | "report"> & { driving: Set<string> }): Promise<number> {
   const found = (await store.unaskedSessions(new Date(now()), new Date(now() - UNASKED_MS), DRIVEN)).filter(({ id }) => !driving.has(id));
-  for (const { id, user_id } of found) {
+  for (const record of found) {
+    const { id } = record;
     driving.add(id);
     const drive = async (): Promise<void> => {
       try {
-        const token = await keyOf(user_id);
+        const token = await keyOf(payerOf(record));
         if (token) await createFollower({ engine: { url: engineUrl, token }, store, media, now }).drive(id);
       } finally {
         driving.delete(id);
@@ -83,7 +84,7 @@ export async function startTheLine({ store, media, engineUrl, keyOf, open, backg
 
   const send = async (record: GenerationRecord): Promise<Sent> => {
     const { id, submission } = record;
-    const token = await keyOf(record.user_id);
+    const token = await keyOf(payerOf(record));
     const engine: EngineConfig = { url: engineUrl, ...(token ? { token } : {}) };
     const { apply, drive, fail } = createFollower({ engine, store, media, now });
     const giveUp = async (code: GenerationFailureCode): Promise<Sent> => {
@@ -136,11 +137,11 @@ export async function startTheLine({ store, media, engineUrl, keyOf, open, backg
   const later = new Set<string>();
   const lane = async (): Promise<void> => {
     while (!stopped && (await open())) {
-      const record = await store.takeFromLine(new Date(now()), { exceptUsers: [...later] });
+      const record = await store.takeFromLine(new Date(now()), { exceptPayers: [...later] });
       if (!record) return;
       const sent = await send(record);
       if (sent === "started") started += 1;
-      if (sent === "later") later.add(record.user_id);
+      if (sent === "later") later.add(payerOf(record));
       refused = sent === "later" ? refused + 1 : 0;
       if (sent === "silent" || refused >= FULL_AFTER) stopped = true;
     }

@@ -61,6 +61,13 @@ final class Account {
     /// The workspace the app is working in, or nil in the person's own account.
     var workspace: AccountSummary? { me.flatMap { $0.account.kind == .workspace ? $0.account : nil } }
 
+    /// What is left in the account the app is working in. Nil until read, and for a member, who isn't told.
+    var credits: Double? { me.flatMap { $0.balance.withheld == true ? nil : $0.balance.credits } }
+
+    /// The workspace, where what someone makes is theirs until they share it with the others in it. Nil where there is
+    /// nobody to share with, and on an instance of an earlier version, where everyone in a workspace sees everything.
+    var sharing: AccountSummary? { me?.account.sharing }
+
     /// Where this phone keeps conversations for the person, in the account they are working in. Nil for a
     /// guest and until the instance has said who is signed in.
     var chats: DeviceChats.Scope? {

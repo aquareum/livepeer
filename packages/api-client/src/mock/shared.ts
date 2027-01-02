@@ -14,6 +14,9 @@ export interface Owner {
   person: string;
 }
 
+/** Who made what an API key of a workspace's own makes. No person is behind it, so it is the workspace's from the start. */
+export const WORKSPACE_KEY = "api_key";
+
 export function shared<T>(key: string, make: () => T): T {
   const stores = globalThis as { livepeerMockStores?: Map<string, unknown> };
   const all = (stores.livepeerMockStores ??= new Map());

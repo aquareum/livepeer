@@ -1,6 +1,6 @@
 import "server-only";
 
-import { DirectoryRefused, isSharedAccount, type Allocation, type DataSource, type KnownActor, type OperatorClient, type PeopleDirectory, type Person, type Plan, type ProviderUser } from "@livepeer/api-client";
+import { DirectoryRefused, isMadeWorkspace, isSharedAccount, type Allocation, type DataSource, type KnownActor, type OperatorClient, type PeopleDirectory, type Person, type Plan, type ProviderUser } from "@livepeer/api-client";
 
 import { peopleDirectory } from "../auth/people";
 import type { PeopleNames } from "@livepeer/console";
@@ -41,8 +41,8 @@ export async function userRows(client: OperatorClient, options: { search?: strin
   const search = options.search?.trim() ?? "";
   const [actors, named] = await Promise.all([client.listActors(), names(client, directory === undefined ? await peopleDirectory() : directory, search, options.only)]);
   const { users, listsUsers, from } = named;
-  // A shared key's account is nobody's, and is on the API page.
-  const accounts = actors.data.filter((actor) => !isSharedAccount(actor.actor_id));
+  // A shared key's account is nobody's, and is on the API page. One that people made together is on Workspaces.
+  const accounts = actors.data.filter(({ actor_id: id }) => !isSharedAccount(id) && !isMadeWorkspace(id));
   const actorList = options.only && from === "sign-in" ? accounts.filter((actor) => actor.actor_id === options.only) : accounts;
   const ids = [...new Set([...users.map((user) => user.id), ...actorList.map((actor) => actor.actor_id)])];
   const allocations = new Map<string, Allocation | null>();
@@ -95,10 +95,10 @@ export async function namesOf(client: OperatorClient, ids: ReadonlyArray<string>
 /**
  * The engine's accounts with their people's names from sign-in, for the phones' list: a phone reads `name` where
  * it has one. A search goes to sign-in for names and emails, and matches an account's label and id here. Where
- * sign-in can't be read, accounts are matched as the engine has them. A shared key's account is no person's and is left out.
+ * sign-in can't be read, accounts are matched as the engine has them. A shared key's account and a workspace's are no person's and are left out.
  */
 export async function namedActors(actors: ReadonlyArray<KnownActor>, query: string, directory?: PeopleDirectory | null): Promise<KnownActor[]> {
-  const accounts = actors.filter((actor) => !isSharedAccount(actor.actor_id));
+  const accounts = actors.filter(({ actor_id: id }) => !isSharedAccount(id) && !isMadeWorkspace(id));
   const needle = query.trim().slice(0, 100).toLowerCase();
   const people = directory === undefined ? await peopleDirectory() : directory;
   const orNone = <T>(work: Promise<T>): Promise<T | null> => work.catch((cause: unknown) => (cause instanceof DirectoryRefused ? null : Promise.reject(cause)));

@@ -109,18 +109,27 @@ data class StudioState(
     val cost: Double? get() = quote?.let { it * draft.variants }
     val rendering: Boolean get() = made.values.flatten().any { it.inFlight }
 
+    /** What the person may still spend this month, where they have a limit in the workspace. */
+    val limitLeft: Double? get() = quoted?.limitLeft
+
     /**
      * Whether a balance doesn't cover the draft. The instance's quote says so for one result; the count of
      * variants is checked here.
      */
-    fun short(balance: Double?): Boolean = quoted?.affordable == false || (cost != null && balance != null && cost!! > balance)
+    fun short(balance: Double?): Boolean = quoted?.affordable == false || cost?.let { it > minOf(balance ?: Double.POSITIVE_INFINITY, limitLeft ?: Double.POSITIVE_INFINITY) } == true
 
     /**
      * Why Generate is off when the balance is short: what the person has and what the draft needs. When the
-     * balance would cover it, the instance has said no for another reason, and no numbers are given.
+     * balance would cover it, the instance has said no for another reason, and no numbers are given. A person's own
+     * limit comes first, and a member, who isn't told the workspace's balance, is told who can add to it.
      */
-    fun shortfall(balance: Double?, money: MoneyShown = MoneyShown.Credits): String {
+    fun shortfall(balance: Double?, money: MoneyShown = MoneyShown.Credits, withheldBy: String? = null): String {
         val needs = cost
+        val limit = limitLeft
+        if (limit != null && needs != null && needs > limit) {
+            return if (limit > 0) "You have ${if (money.ownerPays) money.balance(limit) else money.amount(limit)} left of your monthly limit. Ask an owner or admin to raise it." else "You’ve reached your monthly limit. Ask an owner or admin to raise it."
+        }
+        if (withheldBy != null) return "$withheldBy doesn’t have enough left for this. Ask its owner to add more."
         if (needs == null || balance == null || needs <= balance) return "Your ${if (money.ownerPays) "budget" else "credits"} can’t pay for this right now."
         return "You have ${money.amount(balance)}. This needs ${money.figure(needs)}."
     }

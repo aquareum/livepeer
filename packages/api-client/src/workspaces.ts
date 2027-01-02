@@ -1,4 +1,4 @@
-import type { WorkspaceRole } from "./provider/types";
+import type { Workspace, WorkspaceRole } from "./provider/types";
 
 /**
  * What a person may do in an account, by their role in it (docs/workspaces.md §3). The owner handles money,
@@ -34,6 +34,18 @@ export function seesBalance({ kind, role }: { kind: "personal" | "workspace"; ro
   return kind === "personal" || role !== "member";
 }
 
+/**
+ * Whether a workspace is the one someone was given when they arrived, which has their id, with nobody else in it yet. The
+ * console shows it as the person and not as a workspace. One that someone made is a workspace whoever is in it.
+ */
+export const isJustThem = ({ id, owner_id, member_count }: Pick<Workspace, "id" | "owner_id" | "member_count">): boolean => id === owner_id && member_count <= 1;
+
+/** What someone may set out to spend, as far as they are told. A member isn't, so nothing is held back here and the instance has the last word. */
+export const spendable = ({ credits, withheld }: { credits: number; withheld?: true }): number => (withheld ? Number.POSITIVE_INFINITY : credits);
+
+/** At this much of what was added, or less, its owner and admins are told a workspace is running low. */
+export const LOW_SHARE = 0.1;
+
 /** Whether someone may remove another member. Nobody removes the owner, and leaving is not removing. */
 export function canRemoveMember(actor: WorkspaceRole, target: WorkspaceRole): boolean {
   return can(actor, "manage_members") && target !== "owner";
@@ -58,4 +70,18 @@ export class NotAllowed extends Error {
     super(message);
     this.name = "NotAllowed";
   }
+}
+
+/** A workspace's name as it is kept. Refuses one too short to read or too long for the menu. */
+export function workspaceName(name: string): string {
+  const value = name.trim().replace(/\s+/g, " ");
+  if (value.length < 2 || value.length > 48) throw new Error("A workspace's name has 2 to 48 characters.");
+  return value;
+}
+
+/** The address an invitation is for, as it is compared. Null is a link for whoever has it. */
+export function invitedAddress(email: string | null): string | null {
+  const address = email === null ? null : email.trim().toLowerCase();
+  if (address !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("That doesn't look like an email address.");
+  return address;
 }

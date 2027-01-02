@@ -65,9 +65,9 @@ export function adminPages(config: ModeInput & Pick<InstanceConfig, "content">):
   const merchant = modeOf(config) === "merchant";
   const { app, api, mcp } = config.surfaces;
   return [
-    "home", "chat", "customers",
+    "home", "chat",
     ...(merchant && app ? (["workspaces"] as const) : []),
-    "jobs",
+    "customers", "jobs",
     ...(takesReports(config) ? (["reports"] as const) : []),
     ...(mcp ? (["connect"] as const) : []),
     ...(api || mcp ? (["api"] as const) : []),

@@ -78,5 +78,9 @@ struct StudioTests {
         #expect(shortfallWords(credits: 26, cost: 30, money: dollars) == "You have $0.26. This needs $0.30.")
         #expect(shortfallWords(credits: 26, cost: 2, money: dollars) == "Your budget can’t pay for this right now.")
         #expect(shortfallWords(credits: nil, cost: 2) == "Your credits can’t pay for this right now.")
+        // In a workspace: a person's own limit, and a member who isn't told its balance.
+        #expect(shortfallWords(credits: nil, cost: 30, money: dollars, limitLeft: 20, withheldBy: "Northlight Studio") == "You have $0.20 left of your monthly limit. Ask an owner or admin to raise it.")
+        #expect(shortfallWords(credits: 500, cost: 30, limitLeft: 0) == "You’ve reached your monthly limit. Ask an owner or admin to raise it.")
+        #expect(shortfallWords(credits: nil, cost: 30, limitLeft: 50, withheldBy: "Northlight Studio") == "Northlight Studio doesn’t have enough left for this. Ask its owner to add more.")
     }
 }

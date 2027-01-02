@@ -149,8 +149,18 @@ final class MainFlowsTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: patience))
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", ", video")).firstMatch.waitForExistence(timeout: patience))
 
+        // Its library is in two parts. What someone else shared says who, and isn't this person's to delete.
+        app.segmentedControls.buttons["Shared"].tap()
+        let theirs = labelled("label CONTAINS %@", "Inés Castellanos")
+        XCTAssertTrue(theirs.waitForExistence(timeout: patience))
+        theirs.tap()
+        XCTAssertTrue(app.buttons["Open in Create"].waitForExistence(timeout: patience))
+        XCTAssertFalse(app.buttons["Share"].exists || app.buttons["Stop sharing"].exists || app.buttons["Delete"].exists)
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Open in Create"].waitForNonExistence(timeout: patience))
+
         labelled("label CONTAINS %@", "working in Northlight Studio").tap()
-        let personal = labelled("label CONTAINS %@", "personal account")
+        let personal = labelled("label CONTAINS %@", "your own workspace")
         XCTAssertTrue(personal.waitForExistence(timeout: patience))
         personal.tap()
         XCTAssertTrue(inWorkspace.waitForNonExistence(timeout: patience))

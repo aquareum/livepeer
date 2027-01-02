@@ -17,7 +17,7 @@ describe("the admin's pages", () => {
     expect(groups("owner")).toEqual({ ...same, Main: ["home", "chat", "jobs", "reports"], Money: ["costs", "funding", "statements"] });
     expect(groups("owner-app")).toEqual({ ...same, Main: ["home", "chat", "jobs", "reports"], Money: ["costs", "funding", "statements"] });
     expect(groups("merchant")).toEqual({ ...same, Main: ["home", "chat", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding", "statements"] });
-    expect(groups("merchant-app")).toEqual({ ...same, Main: ["home", "chat", "customers", "workspaces", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding", "statements"] });
+    expect(groups("merchant-app")).toEqual({ ...same, Main: ["home", "chat", "customers", "jobs", "reports"], Money: ["pricing", "billing", "costs", "funding", "statements"] });
   });
 
   it("writes a heading above every group but the first", () => {
@@ -34,6 +34,12 @@ describe("the admin's pages", () => {
   it("keeps a customer's page under Costs where nothing is sold, and under Customers where it is", () => {
     const lit = (preview: PreviewCase) => adminNav(as(preview), true).filter((item) => isCurrent("/console/customers/cus_1", item)).map(({ page }) => page);
     expect(["owner", "owner-app", "merchant", "merchant-app"].map((preview) => lit(preview as PreviewCase))).toEqual([["costs"], ["costs"], ["customers"], ["customers"]]);
+    // Customers are people, and every workspace is on Workspaces, just above them.
+    const nav = adminNav(as("merchant-app"), true, true);
+    const at = (path: string) => nav.filter((item) => isCurrent(path, item)).map(({ page }) => page);
+    expect(at("/console/customers/usr_1")).toEqual(["customers"]);
+    expect(at("/console/workspaces/wsp_2")).toEqual(["workspaces"]);
+    expect(grouped(nav).find(({ group }) => group === "Main")?.items.map(({ page }) => page)).toEqual(["home", "chat", "workspaces", "customers", "jobs", "reports"]);
     expect(mayOpenAdmin("/console/customers/cus_1", as("owner"), true)).toBe(true);
     expect(mayOpenAdmin("/console/customers/cus_1", as("owner"), false)).toBe(false);
   });

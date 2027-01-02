@@ -168,6 +168,8 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       // As with a key: it acts as its person, in the workspace it was connected to, and manages nothing about the account.
       const user = { id: agent.userId, name: await nameBehindKey(agent.userId) };
       const workspaceId = await workspaceOf({ ...user, userId: agent.userId, workspaceId: agent.workspaceId });
+      // It was let into one workspace. Where its person has left that, it doesn't follow them to another.
+      if (agent.workspaceId !== null && workspaceId !== null && workspaceId !== agent.workspaceId) throw new ApiError(403, "The person who connected this agent has left the workspace it worked in. They can connect it again in another.", "workspace_left");
       return { via: "agent", agent: { id: agent.id, limitCredits: agent.limitCredits, dailyLimitCredits: agent.dailyLimitCredits }, client: await apiFor(user, "offered", workspaceId, false, await lateBuilderKey(agent.userId), agent.id), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId, key: null }, operatorDevice: null };
     }
     const key = (await (await apiFor(null)).verifyApiKey(token)).data;
@@ -179,11 +181,14 @@ export async function authenticate(request: NextRequest, { audience = "api" }: {
       // The key acts as the person who made it, in their own account, and what it runs is paid for with the
       // engine key the instance keeps for them. `account` stays null: a key manages nothing about the account.
       const user = { id: key.user_id, name: await nameBehindKey(key.user_id) };
-      const workspaceId = await workspaceOf({ userId: user.id, name: user.name });
+      // One made in the team's workspace spends from there while its person is in it. Any other is for their own.
+      const workspaceId = await workspaceOf({ userId: user.id, name: user.name, workspaceId: key.workspace_id ?? user.id });
+      if (key.workspace_id !== null && workspaceId !== key.workspace_id) throw new ApiError(403, "The person who made this key has left the workspace it spends from.", "workspace_left");
       return { via: "api_key", key: spends(key), newKey: ifNew(key), client: await apiFor(user, "offered", workspaceId, false, await lateBuilderKey(key.user_id), key.id, null, key.models), operator: null, operatorRole: null, account: null, sender: { id: user.id, workspaceId, key: key.label }, operatorDevice: null };
     }
-    // Mock-only: no person stands behind a key. A workspace's key works in that workspace: its credit, its library.
-    return { via: "api_key", key: spends(key), newKey: ifNew(key), client: await apiFor(null, "offered", key.workspace_id, key.workspace_id !== null, null, null, null, key.models), operator: null, operatorRole: null, account: null, sender: { id: key.id, workspaceId: key.workspace_id, key: key.label }, operatorDevice: null };
+    // No person stands behind a workspace's key. It works in that workspace: its money, its library.
+    if (!allowApiKey(key.id)) throw new ApiError(429, "Too many requests with this key. Wait a minute.", "rate_limited");
+    return { via: "api_key", key: spends(key), newKey: ifNew(key), client: await apiFor(null, "offered", key.workspace_id, key.workspace_id !== null, null, key.id, null, key.models), operator: null, operatorRole: null, account: null, sender: { id: key.id, workspaceId: key.workspace_id, key: key.label }, operatorDevice: null };
   }
 
   const session = await current(await readSessionValue(request.cookies.get(SESSION_COOKIE)?.value));

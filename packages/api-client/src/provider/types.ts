@@ -120,7 +120,7 @@ export interface Workspace {
   /** Paused by the operator: nobody can spend from it. Its members' own accounts are untouched. */
   status: "active" | "paused";
   owner_id: string;
-  /** Whose money it spends: the instance's own, for the one workspace that is the company's, or its customer's. Absent from an instance of an earlier version. */
+  /** Whose money it spends: the instance's own, for the company's workspaces, or its customer's. Absent from an instance of an earlier version. */
   paid_by?: "instance" | "customer";
   member_count: number;
   created_at: string;
@@ -283,7 +283,8 @@ export interface PaymentProvider {
     setUserStatus(id: string, status: ProviderUser["status"]): Promise<ProviderUser>;
     setUserRole(id: string, role: ProviderUser["role"]): Promise<ProviderUser>;
     /** Deletes a user and closes their allocation, on their own request. App stores require it (engine question Q14). */
-    deleteUser(id: string): Promise<void>;
+    /** Answers with the ids of the workspaces that went with them. */
+    deleteUser(id: string): Promise<string[]>;
   };
 
   budgets: {
@@ -359,7 +360,7 @@ export interface PaymentProvider {
   /**
    * Shared accounts, in the shape PymtHouse is expected to expose (docs/workspaces.md; questions Q18 to Q24).
    * The provider holds membership and invitations, so the app stores neither. It keeps the invariants: one
-   * owner, who can't be removed or demoted; who may ask for what is the app's rule (`can` in workspaces.ts).
+   * owner, who can't be removed or demoted, but for the company's, where owners come from the Team; who may ask for what is the app's rule (`can` in workspaces.ts).
    */
   workspaces: {
     /** Every workspace, for the operator. */
@@ -367,19 +368,24 @@ export interface PaymentProvider {
     /** The person's own first, then by name. */
     listForUser(userId: string): Promise<WorkspaceMembership[]>;
     /**
-     * Gives someone a workspace of their own, with their id and name, unless they have one or the company's is theirs to
-     * work in. Everyone has one, however they arrived, so what they pay for themselves has a place. Answers with all of theirs.
+     * Gives someone a workspace of their own, with their id and name, unless they have one. Everyone has
+     * one, however they arrived, whoever runs the instance included, so what they pay for themselves has a place. Answers with all of theirs.
      */
     openFor(person: { id: string; name: string; email?: string | null }): Promise<WorkspaceMembership[]>;
     get(id: string): Promise<Workspace | null>;
-    /** Opens a workspace with the owner as its only member and an empty allocation. */
-    create(input: { name: string; ownerId: string }): Promise<Workspace>;
+    /** Opens a workspace with the owner as its only member and an empty allocation. `paidBy` is "instance" for the company's own, and its customer otherwise. */
+    create(input: { name: string; ownerId: string; paidBy?: NonNullable<Workspace["paid_by"]> }): Promise<Workspace>;
     rename(id: string, name: string): Promise<Workspace>;
     /** Pausing a workspace pauses its allocation. */
     setStatus(id: string, status: Workspace["status"]): Promise<Workspace>;
     listMembers(id: string): Promise<WorkspaceMember[]>;
     setMemberRole(id: string, userId: string, role: Exclude<WorkspaceRole, "owner">): Promise<WorkspaceMember>;
-    /** Also how a member leaves. */
+    /**
+     * Puts someone in the company's own workspace, or changes their part in it. Its people are the Team's and their parts
+     * follow the roles there, so unlike a customer's it can have several owners (docs/workspaces.md, section 11).
+     */
+    seat(id: string, person: { id: string; name: string; email?: string | null }, role: WorkspaceRole): Promise<WorkspaceMember>;
+    /** Also how a member leaves. An owner can't go, except from the company's, whose last owner the Team keeps. */
     removeMember(id: string, userId: string): Promise<void>;
     /** The new owner must already be a member; the old owner becomes an admin. */
     transferOwnership(id: string, toUserId: string): Promise<Workspace>;

@@ -102,6 +102,8 @@ export interface ConversationStore {
   /** One person's conversations in one account that are shown in one place, newest first. Studio when none is named. */
   list(owner: { userId: string; workspaceId: string | null; place?: "studio" | "console" }): Promise<ConversationSummary[]>;
   delete(id: string): Promise<boolean>;
+  /** An account is being deleted: every chat of theirs goes, and everyone's in `workspaces`, which go with it. Answers with how many. */
+  forget(userId: string, workspaces?: ReadonlyArray<string>): Promise<number>;
   /** Deletes every conversation with no message since `before`, and says how many went. */
   forgetIdle(before: number): Promise<number>;
   /** How many conversations are kept, everyone's. */
@@ -121,6 +123,11 @@ export function memoryConversations(): ConversationStore {
     get: async (id) => {
       const record = kept.get(id);
       return record ? copy(record) : null;
+    },
+    forget: async (userId, workspaces = []) => {
+      const going = [...kept.values()].filter(({ owner }) => owner.userId === userId || workspaces.includes(accountOf(owner)));
+      for (const { id } of going) kept.delete(id);
+      return going.length;
     },
     put: async (record) => void kept.set(record.id, copy(record)),
     update: async (id, change) => {
@@ -215,8 +222,8 @@ function openerKind(input: SendMessageInput): string | null {
 }
 
 /** The character a request puts on screen, if it names one that exists. */
-function castFor(input: SendMessageInput, scope: string | null): CharacterCast | null {
-  const character = input.character_slug ? readStoredCharacter(input.character_slug, scope) : null;
+function castFor(input: SendMessageInput, owner: Owner | null): CharacterCast | null {
+  const character = input.character_slug ? readStoredCharacter(input.character_slug, owner && { scope: owner.scope, person: owner.person }) : null;
   return character ? { slug: character.slug, name: character.name, image: character.image } : null;
 }
 
@@ -750,7 +757,7 @@ function append(store: ConversationStore, record: ConversationRecord, sent: Send
   const input = sent.app === null && asked && /-to-video$/.test(asked.app) ? { ...sent, app: asked.app } : sent;
   const scope = record.owner.workspace?.scope ?? null;
   const worded = agent.cast !== undefined;
-  const cast = agent.cast !== undefined ? agent.cast && { slug: agent.cast.slug, name: agent.cast.name, image: agent.cast.image } : castFor(input, scope);
+  const cast = agent.cast !== undefined ? agent.cast && { slug: agent.cast.slug, name: agent.cast.name, image: agent.cast.image } : castFor(input, record.owner.workspace);
   const within = agent.think ? uploads : [...uploads, ...listStoredMedia({}, scope, record.owner.userId)];
   const attachments = agent.desk ? [] : (input.attachment_ids ?? []).flatMap((wanted) => within.find((item) => item.id === wanted) ?? []);
   record.messages.push({ id: id("msg"), role: "user", text: input.text, ...(attachments.length > 0 ? { attachments: attachments.map(asAttached) } : {}), cast, agent_model: input.agent_model ?? null, created_at: now });

@@ -565,8 +565,10 @@ export const characters = pgTable(
     id: text("id").primaryKey(),
     slug: text("slug").notNull(),
     ownerId: text("owner_id").notNull(),
-    /** Null: the person's own. A workspace's characters wait for workspaces to be real. */
+    /** The workspace it was made in. Null: the person's own. */
     workspaceId: text("workspace_id"),
+    /** Whether everyone in that workspace may use it. */
+    shared: boolean("shared").notNull().default(false),
     name: text("name").notNull(),
     tagline: text("tagline").notNull(),
     description: text("description").notNull(),
@@ -584,7 +586,7 @@ export const characters = pgTable(
     createdAt: time("created_at").notNull(),
     updatedAt: time("updated_at").notNull(),
   },
-  (table) => [uniqueIndex("characters_slug").on(table.slug), index("characters_owner_created").on(table.ownerId, table.createdAt), index("characters_visibility_created").on(table.visibility, table.createdAt)],
+  (table) => [uniqueIndex("characters_slug").on(table.slug), index("characters_owner_created").on(table.ownerId, table.createdAt), index("characters_visibility_created").on(table.visibility, table.createdAt), index("characters_workspace").on(table.workspaceId)],
 );
 
 /** A character the operator took off the instance. */
@@ -760,7 +762,7 @@ export const apiKeys = pgTable(
   {
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
-    /** Null: the person's own account. A workspace's keys wait for workspaces to be real. */
+    /** The workspace it spends from. Where `user_id` names it too, the key is the workspace's, with nobody behind it. Null: a person's own account, or a shared key. */
     workspaceId: text("workspace_id"),
     label: text("label").notNull(),
     prefix: text("prefix").notNull(),
@@ -772,7 +774,7 @@ export const apiKeys = pgTable(
     revokedBy: text("revoked_by", { enum: ["owner", "operator"] }),
     /** Set while the person is suspended. A held key is refused and comes back when they are resumed. */
     heldAt: time("held_at"),
-    /** Who made a shared key, whose `user_id` is an account of its own. Null for a person's own key. */
+    /** Who made a shared key or a workspace's, whose `user_id` is an account and not a person. Null for a person's own key. */
     madeBy: text("made_by"),
     /** The most it may spend in a calendar month and in a day (UTC), in credits. Null: no limit. A shared key has a budget instead. */
     limitCredits: integer("limit_credits"),
@@ -851,6 +853,8 @@ export const mediaFiles = pgTable(
     prompt: text("prompt"),
     /** A video's length, size and frame rate, read from the file. Null for a picture, and for one not read yet. */
     clip: jsonb("clip"),
+    /** When whoever added it shared it with everyone in its workspace. Null: it is theirs alone. */
+    sharedAt: time("shared_at"),
     createdAt: time("created_at").notNull(),
     expiresAt: time("expires_at").notNull(),
   },
@@ -967,6 +971,96 @@ export const personInvitationJoins = pgTable(
     joinedAt: time("joined_at").notNull(),
   },
   (table) => [primaryKey({ columns: [table.invitationId, table.userId] }), index("person_invitation_joins_user").on(table.userId)],
+);
+
+/**
+ * Everyone who has been in a workspace (`docs/workspaces.md`, section 11): the name and email they last came in with,
+ * which the other members are shown. `email_hash` finds the invitations waiting for an address.
+ */
+export const workspacePeople = pgTable(
+  "workspace_people",
+  {
+    userId: text("user_id").primaryKey(),
+    identitySealed: text("identity_sealed").notNull(),
+    emailHash: text("email_hash"),
+    createdAt: time("created_at").notNull(),
+  },
+);
+
+/** A workspace: a balance, a library and people. A person's own has their id, so what they had before is already in it. */
+export const workspaces = pgTable(
+  "workspaces",
+  {
+    id: text("id").primaryKey(),
+    nameSealed: text("name_sealed").notNull(),
+    status: text("status", { enum: ["active", "paused"] }).notNull(),
+    ownerId: text("owner_id").notNull(),
+    /** Whose money it spends. The company's are the instance's own. */
+    paidBy: text("paid_by", { enum: ["instance", "customer"] }).notNull(),
+    createdAt: time("created_at").notNull(),
+  },
+  (table) => [index("workspaces_paid_by").on(table.paidBy, table.createdAt)],
+);
+
+export const workspaceMembers = pgTable(
+  "workspace_members",
+  {
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    role: text("role", { enum: ["owner", "admin", "member"] }).notNull(),
+    joinedAt: time("joined_at").notNull(),
+    /** The most they may spend in a calendar month, in credits. Null: no limit of their own. */
+    limitCredits: numeric("limit_credits", { precision: 14, scale: 4, mode: "number" }),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.userId] }), index("workspace_members_user").on(table.userId)],
+);
+
+/**
+ * Who in a workspace started each of its jobs, with a copy of what the engine finally said it cost (`docs/workspaces.md`,
+ * section 11.11). Until then it counts for what it was quoted at. It is for holding people to their limits and for
+ * showing who used what: the balance is the payment provider's.
+ */
+export const workspaceJobs = pgTable(
+  "workspace_jobs",
+  {
+    /** The generation's id, or the job's for one run directly. */
+    id: text("id").primaryKey(),
+    jobId: text("job_id"),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    /** Null: an API key of the workspace's own started it, or whoever did has deleted their account. */
+    userId: text("user_id"),
+    keyId: text("key_id"),
+    app: text("app").notNull(),
+    credits: numeric("credits", { precision: 14, scale: 4, mode: "number" }).notNull(),
+    createdAt: time("created_at").notNull(),
+    costUsd: numeric("cost_usd", { precision: 18, scale: 9, mode: "number" }),
+    failedUsd: numeric("failed_usd", { precision: 18, scale: 9, mode: "number" }).notNull().default(0),
+    checkAt: time("check_at"),
+  },
+  (table) => [index("workspace_jobs_person").on(table.workspaceId, table.userId, table.createdAt), index("workspace_jobs_user").on(table.userId), index("workspace_jobs_check").on(table.checkAt)],
+);
+
+/**
+ * An invitation to a workspace: a link that works once. Its owner and admins can copy it again while it waits, so the
+ * token is kept sealed beside the HMAC that finds it.
+ */
+export const workspaceInvitations = pgTable(
+  "workspace_invitations",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["admin", "member"] }).notNull(),
+    /** The address it is for, or null for whoever has the link. */
+    emailSealed: text("email_sealed"),
+    emailHash: text("email_hash"),
+    invitedBy: text("invited_by").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    tokenSealed: text("token_sealed").notNull(),
+    status: text("status", { enum: ["pending", "accepted", "declined", "revoked"] }).notNull(),
+    createdAt: time("created_at").notNull(),
+    expiresAt: time("expires_at").notNull(),
+  },
+  (table) => [uniqueIndex("workspace_invitations_token_hash").on(table.tokenHash), index("workspace_invitations_workspace").on(table.workspaceId, table.createdAt), index("workspace_invitations_email").on(table.emailHash)],
 );
 
 /**

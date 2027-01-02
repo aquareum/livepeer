@@ -365,7 +365,7 @@ menu lists them.
 
 | | Adam | Sam | Dana, at first | Dana, once invited |
 |---|---|---|---|---|
-| Workspaces | My company | My company | Acme | Acme and My company |
+| Workspaces | My team | My team | Acme | Acme and My team |
 | Who pays | The instance | The instance | Acme | Whichever she is working in |
 | Console | Yes, as owner | No | No | No |
 
@@ -433,10 +433,15 @@ These are requirements, each with a test:
 
 - **A customer's account becomes a workspace with the same id,** so its balance, plan, keys, library and chats stay where
   they are and nothing is copied. It takes the person's name until they change it.
-- **People on a company's own instance move into its one workspace.** Their things come with them, unshared. Their keys
+- **Nobody else's things move either, where the instance sells** (settled 2 January 2027). Whoever runs it has a workspace
+  of their own like everyone, with what they had before and their balance in it, and starts there. The team's first
+  workspace opens empty beside it, with nothing in its balance until an owner adds some. This replaces a move of the
+  owner's things and money into the team's, which couldn't have been undone simply. Turning workspaces off again leaves
+  what was in people's own where it was. A test in `workspace-store/live.test.ts` holds all of this.
+- **For an instance that doesn't sell, not built:** people move into the team's one workspace. Their things come with them, unshared. Their keys
   keep working and now spend from the company's balance. What was left of each person's own budget goes back to the
   company's, and that amount is offered as their limit.
-- The move is shown to whoever runs the instance before it happens: who moves, and how much money goes back. It needs
+- That move is shown to whoever runs the instance before it happens: who moves, and how much money goes back. It needs
   their yes, and it can be run again safely if it stops partway. Money goes back last, once everything else has moved.
 
 ### 11.6 Connecting it to the real engine and clearinghouse, and the order
@@ -458,11 +463,14 @@ test, which needs the owner's yes, shows that a workspace's own account works en
 
 1. On sample data: workspaces for everyone, the menu, the library's Private and Shared, and invitations by link. **Built
    (2 January 2027), section 11.8.**
-2. On sample data: Team as the company's one list, removing people and their keys, and the console's one Workspaces page.
-3. The separation in 11.4. What of it applies to accounts today goes live on its own.
+2. On sample data: Team as the company's one list, removing people and their keys, several workspaces for the company,
+   and the console's Workspaces and Customers.
+   **Built (2 January 2027), section 11.9.** That removing someone stops their keys is live everywhere.
+3. The separation in 11.4. **Built on sample data (2 January 2027), section 11.10.**
 4. The connection above, with limits for each person, and the paid test.
-5. The phone apps, which have the switcher already and need the library's two parts.
-6. The move in 11.5, then turning it on: first for a company's own people, then for customers.
+5. The phone apps, which have the switcher already and need the library's two parts. **Built (2 January 2027),
+   `docs/mobile/plan.md` section 24.**
+6. What exists, which needs no moving where the instance sells (11.5). **Built (2 January 2027).** Then turning it on.
 
 ### 11.7 Still to settle
 
@@ -479,7 +487,7 @@ longer does.
 
 - **Each person's own workspace has the person's id,** so 11.5 needs no copying. `openFor` in the provider interface makes
   it the first time they are seen. Files and chats kept before there were workspaces name none, and are read as being in it
-  (`libraryOf` in `media.ts`), so they stay in view and go when the account does. Whoever runs the instance starts in the company's (`wsp_company`) instead.
+  (`libraryOf` in `media.ts`), so they stay in view and go when the account does. The sample person who runs the instance starts in the team's (`wsp_company`), with their own beside it.
 - **The menu** lists a person's workspaces under their name, each with how many people are in it. The one
   they are in also says what is left, where they are shown it. The others don't: that is the money about to be spent,
   and nobody picks a workspace by what is in it. With one workspace there is nothing to switch. Members and Create workspace are gone from it: both are on
@@ -495,5 +503,105 @@ longer does.
 Left for the steps above: what is shared is kept in memory with the rest of the sample library, and needs a column beside
 `media_files`; a member's pages don't show the balance but the API still answers with it, since withholding it changes
 what the phone apps read; characters in a workspace are still everyone's there; agents are connected to the workspace
-someone is in, without asking; an instance that doesn't sell still has the accounts it had; and what someone who runs
-an instance kept before it had the company's workspace isn't shown there, and stays stored under their own id.
+someone is in, without asking; and an instance that doesn't sell still has the accounts it had.
+
+### 11.9 The second step, as built (2 January 2027)
+
+- **Team is the company's one list.** It has everyone in the company's workspace, each with a console role or None, and
+  everyone it adds, removes or gives a role is put in the workspace to match (`seatTeam` in `apps/web/lib/workspaces.ts`):
+  an owner is an owner there, a member is an admin, since they may invite people, and a viewer or someone with no role is
+  a member. The workspace may have several owners and keeps at least one. Studio and the API refuse to invite, remove or
+  change the company's people and say where it is done. Leaving that workspace is leaving the team.
+- **Removing someone** shows their keys first, each with Stops working or Keeps working. Their own keys and connected
+  agents that spend from the company's workspace stop, they leave the workspace, and the console is closed to them. Their
+  account, other workspaces and shared keys stay.
+- **On an instance with no workspaces, live ones included,** there is nowhere else for a teammate's keys to spend from, so
+  all of their own keys and connected agents stop. Their account stays, and an owner can suspend it.
+- **None, as a role,** takes only the console away. Keys and the workspace stay.
+- **A company may have several workspaces** (the owner, 1 January 2027), such as Marketing and Product, each with its own
+  budget, library and people. The first is the Team itself. Another is made on Workspaces with a name and a budget, and
+  takes people from the Team. Owners are in all of them, and someone's part in one still goes with their console role
+  (`companyWorkspaces` and `seatTeam` in `apps/web/lib/workspaces.ts`). Leaving one of these leaves only it. Leaving the
+  team leaves them all, and someone's own keys and agents in each stop.
+- **Workspaces leaves out the one each person is given, until they share it** (the owner, 1 January 2027). Otherwise it
+  would repeat Customers. It is told by its id, which is the person's, so renaming it changes nothing. One that someone made
+  is always listed. Nothing is labelled personal: the menu says Just you, or how many people.
+- **Words people read say team, and never company** (the owner, 1 January 2027). Whoever runs an instance may not be a company.
+  The filter is Your team, the badge Team, and the first workspace starts as My team. This document and the code still say
+  company for the workspaces the instance pays for.
+- **Workspaces lists them all, and Customers lists people** (the owner, 1 January 2027). Workspaces has All, Your team and
+  Everyone else's, which may be a customer's or a teammate's, since a teammate can
+  be both. In All, the company's come first and are marked. Search finds a workspace by its people. Customers has each person with
+  the workspaces they share and what they spent in all of them, but not what is left, which the workspaces hold, then the customers an owner's own backend made, who
+  work in none. Someone on the Team is there only when they are in a workspace the company doesn't pay for, marked On your
+  team (`workspacesOfEach`). A live instance that sells has Customers as before, and no Workspaces page.
+
+Still on sample data only: everything about the workspace itself. What changed on live instances is the keys.
+
+### 11.10 The third step, as built (2 January 2027)
+
+- **Characters are private until shared,** as everything else is. Someone making or editing one in a workspace of two or
+  more chooses who can use it: only them, the workspace, or the whole instance where that is on.
+- **Only owners and admins see what is left.** The API tells a member the balance is withheld and not how much it is
+  (`withheld` in `get_balance`), and whether what they asked for can be paid for. A member who is out is told whom to ask.
+  Owners and admins see the amount turn amber, and a line under Generate, once it is low (`LOW_SHARE`).
+- **An API key of the workspace's own can't share** what its members made, since there is no person behind it.
+- **Connecting an agent asks which workspace it spends from.** Only the person's own choices are offered, and the server
+  checks the answer. Once the person leaves that workspace, the agent is refused and told why (`workspace_left`).
+- **Two tabs.** Studio says which workspace its page was opened in with each request (`Livepeer-Workspace`), and the API
+  refuses one from a page whose person has since switched (`workspace_changed`), before anything is spent. The page then
+  offers to go on in the workspace now in use.
+
+### 11.11 The fourth step, under way (2 January 2027)
+
+**Who is in a workspace is kept by the instance** (`apps/web/lib/workspace-store/postgres.ts`), behind the provider
+interface's `workspaces`, since Clearinghouse Batteries has accounts and no people.
+
+**A generation is paid for by the workspace it was made in** (`payerOf`, `packages/api-client/src/generation/store.ts`):
+its engine key, and what is given back when it fails. It is followed only by whoever asked for it.
+
+**Who started each job is kept too** (`workspace_jobs`, `packages/api-client/src/workspace-jobs.ts`), with what it was
+quoted at and then the engine's final figure. That is what each person has used, and what their limit for a calendar month
+is held against. What has no price first, such as an answer in Chat, is let in while something is left.
+
+**A live instance uses all of this with `WORKSPACES=1`**, which is off and stays off until the rest is done
+(`apps/web/lib/workspace-store/index.ts`). The payment provider still has accounts and no people, and `withWorkspaces` adds
+the instance's own to it. Each workspace is an account at the engine with its own key, made with nothing in it: only people
+are given something to start with. The first of the team's own is opened once, with whoever owns the instance.
+
+**An invitation for an address comes up by itself only once the sign-in says the address is theirs** (`email_verified`).
+Where it doesn't say, they join with the link they were sent.
+
+**Deleting an account takes their own workspaces with it**, and is refused while anyone else is in one they own. What they
+never shared in other workspaces goes too: files, what they asked for and chats. What they shared there stays. Characters are
+a person's own work under their name, so all of theirs go.
+
+**What is shared is kept in the database**: `shared_at` on a file and `shared` on a character. Only who made something can
+share it or take it back. A character belongs to the workspace it was made in, and is its maker's to change only there.
+
+**A key belongs to whoever pays.** In someone's own workspace, and in the team's, it is the person's: it acts as them, counts
+toward their limit, and stops when they leave. In anyone else's it is the workspace's, with nobody behind it: every owner
+and admin sees it, it works on after its maker leaves, and it sees only what was shared and what such keys made.
+
+**A person's limit is set where they are managed**: in Settings, People for a customer's workspace, by its owner or an
+admin, and on the workspace's page in the console for the team's own. Their row then says how much of it they have spent
+this month. The owner has none, and becoming the owner takes it away. They see what they have left of it beside
+the workspace in their menu (`limit_left` in `list_accounts`), and never what the workspace has (the owner, 1 January 2027). At the limit, Create says so and whom to ask.
+
+Still to do: the paid test. Sample data keeps the same rules in memory.
+
+### 11.12 Tried with everything on (2 January 2027)
+
+`WORKSPACES=1` on a development server, against a stand-in for the engine that answers balances, keys and accounts and
+runs nothing. Two people signed in: one made a workspace, invited the other by link, and both switched between theirs; an
+owner added money to the team's. What it turned up, now fixed:
+
+- **The team's workspace was listed under Customers, and what it used would have counted as sales.** An account a
+  workspace was made with (`isMadeWorkspace`) is no person's, and `teamAccounts` says which accounts sold nothing.
+- **Its account wasn't open until someone worked in it,** so the console couldn't say what it held or add to it.
+- **A workspace's page said nothing had been made in it,** because the clearinghouse can't list an account's jobs. The
+  list is left out there. Each person's jobs are counted beside their name, and Jobs has them all.
+- **Every teammate would have been a customer,** since everyone has a workspace of their own. One is listed only once
+  they have spent in theirs or share a customer's.
+
+Not tried: a paid job on a live engine.

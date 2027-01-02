@@ -156,7 +156,9 @@ export function oidcProvider(options: OidcOptions): AuthProvider {
         role: saysOperator(claims, options.operatorClaim) ? "operator" : "user",
       };
       const signedInAt = fromToken.auth_time;
-      return { identity, authenticatedAt: typeof signedInAt === "number" && Number.isFinite(signedInAt) ? signedInAt : null };
+      // Some providers send it as text.
+      const emailVerified = identity.email !== null && (claims.email_verified === true || claims.email_verified === "true");
+      return { identity, emailVerified, authenticatedAt: typeof signedInAt === "number" && Number.isFinite(signedInAt) ? signedInAt : null };
     },
   };
 }

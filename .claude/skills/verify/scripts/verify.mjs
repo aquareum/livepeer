@@ -781,13 +781,19 @@ const FLOWS = [
       if ((await none.count()) === 0) return;
       const name = `Verify ${Date.now()}`;
       await none.click();
-      await card.getByRole("textbox", { name: "Name" }).fill(name);
+      const named = card.getByRole("textbox", { name: "Name" });
+      // Where the company has a workspace, a link to it needs no name: they give their own when they join.
+      const byName = (await named.count()) > 0;
+      if (byName) await named.fill(name);
       await card.getByRole("button", { name: "Make link" }).click();
       // The card forgot what happened to the link before it.
       await card.getByRole("button", { name: "Copy link" }).waitFor();
       await card.getByRole("button", { name: "Close" }).click();
       await card.getByRole("button", { name: "Close" }).click();
-      await page.getByRole("cell").filter({ hasText: name }).first().waitFor();
+      if (byName) return page.getByRole("cell").filter({ hasText: name }).first().waitFor();
+      await waiting.last().click();
+      await page.getByRole("button", { name: "Revoke", exact: true }).click();
+      await page.getByRole("dialog").waitFor({ state: "detached" });
     },
   },
   {

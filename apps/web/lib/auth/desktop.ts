@@ -35,6 +35,6 @@ export const desktopProvider: AuthProvider = {
     return url.toString();
   },
   async exchange() {
-    return { identity: { userId: OWNER_ID, name: env("DESKTOP_PERSON") ?? "You", email: null, role: "operator" }, authenticatedAt: Math.floor(Date.now() / 1000) };
+    return { identity: { userId: OWNER_ID, name: env("DESKTOP_PERSON") ?? "You", email: null, role: "operator" }, emailVerified: false, authenticatedAt: Math.floor(Date.now() / 1000) };
   },
 };

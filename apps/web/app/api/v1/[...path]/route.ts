@@ -55,6 +55,10 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
   }
   if (!match) return error(404, "No such operation. GET /api/v1 lists them. OpenAI's format is taken for models, images and videos.");
 
+  // A page can be left open while its person moves to another workspace in the next tab. What it asks for isn't charged there.
+  const drawnFor = request.headers.get("livepeer-workspace");
+  if (drawnFor && caller.account && drawnFor !== (caller.sender?.workspaceId ?? caller.account.user.id)) return error(409, "You moved to another workspace in another tab. Reload this page to go on.", "workspace_changed");
+
   let body: Record<string, unknown> = {};
   if (request.method !== "GET" && request.method !== "DELETE") {
     try {

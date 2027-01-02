@@ -31,11 +31,22 @@ describe("what Studio asks the public API", () => {
     expect(sent.at(-1)!.path).toBe("/library");
   });
 
+  it("says which workspace its page was drawn for when it spends, and only then", async () => {
+    const named: Array<string | null> = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      named.push(new Headers(init.headers).get("livepeer-workspace"));
+      return Response.json([]);
+    });
+    await createConversation({ text: "What happens?", app: null, attachment_ids: [], aspect: "16:9", duration_seconds: 5 }, "wsp_1");
+    await library();
+    expect(named).toEqual(["wsp_1", null]);
+  });
+
   it("deletes and reports an item, and starts a conversation, by the ids it was given", async () => {
     answer = () => Response.json({ deleted: true, id: "c1" });
     expect(await remove("m/1")).toBe(true);
     await report("m1", "other", null);
-    await createConversation({ text: "What happens?", app: null, attachment_ids: ["m1"], aspect: "16:9", duration_seconds: 5 });
+    await createConversation({ text: "What happens?", app: null, attachment_ids: ["m1"], aspect: "16:9", duration_seconds: 5 }, null);
     expect(sent.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
       { method: "DELETE", path: "/library/m%2F1", body: null },
       { method: "POST", path: "/library/m1/report", body: { reason: "other" } },

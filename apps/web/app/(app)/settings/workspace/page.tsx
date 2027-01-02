@@ -10,6 +10,7 @@ import {
   removeMemberAction,
   renameWorkspaceAction,
   revokeInvitationAction,
+  setMemberLimitAction,
   setMemberRoleAction,
   transferOwnershipAction,
 } from "@/lib/actions";
@@ -32,6 +33,7 @@ export default async function WorkspacePage() {
         invite={inviteMemberAction}
         revokeInvitation={revokeInvitationAction}
         setRole={setMemberRoleAction}
+        setLimit={setMemberLimitAction}
         remove={removeMemberAction}
         transfer={transferOwnershipAction}
         leave={leaveWorkspaceAction}

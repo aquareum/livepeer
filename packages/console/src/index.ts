@@ -15,7 +15,7 @@ export { OwnJobsView } from "./views/own-jobs";
 export { CustomerDetailView, CustomersView, type CustomerChanged, type CustomerDetailProps, type CustomersViewProps } from "./views/customers";
 export type { PeopleNames, SignInConsole } from "./components/names-note";
 export { UserDetailView, UsersView, type UserDetailProps, type UserRow, type UsersViewProps } from "./views/users";
-export { WorkspaceDetailView, WorkspacesView, type WorkspaceDetailProps, type WorkspacesViewProps } from "./views/workspaces";
+export { WorkspaceDetailView, WorkspacesView, type WorkspacesViewProps, type WorkspaceDetailProps, type WorkspaceRow } from "./views/workspaces";
 export { ConsoleLoading } from "./components/loading";
 export { JobsView, type CancelJobResult, type JobsViewProps } from "./views/jobs";
 export { CostsTable, CostsTableLoading, NameYourCustomers, CostsView, VIEWS as COSTS_VIEWS, type CostsBy, type CostsTableProps, type CostsViewProps } from "./views/costs";
@@ -45,7 +45,7 @@ export { ConfirmingChanges, type ConfirmingChangesProps, type PasskeyRow } from 
 export { PausedChange, type ChangeOutcome, type ChangeShown, type PendingChange } from "./views/paused-change";
 export { UpdateActionsProvider, type UpdateActions } from "./components/install-update";
 export { SystemView, type SystemCheck, type SystemViewProps } from "./views/system";
-export { TeamView, type TeamPerson, type TeamViewProps } from "./views/team";
+export { TeamView, type TeamCompany, type TeamKey, type TeamPerson, type TeamViewProps } from "./views/team";
 export { TeamAgents, type TeamAgentsProps } from "./views/team-agents";
 export { JoinTeam, type JoinTeamInvitation, type JoinTeamProps } from "./views/join-team";
 export { ClaimInstance, type ClaimInstanceProps } from "./views/claim-instance";

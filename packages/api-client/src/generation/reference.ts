@@ -5,10 +5,10 @@ import type { GenerationAccount } from "./store";
 /**
  * The id of the generation an account started under a reference of its own (`isOperationRef`). The same
  * reference always gives the same id, so the record, and the engine's job named by it, can only be made once.
- * Two accounts that choose the same reference get different ids.
+ * Two people that choose the same reference get different ids, in one workspace too.
  */
 export async function referencedId(account: GenerationAccount, operationRef: string): Promise<string> {
-  const owner = account.workspaceId ? ["workspace", account.workspaceId] : ["person", account.userId];
+  const owner = account.workspaceId && account.workspaceId !== account.userId ? ["workspace", account.workspaceId, account.userId] : ["person", account.userId];
   const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([...owner, operationRef])));
   return `gen_${[...new Uint8Array(digest)].slice(0, 16).map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }

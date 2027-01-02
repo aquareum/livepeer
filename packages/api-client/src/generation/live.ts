@@ -9,7 +9,7 @@ import { GenerationRefused, NotAvailable, OPEN_GENERATIONS_LIMIT, type NewWork }
 import { mustBeSameRequest, referencedId } from "./reference";
 import { SESSION_FOR_S, callable, fileAt, opensSession, sessionOpening, type HandedInput } from "./session";
 import { offeringFor } from "./sizes";
-import { inLine, type GenerationAccount, type GenerationRecord, type GenerationStore, type Placed } from "./store";
+import { inLine, madeBy, type GenerationAccount, type GenerationRecord, type GenerationStore, type Placed } from "./store";
 
 /** How many generations are listed. */
 const LIST = 100;
@@ -116,10 +116,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     return allowance ? { credits: balanceInCredits({ available: allowance.available ?? { amount: "0", currency: "USD" } }, pricing), active: allowance.status !== "paused" && allowance.status !== "revoked" } : null;
   };
 
-  const owns = (record: GenerationRecord): boolean => (account.workspaceId ? record.workspace_id === account.workspaceId : record.workspace_id === null && record.user_id === account.userId);
   const { apply, drive, fail, follow } = createFollower({ engine, store, media: options.media, now });
-  /** Asks about one of the person's own. A job is its own person's to read, so another member of the workspace sees what was last recorded. */
-  const refresh = async (record: GenerationRecord): Promise<GenerationRecord> => (record.user_id === account.userId ? follow(record) : record);
 
   const driveOn = (id: string): void => options.background?.(drive(id));
 
@@ -127,7 +124,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     const [quoted, typical] = await Promise.all([offering({ ...record.request, app: record.submission.app }).then((from) => price(record.app, from)).catch(() => null), ended(record) ? null : store.typicalMs(record.app).catch(() => null)]);
     const returned = record.given_back_at !== null;
     let charged = returned ? { credits: 0, final: true } : { credits: record.state === "failed" && !record.paid ? 0 : (quoted?.credits ?? 0), final: record.state === "failed" && !record.paid };
-    if (withCost && !returned && ended(record) && record.paid && record.job_id && record.user_id === account.userId) {
+    if (withCost && !returned && ended(record) && record.paid && record.job_id) {
       const cost = await readJobCost(engine, record.job_id).catch(() => null);
       const usd = Number(cost?.fees.fee_usd ?? Number.NaN);
       if (cost && cost.status !== "pending" && Number.isFinite(usd)) charged = { credits: settledCredits(usd, pricing), final: true };
@@ -155,13 +152,13 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
     const placed = await store.insert(record, openLimit);
     if (placed !== "full") return placed;
     const open = await store.list(account, { open: true, limit: LIST });
-    const fresh = await Promise.all(open.map(refresh));
+    const fresh = await Promise.all(open.map(follow));
     return fresh.some(ended) ? store.insert(record, openLimit) : "full";
   };
 
   const find = async (id: string): Promise<GenerationRecord | null> => {
     const record = await store.get(id);
-    return record && owns(record) ? record : null;
+    return record && madeBy(account, record) ? record : null;
   };
 
   /**
@@ -182,7 +179,7 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
   /** Answers with one started earlier under the same reference, as it is now. */
   const again = async (record: GenerationRecord, request: GenerationRequest): Promise<Generation> => {
     mustBeSameRequest(record, request);
-    return view(await refresh(record), true);
+    return view(await follow(record), true);
   };
 
   /**
@@ -261,12 +258,12 @@ export function createLiveGenerations(options: LiveGenerationsOptions): LiveGene
 
     async get(id) {
       const record = await find(id);
-      return record ? view(await refresh(record), true) : null;
+      return record ? view(await follow(record), true) : null;
     },
 
     async list(filter = {}) {
       const records = await store.list(account, { ...(filter.open ? { open: true } : {}), limit: LIST });
-      const fresh = await Promise.all(records.map(refresh));
+      const fresh = await Promise.all(records.map(follow));
       return Promise.all(fresh.filter((record) => !filter.open || !ended(record)).map((record) => view(record, false)));
     },
 

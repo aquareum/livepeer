@@ -19,6 +19,7 @@ import type {
   WorkspaceMember,
   WorkspaceRole,
 } from "./types";
+import { NotAllowed, invitedAddress, workspaceName } from "../workspaces";
 import { mockCustomers } from "./mock-customers";
 import { creditsFor, USUAL_PRICING, type MarkupRule } from "./types";
 
@@ -104,7 +105,7 @@ function seed(): State {
   // Everyone has a workspace of their own, with their account's id, except whoever runs the instance: theirs is the company's.
   const own = users.filter(({ role }) => role === "user");
   const workspaces: State["workspaces"] = [
-    { id: "wsp_company", name: "My company", status: "active", owner_id: "usr_demo_sam", paid_by: "instance", created_at: "2026-08-19T08:40:00Z" },
+    { id: "wsp_company", name: "My team", status: "active", owner_id: "usr_demo_sam", paid_by: "instance", created_at: "2026-08-19T08:40:00Z" },
     ...own.map(({ id, name, status, created_at }): State["workspaces"][number] => ({ id, name, status: status === "active" ? "active" : "paused", owner_id: id, paid_by: "customer", created_at })),
     { id: "wsp_northlight", name: "Northlight Studio", status: "active", owner_id: "usr_demo_ines", paid_by: "customer", created_at: "2026-10-14T09:30:00Z" },
     { id: "wsp_harbour", name: "Harbour Films", status: "active", owner_id: "usr_demo_sam", paid_by: "customer", created_at: "2026-11-02T15:10:00Z" },
@@ -215,7 +216,7 @@ export function createMockProvider(): PaymentProvider {
   const membersOf = (workspaceId: string) => state.members.filter((entry) => entry.workspace_id === workspaceId);
   const toWorkspace = (workspace: State["workspaces"][number]): Workspace => ({ ...workspace, member_count: membersOf(workspace.id).length });
   const workspaceOf = (workspaceId: string) => must(state.workspaces.find((entry) => entry.id === workspaceId), "workspace");
-  /** The one a person starts in: their own, or the company's for whoever runs the instance. */
+  /** Listed first: a person's own, and the team's for whoever runs the instance. The sample one has worked in the team's from before they had their own, so they start there. */
   const isOwn = (workspace: Pick<Workspace, "id" | "owner_id" | "paid_by">, userId: string) => workspace.id === userId || (workspace.paid_by === "instance" && workspace.owner_id === userId);
   const memberOf = (workspaceId: string, userId: string) => must(membersOf(workspaceId).find((entry) => entry.user_id === userId), "member");
   const toMember = (member: State["members"][number]): WorkspaceMember => {
@@ -231,12 +232,6 @@ export function createMockProvider(): PaymentProvider {
     if (!invitation || current(invitation).status !== "pending") throw new Error("That invitation is no longer open.");
     return invitation;
   };
-  const cleanName = (name: string) => {
-    const value = name.trim().replace(/\s+/g, " ");
-    if (value.length < 2 || value.length > 48) throw new Error("A workspace's name has 2 to 48 characters.");
-    return value;
-  };
-
   /** Sample payments: there is no page to pay on, so each is paid as soon as it is started, and added at the second look. */
   const cardPayments = new Map<string, CardPayment & { customer: CardSale | null; ref: string; looks: number }>();
   const topUpAllocation = (userId: string, amount: Money, operationRef: string): Allocation => {
@@ -280,12 +275,13 @@ export function createMockProvider(): PaymentProvider {
       },
       async deleteUser(userId) {
         // A workspace can't be left without its owner, so an owner has to hand it on first.
-        if (state.workspaces.some((entry) => entry.owner_id === userId && (entry.id !== userId || membersOf(userId).length > 1))) throw new Error("Transfer the workspaces this person owns first.");
+        if (state.workspaces.some((entry) => entry.owner_id === userId && (entry.id !== userId || membersOf(userId).length > 1))) throw new NotAllowed("Hand over the workspaces you own first, or remove the people in them.");
         state.users = state.users.filter((entry) => entry.id !== userId);
         state.workspaces = state.workspaces.filter((entry) => entry.id !== userId);
         state.allocations = state.allocations.filter((entry) => entry.user_id !== userId);
         state.assignments.delete(userId);
         state.members = state.members.filter((entry) => entry.user_id !== userId);
+        return [userId];
       },
     },
 
@@ -464,13 +460,13 @@ export function createMockProvider(): PaymentProvider {
         return state.members
           .filter((entry) => entry.user_id === userId)
           .map((entry) => ({ workspace: toWorkspace(workspaceOf(entry.workspace_id)), role: entry.role }))
-          .sort((a, b) => Number(isOwn(b.workspace, userId)) - Number(isOwn(a.workspace, userId)) || a.workspace.name.localeCompare(b.workspace.name));
+          .sort((a, b) => Number(isOwn(b.workspace, userId)) - Number(isOwn(a.workspace, userId)) || (isOwn(a.workspace, userId) ? a.workspace.created_at.localeCompare(b.workspace.created_at) : 0) || a.workspace.name.localeCompare(b.workspace.name));
       },
       async openFor({ id: userId, name, email = null }) {
         // Someone first seen through a key has no address here until they come in themselves, and is invited by it.
         const known = state.users.find((entry) => entry.id === userId);
         if (known && !known.email && email) Object.assign(known, { name, email });
-        if (!state.members.some((entry) => entry.user_id === userId && isOwn(workspaceOf(entry.workspace_id), userId))) {
+        if (!state.members.some((entry) => entry.user_id === userId && entry.workspace_id === userId)) {
           const created_at = new Date().toISOString();
           if (!state.users.some((entry) => entry.id === userId)) state.users.push({ id: userId, name, email, role: "user", status: "active", created_at });
           if (!state.workspaces.some((entry) => entry.id === userId)) state.workspaces.push({ id: userId, name, status: "active", owner_id: userId, paid_by: "customer", created_at });
@@ -482,10 +478,10 @@ export function createMockProvider(): PaymentProvider {
         const workspace = state.workspaces.find((entry) => entry.id === workspaceId);
         return workspace ? toWorkspace(workspace) : null;
       },
-      async create({ name, ownerId }) {
+      async create({ name, ownerId, paidBy = "customer" }) {
         must(state.users.find((entry) => entry.id === ownerId), "user");
         const created_at = new Date().toISOString();
-        const workspace = { id: id("wsp"), name: cleanName(name), status: "active" as const, owner_id: ownerId, paid_by: "customer" as const, created_at };
+        const workspace = { id: id("wsp"), name: workspaceName(name), status: "active" as const, owner_id: ownerId, paid_by: paidBy, created_at };
         state.workspaces.push(workspace);
         state.members.push({ workspace_id: workspace.id, user_id: ownerId, role: "owner", joined_at: created_at });
         // A new workspace has a budget of its own from the start, with nothing in it.
@@ -494,7 +490,7 @@ export function createMockProvider(): PaymentProvider {
       },
       async rename(workspaceId, name) {
         const workspace = workspaceOf(workspaceId);
-        workspace.name = cleanName(name);
+        workspace.name = workspaceName(name);
         for (const invitation of state.invitations) if (invitation.workspace_id === workspaceId) invitation.workspace_name = workspace.name;
         return toWorkspace(workspace);
       },
@@ -517,13 +513,28 @@ export function createMockProvider(): PaymentProvider {
         member.role = role;
         return toMember(member);
       },
+      async seat(workspaceId, { id: userId, name, email = null }, role) {
+        const workspace = workspaceOf(workspaceId);
+        if (workspace.paid_by !== "instance") throw new Error("Only your team’s own workspaces take their people from the Team page.");
+        if (!state.users.some((entry) => entry.id === userId)) state.users.push({ id: userId, name, email, role: "user", status: "active", created_at: new Date().toISOString() });
+        const existing = membersOf(workspaceId).find((entry) => entry.user_id === userId);
+        const member = existing ?? { workspace_id: workspaceId, user_id: userId, role, joined_at: new Date().toISOString() };
+        member.role = role;
+        if (!existing) state.members.push(member);
+        return toMember(member);
+      },
       async removeMember(workspaceId, userId) {
-        if (memberOf(workspaceId, userId).role === "owner") throw new Error("The owner can't leave a workspace without transferring it.");
+        const workspace = workspaceOf(workspaceId);
+        if (memberOf(workspaceId, userId).role === "owner") {
+          const next = workspace.paid_by === "instance" ? membersOf(workspaceId).find((entry) => entry.role === "owner" && entry.user_id !== userId) : undefined;
+          if (!next) throw new Error("The owner can't leave a workspace without transferring it.");
+          if (workspace.owner_id === userId) workspace.owner_id = next.user_id;
+        }
         state.members = state.members.filter((entry) => !(entry.workspace_id === workspaceId && entry.user_id === userId));
       },
       async transferOwnership(workspaceId, toUserId) {
         const workspace = workspaceOf(workspaceId);
-        if (workspace.paid_by === "instance") throw new Error("The company's workspace belongs to whoever runs this instance.");
+        if (workspace.paid_by === "instance") throw new Error("This workspace belongs to whoever runs this instance.");
         const next = memberOf(workspaceId, toUserId);
         if (next.role === "owner") return toWorkspace(workspace);
         memberOf(workspaceId, workspace.owner_id).role = "admin";
@@ -549,8 +560,7 @@ export function createMockProvider(): PaymentProvider {
       },
       async invite(workspaceId, { email, role, invitedBy }) {
         const workspace = workspaceOf(workspaceId);
-        const address = email === null ? null : email.trim().toLowerCase();
-        if (address !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error("That doesn't look like an email address.");
+        const address = invitedAddress(email);
         if (role !== "admin" && role !== "member") throw new Error("People are invited as an admin or a member.");
         if (address && membersOf(workspaceId).some((entry) => toMember(entry).email?.toLowerCase() === address)) throw new Error("That person is already a member.");
         const created_at = new Date().toISOString();

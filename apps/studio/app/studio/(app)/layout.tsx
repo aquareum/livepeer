@@ -17,7 +17,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const [about, list, recents] = await Promise.all([instance(), who ? reading(accounts()) : null, who ? reading(conversations()) : []]);
   return (
     // Keyed by account, so switching starts the balance again from the new account's.
-    <CreditsProvider key={`${at.chosen ? at.instance : ""} ${list?.current ?? "guest"}`} initial={who?.balance.credits ?? 0}>
+    <CreditsProvider key={`${at.chosen ? at.instance : ""} ${list?.current ?? "guest"}`} initial={!who ? 0 : who.balance.withheld ? Infinity : who.balance.credits}>
       <Shell
         instance={about}
         instanceUrl={at.instance}

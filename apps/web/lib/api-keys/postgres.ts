@@ -80,7 +80,7 @@ export function postgresApiKeyStore(db: Database): ApiKeyStore {
       return row ? record(row) : null;
     },
     async listForUser(userId) {
-      return (await db.select().from(apiKeys).where(and(eq(apiKeys.userId, userId), isNull(apiKeys.workspaceId))).orderBy(desc(apiKeys.createdAt))).map(record);
+      return (await db.select().from(apiKeys).where(eq(apiKeys.userId, userId)).orderBy(desc(apiKeys.createdAt))).map(record);
     },
     async listAll(limit) {
       return (await db.select().from(apiKeys).where(notLike(apiKeys.userId, SHARED)).orderBy(desc(apiKeys.createdAt)).limit(limit)).map(record);

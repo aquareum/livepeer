@@ -21,11 +21,12 @@ const record = (row: typeof files.$inferSelect): UploadRecord => ({
   app: row.app,
   prompt: row.prompt,
   clip: row.clip as UploadRecord["clip"],
+  shared_at: row.sharedAt?.toISOString() ?? null,
   created_at: row.createdAt.toISOString(),
   expires_at: row.expiresAt.toISOString(),
 });
 
-const values = (entry: UploadRecord): typeof files.$inferInsert => ({ id: entry.id, mediaId: entry.media_id, userId: entry.user_id, workspaceId: entry.workspace_id, kind: entry.kind, contentType: entry.content_type, sizeBytes: entry.size_bytes, title: entry.title, aspect: entry.aspect, objectKey: entry.object_key, state: entry.state, source: entry.source, app: entry.app, prompt: entry.prompt, clip: entry.clip, createdAt: new Date(entry.created_at), expiresAt: new Date(entry.expires_at) });
+const values = (entry: UploadRecord): typeof files.$inferInsert => ({ id: entry.id, mediaId: entry.media_id, userId: entry.user_id, workspaceId: entry.workspace_id, kind: entry.kind, contentType: entry.content_type, sizeBytes: entry.size_bytes, title: entry.title, aspect: entry.aspect, objectKey: entry.object_key, state: entry.state, source: entry.source, app: entry.app, prompt: entry.prompt, clip: entry.clip, sharedAt: entry.shared_at ? new Date(entry.shared_at) : null, createdAt: new Date(entry.created_at), expiresAt: new Date(entry.expires_at) });
 
 /** Upload tickets and the files they became, in Postgres: a ticket asked of one server is good on the next. */
 export function postgresUploadRecords(db: Database): UploadRecords {
@@ -51,6 +52,12 @@ export function postgresUploadRecords(db: Database): UploadRecords {
     },
     async setClip(id, clip) {
       await db.update(files).set({ clip }).where(eq(files.id, id));
+    },
+    async setShared(mediaId, at) {
+      await db.update(files).set({ sharedAt: at ? new Date(at) : null }).where(eq(files.mediaId, mediaId));
+    },
+    async listAddedBy(userId) {
+      return (await db.select().from(files).where(and(eq(files.state, "stored"), eq(files.userId, userId)))).map(record);
     },
     async listStored(account) {
       // Someone's own workspace has their id, and holds what they sent before there were workspaces too.

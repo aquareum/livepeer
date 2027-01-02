@@ -31,6 +31,7 @@ export { CharacterOwnerMenu, type CharacterOwnerMenuProps } from "./characters/c
 export { ApiViewProvider, useApiViewBase, type ApiViewBase } from "./developers/api-view";
 export { DevelopersLayout, type ApiViewPage } from "./developers/developers-layout";
 export { describeService, type DeveloperSurfaces } from "./developers/describe";
+export { AgentWorkspaceFields, type AgentWorkspace } from "./connect/agent-workspace";
 export { AgentLimitFields, type TypedLimits } from "./connect/limit-fields";
 export { ConnectScreen, type ConnectScreenProps } from "./connect/connect-screen";
 export { ApiScreen, type ApiScreenProps, type KeyList, type KeyRow } from "./developers/api-screen";

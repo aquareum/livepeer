@@ -1,6 +1,6 @@
 import { madeFrom, stillFrom } from "../generation-inputs";
 import type { Generation, MediaItem } from "../types";
-import { shared, type Owner } from "./shared";
+import { WORKSPACE_KEY, shared, type Owner } from "./shared";
 import { MOCK_SHOWCASE } from "./showcase";
 
 const DESCRIPTIONS: Record<string, { description: string; tags: string[] }> = {
@@ -122,14 +122,14 @@ export interface MediaFilter {
 
 /** An item as one member of its workspace has it, or null when it isn't theirs to see. */
 export function seenBy(item: MediaItem, maker: string | null, viewer: string | null): MediaItem | null {
-  const shared = sharing.get(item.id) ?? item.shared ?? false;
+  const shared = sharing.get(item.id) ?? item.shared ?? maker === WORKSPACE_KEY;
   const mine = maker === null || maker === viewer;
   return mine || shared ? { ...item, mine, shared } : null;
 }
 
 /**
  * The library of one account as `viewer` sees it: what they made there, and what others shared. Without a viewer it is
- * everything there, which is only for a report and for an API key of the workspace's own.
+ * everything there, which is only for a report.
  */
 export function listStoredMedia(filter: MediaFilter = {}, scope: string | null = null, viewer: string | null = null): MediaItem[] {
   const here = added.filter((item) => (homes.get(item.id)?.scope ?? null) === scope).map((item): Kept => ({ item, person: homes.get(item.id)?.person ?? null }));

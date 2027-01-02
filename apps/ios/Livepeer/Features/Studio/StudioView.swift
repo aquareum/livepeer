@@ -95,8 +95,8 @@ struct StudioView: View {
         guard account.signedIn else { return false }
         // The instance's quote says whether the balance covers one result; the count of variants is checked here.
         if studio.affordable == false { return true }
-        guard let cost = studio.cost, let credits = account.me?.balance.credits else { return false }
-        return cost > credits
+        guard let cost = studio.cost else { return false }
+        return cost > min(account.credits ?? .infinity, studio.limitLeft ?? .infinity)
     }
 
     /// The view's one ink action, with what it costs.
@@ -130,7 +130,7 @@ struct StudioView: View {
 
             // Said beside the price, so it reads as being about the next one and not the one being made.
             if short {
-                Text(shortfallWords(credits: account.me?.balance.credits, cost: studio.cost, money: instance.money))
+                Text(shortfallWords(credits: account.credits, cost: studio.cost, money: instance.money, limitLeft: studio.limitLeft, withheldBy: account.me?.balance.withheld == true ? account.workspace?.name : nil))
                     .text(.caption)
                     .foregroundStyle(palette.mutedForeground)
             }

@@ -31,13 +31,19 @@ data class CharactersState(
         }
 }
 
+/** Who can use a character: its maker, everyone in the workspace, or everyone on the instance. */
+enum class CharacterReach { Me, Workspace, Instance }
+
+/** Only its maker can use it. */
+val Character.isPrivate: Boolean get() = visibility == CharacterVisibility.Private && shared != true
+
 /** A character, new or being changed, as the form holds it. */
 data class CharacterDraft(
     val name: String = "",
     val tagline: String = "",
     val description: String = "",
     val greeting: String = "",
-    val shared: Boolean = false,
+    val reach: CharacterReach = CharacterReach.Me,
     val look: String = "",
     /** Their pictures, the portrait first. */
     val pictures: List<CharacterPicture> = emptyList(),
@@ -81,7 +87,7 @@ data class CharacterDraft(
             tagline = character.tagline,
             description = character.description,
             greeting = character.greeting,
-            shared = character.visibility == CharacterVisibility.Public,
+            reach = if (character.visibility == CharacterVisibility.Public) CharacterReach.Instance else if (character.shared == true) CharacterReach.Workspace else CharacterReach.Me,
             look = character.look,
             pictures = character.pictures,
             hadPictures = character.pictures.isNotEmpty(),
@@ -123,7 +129,8 @@ class CharactersModel(private val api: Api) {
             greeting = draft.greeting.trim(),
             tagline = draft.tagline.trim(),
             look = draft.look.trim(),
-            visibility = if (draft.shared) "public" else "private",
+            visibility = if (draft.reach == CharacterReach.Instance) "public" else "private",
+            shared = if (draft.reach == CharacterReach.Workspace) true else null,
             pictureIds = draft.pictures.map { it.id }.ifEmpty { null },
             rightsConfirmed = if (draft.asksRights) draft.rights else null,
         ).also { made -> _state.update { it.copy(all = listOf(made) + it.all) } }
@@ -138,7 +145,9 @@ class CharactersModel(private val api: Api) {
             description = draft.description.trim(),
             greeting = draft.greeting.trim(),
             look = draft.look.trim(),
-            visibility = if (draft.shared) "public" else "private",
+            visibility = if (draft.reach == CharacterReach.Instance) "public" else "private",
+            // Said only where it was or is so: an instance of an earlier version doesn't know the word.
+            shared = if (draft.reach == CharacterReach.Workspace) true else if (character.shared == true) false else null,
             pictureIds = draft.pictures.map { it.id },
             rightsConfirmed = if (draft.asksRights) draft.rights else null,
         ).also { changed -> _state.update { state -> state.copy(all = state.all.map { if (it.slug == changed.slug) changed else it }) } }

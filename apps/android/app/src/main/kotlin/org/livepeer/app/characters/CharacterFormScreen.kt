@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.AccountBox
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Close
@@ -59,6 +60,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -81,6 +84,7 @@ import org.livepeer.app.design.Tray
 import org.livepeer.app.design.absolute
 import org.livepeer.app.design.pressable
 import org.livepeer.app.design.style
+import org.livepeer.app.generated.AccountSummary
 import org.livepeer.app.generated.Character
 import org.livepeer.app.generated.CharacterPicture
 import org.livepeer.app.generated.MediaKind
@@ -90,16 +94,19 @@ import kotlinx.coroutines.launch
 
 /** Keeps a draft across a rotation or the system photo picker taking the screen. */
 private val DraftSaver = Saver<CharacterDraft, List<Any>>(
-    save = { draft -> listOf(draft.name, draft.tagline, draft.description, draft.greeting, draft.shared, draft.look, draft.rights, draft.hadPictures) + draft.pictures.flatMap { listOf(it.id, it.url) } },
+    save = { draft -> listOf(draft.name, draft.tagline, draft.description, draft.greeting, draft.reach.name, draft.look, draft.rights, draft.hadPictures) + draft.pictures.flatMap { listOf(it.id, it.url) } },
     restore = { saved ->
         val pictures = saved.drop(8).chunked(2).map { CharacterPicture(it[0] as String, it[1] as String) }
-        CharacterDraft(saved[0] as String, saved[1] as String, saved[2] as String, saved[3] as String, saved[4] as Boolean, saved[5] as String, pictures, saved[6] as Boolean, saved[7] as Boolean)
+        CharacterDraft(saved[0] as String, saved[1] as String, saved[2] as String, saved[3] as String, CharacterReach.valueOf(saved[4] as String), saved[5] as String, pictures, saved[6] as Boolean, saved[7] as Boolean)
     },
 )
 
-/** A character's pictures and words: a new one, or one of the person's own being changed. */
+/**
+ * A character's pictures and words: a new one, or one of the person's own being changed. [sharing] is the workspace
+ * it can be shared with, where there is one.
+ */
 @Composable
-fun CharacterFormScreen(model: CharactersModel, support: ComposerSupport, editing: Character? = null, onClose: () -> Unit, saved: (Character) -> Unit) {
+fun CharacterFormScreen(model: CharactersModel, support: ComposerSupport, sharing: AccountSummary?, editing: Character? = null, onClose: () -> Unit, saved: (Character) -> Unit) {
     val palette = LocalPalette.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -190,17 +197,20 @@ fun CharacterFormScreen(model: CharactersModel, support: ComposerSupport, editin
                     }
                     uploadError?.let { BasicText(it, style = TypeSize.Caption.style().copy(color = palette.destructive)) }
                 }
-                BasicText("Up to four. The first is their portrait. A photo you upload stays private to you, so a shared character can only use pictures made here.", style = TypeSize.Caption.style().copy(color = palette.mutedForeground), modifier = Modifier.padding(horizontal = 4.dp))
+                BasicText("Up to four. The first is their portrait. A photo you upload stays private to you, so a character shared with everyone here can only use pictures made here.", style = TypeSize.Caption.style().copy(color = palette.mutedForeground), modifier = Modifier.padding(horizontal = 4.dp))
             }
             Field("Name", draft.name, { draft = draft.copy(name = it.take(CharacterDraft.NAME)) }, "Mara")
             Field("One line about them", draft.tagline, { draft = draft.copy(tagline = it.take(CharacterDraft.TAGLINE)) }, "A film director who thinks in shots.", hint = "Shown under their name.")
             Field("How they look", draft.look, { draft = draft.copy(look = it.take(CharacterDraft.LOOK)) }, "A woman in her fifties with cropped silver hair and round glasses, in a charcoal work jacket.", hint = "Face, hair, build and what they wear. This is what's drawn each time you cast them.", lines = 3)
             Field("Who they are", draft.description, { draft = draft.copy(description = it.take(CharacterDraft.DESCRIPTION)) }, "How they move and speak, and what they care about", hint = "With no look written above, they are drawn from this.", lines = 5)
             Field("How they open", draft.greeting, { draft = draft.copy(greeting = it.take(CharacterDraft.GREETING)) }, "Tell me what the audience should feel in the last frame.", hint = "The first thing they say.", lines = 2)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth().background(palette.card, RoundedCornerShape(Radius.Field.dp)).border(1.dp, palette.hairline, RoundedCornerShape(Radius.Field.dp)).pressable { draft = draft.copy(shared = !draft.shared) }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (sharing != null) ReachChoice(sharing.name, draft.reach) { draft = draft.copy(reach = it) }
+            else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val everyone = draft.reach == CharacterReach.Instance
+                val share: (Boolean) -> Unit = { draft = draft.copy(reach = if (it) CharacterReach.Instance else CharacterReach.Me) }
+                Row(Modifier.fillMaxWidth().background(palette.card, RoundedCornerShape(Radius.Field.dp)).border(1.dp, palette.hairline, RoundedCornerShape(Radius.Field.dp)).pressable { share(!everyone) }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicText("Share with everyone here", style = TypeSize.Lead.style().copy(color = palette.foreground), modifier = Modifier.weight(1f))
-                    FormSwitch(draft.shared) { draft = draft.copy(shared = it) }
+                    FormSwitch(everyone, share)
                 }
                 BasicText("Off keeps the character private to you.", style = TypeSize.Caption.style().copy(color = palette.mutedForeground), modifier = Modifier.padding(horizontal = 4.dp))
             }
@@ -217,6 +227,25 @@ fun CharacterFormScreen(model: CharactersModel, support: ComposerSupport, editin
                 close()
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             })
+        }
+    }
+}
+
+/** In a workspace: who can use a character. One of three, each on its own line because they are sentences. */
+@Composable
+private fun ReachChoice(workspace: String, reach: CharacterReach, choose: (CharacterReach) -> Unit) {
+    val palette = LocalPalette.current
+    val shape = RoundedCornerShape(Radius.Field.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BasicText("Who can use them", style = TypeSize.Caption.style(FontWeight.Medium).copy(color = palette.mutedForeground), modifier = Modifier.padding(horizontal = 4.dp))
+        Column(Modifier.fillMaxWidth().background(palette.card, shape).border(1.dp, palette.hairline, shape)) {
+            for ((value, words) in listOf(CharacterReach.Me to "Only you", CharacterReach.Workspace to "Everyone in $workspace", CharacterReach.Instance to "Everyone on this service")) {
+                val on = value == reach
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pressable { choose(value) }.semantics { selected = on; role = Role.RadioButton }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(words, style = TypeSize.Lead.style().copy(color = palette.foreground), modifier = Modifier.weight(1f))
+                    if (on) Icon(Icons.Rounded.Check, contentDescription = null, tint = palette.foreground, modifier = Modifier.size(20.dp))
+                }
+            }
         }
     }
 }

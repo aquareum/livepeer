@@ -23,13 +23,13 @@ export function useConversations(): Conversations {
 }
 
 /** For the shell, which is there on every page: what the pages share, and what this visit has started. */
-export function useStarted(): { conversations: Conversations; started: ReadonlyArray<ConversationSummary> } {
+export function useStarted(workspace: string | null): { conversations: Conversations; started: ReadonlyArray<ConversationSummary> } {
   const [started, setStarted] = useState<ReadonlyArray<ConversationSummary>>([]);
   const unopened = useRef(new Set<string>());
   const conversations = useMemo<Conversations>(
     () => ({
       start: async (input) => {
-        const conversation = await createConversationAction(input);
+        const conversation = await createConversationAction(workspace, input);
         const { id, title, updated_at } = conversation;
         unopened.current.add(id);
         setStarted((all) => [{ id, title, updated_at }, ...all]);
@@ -38,7 +38,7 @@ export function useStarted(): { conversations: Conversations; started: ReadonlyA
       isUnopened: (id) => unopened.current.has(id),
       opened: (id) => void unopened.current.delete(id),
     }),
-    [],
+    [workspace],
   );
   return { conversations, started };
 }

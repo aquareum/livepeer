@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { isFresh } from "../auth/fresh";
 import { getSession, writeSession } from "../auth/session";
 import { operatorAudit } from "../operator-devices";
+import { seatTeam } from "../workspaces";
 import { operators } from "./index";
 
 /**
@@ -19,6 +20,7 @@ export async function acceptOperatorInvitationAction(token: string): Promise<{ e
   const joined = await operators().accept(token, { userId: session.userId, name: session.name, email: session.email });
   if (!joined) return { error: "This invitation can no longer be used. Ask for a new link." };
   await operatorAudit().write("change", { userId: session.userId, name: session.name, deviceId: null, deviceName: null }, { operation: "accept_operator_invitation", target: joined.invitationId, detail: joined.role });
+  await seatTeam(await operators().operators());
   // Someone the identity provider already vouches for stays on its word; everyone else is on the team's.
   await writeSession({ ...session, role: "operator", operatorSource: session.operatorSource ?? "grant" });
   redirect("/console");

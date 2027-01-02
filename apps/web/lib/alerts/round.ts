@@ -3,6 +3,7 @@ import "server-only";
 import { devices } from "../devices";
 import { env } from "../env";
 import { customerCostRound } from "../customer-jobs";
+import { workspaceCostRound } from "../workspace-store";
 import { generationRound } from "../generations/round";
 import { instance } from "../instance";
 import { keyNoticeRound } from "../key-notices/round";
@@ -53,7 +54,7 @@ export async function runAlertRound(): Promise<boolean> {
   const generations = generationRound().catch((cause: unknown) => console.error(`[generations] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
   // What the jobs shared keys ran have cost, for their apps' customers.
-  const costed = customerCostRound().catch((cause: unknown) => console.error(`[customer-costs] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
+  const costed = Promise.all([customerCostRound(), workspaceCostRound()]).catch((cause: unknown) => console.error(`[customer-costs] the round failed: ${cause instanceof Error ? cause.message : "unknown error"}`));
 
   // Calls a destination didn't take before. Beside the checks as well: a receiver may be slow to answer.
   const retried = alertWebhooks().retry().catch((cause: unknown) => console.error(`[alerts] trying a destination again failed: ${cause instanceof Error ? cause.message : "unknown error"}`));

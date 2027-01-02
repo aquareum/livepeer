@@ -157,6 +157,12 @@ class StudioTest {
         assertEquals("You have $0.11. This needs $0.12.", three.shortfall(11.0, dollars))
         assertEquals("Your budget can’t pay for this right now.", three.shortfall(100.0, dollars))
         assertEquals("Your credits can’t pay for this right now.", start.copy(quoted = quote.copy(affordable = false)).shortfall(100.0))
+        // In a workspace: a person's own limit, and a member who isn't told its balance.
+        val limited = three.copy(quoted = quote.copy(limitLeft = 10.0))
+        assertTrue(limited.short(null))
+        assertEquals("You have $0.10 left of your monthly limit. Ask an owner or admin to raise it.", limited.shortfall(null, dollars, withheldBy = "Northlight Studio"))
+        assertEquals("You’ve reached your monthly limit. Ask an owner or admin to raise it.", three.copy(quoted = quote.copy(limitLeft = 0.0)).shortfall(100.0))
+        assertEquals("Northlight Studio doesn’t have enough left for this. Ask its owner to add more.", three.shortfall(null, withheldBy = "Northlight Studio"))
     }
 
     @Test

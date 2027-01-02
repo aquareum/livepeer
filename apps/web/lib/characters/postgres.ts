@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { CharacterRecord, CharacterStore } from "@livepeer/api-client";
-import { and, count, desc, eq, inArray, isNull, schema, sql, type Database } from "@livepeer/db";
+import { and, count, desc, eq, inArray, isNull, or, schema, sql, type Database } from "@livepeer/db";
 
 const { characters } = schema;
 
@@ -16,6 +16,7 @@ const record = (row: typeof characters.$inferSelect): CharacterRecord => ({
   greeting: row.greeting,
   look: row.look,
   visibility: row.visibility,
+  shared: row.shared,
   mature: row.mature,
   pictureIds: row.pictureIds,
   rightsConfirmedAt: row.rightsConfirmedAt?.toISOString() ?? null,
@@ -42,6 +43,9 @@ export function postgresCharacterStore(db: Database): CharacterStore {
     async listShared(limit) {
       return (await db.select().from(characters).where(and(eq(characters.visibility, "public"), isNull(characters.heldAt))).orderBy(...newestFirst).limit(limit)).map(record);
     },
+    async listSharedIn(workspaceId, limit) {
+      return (await db.select().from(characters).where(and(eq(characters.workspaceId, workspaceId), eq(characters.shared, true), isNull(characters.heldAt))).orderBy(...newestFirst).limit(limit)).map(record);
+    },
     async countForOwner(ownerId) {
       const [row] = await db.select({ value: count() }).from(characters).where(eq(characters.ownerId, ownerId));
       return row?.value ?? 0;
@@ -60,8 +64,8 @@ export function postgresCharacterStore(db: Database): CharacterStore {
       const rows = await db.update(characters).set({ heldAt: at ? new Date(at) : null }).where(eq(characters.ownerId, ownerId)).returning({ id: characters.id });
       return rows.length;
     },
-    async deleteOwner(ownerId) {
-      const rows = await db.delete(characters).where(eq(characters.ownerId, ownerId)).returning({ id: characters.id });
+    async deleteOwner(ownerId, workspaces) {
+      const rows = await db.delete(characters).where(or(eq(characters.ownerId, ownerId), inArray(characters.workspaceId, [...workspaces]))).returning({ id: characters.id });
       return rows.length;
     },
     async slugsOwnedBy(ownerIds) {

@@ -139,7 +139,8 @@ A video is now kept. Before, only the fact that it arrived was.
 - A pending row past its hour is abandoned: the sweep deletes its object, if one arrived, and then the row.
   A storage error leaves the row for the next round.
 - Deleting a library item deletes its object and row. Deleting an account deletes the person's own
-  uploads; a workspace's stay with the workspace.
+  library, what they never shared in any other workspace, and the workspaces that were only theirs. What they shared
+  stays with the workspace.
 
 ## 7. API client and operations
 

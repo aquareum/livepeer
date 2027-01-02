@@ -16,6 +16,18 @@ fun AccountSummary.seenBy(person: String?): AccountSummary = if (id == person) c
 
 fun AccountList.seenBy(person: String?): AccountList = copy(accounts = accounts.map { it.seenBy(person) })
 
+/**
+ * Itself where what someone makes is theirs until they share it, and there is someone to share with. Only an instance
+ * that says who pays keeps work apart.
+ */
+val AccountSummary.sharing: AccountSummary? get() = takeIf { paidBy != null && memberCount > 1 }
+
+/** False from an instance of an earlier version, where a workspace sees everything made in it. */
+val AccountList.keepsWorkPrivate: Boolean get() = accounts.any { it.paidBy != null }
+
+/** What is left in the account the app is working in. Null for a member, who isn't told. */
+val Me.credits: Double? get() = balance.credits.takeIf { balance.withheld != true }
+
 /** The words and letters an account is shown with. */
 object AccountWords {
     /** The workspace the app is working in, or null in the person's own account. */
@@ -29,9 +41,21 @@ object AccountWords {
         WorkspaceRole.Member, WorkspaceRole.Unknown -> "Member"
     }
 
-    /** The line under an account's name: "Personal", or the person's role in a workspace. */
-    fun kind(account: AccountSummary): String =
-        if (account.kind != AccountSummaryKind.Workspace) "Personal" else role(account.role) + if (account.status == AccountSummaryStatus.Paused) " · Suspended" else ""
+    /**
+     * The line under an account's name: who is in it and, where the person is working, what they can still spend.
+     * Someone with a limit is told what is left of it, since that stops them first.
+     */
+    fun under(account: AccountSummary, credits: Double?, current: Boolean, money: MoneyShown): String {
+        if (account.status == AccountSummaryStatus.Paused) return "Suspended"
+        val people = if (account.memberCount > 1) "${account.memberCount.toInt()} people" else "Just you"
+        val limit = account.limitLeft
+        return when {
+            !current -> people
+            limit != null -> "$people · ${if (money.ownerPays) "${money.balance(limit)} left this month" else "${money.amount(limit)} left"}"
+            credits != null -> "$people · ${if (money.ownerPays) "${money.balance(credits)} left" else money.amount(credits)}"
+            else -> people
+        }
+    }
 
     /** The role an invitation offers, said to the person: "You'll be a member". */
     fun youWillBe(role: AccountInvitationRole): String = if (role == AccountInvitationRole.Admin) "You'll be an admin" else "You'll be a member"
@@ -43,8 +67,6 @@ object AccountWords {
     /** Where the person is working and as what, for Settings: "Working in Northlight Studio · Admin". */
     fun workingIn(account: AccountSummary): String = "Working in ${account.name} · ${role(account.role)}"
 
-    fun spoken(account: AccountSummary, current: Boolean, money: MoneyShown = MoneyShown.Credits): String {
-        val what = if (account.kind == AccountSummaryKind.Workspace) "${account.name}, workspace, ${role(account.role).lowercase()}" else "${account.name}, personal account"
-        return "$what, ${if (money.ownerPays) money.balance(account.credits) else money.amount(account.credits)}" + if (current) ", current" else ""
-    }
+    fun spoken(account: AccountSummary, under: String, current: Boolean): String =
+        "${account.name}, ${if (account.kind == AccountSummaryKind.Workspace) "workspace" else "your own workspace"}, $under" + if (current) ", current" else ""
 }

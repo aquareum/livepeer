@@ -109,12 +109,12 @@ async function asked<T>(path: string, init: RequestInit): Promise<T> {
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** `guest` is for what anyone may ask. The rest isn't sent without a person. */
-async function call<T>(method: Method, path: string, { body, guest = false }: { body?: object; guest?: boolean } = {}): Promise<T> {
+async function call<T>(method: Method, path: string, { body, guest = false, workspace = null }: { body?: object; guest?: boolean; /** The one the page was drawn for, on whatever spends: refused if the person has moved to another since. */ workspace?: string | null } = {}): Promise<T> {
   const token = await accessToken();
   if (!token && !guest) throw new Refused(401, "Sign in first.", "signed_out");
   return asked(`/api/v1${path}`, {
     method,
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}), ...(workspace ? { "Livepeer-Workspace": workspace } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
     cache: "no-store",
   });
@@ -193,6 +193,7 @@ export const createWorkspace = (name: string): Promise<AccountList> => call("POS
 export const renameWorkspace = (name: string): Promise<Workspace> => call("PATCH", "/workspace", { body: { name } });
 export const inviteMember = (input: { email: string | null; role: "admin" | "member" }): Promise<WorkspaceInvitation> => call("POST", "/workspace/invitations", { body: { role: input.role, ...(input.email === null ? {} : { email: input.email }) } });
 export const revokeInvitation = (id: string): Promise<boolean> => deleted(`/workspace/invitations/${at(id)}`);
+export const setMemberLimit = (id: string, credits: number | null): Promise<WorkspaceDetail> => call("PUT", `/workspace/members/${at(id)}/limit`, { body: { credits } });
 export const setMemberRole = (id: string, role: "admin" | "member"): Promise<WorkspaceMember> => call("PATCH", `/workspace/members/${at(id)}`, { body: { role } });
 export const removeMember = (id: string): Promise<boolean> => deleted(`/workspace/members/${at(id)}`);
 export const transferWorkspace = (userId: string): Promise<Workspace> => call("POST", "/workspace/transfer", { body: { user_id: userId } });
@@ -210,7 +211,7 @@ export const chatAvailability = (): Promise<ChatAvailability> => look("/agent-mo
 export const mediums = (): Promise<StudioMedium[]> => look("/studio");
 
 // Making something.
-export const createGeneration = (request: GenerationRequest): Promise<Generation> => call("POST", "/generations", { body: request });
+export const createGeneration = (request: GenerationRequest, workspace: string | null): Promise<Generation> => call("POST", "/generations", { body: request, workspace });
 export const generation = (id: string): Promise<Generation | null> => maybe(read<Generation>(`/generations/${at(id)}`));
 export const generations = (): Promise<Generation[]> => read("/generations");
 export const openGenerations = (): Promise<Generation[]> => read("/generations?open=true");
@@ -219,15 +220,15 @@ export const quote = ({ kind, app, duration_seconds, resolution, source }: Gener
   look(`/generations/quote?${new URLSearchParams({ kind, app, ...(duration_seconds === null ? {} : { duration_seconds: String(duration_seconds) }), ...(resolution === null ? {} : { resolution }), ...(source ? { source } : {}) })}`);
 
 // Running a model as the playground does.
-export const runCapability = (app: string, request: unknown): Promise<CapabilityRun> => call("POST", "/run", { body: { app, request } });
+export const runCapability = (app: string, request: unknown, workspace: string | null): Promise<CapabilityRun> => call("POST", "/run", { body: { app, request }, workspace });
 export const runCost = (jobId: string): Promise<RunCost | null> => maybe(read<RunCost>(`/run/${at(jobId)}/cost`));
 
 // Chat.
 const message = ({ app, ...input }: SendMessageInput) => ({ ...input, ...(app === null ? {} : { app }) });
 export const conversations = (): Promise<ConversationSummary[]> => read("/conversations");
 export const conversation = cache((id: string): Promise<Conversation | null> => maybe(read<Conversation>(`/conversations/${at(id)}`)));
-export const createConversation = (input: SendMessageInput): Promise<Conversation> => call("POST", "/conversations", { body: message(input) });
-export const sendMessage = (id: string, input: SendMessageInput): Promise<Conversation | null> => maybe(call<Conversation>("POST", `/conversations/${at(id)}/messages`, { body: message(input) }));
+export const createConversation = (input: SendMessageInput, workspace: string | null): Promise<Conversation> => call("POST", "/conversations", { body: message(input), workspace });
+export const sendMessage = (id: string, input: SendMessageInput, workspace: string | null): Promise<Conversation | null> => maybe(call<Conversation>("POST", `/conversations/${at(id)}/messages`, { body: message(input), workspace }));
 export const extractMemories = (input: { messages: MemoryWindowEntry[]; known: string[] }): Promise<MemoryDraft[]> => call("POST", "/memories/extract", { body: input });
 export const embedTexts = (texts: string[]): Promise<Embeddings> => call("POST", "/embeddings", { body: { texts } });
 
@@ -253,7 +254,7 @@ export const updateCharacter = (slug: string, change: Partial<CharacterInput>): 
 export const deleteCharacter = (slug: string): Promise<boolean> => deleted(`/characters/${at(slug)}`);
 export const reportCharacter = (slug: string, reason: ReportReason, note: string | null): Promise<unknown> => call("POST", `/characters/${at(slug)}/report`, { body: { reason, ...(note ? { note } : {}) } });
 export const blockCharacter = (slug: string): Promise<unknown> => call("POST", `/characters/${at(slug)}/block`);
-export const startCall = (slug: string, mode: CharacterCall["mode"]): Promise<CharacterCall> => call("POST", `/characters/${at(slug)}/calls`, { body: { mode } });
+export const startCall = (slug: string, mode: CharacterCall["mode"], workspace: string | null): Promise<CharacterCall> => call("POST", `/characters/${at(slug)}/calls`, { body: { mode }, workspace });
 export const endCall = (id: string): Promise<CharacterCall | null> => maybe(call<CharacterCall>("DELETE", `/calls/${at(id)}`));
 
 // Live.
@@ -262,7 +263,7 @@ export const saveLook = (input: { name: string; prompt: string }): Promise<LiveL
 export const destinations = (): Promise<LiveDestination[]> => read("/live/destinations");
 export const addDestination = (input: LiveDestinationInput): Promise<LiveDestination> => call("POST", "/live/destinations", { body: input });
 export const removeDestination = (id: string): Promise<boolean> => deleted(`/live/destinations/${at(id)}`);
-export const openSession = (input: LiveSessionInput): Promise<LiveSession> => call("POST", "/sessions", { body: input });
+export const openSession = (input: LiveSessionInput, workspace: string | null): Promise<LiveSession> => call("POST", "/sessions", { body: input, workspace });
 export const updateSession = (id: string, prompt: string): Promise<LiveSession | null> => maybe(call<LiveSession>("PATCH", `/sessions/${at(id)}`, { body: { prompt } }));
 export const closeSession = (id: string): Promise<LiveSession | null> => maybe(call<LiveSession>("DELETE", `/sessions/${at(id)}`));
 export const sessionHealth = (id: string): Promise<LiveHealth | null> => maybe(read<LiveHealth>(`/sessions/${at(id)}/health`));

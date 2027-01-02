@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 import { postgresUploadRecords } from "./postgres";
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 10, 27, 12, minute)).toISOString();
-const upload = (id: string, extra: Partial<UploadRecord> = {}): UploadRecord => ({ id, media_id: `med_${id}`, user_id: "usr_adam", workspace_id: null, kind: "image", content_type: "image/png", size_bytes: 2048, title: "Tide pool", aspect: "1:1", object_key: `uploads/${id}`, state: "pending", source: "upload", app: null, prompt: null, clip: null, created_at: at(0), expires_at: at(60), ...extra });
+const upload = (id: string, extra: Partial<UploadRecord> = {}): UploadRecord => ({ id, media_id: `med_${id}`, user_id: "usr_adam", workspace_id: null, kind: "image", content_type: "image/png", size_bytes: 2048, title: "Tide pool", aspect: "1:1", object_key: `uploads/${id}`, state: "pending", source: "upload", app: null, prompt: null, clip: null, shared_at: null, created_at: at(0), expires_at: at(60), ...extra });
 
 interface Opened {
   records: UploadRecords;
@@ -29,7 +29,7 @@ const implementations: Array<[string, () => Promise<Opened>]> = [
     async () => {
       let records = memoryUploadRecords();
       // Handed out through one object, so a reset is seen by the tests that already hold it.
-      const through: UploadRecords = { insert: (r) => records.insert(r), insertOnce: (r) => records.insertOnce(r), find: (id) => records.find(id), findStoredMedia: (id) => records.findStoredMedia(id), markStored: (id) => records.markStored(id), setClip: (id, clip) => records.setClip(id, clip), listStored: (a) => records.listStored(a), abandoned: (n, l) => records.abandoned(n, l), stored: () => records.stored(), delete: (id) => records.delete(id) };
+      const through: UploadRecords = { insert: (r) => records.insert(r), insertOnce: (r) => records.insertOnce(r), find: (id) => records.find(id), findStoredMedia: (id) => records.findStoredMedia(id), markStored: (id) => records.markStored(id), setClip: (id, clip) => records.setClip(id, clip), setShared: (id, time) => records.setShared(id, time), listAddedBy: (id) => records.listAddedBy(id), listStored: (a) => records.listStored(a), abandoned: (n, l) => records.abandoned(n, l), stored: () => records.stored(), delete: (id) => records.delete(id) };
       return { records: through, reset: async () => void (records = memoryUploadRecords()), close: async () => undefined };
     },
   ],
@@ -69,6 +69,19 @@ describe.each(implementations)("upload records over %s", (_kind, open) => {
     expect(await ids("usr_adam")).toEqual(["upl_own", "upl_before"]);
     expect(await ids(null)).toEqual(["upl_own", "upl_before"]);
     expect(await ids("wsp_north")).toEqual(["upl_team"]);
+  });
+
+  it("keeps whether a file is shared, and finds everything one person added", async () => {
+    const { records } = opened;
+    await records.insert(upload("upl_own", { state: "stored" }));
+    await records.insert(upload("upl_team", { state: "stored", workspace_id: "wsp_north" }));
+    await records.insert(upload("upl_waiting", { workspace_id: "wsp_north" }));
+    await records.insert(upload("upl_other", { state: "stored", workspace_id: "wsp_north", user_id: "usr_ana" }));
+    await records.setShared("med_upl_team", at(3));
+    expect((await records.findStoredMedia("med_upl_team"))?.shared_at).toBe(at(3));
+    expect((await records.listAddedBy("usr_adam")).map(({ id, shared_at }) => [id, shared_at]).sort()).toEqual([["upl_own", null], ["upl_team", at(3)]]);
+    await records.setShared("med_upl_team", null);
+    expect((await records.findStoredMedia("med_upl_team"))?.shared_at).toBeNull();
   });
 
   it("is a file in a library only once it is stored", async () => {

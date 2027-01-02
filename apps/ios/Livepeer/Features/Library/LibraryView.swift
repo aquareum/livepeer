@@ -27,6 +27,12 @@ struct LibraryView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        if let workspace = account.sharing {
+                            Picker("Who in \(workspace.name) can see it", selection: $model.part) {
+                                ForEach(LibraryModel.Part.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
+                        }
                         filters
                         if let error = model.actionError {
                             Text(error).text(.caption).foregroundStyle(palette.destructive)
@@ -56,10 +62,12 @@ struct LibraryView: View {
             if turned, let reporting, let result = Reportable(item) {
                 ResultReportForm(result: result, reporting: reporting) { selected = nil }
             } else {
-                ItemTray(item: item, model: model, close: { selected = nil }, report: { reportOpen = true })
+                ItemTray(item: model.current(item), model: model, close: { selected = nil }, report: { reportOpen = true })
             }
         }
     }
+
+    private var shown: [MediaItem] { model.shown(inParts: account.sharing != nil) }
 
     private struct SearchKey: Equatable {
         let query: String
@@ -85,18 +93,24 @@ struct LibraryView: View {
             LibrarySkeleton()
         case .failed:
             LoadFailure(message: "Your library didn't load. Check your connection and try again.") { Task { await model.search() } }
-        case .loaded where model.items.isEmpty:
+        case .loaded where shown.isEmpty:
             if model.filtered {
                 EmptyState(symbol: "magnifyingglass", title: "Nothing matches", message: "Try describing what's on screen: a place, an action, a colour, a time of day.")
+            } else if let workspace = account.sharing {
+                if model.part == .shared {
+                    EmptyState(symbol: "person.2", title: "Nothing shared yet", message: "Open something of yours and press Share to show it to everyone in \(workspace.name).")
+                } else {
+                    EmptyState(symbol: "sparkles.rectangle.stack", title: "Nothing private yet", message: "What you make in \(workspace.name) starts here. Only you see it until you share it.")
+                }
             } else {
                 EmptyState(
                     symbol: "sparkles.rectangle.stack",
                     title: account.workspace.map { "\($0.name)'s library is empty" } ?? "Your library is empty",
-                    message: account.workspace == nil ? "Shots you make on Home or in Create are saved here." : "Shots anyone here makes on Home or in Create are saved here, for everyone in the workspace."
+                    message: account.workspace == nil || account.accounts?.keepsWorkPrivate == true ? "Shots you make on Home or in Create are saved here." : "Shots anyone here makes on Home or in Create are saved here, for everyone in the workspace."
                 )
             }
         case .loaded:
-            LibraryGrid(items: model.items) { selected = $0 }
+            LibraryGrid(items: shown, naming: account.sharing != nil && model.part == .shared) { selected = $0 }
                 .opacity(model.searching ? 0.6 : 1)
                 .animation(motion(.exit), value: model.searching)
         }
@@ -106,6 +120,8 @@ struct LibraryView: View {
 /// Two columns, each tile at its own shape, the shorter column filled first.
 private struct LibraryGrid: View {
     let items: [MediaItem]
+    /// Each tile says who shared it.
+    let naming: Bool
     let open: (MediaItem) -> Void
     @Environment(\.palette) private var palette
 
@@ -132,12 +148,14 @@ private struct LibraryGrid: View {
             ForEach(items, id: \.id) { item in
                 Button { open(item) } label: { tile(item) }
                     .buttonStyle(PressStyle())
-                    .accessibilityLabel("\(item.title), \(item.kind.rawValue)")
+                    .accessibilityLabel("\(item.title), \(item.kind.rawValue)\(maker(of: item).map { ", \($0)" } ?? "")")
                     .accessibilityHint("Shows what's in it, and what you can do with it")
             }
         }
         .frame(maxWidth: .infinity)
     }
+
+    private func maker(of item: MediaItem) -> String? { naming ? item.mine == true ? "You" : item.madeBy : nil }
 
     private func tile(_ item: MediaItem) -> some View {
         Color.clear
@@ -156,7 +174,11 @@ private struct LibraryGrid: View {
                 .padding(8)
             }
             .overlay(alignment: .bottomLeading) {
-                Text(item.title).text(.body, weight: .medium).foregroundStyle(.white).multilineTextAlignment(.leading).padding(10)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title).text(.body, weight: .medium).foregroundStyle(.white).multilineTextAlignment(.leading).lineLimit(maker(of: item) == nil ? nil : 1)
+                    if let maker = maker(of: item) { Text(maker).text(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
+                }
+                .padding(10)
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.media, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.media, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
@@ -173,6 +195,8 @@ private struct ItemTray: View {
     @State private var confirming = false
     @State private var asking = false
     @State private var playing = false
+    @State private var sharing = false
+    @Environment(Account.self) private var account
     @Environment(\.resultReporting) private var reporting
     @Environment(\.openInStudio) private var openInStudio
     @Environment(\.openConversation) private var openConversation
@@ -211,6 +235,17 @@ private struct ItemTray: View {
                 close()
                 openInStudio(item.kind, LibraryModel.studioPrompt(for: item))
             }
+            if account.sharing != nil, item.mine == true {
+                SecondaryButton(label: item.shared == true ? "Stop sharing" : "Share", symbol: "person.2") {
+                    sharing = true
+                    Task {
+                        defer { sharing = false }
+                        await model.share(item)
+                    }
+                }
+                .disabled(sharing)
+                .sensoryFeedback(.success, trigger: item.shared)
+            }
             HStack(spacing: 10) {
                 SecondaryButton(label: asking ? "Starting…" : "Ask about it", symbol: "bubble.left") {
                     asking = true
@@ -226,7 +261,10 @@ private struct ItemTray: View {
                 if reporting != nil, let result = Reportable(item) {
                     SquareButton(symbol: "flag", label: result.title, tint: palette.foreground, action: report)
                 }
-                SquareButton(symbol: "trash", label: "Delete", tint: palette.destructive) { confirming = true }
+                // What someone else shared is theirs to delete.
+                if account.sharing == nil || item.mine == true {
+                    SquareButton(symbol: "trash", label: "Delete", tint: palette.destructive) { confirming = true }
+                }
             }
             if let error = model.actionError {
                 Text(error).text(.caption).foregroundStyle(palette.destructive)
@@ -239,7 +277,7 @@ private struct ItemTray: View {
                 Task { await model.delete(item) }
             }
         } message: {
-            Text("It can't be brought back.")
+            Text(account.sharing != nil && item.shared == true ? "It goes for everyone you shared it with, and can't be brought back." : "It can't be brought back.")
         }
         .sensoryFeedback(.warning, trigger: confirming) { _, showing in showing }
     }

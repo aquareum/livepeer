@@ -68,7 +68,7 @@ Read from `docs/contracts/access.md` and `docs/generated/openapi.json` at that c
 | A6 | And at account deletion? | Every key row of that person is deleted, in the same step that forgets their engine key. |
 | A7 | What does the operator see and do? | The console's Keys page gets a second list, the API keys people made, with the person, the key's name, its first characters, when it was made and last used. An Owner and a Member can revoke one. A Viewer reads. The person page shows that person's. The operator never sees a key itself, since the instance doesn't have it. Web only for now. |
 | A8 | Limits. | 20 active keys a person. 120 requests a minute a key, counted the way the console's phones are (`operatorDevices.allow`). The balance and the four-jobs-in-flight rule (G9) bound spending as they do for a signed-in person. No expiry date in this work. |
-| A9 | Workspace keys on a live instance. | Not yet. A live key is personal. The table has a `workspace_id` column so nothing moves when workspaces are real, and until then making a key inside a workspace on a live instance is refused with a plain line. Mock-only mode keeps workspace keys as they are. |
+| A9 | Workspace keys on a live instance. | Built, and off with workspaces (`docs/workspaces.md`, section 11.11). In the team's workspace a key is its person's, with that workspace in `workspace_id`. In a customer's it is the workspace's: `user_id` and `workspace_id` both name it, and `made_by` says who made it. |
 | A10 | Paid testing. | Everything in section 8 up to the last step is unpaid. The proposal for the last step is one picture (2 credits, about $0.02 wholesale) started with a key on the Railway instance from the owner's own account, asked for separately when slice 2 is deployed. |
 | A11 | Should the instance record which key started a generation? Added at approval. | Yes, from the first key on. A nullable `api_key_id` on the generation's row, written in slice 2. It can't be filled in later for jobs already run. No screen reads it yet. |
 
@@ -159,7 +159,7 @@ One table, migration `0014_api_keys`.
 | --- | --- |
 | `id` | `key_…`, the id the screens use |
 | `user_id` | The person's id at the identity provider. An opaque id, as everywhere else |
-| `workspace_id` | Null. For workspace keys later (A9) |
+| `workspace_id` | The workspace it spends from (A9). Null for a person's own account |
 | `label` | The name the person gave it, 1 to 60 characters |
 | `prefix` | `lpi_` and the first four characters, for display |
 | `token_hash` | HMAC-SHA-256 of the token with `SESSION_SECRET`. Unique |
@@ -180,7 +180,7 @@ token. A copy of the database runs nothing.
 - `createApiClient` takes an optional `apiKeys`. With it, `listApiKeys`, `createApiKey`, `revokeApiKey` and
   `verifyApiKey` use the store and answer `source: "live"`. Without it they are the mocks they are today.
   `apiFor` passes the store unless the instance is mock-only.
-- `createApiKey` on the live path refuses over the limit, refuses inside a workspace (A9), and reads the
+- `createApiKey` on the live path refuses over the limit, keeps a workspace's keys apart from a person's (A9), and reads the
   person's allocation once to make a held key for someone who is suspended.
 - `ApiKey.status` gains `"suspended"`. `VerifiedApiKey` gains `user_id` (null from the mock, which has no
   person behind a key). Nothing else about the shapes changes, and the Developers screen needs one more
@@ -274,7 +274,6 @@ the owner's go-ahead before it is opened and again before it is merged.
 
 ## 11. What this does not do
 
-- Workspace keys on a live instance (A9).
 - Scopes, read-only keys or an expiry date.
 - A usage page by key. The instance records the key on each generation it starts (A11) and nothing shows it
   yet. The engine sees one key a person, and R10 already asks for a member or key reference on a job.

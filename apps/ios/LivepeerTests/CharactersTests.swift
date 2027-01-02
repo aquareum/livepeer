@@ -45,7 +45,7 @@ struct CharactersTests {
         character.pictures = [CharacterPicture(id: "med_1", url: "/api/media/med_1")]
         var draft = CharacterDraft(editing: character)
         #expect(draft.name == character.name)
-        #expect(draft.shared == (character.visibility == .public))
+        #expect((draft.reach == .instance) == (character.visibility == .public))
         draft.set(CharacterPicture(id: "med_2", url: "/api/media/med_2"), at: 1)
         #expect(!draft.asksRights)
         #expect(draft.canCreate)

@@ -50,7 +50,7 @@ export interface ShellProps {
 
 export function Shell({ instance: { name, logo, surfaces, content, home, payments_mode, credits_per_usd = 100, own_brand = false, console_for_everyone: everyone = false }, instanceUrl, room, person, accounts, recents, deviceAccount, sidebarOpen, children }: ShellProps) {
   const pathname = usePathname();
-  const { conversations, started } = useStarted();
+  const { conversations, started } = useStarted(accounts?.current ?? null);
   // Studio's own pages open in place. Any other page is the instance's, wherever that is.
   const Link = useMemo(
     () =>

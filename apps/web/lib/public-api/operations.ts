@@ -190,6 +190,7 @@ export interface TeamAccess {
   revokeInvitation(actor: { userId: string; name: string }, id: string): Promise<boolean>;
   add(actor: { userId: string; name: string }, person: { userId: string; name: string; email: string | null }, role: OperatorRole): Promise<TeamOperator>;
   setRole(actor: { userId: string; name: string }, userId: string, role: OperatorRole): Promise<"done" | "missing" | "last_owner" | "from_provider">;
+  takeRole(actor: { userId: string; name: string }, userId: string): Promise<"done" | "missing" | "last_owner" | "from_provider">;
   remove(actor: { userId: string; name: string }, userId: string): Promise<"done" | "missing" | "last_owner" | "from_provider">;
 }
 
@@ -661,6 +662,8 @@ function memoryError(cause: unknown): unknown {
   return cause instanceof MemoryRefused ? new ApiError(400, cause.message, "invalid_memory_request") : cause;
 }
 
+const SHARED = { type: "boolean", description: "Whether everyone in the workspace can use them" };
+
 /** The words a character is made of, as `create_character` and `update_character` take them. */
 const CHARACTER_FIELDS = {
   name: { type: "string", maxLength: CHARACTER_LIMITS.name, description: "Their name" },
@@ -772,7 +775,7 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "list_accounts",
-    description: "The workspaces the person can work in (their own first, each with their role, its balance and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.",
+    description: "The workspaces the person can work in (their own first, each with their role, its balance where they may see it, and whose money it spends), which one is current, and invitations waiting, to answer with accept_invitation or decline_invitation.",
     method: "GET",
     path: "/accounts",
     output: "AccountList",
@@ -1329,18 +1332,18 @@ export const OPERATIONS: Operation[] = [
   {
     name: "create_character",
     characters: true,
-    description: "Create a character to cast in scenes. It is private unless shared with everyone on the instance.",
+    description: "Create a character to cast in scenes. It is private unless shared with everyone in the workspace, or made public to everyone on the instance.",
     method: "POST",
     path: "/characters",
     output: "Character",
-    input: object({ ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"], default: "private" }, mature: MATURE, ...CHARACTER_PICTURES }, ["name", "description", "greeting"]),
+    input: object({ ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"], default: "private" }, shared: SHARED, mature: MATURE, ...CHARACTER_PICTURES }, ["name", "description", "greeting"]),
     run: async (context, input) => {
       const { client } = context;
       const fields = characterFields(input);
       const { mature = false } = await matureIn(context, input);
       if (!fields.name || !fields.description || !fields.greeting) throw new ApiError(400, "A character needs a name, who they are and how they open.");
       try {
-        return (await client.createCharacter({ name: fields.name, tagline: fields.tagline ?? "", description: fields.description, greeting: fields.greeting, look: fields.look ?? "", visibility: input.visibility === "public" ? "public" : "private", mature, ...characterPictures(input) })).data;
+        return (await client.createCharacter({ name: fields.name, tagline: fields.tagline ?? "", description: fields.description, greeting: fields.greeting, look: fields.look ?? "", visibility: input.visibility === "public" ? "public" : "private", ...(input.shared === true ? { shared: true } : {}), mature, ...characterPictures(input) })).data;
       } catch (cause) {
         throw characterError(cause);
       }
@@ -1353,12 +1356,12 @@ export const OPERATIONS: Operation[] = [
     method: "PATCH",
     path: "/characters/{slug}",
     output: "Character",
-    input: object({ slug: text("The character's slug"), ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"] }, mature: MATURE, ...CHARACTER_PICTURES }, ["slug"]),
+    input: object({ slug: text("The character's slug"), ...CHARACTER_FIELDS, visibility: { enum: ["private", "public"] }, shared: SHARED, mature: MATURE, ...CHARACTER_PICTURES }, ["slug"]),
     run: async (context, input) => {
       const { client } = context;
       const mature = await matureIn(context, input);
       try {
-        return found((await client.updateCharacter(str(input, "slug"), { ...characterFields(input), ...mature, ...(input.visibility === "public" || input.visibility === "private" ? { visibility: input.visibility } : {}), ...characterPictures(input) })).data, "Character");
+        return found((await client.updateCharacter(str(input, "slug"), { ...characterFields(input), ...mature, ...(input.visibility === "public" || input.visibility === "private" ? { visibility: input.visibility } : {}), ...(typeof input.shared === "boolean" ? { shared: input.shared } : {}), ...characterPictures(input) })).data, "Character");
       } catch (cause) {
         throw characterError(cause);
       }
@@ -1501,6 +1504,22 @@ export const OPERATIONS: Operation[] = [
   { name: "invite_member", description: "Make a link that lets someone join the workspace, once, within 7 days. With an email address, only an account with that address can use it, and asking again renews it.", method: "POST", path: "/workspace/invitations", output: "WorkspaceInvitation", mcp: false, input: object({ email: text("Their email address, so nobody else can use the link"), role: MEMBER_ROLE }, ["role"]), run: async (context, input) => { signedIn(context); return refusable(context.client.inviteMember({ email: input.email == null ? null : str(input, "email"), role: memberRole(input) })); } },
   { name: "revoke_invitation", description: "Withdraw an invitation to the workspace.", method: "DELETE", path: "/workspace/invitations/{id}", output: "Deleted", mcp: false, input: object({ id: text("Invitation id, from get_workspace") }, ["id"]), run: async (context, input) => { signedIn(context); return { deleted: await refusable(context.client.revokeInvitation(str(input, "id"))) }; } },
   { name: "set_member_role", description: "Make a member of the workspace an admin, or an admin a member.", method: "PATCH", path: "/workspace/members/{id}", output: "WorkspaceMember", mcp: false, input: object({ id: text("The member's user id, from get_workspace"), role: MEMBER_ROLE }, ["id", "role"]), run: async (context, input) => { signedIn(context); return refusable(context.client.setMemberRole(str(input, "id"), memberRole(input))); } },
+  {
+    name: "set_member_limit",
+    description: "Set the most a member may spend from the workspace in a calendar month (UTC), or take the limit away. The owner has none.",
+    method: "PUT",
+    path: "/workspace/members/{id}/limit",
+    output: "WorkspaceDetail",
+    mcp: false,
+    input: object({ id: text("The member's user id, from get_workspace"), credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_AGENT_LIMIT, description: "Credits a month, or null for no limit" } }, ["id"]),
+    run: async (context, input) => {
+      signedIn(context);
+      const { credits } = input;
+      if (credits !== null && !(typeof credits === "number" && Number.isInteger(credits) && credits >= 1 && credits <= MAX_AGENT_LIMIT)) throw new ApiError(400, "credits is a whole number, or null for no limit.");
+      await refusable(context.client.setMemberLimit(str(input, "id"), credits));
+      return found((await context.client.getWorkspace()).data, "Workspace");
+    },
+  },
   { name: "remove_member", description: "Remove someone from the workspace.", method: "DELETE", path: "/workspace/members/{id}", output: "Deleted", mcp: false, input: object({ id: text("The member's user id, from get_workspace") }, ["id"]), run: async (context, input) => { signedIn(context); return { deleted: await refusable(context.client.removeMember(str(input, "id"))) }; } },
   { name: "transfer_workspace", description: "Make another member the workspace's owner. The person becomes an admin.", method: "POST", path: "/workspace/transfer", output: "Workspace", mcp: false, input: object({ user_id: text("The new owner's user id, from get_workspace") }, ["user_id"]), run: async (context, input) => { signedIn(context); return refusable(context.client.transferOwnership(str(input, "user_id"))); } },
   {
@@ -1568,7 +1587,7 @@ export const OPERATIONS: Operation[] = [
     },
   },
   { name: "get_privacy", description: "Who can see a job on this instance: the instance operator and the compute operator, for each way of running it.", method: "GET", path: "/privacy", output: "PrivacyDescription", public: true, input: object({}), run: async ({ privacy }) => privacy() },
-  { name: "get_balance", description: "The user's balance and budget: what they were given, what they have used and what is left.", method: "GET", path: "/balance", output: "CreditBalance", input: object({}), run: async ({ client }) => (await client.getCreditBalance()).data },
+  { name: "get_balance", description: "The user's balance and budget: what they were given, what they have used and what is left. Only the owner and admins of a workspace are told. For anyone else `withheld` is true and the amounts are zero.", method: "GET", path: "/balance", output: "CreditBalance", input: object({}), run: async ({ client }) => (await client.getCreditBalance()).data },
   {
     name: "list_jobs",
     description: "The user's own jobs, newest first, with how each ended and what it cost. The cost is null until it is final. At most 100.",
@@ -2389,22 +2408,23 @@ export const OPERATIONS: Operation[] = [
   },
   {
     name: "operator_set_operator_role",
-    description: "Operator: change someone's role on the team. Refused for the last owner, and for someone the identity provider makes an operator.",
+    description: "Operator: change someone's role on the team. `none` takes the console away from them and nothing else. Refused for the last owner, and for someone the identity provider makes an operator.",
     method: "PATCH",
     path: "/operator/team/{user_id}",
     output: "Done",
-    input: object({ user_id: text("The person's id, from operator_list_team"), role: { enum: [...TEAM_ROLES] } }, ["user_id", "role"]),
+    input: object({ user_id: text("The person's id, from operator_list_team"), role: { enum: [...TEAM_ROLES, "none"] } }, ["user_id", "role"]),
     operator: true,
     needs: "manage_team",
     run: async (context, input) => {
       operator(context);
-      teamChanged(await context.team.setRole(changedBy(context), str(input, "user_id"), teamRole(input)));
+      const userId = str(input, "user_id");
+      teamChanged(input.role === "none" ? await context.team.takeRole(changedBy(context), userId) : await context.team.setRole(changedBy(context), userId, teamRole(input)));
       return { ok: true };
     },
   },
   {
     name: "operator_remove_operator",
-    description: "Operator: take someone off the team, or leave it yourself. Their console stops on their next request, on the web and on their phones; their account stays. Refused for the last owner.",
+    description: "Operator: take someone off the team, or leave it yourself. Their console stops on their next request, on the web and on their phones, and so do the API keys they made for themselves and the agents they connected. Shared keys go on working, and their account stays. Refused for the last owner.",
     method: "DELETE",
     path: "/operator/team/{user_id}",
     output: "Deleted",

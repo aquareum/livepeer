@@ -27,7 +27,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { ACCOUNT_PATH, settingsPath } from "./admin-paths";
-import { api } from "./api";
+import { api, workspaceOf } from "./api";
 import { instance } from "./instance";
 import { clearSession, getSession, writeSession } from "./auth/session";
 import { agentConnections } from "./agents";
@@ -83,10 +83,14 @@ export async function embedTextsAction(texts: string[]): Promise<Embeddings | nu
 }
 
 /** Deletes the signed-in person's account (`delete_account`): their phones and browsers are signed out, their blocks and their engine key forgotten. */
-export async function deleteAccountAction(): Promise<void> {
+export async function deleteAccountAction(): Promise<Outcome | void> {
   const session = await getSession();
   if (!session) redirect("/sign-in");
-  await (await api()).deleteAccount();
+  const deleted = await (await api()).deleteAccount().catch((cause: unknown) => {
+    if (cause instanceof NotAllowed) return cause;
+    throw cause;
+  });
+  if (deleted instanceof NotAllowed) return { ok: false, error: deleted.message };
   await devices().revokeAll(session.userId);
   await browserSessions().endAll(session.userId);
   await passkeys().forget(session.userId);
@@ -194,10 +198,18 @@ export async function revokeApiKeyAction(id: string): Promise<ApiKey | null> {
   return (await (await client()).revokeApiKey(id)).data;
 }
 
+/** Whether someone has moved to another workspace since the page they are on was drawn, in another tab. */
+async function movedFrom(workspace: string | null): Promise<boolean> {
+  const session = await getSession();
+  return session !== null && workspace !== null && (await workspaceOf(session)) !== workspace;
+}
+const MOVED = { refused: "You moved to another workspace in another tab. Reload this page to go on." };
+
 /** A capability's answer, or the words to show when it wasn't run. */
 type CapabilityRunOutcome = { run: CapabilityRun } | { refused: string };
 
-export async function runCapabilityAction(app: string, request: unknown): Promise<CapabilityRunOutcome> {
+export async function runCapabilityAction(workspace: string | null, app: string, request: unknown): Promise<CapabilityRunOutcome> {
+  if (await movedFrom(workspace)) return MOVED;
   try {
     return { run: (await (await client()).runCapability(app, request)).data };
   } catch (cause) {
@@ -210,7 +222,8 @@ export async function getRunCostAction(jobId: string): Promise<RunCost | null> {
 }
 
 /** The same for a picture or a video, which is started here and followed until it is made. */
-export async function makeInPlaygroundAction(app: string, kind: "image" | "video", request: Record<string, unknown>): Promise<GenerationOutcome> {
+export async function makeInPlaygroundAction(workspace: string | null, app: string, kind: "image" | "video", request: Record<string, unknown>): Promise<GenerationOutcome> {
+  if (await movedFrom(workspace)) return MOVED;
   return createGenerationAction(askedFor(app, kind, request));
 }
 
@@ -340,6 +353,16 @@ export async function setMemberRoleAction(userId: string, role: Exclude<Workspac
   const result = await outcome(async (api) => (await api.setMemberRole(userId, role)).data.role);
   if (result.ok) revalidateWorkspace();
   return result;
+}
+
+/** Sets the most someone may spend in the workspace in a month, as typed. Empty takes it away. */
+export async function setMemberLimitAction(userId: string, typed: string): Promise<Outcome> {
+  const credits = limitFrom(typed, moneyShown(await instance()));
+  if (credits === undefined) return { ok: false, error: "That isn’t an amount." };
+  const result = await outcome(async (api) => (await api.setMemberLimit(userId, credits)).data);
+  if (!result.ok) return result;
+  revalidateWorkspace();
+  return { ok: true, data: null };
 }
 
 export async function removeMemberAction(userId: string): Promise<Outcome<boolean>> {

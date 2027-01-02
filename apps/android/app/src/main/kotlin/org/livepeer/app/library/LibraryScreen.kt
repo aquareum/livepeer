@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -64,6 +65,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.livepeer.app.account.Segmented
+import org.livepeer.app.account.sharing
 import org.livepeer.app.chat.LocalOpenInStudio
 import org.livepeer.app.design.Chip
 import org.livepeer.app.design.LoadFailure
@@ -78,6 +81,8 @@ import org.livepeer.app.design.aspectRatio
 import org.livepeer.app.design.breathing
 import org.livepeer.app.design.pressable
 import org.livepeer.app.design.style
+import org.livepeer.app.generated.AccountSummary
+import org.livepeer.app.generated.AccountSummaryKind
 import org.livepeer.app.generated.Conversation
 import org.livepeer.app.generated.MediaItem
 import org.livepeer.app.generated.MediaItemSource
@@ -99,7 +104,7 @@ private fun ratio(item: MediaItem): Float = if (item.kind == MediaKind.Audio) 16
 /** Everything the person has made or added, newest first, searchable by what is in it. A guest sees what the library is for. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(model: LibraryViewModel, workspace: String?, signIn: () -> Unit, accountButton: @Composable () -> Unit, openConversation: (Conversation) -> Unit) {
+fun LibraryScreen(model: LibraryViewModel, account: AccountSummary?, signIn: () -> Unit, accountButton: @Composable () -> Unit, openConversation: (Conversation) -> Unit) {
     val palette = LocalPalette.current
     val state by model.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -108,6 +113,10 @@ fun LibraryScreen(model: LibraryViewModel, workspace: String?, signIn: () -> Uni
     // The item's tray turns to its report in place, and closes from there.
     var reportOpen by rememberSaveable { mutableStateOf(false) }
     val reporting = LocalResultReporting.current
+    // The workspace, where what someone makes is theirs until they share it with the others in it.
+    val sharing = account?.sharing
+    val workspace = account?.takeIf { it.kind == AccountSummaryKind.Workspace }
+    val shown = state.shown(inParts = sharing != null)
 
     TabPage("Library", accountButton) {
         if (!state.signedIn) {
@@ -128,6 +137,9 @@ fun LibraryScreen(model: LibraryViewModel, workspace: String?, signIn: () -> Uni
                 }
             },
         )
+        if (sharing != null) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { Segmented(LibraryPart.entries.map { it to it.name }, state.part, model::setPart) }
+        }
         LazyRow(Modifier.padding(top = 12.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(KINDS, key = { it.second }) { (kind, label) -> Chip(label, selected = state.kind == kind) { model.setKind(kind) } }
         }
@@ -137,11 +149,14 @@ fun LibraryScreen(model: LibraryViewModel, workspace: String?, signIn: () -> Uni
             when {
                 state.loading -> Skeleton()
                 state.failed -> LoadFailure("Your library didn't load. Check your connection and try again.", Modifier.fillMaxSize()) { model.retry() }
-                state.items.isEmpty() && state.filtered -> EmptyState(Icons.Rounded.SearchOff, "Nothing matches", "Try describing what's on screen: a place, an action, a colour, a time of day.")
-                state.items.isEmpty() -> EmptyState(
+                shown.isEmpty() && state.filtered -> EmptyState(Icons.Rounded.SearchOff, "Nothing matches", "Try describing what's on screen: a place, an action, a colour, a time of day.")
+                shown.isEmpty() && sharing != null ->
+                    if (state.part == LibraryPart.Shared) EmptyState(Icons.Rounded.Group, "Nothing shared yet", "Open something of yours and press Share to show it to everyone in ${sharing.name}.")
+                    else EmptyState(Icons.Rounded.AutoAwesomeMosaic, "Nothing private yet", "What you make in ${sharing.name} starts here. Only you see it until you share it.")
+                shown.isEmpty() -> EmptyState(
                     Icons.Rounded.AutoAwesomeMosaic,
-                    workspace?.let { "$it's library is empty" } ?: "Your library is empty",
-                    if (workspace == null) "Shots you make on Home or in Create are saved here." else "Shots anyone here makes on Home or in Create are saved here, for everyone in the workspace.",
+                    workspace?.let { "${it.name}'s library is empty" } ?: "Your library is empty",
+                    if (workspace == null || workspace.paidBy != null) "Shots you make on Home or in Create are saved here." else "Shots anyone here makes on Home or in Create are saved here, for everyone in the workspace.",
                 )
                 else -> PullToRefreshBox(refreshing, onRefresh = { scope.launch { refreshing = true; model.refresh(); refreshing = false } }) {
                     LazyVerticalStaggeredGrid(
@@ -151,7 +166,7 @@ fun LibraryScreen(model: LibraryViewModel, workspace: String?, signIn: () -> Uni
                         verticalItemSpacing = 10.dp,
                         modifier = Modifier.alpha(if (state.searching) 0.6f else 1f),
                     ) {
-                        items(state.items, key = { it.id }) { item -> Tile(item) { selected = item.id } }
+                        items(shown, key = { it.id }) { item -> Tile(item, maker = if (sharing == null || state.part != LibraryPart.Shared) null else if (item.mine == true) "You" else item.madeBy) { selected = item.id } }
                     }
                 }
             }
@@ -162,34 +177,40 @@ fun LibraryScreen(model: LibraryViewModel, workspace: String?, signIn: () -> Uni
         Tray(if (reportOpen) ResultReporting.title(item.kind) else item.title, onDismiss = { selected = null; reportOpen = false }) { close ->
             if (reportOpen && reporting != null) ResultReportForm(reporting, item.id, item.kind, close)
             // What someone added themselves wasn't made here, so it can't be reported.
-            else ItemTray(item, model, close, openConversation, report = if (reporting != null && item.source != MediaItemSource.Upload) ({ reportOpen = true }) else null)
+            else ItemTray(item, model, sharing != null, close, openConversation, report = if (reporting != null && item.source != MediaItemSource.Upload) ({ reportOpen = true }) else null)
         }
     }
 }
 
+/** [maker] is who shared it, where the library says so. */
 @Composable
-private fun Tile(item: MediaItem, open: () -> Unit) {
+private fun Tile(item: MediaItem, maker: String?, open: () -> Unit) {
     val shape = RoundedCornerShape(Radius.Media.dp)
     val palette = LocalPalette.current
-    Box(Modifier.fillMaxWidth().aspectRatio(ratio(item)).clip(shape).border(1.dp, palette.hairline, shape).pressable(label = "Show what's in it", onClick = open).clearAndSetSemantics { contentDescription = "${item.title}, ${item.kind.value}" }) {
+    Box(Modifier.fillMaxWidth().aspectRatio(ratio(item)).clip(shape).border(1.dp, palette.hairline, shape).pressable(label = "Show what's in it", onClick = open).clearAndSetSemantics { contentDescription = "${item.title}, ${item.kind.value}${maker?.let { ", $it" }.orEmpty()}" }) {
         MediaStill(item.image, item.artwork, Modifier.fillMaxSize(), video = item.video)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.65f))))
         Row(Modifier.padding(8.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(when (item.kind) { MediaKind.Image -> Icons.Rounded.Image; MediaKind.Audio -> Icons.Rounded.GraphicEq; else -> Icons.Rounded.PlayArrow }, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
             BasicText(item.durationSeconds?.let { "${it.toInt()}s" } ?: item.kind.value, style = TypeSize.Caption.style(mono = true).copy(color = Color.White))
         }
-        BasicText(item.title, style = TypeSize.Body.style(FontWeight.Medium).copy(color = Color.White), maxLines = if (LocalDensity.current.fontScale > 1.3f) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
+        Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+            BasicText(item.title, style = TypeSize.Body.style(FontWeight.Medium).copy(color = Color.White), maxLines = if (maker != null || LocalDensity.current.fontScale > 1.3f) 1 else 2, overflow = TextOverflow.Ellipsis)
+            if (maker != null) BasicText(maker, style = TypeSize.Caption.style().copy(color = Color.White.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
 /** One item: what is in it, and what can be done with it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemTray(item: MediaItem, model: LibraryViewModel, close: () -> Unit, openConversation: (Conversation) -> Unit, report: (() -> Unit)?) {
+private fun ItemTray(item: MediaItem, model: LibraryViewModel, sharing: Boolean, close: () -> Unit, openConversation: (Conversation) -> Unit, report: (() -> Unit)?) {
     val palette = LocalPalette.current
     val openInStudio = LocalOpenInStudio.current
     val scope = rememberCoroutineScope()
+    val state by model.state.collectAsStateWithLifecycle()
     var asking by remember { mutableStateOf(false) }
+    var passing by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Radius.Media.dp)
 
@@ -216,6 +237,16 @@ private fun ItemTray(item: MediaItem, model: LibraryViewModel, close: () -> Unit
         close()
         openInStudio(item.kind, LibraryViewModel.studioPrompt(item))
     }
+    if (sharing && item.mine == true) {
+        SecondaryButton(if (item.shared == true) "Stop sharing" else "Share", Icons.Rounded.Group, enabled = !passing) {
+            passing = true
+            scope.launch {
+                model.share(item)
+                passing = false
+            }
+        }
+    }
+    state.actionError?.let { BasicText(it, style = TypeSize.Caption.style().copy(color = palette.destructive)) }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             SecondaryButton(if (asking) "Starting…" else "Ask about it", Icons.AutoMirrored.Rounded.Chat, enabled = !asking) {
@@ -231,13 +262,14 @@ private fun ItemTray(item: MediaItem, model: LibraryViewModel, close: () -> Unit
             }
         }
         if (report != null) SquareButton(Icons.Rounded.Flag, ResultReporting.title(item.kind), palette.foreground, report)
-        SquareButton(Icons.Rounded.Delete, "Delete", palette.destructive) { confirming = true }
+        // What someone else shared is theirs to delete.
+        if (!sharing || item.mine == true) SquareButton(Icons.Rounded.Delete, "Delete", palette.destructive) { confirming = true }
     }
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Delete this from your library?") },
-            text = { Text("It can't be brought back.") },
+            text = { Text(if (sharing && item.shared == true) "It goes for everyone you shared it with, and can't be brought back." else "It can't be brought back.") },
             confirmButton = { TextButton({ confirming = false; close(); model.delete(item) }) { Text("Delete", color = palette.destructive) } },
             dismissButton = { TextButton({ confirming = false }) { Text("Keep it", color = palette.foreground) } },
             containerColor = palette.popover,

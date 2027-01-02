@@ -60,7 +60,10 @@ export const keyMayRun = (models: ReadonlyArray<string> | null, app: string): bo
 export interface ApiKeyRecord extends SpendingLimits, KeyBounds {
   id: string;
   userId: string;
-  /** Null: the person's own account. */
+  /**
+   * The workspace it spends from. A key made in one of the team's own is still its person's. In anyone else's, `userId` is
+   * the workspace too: the key is the workspace's, with nobody behind it. Null: a person's own account, or a shared key.
+   */
   workspaceId: string | null;
   label: string;
   prefix: string;
@@ -71,7 +74,7 @@ export interface ApiKeyRecord extends SpendingLimits, KeyBounds {
   revokedBy: "owner" | "operator" | null;
   /** Set while the person is suspended. */
   heldAt: string | null;
-  /** The person who made a shared key, whose `userId` is an account of its own. Null for anyone's own key, and once that person is gone. */
+  /** The person who made a shared key or a workspace's, whose `userId` is an account and not a person. Null for anyone's own key, and once that person is gone. */
   madeBy: string | null;
   /** The key this one replaced, by its hash, and until when it still works. */
   previousHash: string | null;
@@ -89,9 +92,9 @@ export interface ApiKeyStore extends SpendingStore {
   insert(record: ApiKeyRecord): Promise<void>;
   /** The key with this hash, or the one that replaced it. Whether a replaced one still works is `previousUntil`'s to say. */
   findByHash(tokenHash: string): Promise<ApiKeyRecord | null>;
-  /** A person's own keys, newest first. */
+  /** A person's own keys, in every workspace, newest first. */
   listForUser(userId: string): Promise<ApiKeyRecord[]>;
-  /** Everyone's own keys, newest first. A shared key is nobody's, and is on `listShared`. */
+  /** Everyone's own keys and workspaces', newest first. A shared key is nobody's, and is on `listShared`. */
   listAll(limit: number): Promise<ApiKeyRecord[]>;
   /** The instance's shared keys, newest first. */
   listShared(limit: number): Promise<ApiKeyRecord[]>;
@@ -121,6 +124,8 @@ export interface ApiKeyStore extends SpendingStore {
 /** A key as the operator's console lists it: whose it is, by their id. */
 export interface PersonApiKey extends ApiKey {
   user_id: string;
+  /** The workspace it spends from. Where `user_id` names it too, the key is the workspace's and nobody's. */
+  workspace_id: string | null;
 }
 
 /** A key that belongs to the instance: the account it runs in, and the id of whoever made it, if they are still here. */
@@ -141,8 +146,13 @@ export class ApiKeyRefused extends Error {
 }
 
 export interface ApiKeys {
-  /** Makes a key for a person. `held` makes it for someone who is suspended: it works once they are resumed. */
-  create(input: { userId: string; label: string; held?: boolean } & KeyChange): Promise<CreatedApiKey>;
+  /**
+   * Makes a key for a person, in the workspace they are in when they are in one. With the workspace's id as `userId` the key
+   * is the workspace's own, and `madeBy` says who made it, which is then its `created_by`. Here and below, whose a key is and
+   * where it spends from are asked for together. `held` makes it for someone who is suspended: it works once they
+   * are resumed.
+   */
+  create(input: { userId: string; workspaceId?: string | null; madeBy?: string | null; label: string; held?: boolean } & KeyChange): Promise<CreatedApiKey>;
   /**
    * The key a bearer token is, and whose. Null for a token that is no key of this instance, or a revoked
    * one. A held key is answered with `status: "suspended"`, and one past its end date with `"expired"`: both must be refused. Marks a working key used.
@@ -151,16 +161,16 @@ export interface ApiKeys {
   /** Notes what a new key was used for. The caller asks `tellsMore` first, so that most requests write nothing. */
   noteFirstCall(id: string, call: FirstCall): Promise<void>;
   /** A person's keys for their own page: the ones at work, and those revoked in the last 30 days. */
-  list(userId: string): Promise<ApiKey[]>;
+  list(userId: string, workspaceId?: string | null): Promise<ApiKey[]>;
   /** A person revokes their own key. Null when it isn't theirs or doesn't exist. */
-  revoke(userId: string, id: string): Promise<ApiKey | null>;
+  revoke(userId: string, id: string, workspaceId?: string | null): Promise<ApiKey | null>;
   /** A person changes what their own key may spend, when it ends and what it may run. Null when it isn't theirs, is revoked or doesn't exist. */
-  change(userId: string, id: string, change: KeyChange): Promise<ApiKey | null>;
+  change(userId: string, id: string, change: KeyChange, workspaceId?: string | null): Promise<ApiKey | null>;
   /**
    * A person replaces their own key with a new one that has its name, limits and history. With `keepOld` the old one
    * works for another `KEY_OVERLAP_MS`, and without it stops now. Null as for `change`.
    */
-  replace(userId: string, id: string, keepOld: boolean): Promise<CreatedApiKey | null>;
+  replace(userId: string, id: string, keepOld: boolean, workspaceId?: string | null): Promise<CreatedApiKey | null>;
   /** What everyone's own keys are held to, whatever their people chose. */
   rules(): Promise<KeyRules>;
   /** Changes that, for the keys there are and the ones to come. Refuses with `ApiKeyRefused`. */
@@ -234,8 +244,8 @@ const listed = (kept: ApiKeyRecord, spent: Spent, now: number, all: SavedKeyRule
     last_used_at: record.lastUsedAt,
     status: statusOf(record, now),
     revoked_by: record.revokedBy,
-    // A personal key. In a workspace this will be the member who made it.
-    created_by: null,
+    // By id. Only a workspace's key has a maker who isn't the person looking.
+    created_by: isSharedAccount(record.userId) ? null : record.madeBy,
     spending: isSharedAccount(record.userId) ? null : { limit_credits: record.limitCredits, daily_limit_credits: record.dailyLimitCredits, ...spent(record.id) },
     expires_at: record.expiresAt,
     models: record.models,
@@ -270,21 +280,22 @@ export function createApiKeys({ store, hash, rules: rulesStore = memoryKeyRulesS
   };
   const spending = spendingOver(store, now, async () => (await rulesStore.read()).limitCredits);
   const spentBy = (records: ReadonlyArray<ApiKeyRecord>) => spending.of(records.map(({ id }) => id));
-  const ofPerson = (record: ApiKeyRecord, spent: Spent, rules: SavedKeyRules): PersonApiKey => ({ ...listed(record, spent, now(), rules), user_id: record.userId });
+  const ofPerson = (record: ApiKeyRecord, spent: Spent, rules: SavedKeyRules): PersonApiKey => ({ ...listed(record, spent, now(), rules), user_id: record.userId, workspace_id: record.workspaceId });
   const ofInstance = (record: ApiKeyRecord): SharedApiKey => ({ ...listed(record, NOTHING_SPENT, now(), NO_KEY_RULES), account_id: record.userId, made_by: record.madeBy });
   /** A key nobody has seen yet, and what is kept of it. */
   const cut = async () => {
     const secret = `${API_KEY_PREFIX}${randomToken()}`;
     return { secret, prefix: secret.slice(0, SHOWN), tokenHash: await hash(secret) };
   };
-  const replaced = async (id: string, userId: string, keepOld: boolean): Promise<{ record: ApiKeyRecord; secret: string } | null> => {
+  const replaced = async (id: string, userId: string, keepOld: boolean, workspaceId: string | null = null): Promise<{ record: ApiKeyRecord; secret: string } | null> => {
     const [records, all] = await Promise.all([store.listForUser(userId), rulesStore.read()]);
-    const before = records.find((record) => record.id === id && !record.revokedAt);
+    const before = records.find((record) => record.id === id && record.workspaceId === workspaceId && !record.revokedAt);
+    if (!before) return null;
     // A new secret for one its person ended would be refused the first time it is used. One that ran out of the days the rules give starts them again.
-    if (before && past(before.expiresAt, now())) throw new ApiKeyRefused("ends", "That key has ended. Give it a later end date first, then replace it.");
+    if (past(before.expiresAt, now())) throw new ApiKeyRefused("ends", "That key has ended. Give it a later end date first, then replace it.");
     const { secret, ...kept } = await cut();
     // The old one is given no longer than it had.
-    const latest = before && latestEnd(before, rulesFor(userId, all));
+    const latest = latestEnd(before, rulesFor(userId, all));
     const until = Math.min(now() + KEY_OVERLAP_MS, latest ? Date.parse(latest) : Infinity);
     const record = await store.replace({ id, userId, ...kept, at: iso(now()), until: keepOld && until > now() ? iso(until) : null });
     return record && { record, secret };
@@ -292,7 +303,7 @@ export function createApiKeys({ store, hash, rules: rulesStore = memoryKeyRulesS
   /** The account of a shared key, which is how the store knows whose it is. */
   const sharedAccount = async (id: string): Promise<string | null> => (await store.findShared(id))?.userId ?? null;
   /** Makes a key and keeps what it is found by. The key itself is in the answer and nowhere else. */
-  const keep = async (of: Pick<ApiKeyRecord, "userId" | "label" | "madeBy"> & LimitChange & Partial<KeyBounds>, held: boolean): Promise<{ record: ApiKeyRecord; secret: string }> => {
+  const keep = async (of: Pick<ApiKeyRecord, "userId" | "workspaceId" | "label" | "madeBy"> & LimitChange & Partial<KeyBounds>, held: boolean): Promise<{ record: ApiKeyRecord; secret: string }> => {
     const { secret, ...kept } = await cut();
     const at = iso(now());
     const record: ApiKeyRecord = {
@@ -303,7 +314,6 @@ export function createApiKeys({ store, hash, rules: rulesStore = memoryKeyRulesS
       ...of,
       ...kept,
       id: `key_${crypto.randomUUID().replaceAll("-", "")}`,
-      workspaceId: null,
       createdAt: at,
       lastUsedAt: null,
       revokedAt: null,
@@ -318,23 +328,26 @@ export function createApiKeys({ store, hash, rules: rulesStore = memoryKeyRulesS
     return { record, secret };
   };
 
+  /** A key of theirs, where they are. */
+  const ownKey = async (userId: string, id: string, workspaceId: string | null) => (await store.listForUser(userId)).find((key) => key.id === id && key.workspaceId === workspaceId);
+
   return {
-    async create({ userId, label, held = false, expiresAt, models, ...limits }) {
+    async create({ userId, workspaceId = null, madeBy = null, label, held = false, expiresAt, models, ...limits }) {
       const name = nameOf(label);
       checkLimits(limits);
       const bounds = checkedBounds({ expiresAt, models }, now());
       const rules = await rulesStore.read();
       refuseLooser({ ...limits, ...bounds }, rules, latestEnd({ createdAt: iso(now()), replacedAt: null }, rules));
       if ((await store.countActive(userId)) >= MAX_ACTIVE_API_KEYS) {
-        throw new ApiKeyRefused("too_many", `You have ${MAX_ACTIVE_API_KEYS} keys, which is the most an account can have. Revoke one you no longer use to make another.`);
+        throw new ApiKeyRefused("too_many", `${userId === workspaceId ? "This workspace has" : "You have"} ${MAX_ACTIVE_API_KEYS} keys, which is the most an account can have. Revoke one you no longer use to make another.`);
       }
-      const { record, secret } = await keep({ userId, label: name, madeBy: null, ...limits, ...bounds }, held);
+      const { record, secret } = await keep({ userId, workspaceId, label: name, madeBy, ...limits, ...bounds }, held);
       return { ...listed(record, NOTHING_SPENT, now(), rules), secret };
     },
 
     async createShared({ accountId, label, madeBy, ...bounds }) {
       if (!isSharedAccount(accountId)) throw new Error("A shared key needs an account of its own.");
-      const { record, secret } = await keep({ userId: accountId, label: nameOf(label), madeBy, ...checkedBounds(bounds, now()) }, false);
+      const { record, secret } = await keep({ userId: accountId, workspaceId: null, label: nameOf(label), madeBy, ...checkedBounds(bounds, now()) }, false);
       return { ...ofInstance(record), secret };
     },
 
@@ -383,31 +396,32 @@ export function createApiKeys({ store, hash, rules: rulesStore = memoryKeyRulesS
 
     noteFirstCall: (id, call) => store.noteFirstCall(id, call),
 
-    async list(userId) {
+    async list(userId, workspaceId = null) {
       const since = now() - REVOKED_SHOWN_DAYS * 86_400_000;
-      const records = (await store.listForUser(userId)).filter((record) => !record.revokedAt || Date.parse(record.revokedAt) > since);
+      const records = (await store.listForUser(userId)).filter((record) => record.workspaceId === workspaceId && (!record.revokedAt || Date.parse(record.revokedAt) > since));
       const [spent, rules] = await Promise.all([spentBy(records), rulesStore.read()]);
       return records.map((record) => listed(record, spent, now(), rules));
     },
 
-    async revoke(userId, id) {
+    async revoke(userId, id, workspaceId = null) {
+      if (!(await ownKey(userId, id, workspaceId))) return null;
       const record = await store.revoke(id, { at: iso(now()), by: "owner", userId });
       return record ? listed(record, await spentBy([record]), now(), await rulesStore.read()) : null;
     },
 
-    async change(userId, id, { expiresAt, models, ...limits }) {
+    async change(userId, id, { expiresAt, models, ...limits }, workspaceId = null) {
       checkLimits(limits);
       const change = { ...limits, ...checkedBounds({ expiresAt, models }, now()) };
       const rules = await rulesStore.read();
-      // Only a date is counted from when the key was made, so only then is it worth a read.
-      const before = change.expiresAt && rules.maxDays !== null ? (await store.listForUser(userId)).find((key) => key.id === id) : undefined;
+      const before = await ownKey(userId, id, workspaceId);
       refuseLooser(change, rules, before ? latestEnd(before, rules) : null);
+      if (!before) return null;
       const record = await store.change({ id, userId, change });
       return record ? listed(record, await spentBy([record]), now(), rules) : null;
     },
 
-    async replace(userId, id, keepOld) {
-      const made = await replaced(id, userId, keepOld);
+    async replace(userId, id, keepOld, workspaceId = null) {
+      const made = await replaced(id, userId, keepOld, workspaceId);
       return made && { ...listed(made.record, await spentBy([made.record]), now(), await rulesStore.read()), secret: made.secret };
     },
 
@@ -464,7 +478,7 @@ export function memoryApiKeyStore(kept: ReadonlyArray<ApiKeyRecord> = []): ApiKe
       return found ? { ...found } : null;
     },
     async listForUser(userId) {
-      return [...rows.values()].filter((row) => row.userId === userId && row.workspaceId === null).sort(newestFirst).map((row) => ({ ...row }));
+      return [...rows.values()].filter((row) => row.userId === userId).sort(newestFirst).map((row) => ({ ...row }));
     },
     async listAll(limit) {
       return [...rows.values()].filter((row) => !isSharedAccount(row.userId)).sort(newestFirst).slice(0, limit).map((row) => ({ ...row }));

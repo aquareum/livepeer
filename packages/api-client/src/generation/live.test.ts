@@ -1,7 +1,7 @@
 import { memoryStorage } from "@livepeer/storage/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createApiClient, createCharacters, createMediaStore, memoryCharacterStore, memoryGenerations, memoryUploadRecords, driveUnasked, runGenerationRound, startTheLine, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
+import { createApiClient, createCharacters, createMediaStore, memoryCharacterStore, memoryGenerations, memoryUploadRecords, memoryWorkspaceJobs, mockProvider, driveUnasked, runGenerationRound, startTheLine, feeAmount, EngineError, GIVE_BACKS_A_DAY, OutcomeUnknown, type GenerationRequest } from "../index";
 import type { AsyncJob } from "../live/engine";
 import { createPreferences, memoryPreferenceStore } from "../preferences";
 import { appProfile } from "./profiles";
@@ -24,7 +24,7 @@ function engine() {
     if (path === "/v1/offerings") return { status: 200, body: [{ app: "chat", modes: ["single-shot"], rate_low: null, rate_high: null, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, { app: "text-to-image", modes: ["single-shot"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: state.unit, price_usd: "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }, ...state.sessions.map((app) => ({ app, modes: ["persistent"], rate_low: null, rate_high: { amount: "1", currency: "wei", unit: "fixed", price_usd: state.prices[app] ?? "0.02", source: "orchestrator", observed_at: "", observed_by: "" }, rate_status: "available", stale: false, runner_count: 1, ready_count: 1, observed_at: "" }))] };
     if (path === "/made") return { status: 200, body: "\u0000\u0000\u0000\u0018ftypmp42" };
     // A job's cost is an operator's to read too, with the reader token.
-    if (auth !== "Bearer lpk_adam" && !(auth === "Bearer reader" && path.endsWith("/cost"))) return { status: 401, body: { error: "no" } };
+    if (auth !== "Bearer lpk_adam" && auth !== "Bearer lpk_north" && !(auth === "Bearer reader" && path.endsWith("/cost"))) return { status: 401, body: { error: "no" } };
     if (path === "/v1/allowance") return { status: 200, body: { allocation_id: "a", status: state.status, granted: { amount: "5", currency: "USD" }, spent: { amount: "4", currency: "USD" }, available: { amount: state.available, currency: "USD" } } };
     if (path === "/v1/jobs" && method === "POST") {
       if (!body.includes('"mode":"async"')) return { status: 200, body: { choices: [{ message: { content: state.says } }] } };
@@ -190,6 +190,55 @@ describe("what the network does to it", () => {
     finish("job-1", succeeded);
     later();
     expect((await api.getGeneration(made.id)).data?.state).toBe("succeeded");
+  });
+
+  it("is private to whoever asked for it in a workspace, and is followed with the workspace's key", async () => {
+    const { client, later, finish, generations } = setup();
+    const inside = { workspaceId: "wsp_north", builderKey: "lpk_north" };
+    const members = ["usr_real_adam", "usr_rae"].map((user_id) => ({ workspace_id: "wsp_north", user_id, name: user_id, email: null, role: "admin" as const, joined_at: "2026-11-30T12:00:00Z" }));
+    const mock = mockProvider();
+    const provider = { ...mock, workspaces: { ...mock.workspaces, get: async () => null, listMembers: async () => members } };
+    const adam = client({ ...inside, provider });
+    const rae = client({ ...inside, provider, user: { id: "usr_rae", name: "Rae" } });
+    const made = (await adam.createGeneration(request, "same-name")).data;
+    const hers = (await rae.createGeneration(request, "same-name")).data;
+    expect(hers.id).not.toBe(made.id);
+    expect((await rae.getGeneration(made.id)).data).toBeNull();
+    expect((await rae.listGenerations()).data.map(({ id }) => id)).toEqual([hers.id]);
+    later();
+    finish("job-1", succeeded);
+    const keys: string[] = [];
+    await runGenerationRound({ store: generations, media: { keepMade: async () => ({ id: "med_1" }) } as never, engineUrl: "https://engine.example", keyOf: async (payer) => (keys.push(payer), "lpk_north"), reader: undefined, topUp: undefined, now: () => Date.now() + 10 * 60_000 });
+    expect(new Set(keys)).toEqual(new Set(["wsp_north"]));
+  });
+
+  it("holds someone to what they may spend in a workspace, and gives back what never started", async () => {
+    const { client, state } = setup();
+    const jobs = memoryWorkspaceJobs({ wsp_north: ["usr_real_adam", "usr_rae"] });
+    const member = (user_id: string, name: string, role: "owner" | "member") => ({ workspace_id: "wsp_north", user_id, name, email: null, role, joined_at: "2026-11-30T12:00:00Z" });
+    const mock = mockProvider();
+    const provider = { ...mock, workspaces: { ...mock.workspaces, get: async () => null, listMembers: async () => [member("usr_rae", "Rae", "owner"), member("usr_real_adam", "Adam", "member")] } };
+    const adam = client({ workspaceId: "wsp_north", builderKey: "lpk_north", provider, workspaceJobs: jobs });
+    await jobs.setLimit("wsp_north", "usr_real_adam", 5);
+
+    state.override = (method, path) => (method === "POST" && path === "/v1/jobs" ? { status: 402, body: { error: "no allocation" } } : null);
+    await expect(adam.createGeneration(request)).rejects.toMatchObject({ code: "insufficient_credits" });
+    expect(await jobs.byMember("wsp_north", 100)).toEqual([]);
+
+    state.override = null;
+    const made = (await adam.createGeneration(request, "one")).data;
+    expect((await adam.createGeneration(request, "one")).data.id).toBe(made.id);
+    await adam.createGeneration(request, "two");
+    expect(await jobs.byMember("wsp_north", 100)).toMatchObject([{ member_id: "usr_real_adam", credits: 4, jobs: 2 }]);
+    expect((await adam.quoteGeneration(request)).data).toMatchObject({ credits: 2, affordable: false });
+    await expect(adam.createGeneration(request, "three")).rejects.toThrow("you have 1 credit left to spend this month. Ask Rae to raise it. Nothing was started.");
+    // Theirs is all a member is told of: what they used, and not what is left for everyone.
+    expect((await adam.getUsage()).data.summary).toMatchObject({ credits: 4, jobs: 2 });
+    expect((await adam.getCreditBalance()).data).toMatchObject({ withheld: true, credits: 0 });
+
+    await jobs.setLimit("wsp_north", "usr_real_adam", 4);
+    await expect(adam.runCapability("text-to-image", { prompt: "x" })).rejects.toThrow("You’ve reached your limit for this month.");
+    await expect(client({ workspaceId: "wsp_north", builderKey: "lpk_north", provider, workspaceJobs: jobs, user: { id: "usr_rae", name: "Rae" } }).createGeneration(request)).resolves.toMatchObject({ source: "live" });
   });
 
   it("starts nothing, and keeps no record, when the engine is full or refuses", async () => {

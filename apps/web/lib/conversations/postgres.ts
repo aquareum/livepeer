@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { ConversationRecord, ConversationStore } from "@livepeer/api-client";
-import { and, count, desc, eq, isNotNull, isNull, lt, ne, or, schema, type Database } from "@livepeer/db";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, ne, or, schema, type Database } from "@livepeer/db";
 
 const { conversations } = schema;
 
@@ -43,6 +43,9 @@ export function postgresConversationStore(db: Database): ConversationStore {
     },
     async delete(id) {
       return (await db.delete(conversations).where(eq(conversations.id, id)).returning({ id: conversations.id })).length > 0;
+    },
+    async forget(userId, workspaces = []) {
+      return (await db.delete(conversations).where(or(eq(conversations.userId, userId), inArray(conversations.workspaceId, [...workspaces]))).returning({ id: conversations.id })).length;
     },
     async count() {
       const [row] = await db.select({ total: count() }).from(conversations);

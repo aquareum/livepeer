@@ -14,7 +14,7 @@ import { LISTED, momentsOf, shownOf, type ListSearch } from "@/lib/operator/list
 import { jobsDownloadHref } from "@/lib/operator/list-href";
 import { actorNames } from "@/lib/operator/names";
 import { adminViewer } from "@/lib/operator/standing";
-import { operators } from "@/lib/operators";
+import { teamAccounts } from "@/lib/workspaces";
 import { readerZone } from "@/lib/reader-zone";
 import { jobClaims } from "@/lib/team-agents/claims";
 
@@ -61,7 +61,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     turn = read;
   }
   const shared = new Set(workspaces.map((workspace) => workspace.id));
-  const team = adminOpenToAll(config) ? null : (await operators().operators()).map((operator) => operator.user_id);
+  const team = adminOpenToAll(config) ? null : await teamAccounts();
   const personAt = (id: string) => (team === null || team.includes(id) ? ADMIN_PATHS.team : ADMIN_PATHS.customers);
   const pageOf = (id: string, page: string) => [id, `${page}/${encodeURIComponent(id)}`] as const;
   return (

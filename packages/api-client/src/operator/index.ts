@@ -19,7 +19,10 @@ import { EngineError } from "../live/engine";
 import { SESSION_FOR_S } from "../generation/session";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
-import type { MarkupRule, Money, PaymentProvider, Workspace } from "../provider/types";
+import { USUAL_PRICING, type MarkupRule, type Money, type PaymentProvider, type Workspace, type WorkspaceMember, type WorkspaceRole } from "../provider/types";
+import { memberLimit, memberLimits, type MemberLimit } from "../workspace-limits";
+import type { WorkspaceJobStore } from "../workspace-jobs";
+import { isJustThem } from "../workspaces";
 import type { DataSource, NewPersonInvitation, Offering, PersonInvitation } from "../types";
 import { tellApart, type Customers } from "./costs";
 import { ranMs, wasCancelled } from "./jobs";
@@ -63,6 +66,7 @@ import type {
   ModelRecord,
   OperatorJobDetail,
   OperatorWorkspace,
+  OperatorWorkspaceMember,
   OperatorWorkspaceDetail,
   MoneyRange,
   MoneySeries,
@@ -153,6 +157,9 @@ export const OPERATOR_DATA_SOURCES = {
   listWorkspaces: "mock",
   getWorkspace: "mock",
   setWorkspaceStatus: "mock",
+  createCompanyWorkspace: "mock",
+  addToWorkspace: "mock",
+  removeFromWorkspace: "mock",
 } as const;
 
 /** How many of the newest jobs and sessions are looked through for those being made. */
@@ -223,7 +230,8 @@ export interface OperatorClient {
    * the instance's own and not the engine's, so no engine token is used. Never the key itself, which the
    * instance doesn't have.
    */
-  listPeopleApiKeys(): Promise<Sourced<PersonApiKey[]>>;
+  /** With `workspaceId`, only those that spend from that workspace. */
+  listPeopleApiKeys(workspaceId?: string): Promise<Sourced<PersonApiKey[]>>;
   /** Revokes a key someone made. Null when there is no such key. */
   revokePersonApiKey(id: string): Promise<Sourced<PersonApiKey | null>>;
   /** What everyone's own keys are held to, those there are and those to come. Shared keys aren't. Refuses with `ApiKeyRefused`. */
@@ -288,11 +296,22 @@ export interface OperatorClient {
   updateCapabilitySetting(app: string, patch: Partial<Omit<CapabilitySetting, "app">>): Promise<Sourced<CapabilitySetting>>;
   /** Puts every capability back as the instance was deployed with it: what the console changed is forgotten. */
   resetCapabilitySettings(): Promise<Sourced<boolean>>;
-  /** Every workspace with its owner, plan and budget. Empty when the provider has no workspaces. */
-  listWorkspaces(): Promise<Sourced<OperatorWorkspace[]>>;
+  /**
+   * Workspaces with their owner, plan and budget: the company's own first, then by name. One that someone was given when
+   * they arrived, and is alone in, is left out (`isJustThem`). Empty when the provider has no workspaces. `search` matches
+   * a workspace's name and id, and its people's names and emails.
+   */
+  listWorkspaces(search?: string): Promise<Sourced<OperatorWorkspace[]>>;
   getWorkspace(id: string): Promise<Sourced<OperatorWorkspaceDetail | null>>;
   /** Suspends or resumes a workspace. Its members' own accounts are untouched. */
   setWorkspaceStatus(id: string, status: Workspace["status"]): Promise<Sourced<OperatorWorkspace>>;
+  /** Another workspace of the company's own, which the instance pays for. It starts with nothing to spend. */
+  createCompanyWorkspace(name: string, ownerId: string): Promise<Sourced<Workspace>>;
+  /** The most someone on the team may spend a month in one of its workspaces, in dollars. Null takes it away. */
+  setMemberLimit(id: string, userId: string, usd: number | null): Promise<Sourced<OperatorWorkspaceMember["limit"]>>;
+  /** Puts someone on the team in one of the company's workspaces, or changes their part in it. */
+  addToWorkspace(id: string, person: { id: string; name: string; email?: string | null }, role: WorkspaceRole): Promise<Sourced<WorkspaceMember>>;
+  removeFromWorkspace(id: string, userId: string): Promise<Sourced<true>>;
 }
 
 /**
@@ -356,6 +375,8 @@ export interface OperatorClientOptions {
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared" | "changeShared" | "replaceShared" | "setRules"> | undefined;
   /** Where the instance keeps who shared keys' jobs were for. */
   customerJobs?: Pick<CustomerJobStore, "costs" | "customersOf"> | undefined;
+  /** Where the instance keeps who started each of a workspace's jobs, and what each person may spend. */
+  workspaceJobs?: WorkspaceJobStore | undefined;
   /** Where the instance keeps the addresses shared keys' apps are told at. */
   keyNotices?: KeyNotices | undefined;
   /** Where the instance keeps the engine keys it gives out. A shared key has one, as a person does. */
@@ -441,6 +462,8 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   const engine = options.engine;
   const live = Boolean(engine) && !isMockOnly(options.env ?? process.env);
   const mock = <T>(data: T): Sourced<T> => ({ data, source: "mock" });
+  // The sample provider's workspaces are samples. A live instance's are its own.
+  const listed = <T>(data: T): Sourced<T> => ({ data, source: live ? "live" : "mock" });
   /** The instance's own keys. Null in mock-only mode, whatever it was given. */
   const peopleKeys = isMockOnly(options.env ?? process.env) ? null : (options.apiKeys ?? null);
   const customerJobs = isMockOnly(options.env ?? process.env) ? mockCustomerJobs() : options.customerJobs;
@@ -533,6 +556,11 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   };
   const costsOf = (e: OperatorEngine, ids: ReadonlyArray<string>) => eachOf(ids, (id) => costOf(e, id));
 
+  // Only the team's own are limited from here. Nobody is charged a markup on the instance's own money.
+  const TEAM_PRICING: MarkupRule = { creditsPerUsd: pricing.creditsPerUsd, default: 1, inDollars: true };
+  const teamLimits = memberLimits(live ? (options.workspaceJobs ?? null) : null, provider, TEAM_PRICING, TEAM_PRICING.creditsPerUsd);
+  const limitIn = (limit: MemberLimit | undefined): OperatorWorkspaceMember["limit"] => (limit ? { usd: limit.credits / TEAM_PRICING.creditsPerUsd, spent_usd: limit.spent / TEAM_PRICING.creditsPerUsd } : null);
+
   /** A workspace joined with its owner's name, plan and budget. */
   const describeWorkspace = async (workspace: Workspace): Promise<OperatorWorkspace & { plan_id: string | null }> => {
     const [owner, plan, allocation] = await Promise.all([
@@ -545,7 +573,8 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       name: workspace.name,
       status: workspace.status,
       owner_id: workspace.owner_id,
-      owner_name: owner?.name ?? workspace.owner_id,
+      owner_name: owner?.name ?? (await provider.workspaces.listMembers(workspace.id)).find((member) => member.user_id === workspace.owner_id)?.name ?? workspace.owner_id,
+      paid_by: workspace.paid_by ?? "customer",
       member_count: workspace.member_count,
       plan: plan?.name ?? null,
       plan_id: plan?.id ?? null,
@@ -558,29 +587,36 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
 
   const client: OperatorClient = {
     provider,
-    async listWorkspaces() {
-      if (!provider.features.workspaces) return mock([]);
+    async listWorkspaces(search = "") {
+      if (!provider.features.workspaces) return listed([]);
       await latency(120, 260);
-      const rows = await Promise.all((await provider.workspaces.list()).map(describeWorkspace));
-      return mock(rows.map(({ plan_id: _planId, ...row }) => row).sort((a, b) => a.name.localeCompare(b.name)));
+      const needle = search.trim().toLowerCase();
+      const matches = async ({ id, name }: Workspace): Promise<boolean> =>
+        [id, name, ...(await provider.workspaces.listMembers(id)).flatMap((member) => [member.name, member.email])].some((value) => value?.toLowerCase().includes(needle));
+      const all = (await provider.workspaces.list()).filter((workspace) => !isJustThem(workspace));
+      const wanted = needle ? await Promise.all(all.map(matches)) : null;
+      const rows = await Promise.all(all.filter((_, index) => wanted?.[index] ?? true).map(describeWorkspace));
+      return listed(rows.map(({ plan_id: _planId, ...row }) => row).sort((a, b) => Number(b.paid_by === "instance") - Number(a.paid_by === "instance") || (a.paid_by === "instance" ? a.created_at.localeCompare(b.created_at) : 0) || a.name.localeCompare(b.name)));
     },
     async getWorkspace(id) {
-      if (!provider.features.workspaces) return mock(null);
+      if (!provider.features.workspaces) return listed(null);
       await latency(120, 260);
       const workspace = await provider.workspaces.get(id);
-      if (!workspace) return mock(null);
-      const [row, members, invitations, usage] = await Promise.all([
+      if (!workspace) return listed(null);
+      const [row, members, invitations, limited, usage] = await Promise.all([
         describeWorkspace(workspace),
         provider.workspaces.listMembers(id),
         provider.workspaces.listInvitations(id),
-        provider.usage.getUsageByMember(id),
+        teamLimits.all(id),
+        // The company pays what the network charges, with no markup to itself.
+        provider.usage.getUsageByMember(id, workspace.paid_by === "instance" ? { ...USUAL_PRICING, default: 1 } : live ? pricing : undefined),
       ]);
       const belongs = new Set(members.map((member) => member.user_id));
-      return mock({
+      return listed({
         ...row,
         members: members.map((member) => {
           const used = usage.find((entry) => entry.member_id === member.user_id);
-          return { ...member, credits: used?.credits ?? 0, jobs: used?.jobs ?? 0, last_used_at: used?.last_used_at ?? null };
+          return { ...member, credits: used?.credits ?? 0, jobs: used?.jobs ?? 0, last_used_at: used?.last_used_at ?? null, limit: limitIn(limited[member.user_id]) };
         }),
         invitations: invitations.map(({ token: _token, ...invitation }) => invitation),
         other_usage: usage
@@ -591,7 +627,28 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     async setWorkspaceStatus(id, status) {
       await latency(200, 400);
       const { plan_id: _planId, ...row } = await describeWorkspace(await provider.workspaces.setStatus(id, status));
-      return mock(row);
+      return listed(row);
+    },
+    async createCompanyWorkspace(name, ownerId) {
+      await latency(200, 400);
+      return listed(await provider.workspaces.create({ name, ownerId, paidBy: "instance" }));
+    },
+    async addToWorkspace(id, person, role) {
+      await latency(120, 260);
+      return listed(await provider.workspaces.seat(id, person, role));
+    },
+    async setMemberLimit(id, userId, usd) {
+      await latency(120, 260);
+      if ((await provider.workspaces.get(id))?.paid_by !== "instance") throw new Error("A customer's workspace is its owner's to manage.");
+      if ((await provider.workspaces.listMembers(id)).find((member) => member.user_id === userId)?.role === "owner") throw new Error("An owner has no limit.");
+      await teamLimits.set(id, userId, memberLimit(usd === null ? null : Math.round(usd * TEAM_PRICING.creditsPerUsd)));
+      return listed(limitIn((await teamLimits.all(id))[userId]));
+    },
+    async removeFromWorkspace(id, userId) {
+      await latency(120, 260);
+      if ((await provider.workspaces.get(id))?.paid_by !== "instance") throw new Error("A customer's workspace is its owner's to manage.");
+      await provider.workspaces.removeMember(id, userId);
+      return listed(true as const);
     },
     getEngineHealth: () => fromEngine(read.health, mockHealth),
     async listOfferings() {
@@ -727,10 +784,10 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       await latency(200, 400);
       return mock(mockRevokeKey(keyId));
     },
-    async listPeopleApiKeys() {
-      if (peopleKeys) return { data: await peopleKeys.listAll(), source: "live" };
+    async listPeopleApiKeys(workspaceId) {
+      if (peopleKeys) return { data: (await peopleKeys.listAll()).filter((key) => (workspaceId === undefined ? key.workspace_id !== key.user_id : (key.workspace_id ?? key.user_id) === workspaceId)), source: "live" };
       await latency(100, 200);
-      return mock(await listPeopleStoredKeys());
+      return mock(await listPeopleStoredKeys(workspaceId));
     },
     async revokePersonApiKey(id) {
       if (peopleKeys) return { data: await peopleKeys.revokeAsOperator(id), source: "live" };

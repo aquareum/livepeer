@@ -9,6 +9,7 @@ import { AccountMoneyProvider, type MoneyShown } from "./money";
 import { isActive, navItems } from "./nav";
 import { GatewayChosenProvider } from "./app-available";
 import { AppProviders } from "./providers";
+import { SwitchedElsewhere } from "./switched-elsewhere";
 
 export interface AppShellProps {
   /** The instance's name and marks, from its config. */
@@ -183,6 +184,7 @@ export function AppShell({ brand, product, pathname, Link, availableRoutes, feat
         </nav>
       </div>
     </div>
+    {current ? <SwitchedElsewhere workspace={current} /> : null}
     </GatewayChosenProvider>
     </AccountMoneyProvider>
     </AppProviders>

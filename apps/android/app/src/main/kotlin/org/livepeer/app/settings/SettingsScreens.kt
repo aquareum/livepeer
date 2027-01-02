@@ -61,6 +61,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.livepeer.app.account.Account
 import org.livepeer.app.account.AccountMark
 import org.livepeer.app.account.AccountWords
+import org.livepeer.app.account.credits
+import org.livepeer.app.account.sharing
 import org.livepeer.app.account.Avatar
 import org.livepeer.app.account.Budget
 import org.livepeer.app.account.LocalMoney
@@ -111,6 +113,9 @@ fun SettingsScreen(account: Account, onBack: () -> Unit, open: (SettingsPage) ->
     val money = LocalMoney.current
     val me by account.me.collectAsStateWithLifecycle()
     val workspace = AccountWords.workspace(me)
+    // A member of a workspace isn't told its balance, so there is no page for it.
+    val told = me?.balance?.withheld != true
+    val accounts by account.accounts.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirming by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -134,12 +139,12 @@ fun SettingsScreen(account: Account, onBack: () -> Unit, open: (SettingsPage) ->
                 }
             }
         }
-        if (workspace != null) Footer("${if (money.ownerPays) "Budget" else "Plan, credits"} and usage below are the workspace's. Members, roles and invitations are on the web.")
+        if (workspace != null) Footer(if (told) "${if (money.ownerPays) "Budget" else "Plan, credits"} and usage below are the workspace's. Members, roles and invitations are on the web." else "Its owner and admins look after its ${if (money.ownerPays) "budget" else "plan and credits"}.")
         Group {
-            SettingsPage.entries.forEachIndexed { index, page ->
+            SettingsPage.entries.filter { it != SettingsPage.Plan || told }.forEachIndexed { index, page ->
                 if (index > 0) Divider()
                 val budget = page == SettingsPage.Plan && money.ownerPays
-                NavigationRow(if (budget) "Budget" else page.title, if (budget) Icons.Rounded.AccountBalanceWallet else page.icon, detail = if (page == SettingsPage.Plan) me?.balance?.credits?.let(money::amount) else null) { open(page) }
+                NavigationRow(if (budget) "Budget" else page.title, if (budget) Icons.Rounded.AccountBalanceWallet else page.icon, detail = if (page == SettingsPage.Plan) me?.credits?.let(money::amount) else null) { open(page) }
             }
         }
         Group {
@@ -147,7 +152,7 @@ fun SettingsScreen(account: Account, onBack: () -> Unit, open: (SettingsPage) ->
                 BasicText(if (deleting) "Deleting…" else "Delete account…", style = TypeSize.Lead.style().copy(color = palette.destructive))
             }
         }
-        Footer("Removes your account, your characters and what you've made here, and signs out every device.")
+        Footer("Removes your account, your characters and what you've made here, and signs out every device.${if (accounts?.accounts.orEmpty().any { it.sharing != null }) " What you shared with a workspace stays there." else ""}")
     }
 
     if (confirming) {
@@ -229,7 +234,7 @@ fun PlanSettingsScreen(model: SettingsModel, account: Account, onBack: () -> Uni
         Label(workspace?.let { "${it.name}'s balance" } ?: "Balance")
         Group {
             Column(Modifier.padding(14.dp)) {
-                me?.balance?.credits?.let { BasicText(count(it), style = TypeSize.Title.style(FontWeight.Medium, mono = true).copy(color = palette.foreground)) }
+                me?.credits?.let { BasicText(count(it), style = TypeSize.Title.style(FontWeight.Medium, mono = true).copy(color = palette.foreground)) }
                 BasicText("credits left", style = TypeSize.Body.style().copy(color = palette.mutedForeground))
             }
         }

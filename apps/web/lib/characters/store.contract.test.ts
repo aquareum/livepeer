@@ -10,7 +10,7 @@ import { postgresCharacterStore } from "./postgres";
 const T0 = Date.parse("2026-12-05T09:00:00Z");
 const at = (minutes: number) => new Date(T0 + minutes * 60_000).toISOString();
 
-const character = (slug: string, extra: Partial<CharacterRecord> = {}): CharacterRecord => ({ id: `chr_${slug}`, slug, ownerId: "usr_adam", workspaceId: null, name: "Wren", tagline: "A night courier.", description: "Rides the last tram.", greeting: "Where to?", look: "A wiry woman in a yellow rain cape.", visibility: "private", mature: false, pictureIds: [], rightsConfirmedAt: null, heldAt: null, createdAt: at(0), updatedAt: at(0), ...extra });
+const character = (slug: string, extra: Partial<CharacterRecord> = {}): CharacterRecord => ({ id: `chr_${slug}`, slug, ownerId: "usr_adam", workspaceId: null, name: "Wren", tagline: "A night courier.", description: "Rides the last tram.", greeting: "Where to?", look: "A wiry woman in a yellow rain cape.", visibility: "private", shared: false, mature: false, pictureIds: [], rightsConfirmedAt: null, heldAt: null, createdAt: at(0), updatedAt: at(0), ...extra });
 
 /** Both implementations, opened the same way, so one set of tests holds them to one contract. */
 interface Opened {
@@ -125,13 +125,23 @@ describe.each(implementations)("the character store over %s", (_name, open) => {
     expect((await opened.store.findBySlug("one"))?.heldAt).toBeNull();
   });
 
+  it("lists what was shared in one workspace, apart from what is held, and deletes a workspace's with an account", async () => {
+    const north = { workspaceId: "wsp_north", ownerId: "usr_rae" };
+    await opened.store.insert(character("shared", { ...north, shared: true }));
+    await opened.store.insert(character("kept", north));
+    await opened.store.insert(character("held", { ...north, shared: true, heldAt: at(1) }));
+    await opened.store.insert(character("elsewhere", { workspaceId: "wsp_south", shared: true }));
+    expect((await opened.store.listSharedIn("wsp_north", 10)).map(({ slug }) => slug)).toEqual(["shared"]);
+    expect(await opened.store.deleteOwner("usr_adam", ["wsp_north"])).toBe(4);
+  });
+
   it("deletes everything of one person, and says which characters some people made", async () => {
     await opened.store.insert(character("one"));
     await opened.store.insert(character("two"));
     await opened.store.insert(character("theirs", { ownerId: "usr_rae" }));
     expect((await opened.store.slugsOwnedBy(["usr_adam", "usr_kit"])).sort()).toEqual(["one", "two"]);
     expect(await opened.store.slugsOwnedBy([])).toEqual([]);
-    expect(await opened.store.deleteOwner("usr_adam")).toBe(2);
+    expect(await opened.store.deleteOwner("usr_adam", [])).toBe(2);
     expect(await opened.store.listForOwner("usr_adam")).toEqual([]);
     expect(await opened.store.countForOwner("usr_rae")).toBe(1);
   });

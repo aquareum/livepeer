@@ -222,6 +222,7 @@ export function createBatteriesProvider(engine: { url: string; reader?: string; 
         return [];
       },
       setMemberRole: unsupported("workspaces"),
+      seat: unsupported("workspaces"),
       removeMember: unsupported("workspaces"),
       transferOwnership: unsupported("workspaces"),
       async listInvitations() {

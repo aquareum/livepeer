@@ -59,6 +59,8 @@ final class StudioModel {
     var quote: Double? { quoted?.credits }
     /// False when the instance says the balance doesn't cover one result. Nil until it has said.
     var affordable: Bool? { quoted?.affordable }
+    /// What the person may still spend this month, where they have a limit in the workspace.
+    var limitLeft: Double? { quoted?.limitLeft }
     private(set) var generating = false
     /// Failed results being made again, so a second tap doesn't start a second job.
     private var retrying: Set<String> = []
@@ -355,8 +357,13 @@ final class StudioModel {
 }
 
 /// Why Generate is off when the balance is short: what the person has and what the draft needs. When the
-/// balance would cover it, the instance has said no for another reason, and no numbers are given.
-func shortfallWords(credits: Double?, cost: Double?, money: MoneyShown = .credits) -> String {
+/// balance would cover it, the instance has said no for another reason, and no numbers are given. A person's own
+/// limit comes first, and a member, who isn't told the workspace's balance, is told who can add to it.
+func shortfallWords(credits: Double?, cost: Double?, money: MoneyShown = .credits, limitLeft: Double? = nil, withheldBy workspace: String? = nil) -> String {
+    if let limitLeft, let cost, cost > limitLeft {
+        return limitLeft > 0 ? "You have \(money.ownerPays ? money.balance(limitLeft) : money.amount(limitLeft)) left of your monthly limit. Ask an owner or admin to raise it." : "You’ve reached your monthly limit. Ask an owner or admin to raise it."
+    }
+    if let workspace { return "\(workspace) doesn’t have enough left for this. Ask its owner to add more." }
     guard let credits, let cost, cost > credits else { return "Your \(money.ownerPays ? "budget" : "credits") can’t pay for this right now." }
     return "You have \(money.amount(credits)). This needs \(money.figure(cost))."
 }

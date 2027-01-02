@@ -5,11 +5,11 @@ import { confirmFirst, confirmationCode } from "@/lib/agents/confirmation";
 import { isDesktopStudio, letDesktopIn } from "@/lib/agents/desktop-studio";
 import { limitFrom } from "@/lib/agents/limit";
 import { answerTo, requestIn } from "@/lib/agents/request";
-import { workspaceOf } from "@/lib/api";
+import { accounts, workspaceOf } from "@/lib/api";
 import { suspended } from "@/lib/api-keys";
 import { getSession, sessionSecret } from "@/lib/auth/session";
 import { instance } from "@/lib/instance";
-import { moneyShown } from "@/lib/money";
+import { moneyIn, moneyShown } from "@/lib/money";
 import { publicOrigin, requestOrigin } from "@/lib/public-api/instance";
 
 export const dynamic = "force-dynamic";
@@ -34,11 +34,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.redirect(answerTo(asked, origin, { code: await letDesktopIn(asked, session, request.headers.get("user-agent")) }), 303);
   }
   // The form checks this too. One sent without it is not let in as if it had asked for no limit.
-  const money = moneyShown(config);
+  // One of the person's own, which the page offered: membership is read again here.
+  const wanted = form.get("workspace") || (await accounts())?.current;
+  const chosen = (await accounts())?.accounts.find(({ id }) => id === wanted);
+  if (!chosen) return new NextResponse("You're no longer in that workspace. Go back and choose another.", { status: 400 });
+  const money = moneyIn(chosen.paid_by, moneyShown(config));
   const limitCredits = limitFrom(form.get("limit") ?? "missing", money);
   // The page asks for a daily limit only when someone adds one.
   const dailyLimitCredits = limitFrom(form.get("daily_limit") ?? "", money);
   if (limitCredits === undefined || dailyLimitCredits === undefined) return new NextResponse("That spending limit isn't an amount. Go back and change it.", { status: 400 });
-  const code = await agentConnections().approve({ userId: session.userId, clientId: asked.clientId, name: asked.client.name, redirectUri: asked.redirectUri, codeChallenge: asked.codeChallenge, held: await suspended(session.userId), limitCredits, dailyLimitCredits, audience: asked.audience, workspaceId: await workspaceOf(session) });
+  const code = await agentConnections().approve({ userId: session.userId, clientId: asked.clientId, name: asked.client.name, redirectUri: asked.redirectUri, codeChallenge: asked.codeChallenge, held: await suspended(session.userId), limitCredits, dailyLimitCredits, audience: asked.audience, workspaceId: await workspaceOf({ ...session, workspaceId: chosen.id }) });
   return NextResponse.redirect(answerTo(asked, origin, { code }), 303);
 }

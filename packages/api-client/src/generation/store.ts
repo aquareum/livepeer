@@ -9,6 +9,16 @@ export interface GenerationAccount {
   workspaceId: string | null;
 }
 
+/** Whose balance a generation is paid from, and whose key its job is the engine's under: the workspace's, or with none the person's own. */
+export const payerOf = ({ user_id, workspace_id }: Pick<GenerationRecord, "user_id" | "workspace_id">): string => workspace_id ?? user_id;
+
+/**
+ * Whether a generation is the person's own, in the account they are working in. What someone asks for in a workspace is
+ * theirs to follow and nobody else's: the others see what it made once it is shared. Someone's own workspace has their id,
+ * so what they made before there were workspaces, which names none, is in it.
+ */
+export const madeBy = ({ userId, workspaceId }: GenerationAccount, record: Pick<GenerationRecord, "user_id" | "workspace_id">): boolean => record.user_id === userId && payerOf(record) === (workspaceId ?? userId);
+
 /** A generation as the instance keeps it. Times are ISO strings. */
 export interface GenerationRecord {
   /** Also the job's `operation_ref`. */
@@ -70,7 +80,7 @@ export interface GenerationStore {
    */
   insert(record: GenerationRecord, limit: number): Promise<Placed>;
   get(id: string): Promise<GenerationRecord | null>;
-  /** An account's generations, newest first: a workspace's, or with none the person's own. */
+  /** Someone's own generations in the account they are working in (`madeBy`), newest first. */
   list(account: GenerationAccount, filter: { open?: boolean; limit: number }): Promise<GenerationRecord[]>;
   /**
    * Changes one that hasn't ended, and answers with it as it now is. One that has ended is left alone, so a late answer can't undo
@@ -80,10 +90,10 @@ export interface GenerationStore {
   /** Takes the result to copy until a moment, unless someone else has it or it has ended. */
   claim(id: string, now: Date, until: Date): Promise<boolean>;
   /**
-   * Takes one out of the line to be sent or cancelled, by one caller only: the first of all, or of those not belonging to
-   * `exceptUsers`, or the one with an `id`. Null when there is none.
+   * Takes one out of the line to be sent or cancelled, by one caller only: the first of all, or of those not paid for by
+   * `exceptPayers`, or the one with an `id`. Null when there is none.
    */
-  takeFromLine(now: Date, which?: { id: string } | { exceptUsers: ReadonlyArray<string> }): Promise<GenerationRecord | null>;
+  takeFromLine(now: Date, which?: { id: string } | { exceptPayers: ReadonlyArray<string> }): Promise<GenerationRecord | null>;
   /** Puts back one that was taken and couldn't be sent, where it stood. One the engine has a job for by now is left. */
   putBackInLine(id: string): Promise<void>;
   /** Whether anything waits in line, across every account. */
@@ -115,8 +125,11 @@ export interface GenerationStore {
   discard(id: string): Promise<boolean>;
   /** Removes the one that became a library item, with the words it was asked for in, when the item is deleted. */
   deleteMade(mediaId: string): Promise<void>;
-  /** Removes a person's own generations. A workspace's stay. */
-  forget(userId: string): Promise<number>;
+  /**
+   * Removes what goes with a person's account: everything in their own workspace and in `workspaces`, which went with
+   * them, and what they started elsewhere. The ones behind what they shared there, `left`, stay.
+   */
+  forget(userId: string, workspaces?: ReadonlyArray<string>, left?: ReadonlyArray<string>): Promise<number>;
   /** What became of an engine job, for the operator: never what was asked for, what was made or whose it is. */
   outcomeOf(jobId: string): Promise<JobOutcome | null>;
   /** Across every account: how many the engine has finished that aren't copied yet, the first to be dropped, and how many have been lost since a moment. */
@@ -138,8 +151,7 @@ const open = (record: GenerationRecord): boolean => record.state === "queued" ||
 /** Generations held in memory, for tests. */
 export function memoryGenerations(): GenerationStore {
   const rows = new Map<string, GenerationRecord>();
-  const owns = (account: GenerationAccount, row: GenerationRecord): boolean => (account.workspaceId ? row.workspace_id === account.workspaceId : row.workspace_id === null && row.user_id === account.userId);
-  const listed = (account: GenerationAccount): GenerationRecord[] => [...rows.values()].filter((row) => owns(account, row)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const listed = (account: GenerationAccount): GenerationRecord[] => [...rows.values()].filter((row) => madeBy(account, row)).sort((a, b) => b.created_at.localeCompare(a.created_at));
   return {
     async insert(record, limit) {
       if (rows.has(record.id)) return "taken";
@@ -168,7 +180,7 @@ export function memoryGenerations(): GenerationStore {
     },
     async takeFromLine(now, which) {
       const [next] = [...rows.values()]
-        .filter((row) => inLine(row) && (!which || ("id" in which ? row.id === which.id : !which.exceptUsers.includes(row.user_id))))
+        .filter((row) => inLine(row) && (!which || ("id" in which ? row.id === which.id : !which.exceptPayers.includes(payerOf(row)))))
         .sort((a, b) => (a.held_at ?? "").localeCompare(b.held_at ?? ""));
       if (!next) return null;
       Object.assign(next, { held_at: null, sent_at: now.toISOString(), checked_at: now.toISOString() });
@@ -233,8 +245,9 @@ export function memoryGenerations(): GenerationStore {
     async deleteMade(mediaId) {
       for (const row of rows.values()) if (row.media_id === mediaId) rows.delete(row.id);
     },
-    async forget(userId) {
-      const own = [...rows.values()].filter((row) => row.user_id === userId && row.workspace_id === null);
+    async forget(userId, workspaces = [], left = []) {
+      const gone = [userId, ...workspaces];
+      const own = [...rows.values()].filter((row) => gone.includes(payerOf(row)) || (row.user_id === userId && !(row.media_id !== null && left.includes(row.media_id))));
       for (const row of own) rows.delete(row.id);
       return own.length;
     },
