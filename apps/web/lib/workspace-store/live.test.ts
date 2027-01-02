@@ -70,13 +70,34 @@ afterAll(() => {
 });
 
 describe("workspaces on a real instance", () => {
-  it("starts whoever runs it in the team's, and a customer in their own", async () => {
+  it("keeps what everyone had before there were workspaces in their own, whoever runs it included", async () => {
     await operators().claim(sam);
+    engine.allocations.set("usr_sam", 40);
+    for (const { userId } of [sam, jo]) await instanceMedia.keepMade({ userId, workspaceId: null }, { generationId: `gen_${userId}`, kind: "image", app: "text-to-image", prompt: "From before", aspect: "1:1", bytes: new Uint8Array([1]), contentType: "image/png" });
+    const before = { visibility: "private" as const, name: "Wren", tagline: "", description: "Rides the last tram.", greeting: "Where to?", mature: false };
+    vi.stubEnv("WORKSPACES", "");
+    const was = await apiFor({ id: "usr_sam", name: sam.name });
+    await was.createCharacter(before);
+    const key = (await was.createApiKey("My script")).data;
+    vi.stubEnv("WORKSPACES", "1");
+
     await openTeamFirst();
     const [team] = await companyWorkspaces();
     expect(team).toMatchObject({ name: "My team", owner_id: "usr_sam", paid_by: "instance" });
-    expect(await workspaceOf(sam)).toBe(team!.id);
-    expect(await workspaceOf(jo)).toBe("usr_jo");
+    for (const person of [sam, jo]) {
+      expect(await workspaceOf(person)).toBe(person.userId);
+      expect((await (await apiFor({ id: person.userId, name: person.name })).listMedia()).data).toHaveLength(1);
+    }
+    const now = await apiFor({ id: "usr_sam", name: sam.name }, "offered", null, false, "lpk_usr_sam");
+    engine.keys.set("lpk_usr_sam", "usr_sam");
+    expect((await now.listCharacters({ scope: "mine" })).data).toHaveLength(1);
+    expect((await now.listApiKeys()).data.map(({ id }) => id)).toEqual([key.id]);
+    expect((await authenticate(new NextRequest("http://instance.test/api/v1/balance", { headers: { authorization: `Bearer ${key.secret}` } })))?.sender).toMatchObject({ workspaceId: "usr_sam" });
+    // $40 at the network's price, in what it pays for here.
+    expect((await now.getCreditBalance()).data.allowance.available).toBe("52");
+    // The team's has nothing of theirs, and nothing was moved there.
+    const inTeam = await apiFor({ id: "usr_sam", name: sam.name }, "offered", team!.id);
+    expect([(await inTeam.listMedia()).data, (await inTeam.listCharacters({ scope: "mine" })).data, (await inTeam.listApiKeys()).data]).toEqual([[], [], []]);
   });
 
   it("gives one that is made an account of its own with nothing in it, and pays from that whoever is working", async () => {

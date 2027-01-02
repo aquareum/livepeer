@@ -26,11 +26,11 @@ describe("workspaces kept by the instance", () => {
     expect(mine).toMatchObject([{ role: "owner", workspace: { id: dee.id, name: "Dee Sand", owner_id: dee.id, paid_by: "customer", member_count: 1 } }]);
   });
 
-  it("starts whoever runs the instance in the company's first one, and lists their own after it is made", async () => {
+  it("starts whoever runs the instance in their own, and lists the team's next with the first one first", async () => {
     const company = await store().create({ name: "My team", ownerId: "usr_sam", paidBy: "instance" });
     await store().seat(company.id, { id: "usr_sam", name: "Sam" }, "owner");
     const marketing = await store().create({ name: "Marketing", ownerId: "usr_sam", paidBy: "instance" });
-    expect((await store().openFor({ id: "usr_sam", name: "Sam" })).map(({ workspace }) => workspace.id)).toEqual([company.id, marketing.id]);
+    expect((await store().openFor({ id: "usr_sam", name: "Sam" })).map(({ workspace }) => workspace.id)).toEqual(["usr_sam", company.id, marketing.id]);
   });
 
   it("lets a link be used once, and by nobody else when it is for an address", async () => {

@@ -102,10 +102,11 @@ export function postgresWorkspaces(db: Database, secret: string): KeptWorkspaces
   async function listForUser(userId: string): Promise<WorkspaceMembership[]> {
     const rows = await db.select({ workspace: workspaces, role: members.role }).from(members).innerJoin(workspaces, eq(workspaces.id, members.workspaceId)).where(eq(members.userId, userId));
     const all = await counted(db, rows.map(({ workspace }) => workspace));
-    const first = (workspace: Workspace) => workspace.id === userId || (workspace.paid_by === "instance" && workspace.owner_id === userId);
+    // Their own, then the team's for whoever runs it. What someone had before there were workspaces is in their own, so they start there.
+    const place = (workspace: Workspace) => (workspace.id === userId ? 0 : workspace.paid_by === "instance" && workspace.owner_id === userId ? 1 : 2);
     return all
       .map((workspace, index) => ({ workspace, role: rows[index]!.role }))
-      .sort((a, b) => Number(first(b.workspace)) - Number(first(a.workspace)) || (first(a.workspace) ? a.workspace.created_at.localeCompare(b.workspace.created_at) : 0) || a.workspace.name.localeCompare(b.workspace.name));
+      .sort((a, b) => place(a.workspace) - place(b.workspace) || (place(a.workspace) === 1 ? a.workspace.created_at.localeCompare(b.workspace.created_at) : 0) || a.workspace.name.localeCompare(b.workspace.name));
   }
 
   return {
@@ -115,7 +116,7 @@ export function postgresWorkspaces(db: Database, secret: string): KeptWorkspaces
     async openFor(person) {
       const mine = await listForUser(person.id);
       const known = await personOf(db, person.id);
-      const started = mine.some(({ workspace }) => workspace.id === person.id || (workspace.paid_by === "instance" && workspace.owner_id === person.id));
+      const started = mine.some(({ workspace }) => workspace.id === person.id);
       // Asked on every request, so nothing is written for someone who is as they were.
       if (started && known.name !== "Former user" && (!person.email || person.email === known.email)) return mine;
       await db.transaction(async (tx) => {

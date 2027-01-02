@@ -433,10 +433,15 @@ These are requirements, each with a test:
 
 - **A customer's account becomes a workspace with the same id,** so its balance, plan, keys, library and chats stay where
   they are and nothing is copied. It takes the person's name until they change it.
-- **People on a company's own instance move into its one workspace.** Their things come with them, unshared. Their keys
+- **Nobody else's things move either, where the instance sells** (settled 2 January 2027). Whoever runs it has a workspace
+  of their own like everyone, with what they had before and their balance in it, and starts there. The team's first
+  workspace opens empty beside it, with nothing in its balance until an owner adds some. This replaces a move of the
+  owner's things and money into the team's, which couldn't have been undone simply. Turning workspaces off again leaves
+  what was in people's own where it was. A test in `workspace-store/live.test.ts` holds all of this.
+- **For an instance that doesn't sell, not built:** people move into the team's one workspace. Their things come with them, unshared. Their keys
   keep working and now spend from the company's balance. What was left of each person's own budget goes back to the
   company's, and that amount is offered as their limit.
-- The move is shown to whoever runs the instance before it happens: who moves, and how much money goes back. It needs
+- That move is shown to whoever runs the instance before it happens: who moves, and how much money goes back. It needs
   their yes, and it can be run again safely if it stops partway. Money goes back last, once everything else has moved.
 
 ### 11.6 Connecting it to the real engine and clearinghouse, and the order
@@ -465,7 +470,7 @@ test, which needs the owner's yes, shows that a workspace's own account works en
 4. The connection above, with limits for each person, and the paid test.
 5. The phone apps, which have the switcher already and need the library's two parts. **Built (2 January 2027),
    `docs/mobile/plan.md` section 24.**
-6. The move in 11.5, then turning it on: first for a company's own people, then for customers.
+6. What exists, which needs no moving where the instance sells (11.5). **Built (2 January 2027).** Then turning it on.
 
 ### 11.7 Still to settle
 
@@ -482,7 +487,7 @@ longer does.
 
 - **Each person's own workspace has the person's id,** so 11.5 needs no copying. `openFor` in the provider interface makes
   it the first time they are seen. Files and chats kept before there were workspaces name none, and are read as being in it
-  (`libraryOf` in `media.ts`), so they stay in view and go when the account does. Whoever runs the instance starts in the company's (`wsp_company`) instead.
+  (`libraryOf` in `media.ts`), so they stay in view and go when the account does. The sample person who runs the instance starts in the team's (`wsp_company`), with their own beside it.
 - **The menu** lists a person's workspaces under their name, each with how many people are in it. The one
   they are in also says what is left, where they are shown it. The others don't: that is the money about to be spent,
   and nobody picks a workspace by what is in it. With one workspace there is nothing to switch. Members and Create workspace are gone from it: both are on
@@ -498,8 +503,7 @@ longer does.
 Left for the steps above: what is shared is kept in memory with the rest of the sample library, and needs a column beside
 `media_files`; a member's pages don't show the balance but the API still answers with it, since withholding it changes
 what the phone apps read; characters in a workspace are still everyone's there; agents are connected to the workspace
-someone is in, without asking; an instance that doesn't sell still has the accounts it had; and what someone who runs
-an instance kept before it had the company's workspace isn't shown there, and stays stored under their own id.
+someone is in, without asking; and an instance that doesn't sell still has the accounts it had.
 
 ### 11.9 The second step, as built (2 January 2027)
 

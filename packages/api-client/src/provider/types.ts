@@ -368,8 +368,8 @@ export interface PaymentProvider {
     /** The person's own first, then by name. */
     listForUser(userId: string): Promise<WorkspaceMembership[]>;
     /**
-     * Gives someone a workspace of their own, with their id and name, unless they have one or the company's is theirs to
-     * work in. Everyone has one, however they arrived, so what they pay for themselves has a place. Answers with all of theirs.
+     * Gives someone a workspace of their own, with their id and name, unless they have one. Everyone has
+     * one, however they arrived, whoever runs the instance included, so what they pay for themselves has a place. Answers with all of theirs.
      */
     openFor(person: { id: string; name: string; email?: string | null }): Promise<WorkspaceMembership[]>;
     get(id: string): Promise<Workspace | null>;

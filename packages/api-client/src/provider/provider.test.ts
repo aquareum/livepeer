@@ -175,7 +175,7 @@ describe("workspaces in the mock provider", () => {
     const { token } = await workspaces.invite(NORTHLIGHT, { email: null, role: "member", invitedBy: "usr_demo_ines" });
     await workspaces.acceptInvitation(token, "usr_new_ola");
     expect((await workspaces.openFor({ id: "usr_new_ola", name: "Ola Berg", email: null })).map((entry) => entry.workspace.id)).toEqual(["usr_new_ola", NORTHLIGHT]);
-    // Whoever runs the instance starts in the company's, and gets no second one.
+    // The sample person who runs the instance has been in the team's for longer, so they start there, with their own beside it.
     expect((await workspaces.openFor({ id: "usr_demo_sam", name: "Sam Whitfield", email: null }))[0]?.workspace.id).toBe("wsp_company");
   });
 

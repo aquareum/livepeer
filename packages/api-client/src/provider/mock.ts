@@ -216,7 +216,7 @@ export function createMockProvider(): PaymentProvider {
   const membersOf = (workspaceId: string) => state.members.filter((entry) => entry.workspace_id === workspaceId);
   const toWorkspace = (workspace: State["workspaces"][number]): Workspace => ({ ...workspace, member_count: membersOf(workspace.id).length });
   const workspaceOf = (workspaceId: string) => must(state.workspaces.find((entry) => entry.id === workspaceId), "workspace");
-  /** The one a person starts in: their own, or the company's for whoever runs the instance. */
+  /** Listed first: a person's own, and the team's for whoever runs the instance. The sample one has worked in the team's from before they had their own, so they start there. */
   const isOwn = (workspace: Pick<Workspace, "id" | "owner_id" | "paid_by">, userId: string) => workspace.id === userId || (workspace.paid_by === "instance" && workspace.owner_id === userId);
   const memberOf = (workspaceId: string, userId: string) => must(membersOf(workspaceId).find((entry) => entry.user_id === userId), "member");
   const toMember = (member: State["members"][number]): WorkspaceMember => {
@@ -466,7 +466,7 @@ export function createMockProvider(): PaymentProvider {
         // Someone first seen through a key has no address here until they come in themselves, and is invited by it.
         const known = state.users.find((entry) => entry.id === userId);
         if (known && !known.email && email) Object.assign(known, { name, email });
-        if (!state.members.some((entry) => entry.user_id === userId && isOwn(workspaceOf(entry.workspace_id), userId))) {
+        if (!state.members.some((entry) => entry.user_id === userId && entry.workspace_id === userId)) {
           const created_at = new Date().toISOString();
           if (!state.users.some((entry) => entry.id === userId)) state.users.push({ id: userId, name, email, role: "user", status: "active", created_at });
           if (!state.workspaces.some((entry) => entry.id === userId)) state.workspaces.push({ id: userId, name, status: "active", owner_id: userId, paid_by: "customer", created_at });
