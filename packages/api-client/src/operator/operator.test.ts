@@ -247,8 +247,21 @@ describe("operator client, mock data", () => {
 
   it("lists workspaces with their owner, plan and budget", async () => {
     const { data } = await mockClient().listWorkspaces();
-    expect(data.map((workspace) => workspace.name)).toEqual(expect.arrayContaining(["My team", "Harbour Films", "Northlight Studio", "Jo Rivera"]));
+    expect(data.map((workspace) => workspace.name)).toEqual(expect.arrayContaining(["My team", "Harbour Films", "Northlight Studio"]));
     expect(data.find((workspace) => workspace.id === "wsp_northlight")).toMatchObject({ owner_name: "Inés Castellanos", member_count: 4, plan: "Studio", budget: 600, remaining: 366.6, status: "active" });
+  });
+
+  it("leaves out what someone was given when they arrived until they share it, and keeps one they made", async () => {
+    const client = mockClient();
+    const { workspaces } = client.provider;
+    const listed = async () => (await client.listWorkspaces()).data.map(({ id }) => id);
+    expect(await listed()).not.toContain("usr_demo_adam");
+    const made = await workspaces.create({ name: "Side project", ownerId: "usr_demo_adam" });
+    expect(await listed()).toContain(made.id);
+    const { token } = await workspaces.invite("usr_demo_adam", { email: null, role: "member", invitedBy: "usr_demo_adam" });
+    await workspaces.acceptInvitation(token, "usr_demo_ines");
+    expect(await listed()).toContain("usr_demo_adam");
+    await workspaces.removeMember("usr_demo_adam", "usr_demo_ines");
   });
 
   it("shows a workspace's members with their usage, and never an invitation's link", async () => {
@@ -264,7 +277,7 @@ describe("operator client, mock data", () => {
   it("lists the company's workspace first, and finds a workspace by the people in it", async () => {
     const client = mockClient();
     expect((await client.listWorkspaces()).data[0]).toMatchObject({ id: "wsp_company", paid_by: "instance" });
-    expect((await client.listWorkspaces("ines@example.test")).data.map(({ id }) => id).sort()).toEqual(["usr_demo_ines", "wsp_northlight"]);
+    expect((await client.listWorkspaces("ines@example.test")).data.map(({ id }) => id).sort()).toEqual(["wsp_northlight"]);
     expect((await client.listPeopleApiKeys("wsp_company")).data.map(({ id, user_id }) => [id, user_id]).sort()).toEqual([["key_edit_suite", "usr_demo_sam"], ["key_trailer_script", "usr_demo_priya"]]);
   });
 

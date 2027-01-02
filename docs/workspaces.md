@@ -518,6 +518,9 @@ an instance kept before it had the company's workspace isn't shown there, and st
   takes people from the Team. Owners are in all of them, and someone's part in one still goes with their console role
   (`companyWorkspaces` and `seatTeam` in `apps/web/lib/workspaces.ts`). Leaving one of these leaves only it. Leaving the
   team leaves them all, and someone's own keys and agents in each stop.
+- **Workspaces leaves out the one each person is given, until they share it** (the owner, 1 January 2027). Otherwise it
+  would repeat Customers. It is told by its id, which is the person's, so renaming it changes nothing. One that someone made
+  is always listed. Nothing is labelled personal: the menu says Just you, or how many people.
 - **Words people read say team, and never company** (the owner, 1 January 2027). Whoever runs an instance may not be a company.
   The filter is Your team, the badge Team, and the first workspace starts as My team. This document and the code still say
   company for the workspaces the instance pays for.
@@ -547,9 +550,17 @@ Still on sample data only: everything about the workspace itself. What changed o
 ### 11.11 The fourth step, under way (2 January 2027)
 
 **Who is in a workspace is kept by the instance** (`apps/web/lib/workspace-store/postgres.ts`), behind the provider
-interface's `workspaces`, since Clearinghouse Batteries has accounts and no people. It is written and tested, and nothing
-uses it yet: live instances still have no workspaces.
+interface's `workspaces`, since Clearinghouse Batteries has accounts and no people.
 
-Still to do, in order: use it on a live instance; a balance and an engine key for each workspace; a note of who started
-each job; a limit for each person; what is shared, kept in the database; and the paid test. An address must be one the
+**A generation is paid for by the workspace it was made in** (`payerOf`, `packages/api-client/src/generation/store.ts`):
+its engine key, and what is given back when it fails. It is followed only by whoever asked for it.
+
+**Who started each job is kept too** (`workspace_jobs`, `packages/api-client/src/workspace-jobs.ts`), with what it was
+quoted at and then the engine's final figure. That is what each person has used, and what their limit for a calendar month
+is held against. What has no price first, such as an answer in Chat, is let in while something is left.
+
+All of it is written and tested, and live instances still have no workspaces.
+
+Still to do, in order: use it on a live instance, with an engine key for each workspace and the cost round; a place to set a
+person's limit; what is shared, kept in the database; API keys of a workspace; and the paid test. An address must be one the
 identity provider has verified before an invitation is shown to whoever signs in with it. That isn't checked yet.

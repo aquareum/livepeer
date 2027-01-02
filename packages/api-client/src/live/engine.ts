@@ -92,9 +92,10 @@ async function problemCode(response: Response): Promise<string | null> {
 
 /**
  * POST /v1/jobs — runs one job and answers with the runner's own response. Paid: it spends from the
- * allocation behind the builder key, so it is only ever called with the signed-in user's key.
+ * allocation behind the builder key, so it is only ever called with the signed-in user's key. `started` is told
+ * which job it was, where the engine says.
  */
-export async function runJobLive<T>(config: EngineConfig, body: JobRequestBody): Promise<T> {
+export async function runJobLive<T>(config: EngineConfig, body: JobRequestBody, started?: (jobId: string) => Promise<void>): Promise<T> {
   if (!config.token) throw new EngineError(401, "A job needs a builder key.");
   const response = await fetch(new URL("/v1/jobs", config.url), {
     method: "POST",
@@ -103,6 +104,8 @@ export async function runJobLive<T>(config: EngineConfig, body: JobRequestBody):
     cache: "no-store",
     signal: AbortSignal.timeout((body.timeout_s + 5) * 1000),
   });
+  const jobId = response.headers.get("livepeer-job-id");
+  if (jobId) await started?.(jobId);
   if (!response.ok) {
     throw new EngineError(response.status, `Engine answered ${response.status} for POST /v1/jobs (${body.app})`);
   }
@@ -124,7 +127,7 @@ interface ChatCompletion {
 }
 
 /** One answer from a language app, through its OpenAI-style chat endpoint. Paid, like any job. */
-export async function chatLive(config: EngineConfig, request: ChatRequest): Promise<string> {
+export async function chatLive(config: EngineConfig, request: ChatRequest, started?: (jobId: string) => Promise<void>): Promise<string> {
   const completion = await runJobLive<ChatCompletion>(config, {
     app: request.app,
     path: "/v1/chat/completions",
@@ -141,7 +144,7 @@ export async function chatLive(config: EngineConfig, request: ChatRequest): Prom
     timeout_s: 60,
     max_attempts: 2,
     operation_ref: request.operation_ref,
-  });
+  }, started);
   return completion.choices?.[0]?.message?.content ?? "";
 }
 

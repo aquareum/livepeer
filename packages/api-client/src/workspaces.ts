@@ -1,4 +1,4 @@
-import type { WorkspaceRole } from "./provider/types";
+import type { Workspace, WorkspaceRole } from "./provider/types";
 
 /**
  * What a person may do in an account, by their role in it (docs/workspaces.md §3). The owner handles money,
@@ -33,6 +33,12 @@ export function can(role: WorkspaceRole, action: AccountAction): boolean {
 export function seesBalance({ kind, role }: { kind: "personal" | "workspace"; role: WorkspaceRole }): boolean {
   return kind === "personal" || role !== "member";
 }
+
+/**
+ * Whether a workspace is the one someone was given when they arrived, which has their id, with nobody else in it yet. The
+ * console shows it as the person and not as a workspace. One that someone made is a workspace whoever is in it.
+ */
+export const isJustThem = ({ id, owner_id, member_count }: Pick<Workspace, "id" | "owner_id" | "member_count">): boolean => id === owner_id && member_count <= 1;
 
 /** What someone may set out to spend, as far as they are told. A member isn't, so nothing is held back here and the instance has the last word. */
 export const spendable = ({ credits, withheld }: { credits: number; withheld?: true }): number => (withheld ? Number.POSITIVE_INFINITY : credits);

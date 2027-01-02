@@ -1,3 +1,4 @@
+import { isJustThem } from "@livepeer/api-client";
 import { modeOf } from "@livepeer/config";
 import { UserDetailView } from "@livepeer/console";
 import { notFound } from "next/navigation";
@@ -33,7 +34,7 @@ export async function PersonDetail({ id, back }: { id: string; back: { href: str
       keys={keys.data.filter((key) => key.actor_id === id).map((key) => ({ id: key.key_id, label: key.label, created: key.created_at, revoked: key.revoked_at !== null }))}
       apiKeys={apiKeys.data.filter((key) => key.user_id === id)}
       revokeApiKey={revokePersonApiKeyAction}
-      workspaces={memberships.map(({ workspace, role }) => ({ id: workspace.id, name: workspace.name, role, status: workspace.status }))}
+      workspaces={memberships.filter(({ workspace }) => !isJustThem(workspace)).map(({ workspace, role }) => ({ id: workspace.id, name: workspace.name, role, status: workspace.status }))}
       selling={selling}
       back={back}
       Link={ConsoleLink}

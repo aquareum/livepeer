@@ -1005,8 +1005,35 @@ export const workspaceMembers = pgTable(
     userId: text("user_id").notNull(),
     role: text("role", { enum: ["owner", "admin", "member"] }).notNull(),
     joinedAt: time("joined_at").notNull(),
+    /** The most they may spend in a calendar month, in credits. Null: no limit of their own. */
+    limitCredits: numeric("limit_credits", { precision: 14, scale: 4, mode: "number" }),
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.userId] }), index("workspace_members_user").on(table.userId)],
+);
+
+/**
+ * Who in a workspace started each of its jobs, with a copy of what the engine finally said it cost (`docs/workspaces.md`,
+ * section 11.11). Until then it counts for what it was quoted at. It is for holding people to their limits and for
+ * showing who used what: the balance is the payment provider's.
+ */
+export const workspaceJobs = pgTable(
+  "workspace_jobs",
+  {
+    /** The generation's id, or the job's for one run directly. */
+    id: text("id").primaryKey(),
+    jobId: text("job_id"),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    /** Null: an API key of the workspace's own started it, or whoever did has deleted their account. */
+    userId: text("user_id"),
+    keyId: text("key_id"),
+    app: text("app").notNull(),
+    credits: numeric("credits", { precision: 14, scale: 4, mode: "number" }).notNull(),
+    createdAt: time("created_at").notNull(),
+    costUsd: numeric("cost_usd", { precision: 18, scale: 9, mode: "number" }),
+    failedUsd: numeric("failed_usd", { precision: 18, scale: 9, mode: "number" }).notNull().default(0),
+    checkAt: time("check_at"),
+  },
+  (table) => [index("workspace_jobs_person").on(table.workspaceId, table.userId, table.createdAt), index("workspace_jobs_user").on(table.userId), index("workspace_jobs_check").on(table.checkAt)],
 );
 
 /**

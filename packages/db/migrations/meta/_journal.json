@@ -407,6 +407,13 @@
       "when": 1798861565433,
       "tag": "0057_workspaces",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798862227017,
+      "tag": "0058_workspace_jobs",
+      "breakpoints": true
     }
   ]
 }

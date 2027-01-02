@@ -20,6 +20,7 @@ import { SESSION_FOR_S } from "../generation/session";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
 import { USUAL_PRICING, type MarkupRule, type Money, type PaymentProvider, type Workspace, type WorkspaceMember, type WorkspaceRole } from "../provider/types";
+import { isJustThem } from "../workspaces";
 import type { DataSource, NewPersonInvitation, Offering, PersonInvitation } from "../types";
 import { tellApart, type Customers } from "./costs";
 import { ranMs, wasCancelled } from "./jobs";
@@ -292,8 +293,11 @@ export interface OperatorClient {
   updateCapabilitySetting(app: string, patch: Partial<Omit<CapabilitySetting, "app">>): Promise<Sourced<CapabilitySetting>>;
   /** Puts every capability back as the instance was deployed with it: what the console changed is forgotten. */
   resetCapabilitySettings(): Promise<Sourced<boolean>>;
-  /** Every workspace with its owner, plan and budget. Empty when the provider has no workspaces. */
-  /** The company's own first, then by name. `search` matches a workspace's name and id, and its people's names and emails. */
+  /**
+   * Workspaces with their owner, plan and budget: the company's own first, then by name. One that someone was given when
+   * they arrived, and is alone in, is left out (`isJustThem`). Empty when the provider has no workspaces. `search` matches
+   * a workspace's name and id, and its people's names and emails.
+   */
   listWorkspaces(search?: string): Promise<Sourced<OperatorWorkspace[]>>;
   getWorkspace(id: string): Promise<Sourced<OperatorWorkspaceDetail | null>>;
   /** Suspends or resumes a workspace. Its members' own accounts are untouched. */
@@ -575,7 +579,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       const needle = search.trim().toLowerCase();
       const matches = async ({ id, name }: Workspace): Promise<boolean> =>
         [id, name, ...(await provider.workspaces.listMembers(id)).flatMap((member) => [member.name, member.email])].some((value) => value?.toLowerCase().includes(needle));
-      const all = await provider.workspaces.list();
+      const all = (await provider.workspaces.list()).filter((workspace) => !isJustThem(workspace));
       const wanted = needle ? await Promise.all(all.map(matches)) : null;
       const rows = await Promise.all(all.filter((_, index) => wanted?.[index] ?? true).map(describeWorkspace));
       return mock(rows.map(({ plan_id: _planId, ...row }) => row).sort((a, b) => Number(b.paid_by === "instance") - Number(a.paid_by === "instance") || (a.paid_by === "instance" ? a.created_at.localeCompare(b.created_at) : 0) || a.name.localeCompare(b.name)));

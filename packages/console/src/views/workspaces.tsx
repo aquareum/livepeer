@@ -50,7 +50,7 @@ export interface WorkspacesViewProps {
 const WHOSE = [{ value: "all", label: "All" }, { value: "yours", label: "Your team" }, { value: "others", label: "Everyone else’s" }] as const;
 type Whose = (typeof WHOSE)[number]["value"];
 
-/** Every workspace on the instance: the company's own, made here, and those of everyone who signs up. */
+/** The workspaces on the instance: the company's own, made here, and those its customers made or share. Someone who works alone is on Customers. */
 export function WorkspacesView({ workspaces, search, searching = false, onSearch, create, open, Link, sources }: WorkspacesViewProps) {
   const can = useOperatorCan();
   const refs = useOperationRefs();
@@ -83,7 +83,7 @@ export function WorkspacesView({ workspaces, search, searching = false, onSearch
         <SearchField label="Search workspaces" search={search} placeholder="Search by name or person" searching={searching} onSearch={onSearch} />
       </div>
       <div aria-busy={searching} className={cn("transition-opacity duration-200", searching && "opacity-60")}>
-        <WorkspaceTable rows={listed} empty={search ? `Nothing matches “${search}”.` : "No workspaces yet. Everyone who signs up gets one."} marked={whose === "all"} Link={Link} />
+        <WorkspaceTable rows={listed} empty={search ? `No workspace matches “${search}”. Someone who works alone is on Customers.` : "No shared workspaces yet. Someone who works alone is on Customers."} marked={whose === "all"} Link={Link} />
       </div>
       <Sheet open={making} onOpenChange={setMaking} title="New workspace" description="It’s your team’s, with its own budget, library and people. You choose who is in it.">
         <form onSubmit={(event) => void make(event)} className="flex flex-col gap-4">

@@ -191,6 +191,7 @@ from. Rows an hour past their end are deleted whenever a new one is written.
 | `workspaces` | `id` (a person's own has their id), `name_sealed`, `status` (`active`, `paused`), `owner_id`, `paid_by` (`instance`, `customer`), `created_at` | PK `id`; (`paid_by`, `created_at`) |
 | `workspace_members` | `workspace_id`, `user_id`, `role` (`owner`, `admin`, `member`), `joined_at` | PK (`workspace_id`, `user_id`); FK `workspace_id`, cascade; `user_id` |
 | `workspace_invitations` | `id`, `workspace_id`, `role`, `email_sealed` null, `email_hash` null (anyone with the link), `invited_by`, `token_hash`, `token_sealed` (its owner can copy the link again), `status`, `created_at`, `expires_at` | PK `id`; unique `token_hash`; (`workspace_id`, `created_at`); `email_hash` |
+| `workspace_jobs` | Who in a workspace started each job, by the provider's ids, what it was quoted at and what it cost. Nothing of what was asked for | With the workspace. Whoever deletes their account is taken off theirs |
 
 An invitation to the team or to sign up holds no name or address. Accepting is one `UPDATE … RETURNING`, so a link works once even if
 two people open it together; changing or removing an owner locks the owner rows, so the last one can't go.
