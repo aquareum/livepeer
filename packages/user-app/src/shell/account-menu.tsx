@@ -1,6 +1,6 @@
 "use client";
 
-import type { Accounts, AccountSummary } from "@livepeer/api-client";
+import type { Accounts } from "@livepeer/api-client";
 import { can, seesBalance } from "@livepeer/api-client/workspaces";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger, RollingNumber, SIDEBAR, cn, useTheme } from "@livepeer/ui";
 import { Check, Coins, LogIn, LogOut, Moon, Server, Settings2, Sun, UserRound, Wallet, type LucideIcon } from "lucide-react";
@@ -11,7 +11,7 @@ import { ROLE_LABEL, WorkspaceMark } from "../workspace/shared";
 import { useAppAvailable } from "./app-available";
 import { useCredits } from "./credits";
 import { useLink } from "./link";
-import { amountOf, balanceOf, useMoney, type MoneyShown } from "./money";
+import { balanceOf, useMoney, type MoneyShown } from "./money";
 import { useSignInDoor } from "./sign-in-door";
 
 export interface Account {
@@ -131,7 +131,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
   const app = useAppAvailable();
   const settings = useAccountBase();
   const { credits } = useCredits();
-  const { ownerPays, creditsPerUsd, balance } = useMoney();
+  const { ownerPays, balance } = useMoney();
   const { resolved, setPreference } = useTheme();
   const name = account?.name ?? "Guest";
   const Link = useLink();
@@ -144,10 +144,6 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
   const all = switching?.accounts.accounts ?? [];
   /** Only in their own workspace, still under their own name, and so with nothing to tell apart. */
   const plain = all.length === 1 && all[0]!.name === name;
-  const leftIn = (entry: AccountSummary, amount: number): string => {
-    const shown = { ownerPays: entry.paid_by === "instance", creditsPerUsd, usageInAdmin: false };
-    return shown.ownerPays ? `${balanceOf(amount, shown)} left` : amountOf(Math.floor(amount), shown);
-  };
   const balanceShown = !current || seesBalance(current);
   // Under their own name there is nothing to add to it.
   const workingIn = current && current.kind === "workspace" && current.name !== name ? current.name : null;
@@ -226,7 +222,7 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
                         <WorkspaceMark name={entry.name} className={SLOT} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium leading-[18px]">{entry.name}</span>
-                          <span className="block truncate text-[11px] leading-[15px] text-subtle-foreground">{entry.status === "paused" ? "Suspended" : seesBalance(entry) ? leftIn(entry, selected ? credits : entry.credits) : ROLE_LABEL[entry.role]}</span>
+                          <span className="block truncate text-[11px] leading-[15px] text-subtle-foreground">{entry.status === "paused" ? "Suspended" : entry.member_count > 1 ? `${entry.member_count} people` : "Just you"}</span>
                         </span>
                       </>
                     );
@@ -276,8 +272,9 @@ export function AccountMenu({ account, switching, expanded = false, signOutActio
         {account ? (
           <>
             {RULE}
-            {/* One page holds both, so one row leads to it. A member has no part in the money. */}
-            {!balanceShown ? null : <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}</Item>}
+            {/* One page holds both, so one row leads to it. A member has no part in the money. What is left is said here and
+                not beside each workspace: the company's is in dollars and a customer's in credits, which don't compare. */}
+            {!balanceShown ? null : <Item href={`${settings}/plan`} icon={ownerPays ? Wallet : Coins}>{ownerPays ? "Budget" : !current || can(current.role, "manage_billing") ? "Plan and credits" : "Plan"}{plain || !switching ? null : <RollingNumber value={credits} format={balance} className="ml-auto font-mono text-[12px] text-subtle-foreground" />}</Item>}
             <Item href={settings} icon={Settings2}>Settings</Item>
             {/* While its gateway is offline there is no console to open. */}
             {consoleAvailable && !gateway?.offline ? <Item href="/console" icon={Server}>Gateway console</Item> : null}

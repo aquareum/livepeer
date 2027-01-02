@@ -479,8 +479,9 @@ longer does.
 
 - **Each person's own workspace has the person's id,** so 11.5 needs no copying. `openFor` in the provider interface makes
   it the first time they are seen. Whoever runs the instance starts in the company's (`wsp_company`) instead.
-- **The menu** lists a person's workspaces under their name, each with what is left, or with "Member" where they aren't
-  shown that. With one workspace there is nothing to switch. Members and Create workspace are gone from it: both are on
+- **The menu** lists a person's workspaces under their name, each with how many people are in it. What is left is said
+  once, beside Budget or Plan and credits, for the one they are in: the company's is in dollars and a customer's in
+  credits, and the two don't belong in one list. With one workspace there is nothing to switch. Members and Create workspace are gone from it: both are on
   the People tab in Settings.
 - **The library** is of one workspace at a time. With two or more people in it, it has Private and Shared, and a thing is
   in one of them: pressing Share moves it. Only who made something can share it, take it back or
