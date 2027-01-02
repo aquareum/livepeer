@@ -422,6 +422,11 @@ struct API: Sendable {
         try await transport.send("DELETE", "/workspace/members/\(APITransport.escape(id))", query: [:], body: nil)
     }
 
+    /// Set the most a member may spend from the workspace in a calendar month (UTC), or take the limit away. The owner has none.
+    func setMemberLimit(id: String, credits: JSONValue? = nil) async throws -> WorkspaceDetail {
+        try await transport.send("PUT", "/workspace/members/\(APITransport.escape(id))/limit", query: [:], body: ["credits": credits.map { $0 }])
+    }
+
     /// Make another member the workspace's owner. The person becomes an admin.
     func transferWorkspace(userId: String) async throws -> Workspace {
         try await transport.send("POST", "/workspace/transfer", query: [:], body: ["user_id": .string(userId)])

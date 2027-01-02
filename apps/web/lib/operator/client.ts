@@ -22,7 +22,7 @@ import { restart, restartable, serverLogs } from "../server-logs";
 import { updateDesk } from "../updates";
 import { noteActor } from "../operator-devices/recording";
 import { noteSignInTooOld } from "./change";
-import { withWorkspaces } from "../workspace-store";
+import { withWorkspaces, workspaceJobs } from "../workspace-store";
 import { customersOf, knowsSales } from "./sales";
 import { configCapabilityStore } from "./settings";
 
@@ -125,6 +125,7 @@ async function build(readOnly: boolean, timeZone?: string, logs = false): Promis
     apiKeys: apiKeys() ?? undefined,
     keyNotices: keyNotices() ?? undefined,
     customerJobs: customerJobStore() ?? undefined,
+    workspaceJobs: workspaceJobs() ?? undefined,
     builderKeys: builderKeyStore() ?? undefined,
     invitations: personInvitations(),
     ...(knowsSales(config, provider)

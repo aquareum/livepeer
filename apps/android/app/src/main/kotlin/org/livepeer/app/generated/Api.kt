@@ -335,6 +335,10 @@ class Api(private val transport: ApiTransport) {
     suspend fun removeMember(id: String): Deleted =
         transport.send(Deleted.serializer(), "DELETE", "/workspace/members/${ApiTransport.escape(id)}", query = emptyMap(), body = null)
 
+    /** Set the most a member may spend from the workspace in a calendar month (UTC), or take the limit away. The owner has none. */
+    suspend fun setMemberLimit(id: String, credits: JsonElement? = null): WorkspaceDetail =
+        transport.send(WorkspaceDetail.serializer(), "PUT", "/workspace/members/${ApiTransport.escape(id)}/limit", query = emptyMap(), body = mapOf("credits" to credits?.let { it }))
+
     /** Make another member the workspace's owner. The person becomes an admin. */
     suspend fun transferWorkspace(userId: String): Workspace =
         transport.send(Workspace.serializer(), "POST", "/workspace/transfer", query = emptyMap(), body = mapOf("user_id" to JsonPrimitive(userId)))

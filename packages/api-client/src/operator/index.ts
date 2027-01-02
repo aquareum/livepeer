@@ -20,6 +20,8 @@ import { SESSION_FOR_S } from "../generation/session";
 import type { GenerationStore } from "../generation/store";
 import type { MediaStore } from "../media";
 import { USUAL_PRICING, type MarkupRule, type Money, type PaymentProvider, type Workspace, type WorkspaceMember, type WorkspaceRole } from "../provider/types";
+import { memberLimit, memberLimits, type MemberLimit } from "../workspace-limits";
+import type { WorkspaceJobStore } from "../workspace-jobs";
 import { isJustThem } from "../workspaces";
 import type { DataSource, NewPersonInvitation, Offering, PersonInvitation } from "../types";
 import { tellApart, type Customers } from "./costs";
@@ -64,6 +66,7 @@ import type {
   ModelRecord,
   OperatorJobDetail,
   OperatorWorkspace,
+  OperatorWorkspaceMember,
   OperatorWorkspaceDetail,
   MoneyRange,
   MoneySeries,
@@ -304,6 +307,8 @@ export interface OperatorClient {
   setWorkspaceStatus(id: string, status: Workspace["status"]): Promise<Sourced<OperatorWorkspace>>;
   /** Another workspace of the company's own, which the instance pays for. It starts with nothing to spend. */
   createCompanyWorkspace(name: string, ownerId: string): Promise<Sourced<Workspace>>;
+  /** The most someone on the team may spend a month in one of its workspaces, in dollars. Null takes it away. */
+  setMemberLimit(id: string, userId: string, usd: number | null): Promise<Sourced<OperatorWorkspaceMember["limit"]>>;
   /** Puts someone on the team in one of the company's workspaces, or changes their part in it. */
   addToWorkspace(id: string, person: { id: string; name: string; email?: string | null }, role: WorkspaceRole): Promise<Sourced<WorkspaceMember>>;
   removeFromWorkspace(id: string, userId: string): Promise<Sourced<true>>;
@@ -370,6 +375,8 @@ export interface OperatorClientOptions {
   apiKeys?: Pick<ApiKeys, "listAll" | "revokeAsOperator" | "createShared" | "listShared" | "revokeShared" | "changeShared" | "replaceShared" | "setRules"> | undefined;
   /** Where the instance keeps who shared keys' jobs were for. */
   customerJobs?: Pick<CustomerJobStore, "costs" | "customersOf"> | undefined;
+  /** Where the instance keeps who started each of a workspace's jobs, and what each person may spend. */
+  workspaceJobs?: WorkspaceJobStore | undefined;
   /** Where the instance keeps the addresses shared keys' apps are told at. */
   keyNotices?: KeyNotices | undefined;
   /** Where the instance keeps the engine keys it gives out. A shared key has one, as a person does. */
@@ -549,6 +556,11 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
   };
   const costsOf = (e: OperatorEngine, ids: ReadonlyArray<string>) => eachOf(ids, (id) => costOf(e, id));
 
+  // Only the team's own are limited from here. Nobody is charged a markup on the instance's own money.
+  const TEAM_PRICING: MarkupRule = { creditsPerUsd: pricing.creditsPerUsd, default: 1, inDollars: true };
+  const teamLimits = memberLimits(live ? (options.workspaceJobs ?? null) : null, provider, TEAM_PRICING, TEAM_PRICING.creditsPerUsd);
+  const limitIn = (limit: MemberLimit | undefined): OperatorWorkspaceMember["limit"] => (limit ? { usd: limit.credits / TEAM_PRICING.creditsPerUsd, spent_usd: limit.spent / TEAM_PRICING.creditsPerUsd } : null);
+
   /** A workspace joined with its owner's name, plan and budget. */
   const describeWorkspace = async (workspace: Workspace): Promise<OperatorWorkspace & { plan_id: string | null }> => {
     const [owner, plan, allocation] = await Promise.all([
@@ -591,10 +603,11 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
       await latency(120, 260);
       const workspace = await provider.workspaces.get(id);
       if (!workspace) return listed(null);
-      const [row, members, invitations, usage] = await Promise.all([
+      const [row, members, invitations, limited, usage] = await Promise.all([
         describeWorkspace(workspace),
         provider.workspaces.listMembers(id),
         provider.workspaces.listInvitations(id),
+        teamLimits.all(id),
         // The company pays what the network charges, with no markup to itself.
         provider.usage.getUsageByMember(id, workspace.paid_by === "instance" ? { ...USUAL_PRICING, default: 1 } : live ? pricing : undefined),
       ]);
@@ -603,7 +616,7 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
         ...row,
         members: members.map((member) => {
           const used = usage.find((entry) => entry.member_id === member.user_id);
-          return { ...member, credits: used?.credits ?? 0, jobs: used?.jobs ?? 0, last_used_at: used?.last_used_at ?? null };
+          return { ...member, credits: used?.credits ?? 0, jobs: used?.jobs ?? 0, last_used_at: used?.last_used_at ?? null, limit: limitIn(limited[member.user_id]) };
         }),
         invitations: invitations.map(({ token: _token, ...invitation }) => invitation),
         other_usage: usage
@@ -623,6 +636,13 @@ export function createOperatorClient(options: OperatorClientOptions): OperatorCl
     async addToWorkspace(id, person, role) {
       await latency(120, 260);
       return listed(await provider.workspaces.seat(id, person, role));
+    },
+    async setMemberLimit(id, userId, usd) {
+      await latency(120, 260);
+      if ((await provider.workspaces.get(id))?.paid_by !== "instance") throw new Error("A customer's workspace is its owner's to manage.");
+      if ((await provider.workspaces.listMembers(id)).find((member) => member.user_id === userId)?.role === "owner") throw new Error("An owner has no limit.");
+      await teamLimits.set(id, userId, memberLimit(usd === null ? null : Math.round(usd * TEAM_PRICING.creditsPerUsd)));
+      return listed(limitIn((await teamLimits.all(id))[userId]));
     },
     async removeFromWorkspace(id, userId) {
       await latency(120, 260);

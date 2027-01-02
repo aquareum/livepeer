@@ -177,7 +177,7 @@ export function postgresWorkspaces(db: Database, secret: string): KeptWorkspaces
         const workspace = await held(tx, id);
         if (workspace.paidBy !== "instance") throw new Error("Only your team’s own workspaces take their people from the Team page.");
         await meet(tx, person);
-        await tx.insert(members).values({ workspaceId: id, userId: person.id, role, joinedAt: new Date() }).onConflictDoUpdate({ target: [members.workspaceId, members.userId], set: { role } });
+        await tx.insert(members).values({ workspaceId: id, userId: person.id, role, joinedAt: new Date() }).onConflictDoUpdate({ target: [members.workspaceId, members.userId], set: role === "owner" ? { role, limitCredits: null } : { role } });
         return member(tx, id, person.id);
       }),
 
@@ -203,7 +203,7 @@ export function postgresWorkspaces(db: Database, secret: string): KeptWorkspaces
         if (role === null) throw new Error("No such member.");
         if (role === "owner") return one(tx, workspace);
         await tx.update(members).set({ role: "admin" }).where(and(eq(members.workspaceId, id), eq(members.userId, workspace.ownerId)));
-        await tx.update(members).set({ role: "owner" }).where(and(eq(members.workspaceId, id), eq(members.userId, toUserId)));
+        await tx.update(members).set({ role: "owner", limitCredits: null }).where(and(eq(members.workspaceId, id), eq(members.userId, toUserId)));
         const [row] = await tx.update(workspaces).set({ ownerId: toUserId }).where(eq(workspaces.id, id)).returning();
         return one(tx, row!);
       }),

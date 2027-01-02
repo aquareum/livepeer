@@ -4824,6 +4824,78 @@
         }
       }
     },
+    "/workspace/members/{id}/limit": {
+      "put": {
+        "operationId": "set_member_limit",
+        "summary": "Set the most a member may spend from the workspace in a calendar month (UTC), or take the limit away. The owner has none.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The member's user id, from get_workspace"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "credits": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000000000,
+                    "description": "Credits a month, or null for no limit"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request was refused or failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspace/transfer": {
       "post": {
         "operationId": "transfer_workspace",
@@ -11867,6 +11939,10 @@
           "affordable": {
             "type": "boolean",
             "description": "Whether the account's balance covers it now."
+          },
+          "limit_left": {
+            "type": "number",
+            "description": "What the person may still spend in this workspace this month, where they have a limit. `affordable` has it in."
           }
         },
         "required": [
@@ -12722,6 +12798,17 @@
               "string",
               "null"
             ]
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberLimit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most they may spend in a calendar month, and what they have spent of it, in credits. Null: no limit, or someone else's that the reader isn't told of."
           }
         },
         "required": [
@@ -12730,6 +12817,7 @@
           "jobs",
           "joined_at",
           "last_used_at",
+          "limit",
           "name",
           "role",
           "user_id",
@@ -12737,6 +12825,23 @@
         ],
         "additionalProperties": false,
         "description": "A member with what they used. The figures are null for other people when the reader may see only their own."
+      },
+      "MemberLimit": {
+        "type": "object",
+        "properties": {
+          "credits": {
+            "type": "number"
+          },
+          "spent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "credits",
+          "spent"
+        ],
+        "additionalProperties": false,
+        "description": "Someone's limit for a calendar month, and what they have spent of it since the month began. Both in credits."
       },
       "WorkspaceInvitation": {
         "type": "object",

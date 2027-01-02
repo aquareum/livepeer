@@ -422,6 +422,15 @@ export async function setMemberRoleAction(userId: string, role: Role): Promise<O
   return changed;
 }
 
+/** Sets the most someone may spend in the workspace in a month, as typed. Empty takes it away. */
+export async function setMemberLimitAction(userId: string, typed: string): Promise<Outcome> {
+  const credits = limitFrom(typed, await api.instance());
+  if (credits === undefined) return { ok: false, error: "That isn’t an amount." };
+  const changed = await outcome(api.setMemberLimit(userId, credits).then(() => null));
+  if (changed.ok) revalidatePath(WORKSPACE_PAGE);
+  return changed;
+}
+
 export async function removeMemberAction(userId: string): Promise<Outcome<boolean>> {
   const removed = await outcome(api.removeMember(userId));
   if (removed.ok) revalidatePath(WORKSPACE_PAGE);

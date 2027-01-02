@@ -56,6 +56,7 @@ export const DATA_SOURCES = {
   acceptInvitation: "mock",
   declineInvitation: "mock",
   setMemberRole: "mock",
+  setMemberLimit: "mock",
   removeMember: "mock",
   leaveWorkspace: "mock",
   transferOwnership: "mock",

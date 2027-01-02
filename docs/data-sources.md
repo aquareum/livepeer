@@ -76,7 +76,7 @@ and checked with `can()` in `packages/api-client/src/workspaces.ts`.
 | `createWorkspace`, `renameWorkspace` | mock, through the provider interface | `workspaces.create`, `workspaces.rename` | session | Q18 | Not on mobile |
 | `getWorkspace` | mock, through the provider interface | `workspaces.get`, `listMembers`, `listInvitations`, `usage.getUsageByMember` | session | Q19, Q21 | Not on mobile |
 | `inviteMember`, `revokeInvitation`, `getInvitation`, `acceptInvitation`, `declineInvitation` | mock, through the provider interface | `workspaces.invite`, `revokeInvitation`, `getInvitation`, `acceptInvitation`, `declineInvitation` | session | Q20. The mock sends no email; the invitation's link is copied from the page. | Not on mobile |
-| `setMemberRole`, `removeMember`, `leaveWorkspace`, `transferOwnership` | mock, through the provider interface | `workspaces.setMemberRole`, `removeMember`, `transferOwnership` | session | Q19 | Not on mobile |
+| `setMemberRole`, `setMemberLimit`, `removeMember`, `leaveWorkspace`, `transferOwnership` | mock, through the provider interface | `workspaces.setMemberRole`, `removeMember`, `transferOwnership` | session | Q19 | Not on mobile |
 | `getMemberUsage` | mock, through the provider interface | `usage.getUsageByMember` | session | Q21, and the engine recording who a job was run for (R10) | Not on mobile |
 
 In a workspace the existing account functions act on the workspace's account id instead of the person's:
@@ -147,7 +147,7 @@ Reads use `ENGINE_READER_TOKEN`; writes use `ENGINE_ADMIN_TOKEN`.
 | `listPayments`, `refundPayment`, `getBillingSettings`, `updateBillingSettings` | mock | provider or card processor | — | Who collects payment is open question Q2. |
 | `getCapabilitySetting`, `updateCapabilitySetting`, `resetCapabilitySettings` | live (the instance's own state) | What the console saved, laid over the config the instance was deployed with (`capability_settings`), through the `CapabilityStore`; reset forgets it. In the effective config: switched off is an exact entry in `capabilities.block`, markup is `pricing.markup.perApp[app]` | — | Users are served and priced from the same file, so a change applies on their next request. |
 | Provider: grants, allocations, plans, credit packs (list, create, edit), usage, users | per `payments.provider` | see the provider interface | reader / admin | `mock` by default; `batteries` reads allocations and grants through the engine. |
-| `createCompanyWorkspace`, `addToWorkspace`, `removeFromWorkspace` | mock | `provider.workspaces.create` (`paidBy: "instance"`), `seat`, `removeMember` | admin | Real workspaces (`docs/workspaces.md`, section 11.6) |
+| `createCompanyWorkspace`, `addToWorkspace`, `setMemberLimit`, `removeFromWorkspace` | mock | `provider.workspaces.create` (`paidBy: "instance"`), `seat`, `removeMember` | admin | Real workspaces (`docs/workspaces.md`, section 11.6) |
 | `listWorkspaces`, `getWorkspace`, `setWorkspaceStatus` | mock | `provider.workspaces.list`, `get`, `listMembers`, `listInvitations`, `setStatus`, with `budgets.getAllocation`, `plans.getUserPlan` and `usage.getUsageByMember` for each | reader / admin | Blocked by Q18 to Q24. A workspace's plan and top-up use the same provider functions as a user's, given the workspace's id. Invitation links are never sent to the console. |
 | Instance settings | real | writes `instance.config.json`, validated | — | Read-only when the file is mounted read-only (the Compose bundle). |
 | Doctor | real | probes engine and tokens | reader, admin | Same checks as `livepeer doctor`. |

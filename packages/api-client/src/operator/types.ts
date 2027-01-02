@@ -353,6 +353,8 @@ export interface OperatorWorkspaceMember extends WorkspaceMember {
   credits: number;
   jobs: number;
   last_used_at: string | null;
+  /** The most they may spend in a calendar month, and what they have spent of it, in dollars. Null: no limit. */
+  limit: { usd: number; spent_usd: number } | null;
 }
 
 /** One workspace with who belongs, who is invited and what each has used. */

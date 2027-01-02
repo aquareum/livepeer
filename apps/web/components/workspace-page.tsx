@@ -2,7 +2,7 @@ import { WorkspaceDetailView } from "@livepeer/console";
 import { notFound } from "next/navigation";
 
 import { ConsoleLink } from "@/components/console";
-import { addToWorkspaceAction, assignWorkspacePlanAction, removeFromWorkspaceAction, setWorkspaceStatusAction, topUpWorkspaceAction } from "@/lib/operator/actions";
+import { addToWorkspaceAction, assignWorkspacePlanAction, removeFromWorkspaceAction, setMemberLimitAction, setWorkspaceStatusAction, topUpWorkspaceAction } from "@/lib/operator/actions";
 import { operatorApi } from "@/lib/operator/client";
 import { companyWorkspace } from "@/lib/workspaces";
 
@@ -32,6 +32,7 @@ export async function WorkspacePage({ id }: { id: string }) {
       keys={[...people, ...keys.data.filter((key) => key.actor_id === id).map((key) => ({ id: key.key_id, label: key.label, created: key.created_at, revoked: key.revoked_at !== null }))]}
       Link={ConsoleLink}
       people={team && { addable: team.filter((person) => !workspace.data!.members.some((member) => member.user_id === person.user_id)).map((person) => ({ id: person.user_id, name: person.name })), add: addToWorkspaceAction.bind(null, id), remove: removeFromWorkspaceAction.bind(null, id) }}
+      setLimit={workspace.data.paid_by === "instance" ? setMemberLimitAction.bind(null, id) : null}
       setStatus={setWorkspaceStatusAction.bind(null, id)}
       assignPlan={assignWorkspacePlanAction.bind(null, id)}
       topUp={topUpWorkspaceAction.bind(null, id)}

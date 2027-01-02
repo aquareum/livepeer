@@ -2877,6 +2877,15 @@ struct Quote: Codable, Sendable, Hashable {
     var approximate: Bool
     /// Whether the account's balance covers it now.
     var affordable: Bool
+    /// What the person may still spend in this workspace this month, where they have a limit. `affordable` has it in.
+    var limitLeft: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case credits
+        case approximate
+        case affordable
+        case limitLeft = "limit_left"
+    }
 }
 
 /// Where a phone can read a reported file, for a few minutes.
@@ -3364,6 +3373,8 @@ struct WorkspaceMemberRow: Codable, Sendable, Hashable {
     var credits: Double?
     var jobs: Double?
     var lastUsedAt: String?
+    /// The most they may spend in a calendar month, and what they have spent of it, in credits. Null: no limit, or someone else's that the reader isn't told of.
+    var limit: MemberLimit?
 
     enum CodingKeys: String, CodingKey {
         case workspaceId = "workspace_id"
@@ -3375,7 +3386,14 @@ struct WorkspaceMemberRow: Codable, Sendable, Hashable {
         case credits
         case jobs
         case lastUsedAt = "last_used_at"
+        case limit
     }
+}
+
+/// Someone's limit for a calendar month, and what they have spent of it since the month began. Both in credits.
+struct MemberLimit: Codable, Sendable, Hashable {
+    var credits: Double
+    var spent: Double
 }
 
 /// The role the person joins with. Ownership is transferred, never invited.

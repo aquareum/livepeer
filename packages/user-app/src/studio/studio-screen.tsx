@@ -124,7 +124,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
   }, [pricedKind, pricedApp, pricedSeconds, pricedResolution, pricedSource, byLength]);
   const cost = quoted === null ? null : quoted.credits * draft.variants;
   const ready = available && (draft.request.prompt.trim().length > 0 || inputsOf(draft.request.app).referenceNeeded === true) && (!byLength || quoted !== null) && !submitting && sending === 0 && missing.length === 0;
-  const short = !guest && quoted !== null && (!quoted.affordable || (cost ?? 0) > credits);
+  const short = !guest && quoted !== null && (!quoted.affordable || (cost ?? 0) > Math.min(credits, quoted.limit_left ?? Infinity));
 
   const changeMode = useCallback(
     (value: string) => {
@@ -278,7 +278,7 @@ export function StudioScreen({ medium, onTabChange, offerings, withdrawn = [], m
       {/* Said beside the price, so it reads as being about the next one and not the one being made. */}
       {short && cost !== null ? (
         <p id="generate-short" role="status" className={NOTE}>
-          <Shortfall cost={cost} />
+          <Shortfall cost={cost} limitLeft={quoted?.limit_left} />
         </p>
       ) : account?.low ? (
         <p role="status" className={NOTE}>

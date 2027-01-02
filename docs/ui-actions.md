@@ -113,6 +113,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Settings · People | Cancel an invitation (owner, admin) | `revokeInvitation` | Not on mobile. The API has it: `revoke_invitation` |
 | Settings · People | Copy an invitation's link | Client only: the link is built from the invitation `getWorkspace` returned | Not on mobile |
 | Settings · People | Change a member between admin and member (owner, admin) | `setMemberRole` | Not on mobile. The API has it: `set_member_role` |
+| Settings · People | Set the most someone may spend in a month, or take it away (owner, admin) | `setMemberLimit` | Not on mobile. The API has it: `set_member_limit` |
 | Settings · People | Remove a member (owner, admin; never the owner) | `removeMember` | Not on mobile. The API has it: `remove_member` |
 | Settings · People | Make another member the owner (owner) | `transferOwnership` | Not on mobile. The API has it: `transfer_workspace` |
 | Settings · People | Leave the workspace (admin, member) | `leaveWorkspace` | Not on mobile. The API has it: `leave_workspace` |
@@ -176,6 +177,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · User | See the API keys the person made, their engine keys and their usage | `listPeopleApiKeys`, `listAccessKeys`, `provider.usage.listUsage` | Not on mobile |
 | Operator · Workspaces | List the workspaces people share or made, the team’s first, with people, spent and left; show only your team’s or everyone else's; search by workspace, person or email (sample data) | `listWorkspaces`; the filter is the page's | Not on mobile |
 | Operator · Workspaces | Make another, with a name and a budget (owners) | `createCompanyWorkspaceAction` (`createCompanyWorkspace`, `provider.budgets.topUpAllocation`) | Not on mobile |
+| Operator · Workspaces | Set the most someone on the team may spend in one a month (owners) | `setMemberLimitAction` (`setMemberLimit`) | Not on mobile |
 | Operator · Workspace | Add someone from the Team to one of the company's, or take them out (owners). The first is everyone's | `addToWorkspaceAction`, `removeFromWorkspaceAction` (`addToWorkspace`, `removeFromWorkspace`) | Not on mobile |
 | Operator · Customers | Where there are workspaces: list people with the workspaces each shares | `provider.workspaces.listForUser` for each | Not on mobile |
 | Operator · Workspace | See members with role and usage, invitations, keys and recent usage | `getWorkspace`, `listAccessKeys`, `listPeopleApiKeys`, `provider.usage.listUsage` | Not on mobile |

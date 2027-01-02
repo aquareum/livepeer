@@ -62,6 +62,7 @@ import type { KeyRules } from "./key-rules";
 import type { KeptPreferences } from "./preferences";
 import type { GenerationStore } from "./generation/store";
 import type { GenerationInput } from "./types";
+import { memberLimit, memberLimits, type MemberLimit } from "./workspace-limits";
 import { monthStart, startedIn, type Counted, type WorkspaceJobStore } from "./workspace-jobs";
 import { createMockProvider } from "./provider/mock";
 import {
@@ -195,6 +196,7 @@ export { appProfile, runnerProfile, type AppProfile } from "./generation/profile
 export { SESSION_MODELS, knownProfile, sessionAppProfile, sessionSettings, type ModelSettings } from "./generation/session";
 export { followAwaited, sendNotices, NOTICE_RETRY_AFTER_MS, type FollowAwaitedOptions, type SendNoticesOptions } from "./generation/notices";
 export { memoryCustomerJobs, runCustomerCostRound, settledCost, startedFor, type CustomerCost, type CustomerCosts, type CustomerJob, type CustomerJobStore } from "./customer-jobs";
+export { memberLimits, type MemberLimit, type MemberLimits } from "./workspace-limits";
 export { jobEntry, memoryWorkspaceJobs, monthStart, startedIn, type Counted, type JobReserved, type MemberSpend, type WorkspaceJob, type WorkspaceJobStore } from "./workspace-jobs";
 export { createKeyNotices, memoryKeyNoticeStore, noticeAddress, type GenerationNotice, type KeyNoticeAddress, type KeyNoticeStore, type KeyNotices, type KeyNoticesState, type NoticeResult, type SendNotice } from "./key-notices";
 export { GIVE_BACKS_A_DAY, feeAmount, runGenerationRound, type GenerationRound, type GenerationRoundOptions } from "./generation/round";
@@ -257,6 +259,8 @@ export interface WorkspaceMemberRow extends WorkspaceMember {
   credits: number | null;
   jobs: number | null;
   last_used_at: string | null;
+  /** The most they may spend in a calendar month, and what they have spent of it, in credits. Null: no limit, or someone else's that the reader isn't told of. */
+  limit: MemberLimit | null;
 }
 
 /** The workspace the person is working in, as their role lets them see it. */
@@ -297,6 +301,8 @@ export interface ApiClient {
   acceptInvitation(token: string): Promise<Sourced<Workspace>>;
   declineInvitation(token: string): Promise<Sourced<boolean>>;
   setMemberRole(userId: string, role: Exclude<WorkspaceRole, "owner">): Promise<Sourced<WorkspaceMember>>;
+  /** The most someone may spend in a calendar month, in credits. Null takes it away. The owner has none. */
+  setMemberLimit(userId: string, credits: number | null): Promise<Sourced<MemberLimit | null>>;
   removeMember(userId: string): Promise<Sourced<boolean>>;
   leaveWorkspace(): Promise<Sourced<boolean>>;
   transferOwnership(toUserId: string): Promise<Sourced<Workspace>>;
@@ -653,6 +659,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   /** The jobs of the workspace being worked in, where they are real. */
   const jobsHere = workspaceId && !isMockOnly(env) ? (options.workspaceJobs ?? null) : null;
   const creditsPerUsd = retailRate(pricing) * pricing.creditsPerUsd;
+  const limits = memberLimits(jobsHere, provider, pricing, creditsPerUsd);
   const thisMonth = (): Counted => ({ since: monthStart(), creditsPerUsd });
   /** A job of whoever is asking, as the workspace keeps it. */
   const jobOf = (id: string, jobId: string | null, app: string, credits: number) => startedIn({ id, job_id: jobId, workspace_id: inWorkspace(), user_id: options.viaApiKey ? null : user.id, key_id: options.apiKeyId ?? null, app, credits });
@@ -661,8 +668,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     await jobsHere?.add(jobOf(jobId, jobId, app, 0)).catch((cause: unknown) => console.error(`[workspaces] who ran ${jobId} wasn't kept: ${cause instanceof Error ? cause.message : "unknown error"}`));
   };
   /** What is left of the most someone may spend here this month. Null: no limit of their own. */
+  const withinLimit = (quote: Quote, left: number | null): Quote => (left === null ? quote : { ...quote, affordable: quote.affordable && quote.credits <= left, limit_left: left });
+  /** What the person may still spend in this workspace this month. Null: as much as there is. */
   const leftToSpend = async (): Promise<number | null> => {
-    const spend = jobsHere && workspaceId && !options.viaApiKey ? await jobsHere.spend(workspaceId, user.id, thisMonth()) : null;
+    const spend = workspaceId && !options.viaApiKey ? await limits.of(workspaceId, user.id) : null;
     return !spend || spend.limit === null ? null : Math.max(0, spend.limit - spend.spent);
   };
   /** Why something wasn't started, when it would pass what they may spend. Only an owner or an admin can raise that. */
@@ -1178,10 +1187,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (!workspaceId) return told(null);
       await pause(120, 240);
       const mine = await role();
-      const [workspace, members, usage, invitations] = await Promise.all([
+      const [workspace, members, usage, limited, invitations] = await Promise.all([
         provider.workspaces.get(workspaceId),
         provider.workspaces.listMembers(workspaceId),
         usedBy(workspaceId),
+        limits.all(workspaceId),
         can(mine, "manage_members") ? provider.workspaces.listInvitations(workspaceId) : [],
       ]);
       if (!workspace) return told(null);
@@ -1191,8 +1201,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         role: mine,
         viewer_id: user.id,
         members: members.map((member) => {
-          const used = everyone || member.user_id === user.id ? usage.find((row) => row.member_id === member.user_id) : undefined;
-          return { ...member, credits: used?.credits ?? null, jobs: used?.jobs ?? null, last_used_at: used?.last_used_at ?? null };
+          const told = everyone || member.user_id === user.id;
+          const used = told ? usage.find((row) => row.member_id === member.user_id) : undefined;
+          return { ...member, credits: used?.credits ?? null, jobs: used?.jobs ?? null, last_used_at: used?.last_used_at ?? null, limit: (told && limited[member.user_id]) || null };
         }),
         invitations,
       });
@@ -1242,6 +1253,18 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       await pause(200, 350);
       return told(await provider.workspaces.setMemberRole(id, userId, nextRole));
     },
+    async setMemberLimit(userId, credits) {
+      const id = inWorkspace();
+      const mine = await role();
+      const target = (await provider.workspaces.listMembers(id)).find((entry) => entry.user_id === userId);
+      if (!target) throw new Error("That person isn't a member of this workspace.");
+      // Whoever may change what someone is here may say what they can spend, and nobody limits the owner.
+      if (!canChangeRole(mine, target.role)) throw new NotAllowed();
+      await notCompany();
+      await pause(200, 350);
+      await limits.set(id, userId, memberLimit(credits));
+      return told((await limits.all(id))[userId] ?? null);
+    },
     async removeMember(userId) {
       const id = inWorkspace();
       const mine = await role();
@@ -1271,7 +1294,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const id = inWorkspace();
       await allow("transfer_ownership");
       await pause(300, 500);
-      return told(await provider.workspaces.transferOwnership(id, toUserId));
+      const moved = await provider.workspaces.transferOwnership(id, toUserId);
+      // An owner spends as they like, and nobody could take a limit off them.
+      await limits.set(id, toUserId, null);
+      return told(moved);
     },
     async getMemberUsage() {
       const id = inWorkspace();
@@ -1381,6 +1407,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (allocation && balanceInCredits(allocation, pricing) < credits) {
         throw await tooLittle(credits);
       }
+      const left = await leftToSpend();
+      if (left !== null && credits > left) throw await overLimit(left, credits);
       await latency(240, 480);
       // Looked for again: the same reference may have arrived twice at once.
       const started = startedHere() ?? priced(createStoredGeneration(request, 0, owner, inputs, user.id, mockId, seconds));
@@ -1420,11 +1448,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // A guest is told the price too, and that nothing covers it.
       if (network) {
         const [quote, left] = await Promise.all([network.quote(request, seconds), leftToSpend()]);
-        return { data: left === null ? quote : { ...quote, affordable: quote.affordable && quote.credits <= left }, source: "live" };
+        return { data: withinLimit(quote, left), source: "live" };
       }
       const credits = quoteCredits(sizedAs(request, seconds), pricing);
-      const allocation = await provider.budgets.getAllocation(accountId);
-      return mock({ credits, approximate: false, affordable: !allocation || balanceInCredits(allocation, pricing) >= credits });
+      const [allocation, left] = await Promise.all([provider.budgets.getAllocation(accountId), leftToSpend()]);
+      return mock(withinLimit({ credits, approximate: false, affordable: !allocation || balanceInCredits(allocation, pricing) >= credits }, left));
     },
 
     async listConversations() {

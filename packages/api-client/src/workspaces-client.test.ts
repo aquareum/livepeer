@@ -120,6 +120,26 @@ describe("what each role may do", () => {
     expect(Array.isArray((await admin.listApiKeys()).data)).toBe(true);
   });
 
+  it("says what each person may spend a month, and holds them to it", async () => {
+    const provider = createMockProvider();
+    const [owner, admin, member] = [as(provider, "ines"), as(provider, "adam"), as(provider, "priya")];
+    const limitOf = async (client: typeof owner) => (await client.getWorkspace()).data?.members.find(({ user_id }) => user_id === "usr_demo_priya")?.limit ?? null;
+    await expect(member.setMemberLimit("usr_demo_priya", null)).rejects.toBeInstanceOf(NotAllowed);
+    await expect(admin.setMemberLimit("usr_demo_ines", 5)).rejects.toBeInstanceOf(NotAllowed);
+    await expect(admin.setMemberLimit("usr_demo_priya", 0)).rejects.toThrow("isn’t an amount");
+    await expect(as(provider, "sam", "wsp_company").setMemberLimit("usr_demo_priya", 5)).rejects.toThrow("managed in the console");
+
+    const { spent } = (await limitOf(member))!;
+    await admin.setMemberLimit("usr_demo_priya", Math.ceil(spent) + 1);
+    const still = { kind: "video", app: "text-to-video", prompt: "x", aspect: "16:9", duration_seconds: 5, resolution: "720p" } as const;
+    expect((await member.quoteGeneration(still)).data).toMatchObject({ affordable: false, limit_left: Math.ceil(spent) + 1 - spent });
+    await expect(member.createGeneration(still)).rejects.toThrow("left to spend this month");
+    expect((await owner.quoteGeneration(still)).data.limit_left).toBeUndefined();
+
+    await admin.setMemberLimit("usr_demo_priya", null);
+    expect([await limitOf(owner), (await member.quoteGeneration(still)).data.affordable]).toEqual([null, true]);
+  });
+
   it("nobody but the owner touches the owner, and only the owner transfers", async () => {
     const provider = createMockProvider();
     const admin = as(provider, "adam");

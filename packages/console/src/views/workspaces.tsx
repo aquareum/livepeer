@@ -147,6 +147,8 @@ export interface WorkspaceDetailProps {
   setStatus: (status: "active" | "paused") => Promise<void>;
   /** For one of the company's that isn't everyone's: who on the Team could be added, and how people come and go. */
   people?: { addable: Array<{ id: string; name: string }>; add: (userId: string) => Promise<PeopleChanged>; remove: (userId: string) => Promise<PeopleChanged> } | null;
+  /** For one of the team's: the most someone may spend in it a month, in dollars. Null is no limit. */
+  setLimit?: ((userId: string, usd: number | null) => Promise<PeopleChanged>) | null;
   assignPlan: (planId: string | null) => Promise<void>;
   topUp: (amountUsd: number, operationRef: string) => Promise<AddMoneyResult>;
   sources: Sources;
@@ -156,13 +158,14 @@ type PeopleChanged = { ok: true } | { ok: false; error: string };
 
 const TOP_UPS = [25, 50, 100, 250];
 
-export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, keys, people = null, Link, setStatus, assignPlan, topUp, sources }: WorkspaceDetailProps) {
+export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, keys, people = null, setLimit = null, Link, setStatus, assignPlan, topUp, sources }: WorkspaceDetailProps) {
   const can = useOperatorCan();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [suspending, setSuspending] = useState(false);
   const [adding, setAdding] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [limiting, setLimiting] = useState<OperatorWorkspaceDetail["members"][number] | null>(null);
   const [chosen, setChosen] = useState("");
   const refs = useOperationRefs();
   const [amount, setAmount] = useState(50);
@@ -206,6 +209,13 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
     if (result.ok) refs.done(what);
     else setError(result.error);
     setBusy(null);
+  };
+
+  /** What someone may spend in a month, which opens where it is changed. An owner has none. */
+  const limitOf = (member: OperatorWorkspaceDetail["members"][number]) => {
+    const words = member.limit ? `${usd(member.limit.spent_usd)} of ${usd(member.limit.usd)}` : "No limit";
+    if (!setLimit || !can("manage_team") || member.role === "owner") return <span className="whitespace-nowrap text-muted-foreground">{words}</span>;
+    return <button type="button" className={LINK} aria-label={`Change ${member.name}’s limit: ${words}`} onClick={() => setLimiting(member)}>{words}</button>;
   };
 
   return (
@@ -252,6 +262,7 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
             // A role in the company's is the one on Team, and is shown there.
             ...(company ? [] : [{ key: "role", header: "Role", sort: (member: OperatorWorkspaceDetail["members"][number]) => member.role, cell: (member: OperatorWorkspaceDetail["members"][number]) => <span className="capitalize">{member.role}</span> }]),
             { key: "credits", header: company ? "Spent" : "Credits used", sort: (member) => member.credits, cell: (member) => used(member.credits), mono: true, align: "right" },
+            ...(company ? [{ key: "limit", header: "Monthly limit", sort: (member: OperatorWorkspaceDetail["members"][number]) => member.limit?.usd ?? null, cell: (member: OperatorWorkspaceDetail["members"][number]) => limitOf(member), align: "right" as const }] : []),
             { key: "jobs", header: "Jobs", sort: (member) => member.jobs, cell: (member) => count(member.jobs), mono: true, align: "right", wide: true },
             { key: "active", header: "Last active", sort: (member) => moment(member.last_used_at), cell: (member) => ago(member.last_used_at), mono: true, align: "right", wide: true },
             ...(people && can("manage_team") ? [{ key: "remove", header: "", align: "right" as const, cell: (member: OperatorWorkspaceDetail["members"][number]) => (member.role === "owner" ? null : <Button size="sm" variant="ghost" disabled={busy !== null} aria-label={`Remove ${member.name}`} onClick={() => void move("remove", () => people.remove(member.user_id))}>Remove</Button>) }] : []),
@@ -329,6 +340,24 @@ export function WorkspaceDetailView({ workspace, plans, plansSupported, usage, k
           ]}
         />
       </Panel>
+
+      <Sheet open={limiting !== null} onOpenChange={(open) => !open && setLimiting(null)} title={`Limit what ${limiting?.name ?? ""} spends`} description="It counts what they make in this workspace, and starts again on the 1st.">
+        {limiting && setLimit ? (
+          <form
+            key={limiting.user_id}
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const typed = String(new FormData(event.currentTarget).get("limit") ?? "").trim();
+              setLimiting(null);
+              void move("limit", () => setLimit(limiting.user_id, typed === "" ? null : Number(typed)));
+            }}
+          >
+            <Field label="Most they can spend a month (USD)" hint="Leave it empty for no limit."><Input name="limit" type="number" min="0.01" step="0.01" defaultValue={limiting.limit?.usd.toFixed(2) ?? ""} placeholder="No limit" autoFocus className="font-mono" /></Field>
+            <Button type="submit" variant="primary">Save</Button>
+          </form>
+        ) : null}
+      </Sheet>
 
       <Sheet
         open={suspending}

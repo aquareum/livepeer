@@ -7,6 +7,7 @@ import { Badge, Button, Card, Field, Input, Row, Section, Segmented, Sheet, useC
 import { Check, Copy, UserPlus, Wallet } from "lucide-react";
 import { useState, useTransition, type FormEvent } from "react";
 
+import { typedOf } from "../connect/limit-fields";
 import { useCredits } from "../shell/credits";
 import { useMoney } from "../shell/money";
 import { PersonMark, ROLE_LABEL, ROLE_SUMMARY, WorkspaceMark, count, type Outcome } from "./shared";
@@ -19,6 +20,8 @@ export interface WorkspaceSettingsProps {
   invite: (input: { email: string | null; role: AssignableRole }) => Promise<Outcome<WorkspaceInvitation>>;
   revokeInvitation: (invitationId: string) => Promise<Outcome<boolean>>;
   setRole: (userId: string, role: AssignableRole) => Promise<Outcome<WorkspaceRole>>;
+  /** The most someone may spend here in a month, as typed. Empty is no limit. */
+  setLimit: (userId: string, typed: string) => Promise<Outcome>;
   remove: (userId: string) => Promise<Outcome<boolean>>;
   transfer: (userId: string) => Promise<Outcome<string>>;
   leave: () => Promise<Outcome>;
@@ -51,9 +54,9 @@ function CopyLink({ token, variant = "ghost" }: { token: string; variant?: "ghos
  * The workspace the person is working in: its name, who belongs and what each has used, the invitations
  * waiting, and the way out. What each control does is decided by the reader's role (`can`).
  */
-export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, setRole, remove, transfer, leave, create }: WorkspaceSettingsProps) {
+export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, setRole, setLimit, remove, transfer, leave, create }: WorkspaceSettingsProps) {
   const { workspace, role, members, invitations, viewer_id } = detail;
-  const { amount, balance, ownerPays } = useMoney();
+  const { amount, figure, balance, ownerPays, creditsPerUsd } = useMoney();
   const { credits } = useCredits();
   // In the company's own workspace nobody buys or plans anything, and it isn't anyone's to hand on.
   const company = workspace.paid_by === "instance";
@@ -105,7 +108,8 @@ export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, se
     run(() => rename(name), close);
   };
 
-  const usage = (member: WorkspaceMemberRow) => (member.credits === null ? null : member.jobs ? `${amount(member.credits)} · ${count(member.jobs)} ${member.jobs === 1 ? "job" : "jobs"}` : "Nothing used yet");
+  const usage = (member: WorkspaceMemberRow) =>
+    member.limit ? `${figure(member.limit.spent)} of ${amount(member.limit.credits)} this month` : (member.credits === null ? null : member.jobs ? `${amount(member.credits)} · ${count(member.jobs)} ${member.jobs === 1 ? "job" : "jobs"}` : "Nothing used yet");
   const manageable = (member: WorkspaceMemberRow) => !company && member.user_id !== viewer_id && (canChangeRole(role, member.role) || canRemoveMember(role, member.role));
 
   return (
@@ -288,6 +292,23 @@ export function WorkspaceSettings({ detail, rename, invite, revokeInvitation, se
                 />
                 <p className="mt-2 text-caption text-muted-foreground">{ROLE_SUMMARY[managed.role]}</p>
               </div>
+            ) : null}
+            {canChangeRole(role, managed.role) ? (
+              <form
+                key={managed.user_id}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const typed = String(new FormData(event.currentTarget).get("limit") ?? "");
+                  run(() => setLimit(managed.user_id, typed), close);
+                }}
+              >
+                <Field label={`Most they can spend a month (${ownerPays ? "USD" : "credits"})`} hint="Leave it empty for no limit.">
+                  <div className="flex gap-2">
+                    <Input name="limit" type="number" inputMode="decimal" min={ownerPays ? "0.01" : "1"} step={ownerPays ? "0.01" : "1"} defaultValue={typedOf(managed.limit?.credits ?? null, { ownerPays, creditsPerUsd })} placeholder="No limit" className="font-mono" />
+                    <Button type="submit" className="shrink-0" disabled={pending}>Save</Button>
+                  </div>
+                </Field>
+              </form>
             ) : null}
             {error ? <p role="alert" className="text-caption text-destructive">{error}</p> : null}
             <div className="flex flex-col gap-2">

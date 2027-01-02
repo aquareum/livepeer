@@ -1504,6 +1504,22 @@ export const OPERATIONS: Operation[] = [
   { name: "invite_member", description: "Make a link that lets someone join the workspace, once, within 7 days. With an email address, only an account with that address can use it, and asking again renews it.", method: "POST", path: "/workspace/invitations", output: "WorkspaceInvitation", mcp: false, input: object({ email: text("Their email address, so nobody else can use the link"), role: MEMBER_ROLE }, ["role"]), run: async (context, input) => { signedIn(context); return refusable(context.client.inviteMember({ email: input.email == null ? null : str(input, "email"), role: memberRole(input) })); } },
   { name: "revoke_invitation", description: "Withdraw an invitation to the workspace.", method: "DELETE", path: "/workspace/invitations/{id}", output: "Deleted", mcp: false, input: object({ id: text("Invitation id, from get_workspace") }, ["id"]), run: async (context, input) => { signedIn(context); return { deleted: await refusable(context.client.revokeInvitation(str(input, "id"))) }; } },
   { name: "set_member_role", description: "Make a member of the workspace an admin, or an admin a member.", method: "PATCH", path: "/workspace/members/{id}", output: "WorkspaceMember", mcp: false, input: object({ id: text("The member's user id, from get_workspace"), role: MEMBER_ROLE }, ["id", "role"]), run: async (context, input) => { signedIn(context); return refusable(context.client.setMemberRole(str(input, "id"), memberRole(input))); } },
+  {
+    name: "set_member_limit",
+    description: "Set the most a member may spend from the workspace in a calendar month (UTC), or take the limit away. The owner has none.",
+    method: "PUT",
+    path: "/workspace/members/{id}/limit",
+    output: "WorkspaceDetail",
+    mcp: false,
+    input: object({ id: text("The member's user id, from get_workspace"), credits: { type: ["integer", "null"], minimum: 1, maximum: MAX_AGENT_LIMIT, description: "Credits a month, or null for no limit" } }, ["id"]),
+    run: async (context, input) => {
+      signedIn(context);
+      const { credits } = input;
+      if (credits !== null && !(typeof credits === "number" && Number.isInteger(credits) && credits >= 1 && credits <= MAX_AGENT_LIMIT)) throw new ApiError(400, "credits is a whole number, or null for no limit.");
+      await refusable(context.client.setMemberLimit(str(input, "id"), credits));
+      return found((await context.client.getWorkspace()).data, "Workspace");
+    },
+  },
   { name: "remove_member", description: "Remove someone from the workspace.", method: "DELETE", path: "/workspace/members/{id}", output: "Deleted", mcp: false, input: object({ id: text("The member's user id, from get_workspace") }, ["id"]), run: async (context, input) => { signedIn(context); return { deleted: await refusable(context.client.removeMember(str(input, "id"))) }; } },
   { name: "transfer_workspace", description: "Make another member the workspace's owner. The person becomes an admin.", method: "POST", path: "/workspace/transfer", output: "Workspace", mcp: false, input: object({ user_id: text("The new owner's user id, from get_workspace") }, ["user_id"]), run: async (context, input) => { signedIn(context); return refusable(context.client.transferOwnership(str(input, "user_id"))); } },
   {

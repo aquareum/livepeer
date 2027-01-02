@@ -1414,6 +1414,8 @@ export interface Quote {
   approximate: boolean;
   /** Whether the account's balance covers it now. */
   affordable: boolean;
+  /** What the person may still spend in this workspace this month, where they have a limit. `affordable` has it in. */
+  limit_left?: number;
 }
 
 /** The answer to a change that has nothing else to say. */

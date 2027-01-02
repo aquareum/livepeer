@@ -2542,6 +2542,8 @@ data class Quote(
     @SerialName("approximate") val approximate: Boolean,
     /** Whether the account's balance covers it now. */
     @SerialName("affordable") val affordable: Boolean,
+    /** What the person may still spend in this workspace this month, where they have a limit. `affordable` has it in. */
+    @SerialName("limit_left") val limitLeft: Double? = null,
 )
 
 /** Where a phone can read a reported file, for a few minutes. */
@@ -2958,6 +2960,15 @@ data class WorkspaceMemberRow(
     @SerialName("credits") val credits: Double? = null,
     @SerialName("jobs") val jobs: Double? = null,
     @SerialName("last_used_at") val lastUsedAt: String? = null,
+    /** The most they may spend in a calendar month, and what they have spent of it, in credits. Null: no limit, or someone else's that the reader isn't told of. */
+    @SerialName("limit") val limit: MemberLimit? = null,
+)
+
+/** Someone's limit for a calendar month, and what they have spent of it since the month began. Both in credits. */
+@Serializable
+data class MemberLimit(
+    @SerialName("credits") val credits: Double,
+    @SerialName("spent") val spent: Double,
 )
 
 /** The role the person joins with. Ownership is transferred, never invited. */

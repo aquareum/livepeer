@@ -89,7 +89,7 @@ export function ChangeBox({ quote, onMake, onBack }: ChangeBoxProps) {
       {refused ? <p id="change-refused" role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">{refused}</p> : null}
       {short && quoted ? (
         <p id="change-short" role="status" className="mt-2.5 px-1 text-caption text-muted-foreground">
-          <Shortfall cost={quoted.credits} />
+          <Shortfall cost={quoted.credits} limitLeft={quoted.limit_left} />
         </p>
       ) : null}
     </div>

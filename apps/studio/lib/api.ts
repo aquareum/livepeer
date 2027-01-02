@@ -193,6 +193,7 @@ export const createWorkspace = (name: string): Promise<AccountList> => call("POS
 export const renameWorkspace = (name: string): Promise<Workspace> => call("PATCH", "/workspace", { body: { name } });
 export const inviteMember = (input: { email: string | null; role: "admin" | "member" }): Promise<WorkspaceInvitation> => call("POST", "/workspace/invitations", { body: { role: input.role, ...(input.email === null ? {} : { email: input.email }) } });
 export const revokeInvitation = (id: string): Promise<boolean> => deleted(`/workspace/invitations/${at(id)}`);
+export const setMemberLimit = (id: string, credits: number | null): Promise<WorkspaceDetail> => call("PUT", `/workspace/members/${at(id)}/limit`, { body: { credits } });
 export const setMemberRole = (id: string, role: "admin" | "member"): Promise<WorkspaceMember> => call("PATCH", `/workspace/members/${at(id)}`, { body: { role } });
 export const removeMember = (id: string): Promise<boolean> => deleted(`/workspace/members/${at(id)}`);
 export const transferWorkspace = (userId: string): Promise<Workspace> => call("POST", "/workspace/transfer", { body: { user_id: userId } });

@@ -569,5 +569,9 @@ Where it doesn't say, they join with the link they were sent.
 
 **Deleting an account takes their own workspaces with it**, and is refused while anyone else is in one they own.
 
-Still to do, in order: a place to set a person's limit; what is shared, kept in the database, with what someone never shared
+**A person's limit is set where they are managed**: in Settings, People for a customer's workspace, by its owner or an
+admin, and on the workspace's page in the console for the team's own. Their row then says how much of it they have spent
+this month. The owner has none, and becoming the owner takes it away. At the limit, Create says so and whom to ask.
+
+Still to do, in order: what is shared, kept in the database, with what someone never shared
 going when their account does; API keys of a workspace; and the paid test.

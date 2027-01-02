@@ -800,6 +800,15 @@ export const addToWorkspaceAction = change("addToWorkspace", { doing: "Adding th
   return { ok: true };
 });
 
+/** Sets the most someone may spend in one of the company's workspaces in a month, in dollars. Null takes it away. */
+export const setMemberLimitAction = change("setMemberLimit", { doing: "Setting the limit", done: "Limit saved." }, async (workspaceId: string, userId: string, amountUsd: number | null): Promise<{ ok: true } | { ok: false; error: string }> => {
+  const client = await operatorApi("manage_team");
+  const refused = await client.setMemberLimit(workspaceId, userId, amountUsd).then(() => null, (cause: unknown) => (cause instanceof Error ? cause.message : "That limit wasn’t saved."));
+  if (refused !== null) return { ok: false, error: refused };
+  revalidatePath("/console", "layout");
+  return { ok: true };
+});
+
 /** Takes someone out of one of the company's workspaces. They stay on the team. */
 export const removeFromWorkspaceAction = change("removeFromWorkspace", { doing: "Taking them out", done: "Taken out of the workspace." }, async (workspaceId: string, userId: string): Promise<{ ok: true } | { ok: false; error: string }> => {
   await operatorApi("manage_team");
