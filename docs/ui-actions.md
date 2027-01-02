@@ -174,7 +174,7 @@ in `apps/web/lib/public-api/operations.ts`.
 | Operator · User | Assign or remove a plan, confirmed in a sheet | `provider.plans.assignPlan` (`assignPlanAction`; needs `adjust_account`) | Not on mobile |
 | Operator · User | Add credit (manual adjustment). Tried again after an answer that never came, the same amount is added once | `provider.budgets.topUpAllocation` | Not on mobile |
 | Operator · User | See the API keys the person made, their engine keys and their usage | `listPeopleApiKeys`, `listAccessKeys`, `provider.usage.listUsage` | Not on mobile |
-| Operator · Workspaces | List every workspace, the company's first, with people, spent and left; show only yours or everyone else's; search by workspace, person or email (sample data) | `listWorkspaces`; the filter is the page's | Not on mobile |
+| Operator · Workspaces | List every workspace, the team's first, with people, spent and left; show only your team’s or everyone else's; search by workspace, person or email (sample data) | `listWorkspaces`; the filter is the page's | Not on mobile |
 | Operator · Workspaces | Make another, with a name and a budget (owners) | `createCompanyWorkspaceAction` (`createCompanyWorkspace`, `provider.budgets.topUpAllocation`) | Not on mobile |
 | Operator · Workspace | Add someone from the Team to one of the company's, or take them out (owners). The first is everyone's | `addToWorkspaceAction`, `removeFromWorkspaceAction` (`addToWorkspace`, `removeFromWorkspace`) | Not on mobile |
 | Operator · Customers | Where there are workspaces: list people with the workspaces each shares | `provider.workspaces.listForUser` for each | Not on mobile |

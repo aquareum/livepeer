@@ -47,7 +47,7 @@ export interface WorkspacesViewProps {
   sources: Sources;
 }
 
-const WHOSE = [{ value: "all", label: "All" }, { value: "yours", label: "Your company" }, { value: "others", label: "Everyone else’s" }] as const;
+const WHOSE = [{ value: "all", label: "All" }, { value: "yours", label: "Your team" }, { value: "others", label: "Everyone else’s" }] as const;
 type Whose = (typeof WHOSE)[number]["value"];
 
 /** Every workspace on the instance: the company's own, made here, and those of everyone who signs up. */
@@ -77,7 +77,7 @@ export function WorkspacesView({ workspaces, search, searching = false, onSearch
   };
 
   return (
-    <ConsolePage title="Workspaces" description="Your company pays for its own. Everyone else pays for theirs." sources={sources} actions={can("manage_team") ? <Button size="sm" variant="primary" onClick={() => { setName(""); setError(null); setMaking(true); }}><Plus />New workspace</Button> : null}>
+    <ConsolePage title="Workspaces" description="You pay for your team’s. Everyone else pays for their own." sources={sources} actions={can("manage_team") ? <Button size="sm" variant="primary" onClick={() => { setName(""); setError(null); setMaking(true); }}><Plus />New workspace</Button> : null}>
       <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Segmented size="sm" label="Whose" value={whose} onValueChange={setWhose} options={WHOSE} />
         <SearchField label="Search workspaces" search={search} placeholder="Search by name or person" searching={searching} onSearch={onSearch} />
@@ -85,7 +85,7 @@ export function WorkspacesView({ workspaces, search, searching = false, onSearch
       <div aria-busy={searching} className={cn("transition-opacity duration-200", searching && "opacity-60")}>
         <WorkspaceTable rows={listed} empty={search ? `Nothing matches “${search}”.` : "No workspaces yet. Everyone who signs up gets one."} marked={whose === "all"} Link={Link} />
       </div>
-      <Sheet open={making} onOpenChange={setMaking} title="New workspace" description="It’s your company’s, with its own budget, library and people. You add people from your Team.">
+      <Sheet open={making} onOpenChange={setMaking} title="New workspace" description="It’s your team’s, with its own budget, library and people. You choose who is in it.">
         <form onSubmit={(event) => void make(event)} className="flex flex-col gap-4">
           <Field label="Name"><Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Marketing" maxLength={60} required autoFocus /></Field>
           <div>
@@ -124,7 +124,7 @@ function WorkspaceTable({ rows, empty, marked, Link }: { rows: WorkspaceRow[]; e
           cell: (row) => (
             <span className="flex items-center gap-2">
               <Link href={`/console/workspaces/${encodeURIComponent(row.id)}`} className={LINK}>{row.name}</Link>
-              {marked && row.yours ? <Badge>Company</Badge> : null}
+              {marked && row.yours ? <Badge>Team</Badge> : null}
               {row.paused ? <Badge tone="warn">Suspended</Badge> : null}
             </span>
           ),

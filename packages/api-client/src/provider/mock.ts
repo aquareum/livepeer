@@ -105,7 +105,7 @@ function seed(): State {
   // Everyone has a workspace of their own, with their account's id, except whoever runs the instance: theirs is the company's.
   const own = users.filter(({ role }) => role === "user");
   const workspaces: State["workspaces"] = [
-    { id: "wsp_company", name: "My company", status: "active", owner_id: "usr_demo_sam", paid_by: "instance", created_at: "2026-08-19T08:40:00Z" },
+    { id: "wsp_company", name: "My team", status: "active", owner_id: "usr_demo_sam", paid_by: "instance", created_at: "2026-08-19T08:40:00Z" },
     ...own.map(({ id, name, status, created_at }): State["workspaces"][number] => ({ id, name, status: status === "active" ? "active" : "paused", owner_id: id, paid_by: "customer", created_at })),
     { id: "wsp_northlight", name: "Northlight Studio", status: "active", owner_id: "usr_demo_ines", paid_by: "customer", created_at: "2026-10-14T09:30:00Z" },
     { id: "wsp_harbour", name: "Harbour Films", status: "active", owner_id: "usr_demo_sam", paid_by: "customer", created_at: "2026-11-02T15:10:00Z" },
@@ -514,7 +514,7 @@ export function createMockProvider(): PaymentProvider {
       },
       async seat(workspaceId, { id: userId, name, email = null }, role) {
         const workspace = workspaceOf(workspaceId);
-        if (workspace.paid_by !== "instance") throw new Error("Only the company's own workspaces take their people from the Team.");
+        if (workspace.paid_by !== "instance") throw new Error("Only your team’s own workspaces take their people from the Team page.");
         if (!state.users.some((entry) => entry.id === userId)) state.users.push({ id: userId, name, email, role: "user", status: "active", created_at: new Date().toISOString() });
         const existing = membersOf(workspaceId).find((entry) => entry.user_id === userId);
         const member = existing ?? { workspace_id: workspaceId, user_id: userId, role, joined_at: new Date().toISOString() };
@@ -533,7 +533,7 @@ export function createMockProvider(): PaymentProvider {
       },
       async transferOwnership(workspaceId, toUserId) {
         const workspace = workspaceOf(workspaceId);
-        if (workspace.paid_by === "instance") throw new Error("The company's workspace belongs to whoever runs this instance.");
+        if (workspace.paid_by === "instance") throw new Error("This workspace belongs to whoever runs this instance.");
         const next = memberOf(workspaceId, toUserId);
         if (next.role === "owner") return toWorkspace(workspace);
         memberOf(workspaceId, workspace.owner_id).role = "admin";

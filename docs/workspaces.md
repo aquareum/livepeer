@@ -365,7 +365,7 @@ menu lists them.
 
 | | Adam | Sam | Dana, at first | Dana, once invited |
 |---|---|---|---|---|
-| Workspaces | My company | My company | Acme | Acme and My company |
+| Workspaces | My team | My team | Acme | Acme and My team |
 | Who pays | The instance | The instance | Acme | Whichever she is working in |
 | Console | Yes, as owner | No | No | No |
 
@@ -518,7 +518,10 @@ an instance kept before it had the company's workspace isn't shown there, and st
   takes people from the Team. Owners are in all of them, and someone's part in one still goes with their console role
   (`companyWorkspaces` and `seatTeam` in `apps/web/lib/workspaces.ts`). Leaving one of these leaves only it. Leaving the
   team leaves them all, and someone's own keys and agents in each stop.
-- **Workspaces lists them all, and Customers lists people** (the owner, 1 January 2027). Workspaces has All, Your company and
+- **Words people read say team, and never company** (the owner, 1 January 2027). Whoever runs an instance may not be a company.
+  The filter is Your team, the badge Team, and the first workspace starts as My team. This document and the code still say
+  company for the workspaces the instance pays for.
+- **Workspaces lists them all, and Customers lists people** (the owner, 1 January 2027). Workspaces has All, Your team and
   Everyone else's, which may be a customer's or a teammate's, since a teammate can
   be both. In All, the company's come first and are marked. Search finds a workspace by its people. Customers has each person with
   the workspaces they share and what they spent in all of them, but not what is left, which the workspaces hold, then the customers an owner's own backend made, who

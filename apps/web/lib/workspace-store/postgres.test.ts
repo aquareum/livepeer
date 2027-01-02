@@ -27,7 +27,7 @@ describe("workspaces kept by the instance", () => {
   });
 
   it("starts whoever runs the instance in the company's first one, and lists their own after it is made", async () => {
-    const company = await store().create({ name: "My company", ownerId: "usr_sam", paidBy: "instance" });
+    const company = await store().create({ name: "My team", ownerId: "usr_sam", paidBy: "instance" });
     await store().seat(company.id, { id: "usr_sam", name: "Sam" }, "owner");
     const marketing = await store().create({ name: "Marketing", ownerId: "usr_sam", paidBy: "instance" });
     expect((await store().openFor({ id: "usr_sam", name: "Sam" })).map(({ workspace }) => workspace.id)).toEqual([company.id, marketing.id]);
@@ -69,7 +69,7 @@ describe("workspaces kept by the instance", () => {
     await store().removeMember(studio.id, ada.id);
     expect(await roles(studio.id)).toEqual({ [ben.id]: "owner" });
 
-    const company = await store().create({ name: "My company", ownerId: ada.id, paidBy: "instance" });
+    const company = await store().create({ name: "My team", ownerId: ada.id, paidBy: "instance" });
     await store().seat(company.id, ben, "owner");
     const gone = await Promise.allSettled([store().removeMember(company.id, ada.id), store().removeMember(company.id, ben.id)]);
     expect(gone.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);

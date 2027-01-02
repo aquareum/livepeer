@@ -652,11 +652,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const companyPays = async (): Promise<boolean> => workspaceId !== null && (await provider.workspaces.get(workspaceId))?.paid_by === "instance";
   /** The company's people are on one list, the Team in the console, so they are added and removed there. */
   const notCompany = async (): Promise<void> => {
-    if (await companyPays()) throw new NotAllowed("The company's people are managed in the console.");
+    if (await companyPays()) throw new NotAllowed("The people in this workspace are managed in the console.");
   };
   const mustBuy = async (): Promise<void> => {
     await allow("manage_billing");
-    if (await companyPays()) throw new NotAllowed("The company pays for what is made in this workspace, so there is nothing to buy here.");
+    if (await companyPays()) throw new NotAllowed("What is made in this workspace is already paid for, so there is nothing to buy here.");
   };
   /** Whose the things made here are: the workspace's, by this person. Null where there are no workspaces. */
   const owner: Owner | null = workspaceId ? (options.viaApiKey ? { scope: workspaceId, by: "API key", person: WORKSPACE_KEY } : { scope: workspaceId, by: user.name, person: user.id }) : null;

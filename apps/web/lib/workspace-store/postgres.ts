@@ -158,7 +158,7 @@ export function postgresWorkspaces(db: Database, secret: string): PaymentProvide
     seat: (id, person, role) =>
       db.transaction(async (tx) => {
         const workspace = await held(tx, id);
-        if (workspace.paidBy !== "instance") throw new Error("Only the company's own workspaces take their people from the Team.");
+        if (workspace.paidBy !== "instance") throw new Error("Only your team’s own workspaces take their people from the Team page.");
         await meet(tx, person);
         await tx.insert(members).values({ workspaceId: id, userId: person.id, role, joinedAt: new Date() }).onConflictDoUpdate({ target: [members.workspaceId, members.userId], set: { role } });
         return member(tx, id, person.id);
@@ -181,7 +181,7 @@ export function postgresWorkspaces(db: Database, secret: string): PaymentProvide
     transferOwnership: (id, toUserId) =>
       db.transaction(async (tx) => {
         const workspace = await held(tx, id);
-        if (workspace.paidBy === "instance") throw new Error("The company's workspace belongs to whoever runs this instance.");
+        if (workspace.paidBy === "instance") throw new Error("This workspace belongs to whoever runs this instance.");
         const role = await roleIn(tx, id, toUserId);
         if (role === null) throw new Error("No such member.");
         if (role === "owner") return one(tx, workspace);
